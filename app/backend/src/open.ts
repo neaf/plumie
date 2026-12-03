@@ -21,7 +21,8 @@ export const OPEN_EXT = new Set([
 ].map((e) => '.' + e));
 const opensAsDocument = (p: string) => OPEN_EXT.has(path.extname(p.replace(/\/+$/, '')).toLowerCase());
 
-export type OpenRequest = { path?: unknown; url?: unknown };
+// `folder`: a folder opens in Finder itself (router.ts `openFolder`), instead of being shown in the one above it.
+export type OpenRequest = { path?: unknown; url?: unknown; folder?: boolean };
 export type OpenPlan =
   | { ok: true; how: 'open' | 'reveal' | 'url'; args: string[] }
   | { ok: false; error: string };
@@ -50,6 +51,7 @@ export function planOpen(req: OpenRequest): OpenPlan {
   } catch {
     return { ok: false, error: `Can't open ${p}: it no longer exists.` };
   }
+  if (req.folder === true && st.isDirectory()) return { ok: true, how: 'open', args: [p] };
   // a link named notes.txt that points at a .fileloc opens the .fileloc: both names must be documents
   const doc = st.isFile() && (st.mode & 0o111) === 0 && opensAsDocument(p) && opensAsDocument(real);
   return doc ? { ok: true, how: 'open', args: [p] } : { ok: true, how: 'reveal', args: ['-R', p] };

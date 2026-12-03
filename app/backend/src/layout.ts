@@ -135,6 +135,36 @@ export function renameGroup(layout: Layout, group: string, name: string): Layout
   return out;
 }
 
+// A new session first under Not in a group (newSession `first`).
+export function first(layout: Layout, id: string): Layout {
+  const out = without(layout, id);
+  out.others.unshift(id);
+  return out;
+}
+
+// `moveToGroup`: `id` into the group `group` ("others" is Not in a group) where its start puts it among that group's
+// sessions, newest at the top. `startOf` is a session's start (ms).
+export function intoGroup(layout: Layout, id: string, group: string, startOf: (id: string) => number): Layout | string {
+  const out = without(layout, id);
+  const list = group === OTHERS ? out.others : out.groups.find((g) => g.id === group)?.ids;
+  if (!list) return 'That group is gone.';
+  const at = startOf(id), i = list.findIndex((x) => startOf(x) < at);
+  list.splice(i < 0 ? list.length : i, 0, id);
+  return dropEmpty(out);
+}
+
+// `removeGroup`: the group goes, and its sessions, closed ones too, go to Not in a group in start order.
+export function removeGroup(layout: Layout, group: string, startOf: (id: string) => number): Layout | string {
+  const g = layout.groups.find((x) => x.id === group);
+  if (!g) return 'That group is gone.';
+  let out: Layout = { groups: layout.groups.filter((x) => x !== g).map((x) => ({ ...x, ids: [...x.ids] })), others: [...layout.others] };
+  for (const id of g.ids) {
+    const next = intoGroup(out, id, OTHERS, startOf);
+    if (typeof next !== 'string') out = next;
+  }
+  return out;
+}
+
 // A session a session started (agent-tools.ts start_session, R3.15): `id` right under `caller` in the
 // caller's group, or, when the caller is in none, a new group `group` of the two named after the
 // caller (last among the groups, as a drop makes one).
@@ -197,6 +227,26 @@ export class Layouts {
 
   renameGroup(group: string, name: string): Result {
     return this.apply(renameGroup(this.get(), group, name));
+  }
+
+  toGroup(id: string, group: string): Result {
+    if (!this.placed(id)) return { ok: false, error: "That session isn't open any more." };
+    return this.apply(intoGroup(this.get(), id, group, (x) => this.startOf(x)));
+  }
+
+  removeGroup(group: string): Result {
+    return this.apply(removeGroup(this.get(), group, (x) => this.startOf(x)));
+  }
+
+  // A new session first under Not in a group (sessions.ts newSession `first`).
+  first(id: string): void {
+    this.set(first(this.get(), id), true);
+  }
+
+  // A session's start: when it was opened; a new one not stored yet is the newest.
+  private startOf(id: string): number {
+    const e = this.o.entries().find((x) => x.id === id);
+    return !e ? 0 : e.openedAt || Number.MAX_SAFE_INTEGER;
   }
 
   // ---------- Plumie's tools for agents ----------

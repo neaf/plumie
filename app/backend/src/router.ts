@@ -34,6 +34,7 @@ import type { Resources } from './resources.ts';
 export const STOPPING = 'Plumie is restarting, so that wasn\'t done. Do it again in a moment.';
 export const FAILED = 'Something went wrong in Plumie, so that wasn\'t done. backend.log has the details.';
 export const UNREADABLE = 'Plumie couldn\'t read that message from the page.';
+export const PICK_NONE = 'Choosing a folder needs the app\'s folder picker.';
 const GONE: SendResult = { ok: false, error: "That session isn't open any more." };
 const NO_AGENT = "That subagent isn't in an open session any more.";
 const NO_CREDS: SendResult = { ok: false, error: 'Credentials can\'t be refreshed here.' };
@@ -56,6 +57,8 @@ export type RouterOptions = {
   fileRefs?: FileRefs; // paths named in replies (R5.9): `resolvePaths`
   assessor?: Assessor; // the rules assessment (R3.17, FR-HAR-05 to -07); none without --harness
   resources?: Pick<Resources, 'viewed'>; // the session in view (2026-11-30): its priority and idle end
+  // a folder picker for a page outside the app (dev and checks): the folder chosen, or none with why (main.ts)
+  pickFolder?: () => { path?: string; error?: string };
 };
 
 type Msg = { t: string; [k: string]: unknown };
@@ -168,6 +171,8 @@ export class Router {
         const folder = publisher.meta(sid)?.cwd, s = sessions.get(sid);
         if (s) this.o.resources?.viewed(sid); // the session in view: normal priority, the longer idle end
         if (folder && s) void menus.viewed(client, folder, s.cwd, s.menuSource());
+        // a new session with no folder yet (`newFolder`): the home folder's menu, under the key '' its meta has
+        else if (s && !s.cwd) void menus.viewed(client, '', this.o.home, null);
         // the folder's rules frame (assess.ts): its files read afresh, no call
         if (folder && !agent(m) && !str(m.bg)) void this.o.assessor?.viewed(folder).then((f) => publisher.reply(client, f), (e) => log('assess.viewFailed', { error: String((e as Error)?.name ?? 'error') }));
       },
@@ -198,6 +203,8 @@ export class Router {
           publisher.reply(client, { t: 'folders', rows: [], error: true });
         },
       ),
+      // a folder picker for a page with no native one (dev and checks): the dev fallback main.ts gives, else none
+      pickFolder: (client) => { publisher.reply(client, { t: 'picked', ...(this.o.pickFolder?.() ?? { error: PICK_NONE }) }); },
       completeFolder: (client, m) => sessions.folders.complete(m.path as string).then((r) => publisher.reply(client, { t: 'completion', ...r })),
       checkFolders: (client, m) => sessions.folders.check((m.paths as unknown[]).filter((x): x is string => typeof x === 'string'), m.chosen === true)
         .then((states) => publisher.reply(client, { t: 'folderState', states })),
@@ -213,6 +220,10 @@ export class Router {
         return this.o.fileRefs.resolve(sid, cwd, m.paths as unknown[]).then((states) => publisher.reply(client, { t: 'pathState', sid: m.sid as string, states }));
       },
       open: (client, m) => { openTarget({ path: m.path, url: m.url }, { dryRun: this.o.dryRun, log, onError: toastTo(client) }); },
+      // the session's folder itself in Finder (`open` of a folder shows it in the one above)
+      openFolder: (client, m) => this.act(m.sid, (s) => {
+        if (s.cwd) openTarget({ path: s.cwd, folder: true }, { dryRun: this.o.dryRun, log, onError: toastTo(client) });
+      }),
       // /mcp (R5.15): the session's MCP servers, as one `mcp` frame (mcp.ts)
       mcp: (_client, m) => this.act(m.sid, (s) => { void this.o.mcp?.list(mcpTarget(s)); }),
       // ---------- state the page holds ----------
@@ -244,8 +255,10 @@ export class Router {
       setModel: (_client, m) => this.act(m.sid, (s) => s.setModel(m.model as string, str(m.effort) || null)),
       cancelTakeover: (_client, m) => this.act(m.sid, (s) => s.cancelTakeover()),
       close: (_client, m) => sessions.close(m.sid as string),
-      newSession: (_client, m) => sessions.newSessionIn(m.cwd as string, m.create === true),
-      continueSession: (_client, m) => sessions.continueSession(m.sid as string, m.cwd as string, m.create === true),
+      newSession: (_client, m) => sessions.newSessionIn(m.cwd as string, m.create === true, { newFolder: m.newFolder === true, first: m.first === true }),
+      continueSession: (_client, m) => sessions.continueSession(m.sid as string, m.cwd as string, m.create === true, m.newFolder === true),
+      chooseFolder: (_client, m) => sessions.chooseFolder(m.sid as string, m.cwd as string, m.newFolder === true),
+      rename: (_client, m) => sessions.rename(m.sid as string, m.title as string),
       openSession: (_client, m) => sessions.openSession(m.sid as string)
         .catch((): SendResult => ({ ok: false, error: "Plumie couldn't read the list of past sessions." })),
       // a mark only for a subagent an open session has: an unknown id would be stored for nothing;
@@ -266,6 +279,8 @@ export class Router {
       mcpAction: (_client, m) => this.act(m.sid, (s) => this.o.mcp?.act(mcpTarget(s), m.name as string, m.action as McpAction | 'cancel') ?? { ok: false, error: 'MCP servers can\'t be managed here.' }),
       moveGroup: (_client, m) => sessions.layout.moveGroup(m.group as string, str(m.before) ?? undefined),
       renameGroup: (_client, m) => sessions.layout.renameGroup(m.group as string, m.name as string),
+      moveToGroup: (_client, m) => sessions.layout.toGroup(sessions.resolve(m.sid as string), m.group as string),
+      removeGroup: (_client, m) => sessions.layout.removeGroup(m.group as string),
       // the machine's credential refresh (creds.ts, one command since 2026-12-03)
       credsSave: (_client, m) => this.act(m.sid, (s) => this.o.creds?.save(s.id, m.command as string) ?? NO_CREDS),
       credsCancel: (_client, m) => this.act(m.sid, (s) => this.o.creds?.cancel(s.id) ?? NO_CREDS),

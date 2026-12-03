@@ -13,7 +13,7 @@
 // - The user's `skyAuthRefresh` setting (resolveSettings, read from the home folder), creds.ts's first guess at
 //   the machine's refresh command (2026-12-03).
 // `query` and `listSessions` are injectable as one Sdk pair: tests pass a fake, dev a script.
-import { query as sdkQuery, listSessions as sdkListSessions, createSdkMcpServer, tool as sdkTool, resolveSettings } from '@anthropic-ai/claude-agent-sdk';
+import { query as sdkQuery, listSessions as sdkListSessions, renameSession as sdkRenameSession, createSdkMcpServer, tool as sdkTool, resolveSettings } from '@anthropic-ai/claude-agent-sdk';
 import type {
   CanUseTool, EffortLevel, ListSessionsOptions, McpSdkServerConfigWithInstance, McpServerStatus, ModelInfo, Options, PermissionUpdate,
   SDKControlInterruptResponse, SDKMessage, SDKSessionInfo, SDKUserMessage, SlashCommand,
@@ -44,11 +44,13 @@ export type QueryLike = AsyncIterable<SDKMessage> & {
 };
 export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => QueryLike;
 export type ListFn = (opts?: ListSessionsOptions) => Promise<SDKSessionInfo[]>;
-export type Sdk = { query: QueryFn; listSessions: ListFn };
+// renameSession (P2.5): appends a custom-title record to the session's file, which wins over Claude's title.
+export type RenameFn = (sessionId: string, title: string, opts?: { dir?: string }) => Promise<void>;
+export type Sdk = { query: QueryFn; listSessions: ListFn; rename?: RenameFn };
 export type Content = SDKUserMessage['message']['content'];
 
 // The real SDK. The cast is the untyped `interrupt({cancelQueued})` of QueryLike.
-export const realSdk: Sdk = { query: sdkQuery as unknown as QueryFn, listSessions: sdkListSessions };
+export const realSdk: Sdk = { query: sdkQuery as unknown as QueryFn, listSessions: sdkListSessions, rename: sdkRenameSession };
 
 // docs/Agent SDK.md, "State events need an undocumented flag".
 export const STATE_FLAG = 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS';

@@ -36,7 +36,7 @@ import type { CanUseTool, McpServerStatus, ModelInfo, Options, SDKMessage, SDKSe
 import { CANCEL_QUEUED } from '../src/sdk.ts';
 import { callServed } from '../src/agent-tools.ts';
 import { SYSTEM_PROMPT as ASSESS_PROMPT } from '../src/assess.ts';
-import type { ListFn, QueryFn, QueryLike, Sdk } from '../src/sdk.ts';
+import type { ListFn, QueryFn, QueryLike, RenameFn, Sdk } from '../src/sdk.ts';
 import type { McpRunner } from '../src/mcp.ts';
 import type { Probe, EndDeps } from '../src/cli-terminals.ts';
 import type { Timer } from '../src/status.ts';
@@ -600,7 +600,9 @@ export class Scripted {
       return new ScriptedSession(this, o, params.prompt);
     };
     const listSessions: ListFn = async () => fixtureSessions(this.claudeDir).map((s) => sessionInfo(s.id, s.path));
-    this.sdk = { query, listSessions };
+    // renameSession: the custom-title record appended to the session's file, as the SDK does
+    const rename: RenameFn = async (sid, title) => { this.append(sid, '', [{ type: 'custom-title', customTitle: title }]); };
+    this.sdk = { query, listSessions, rename };
     const pidFile = (pid: number) => path.join(this.claudeDir, 'sessions', `${pid}.json`);
     this.probe = {
       alive: (pid) => !this.gone.has(pid) && fs.existsSync(pidFile(pid)),

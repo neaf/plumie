@@ -32,6 +32,7 @@ import { Bang, bashInput, bashNote, bashOutput } from './bang.ts';
 import { movedContext, RESUME_TEXT } from './claude-jsonl.ts';
 import type { BangRun } from './bang.ts';
 import type { Terms } from './terms.ts';
+import { seedTitle } from './writer.ts';
 
 // The idle end (2026-11-30, the resource plan, option A): a process with no turn ends this long after its last
 // one, the session in view (resources.ts `inView`, the one viewed last) at IDLE_MS, one not in view at
@@ -150,6 +151,8 @@ export type SessionDeps = {
   onBash?: (sid: string) => void;
   tilde: (p: string) => string;
   isDir: (abs: string) => boolean; // its folder is there (paths.ts isDir; the scripted SDK pretends its home's are)
+  // A new session's own folder inside `parent`, made when its first message starts the process (folders.ts makeDated).
+  newFolder?: (parent: string) => { abs: string } | { error: string };
   onTurnEnded?: (sid: string) => void;
   onWaiting?: (sid: string) => void;
   onCommands?: (sid: string, commands: SlashCommand[]) => void;
@@ -177,6 +180,9 @@ export class Session {
   gone = false; // its folder was checked and isn't there (R3.11)
   placeholder: boolean;
   choice: ModelChoice | null = null; // a placeholder's model and effort, stored once it has its id
+  private renamed = ''; // a placeholder's title from a rename, the custom title its first process writes
+  // a placeholder with no folder yet: the folder its own new folder is made in, with its first message ('' for none)
+  newFolderIn = '';
   readonly status: SessionStatus;
   readonly cards: Cards;
   private d: SessionDeps;
@@ -538,6 +544,40 @@ export class Session {
     this.d.publisher.setGone(this.id, gone);
   }
 
+  // A new session before its first message: the folder it will work in (absolute), or with `newFolder` the folder
+  // its own new folder will be made in. It can't change once the first message went.
+  chooseFolder(abs: string, newFolder = false): SendResult {
+    if (!this.placeholder || this.state !== 'idle' || this.proc) return { ok: false, error: 'This session\'s folder can\'t change after its first message.' };
+    this.cwd = newFolder ? '' : abs;
+    this.newFolderIn = newFolder ? abs : '';
+    this.d.transcripts.moveCwd(this.id, this.cwd);
+    this.setGone(false);
+    this.d.publisher.changed(this.id);
+    return { ok: true, sid: this.id };
+  }
+
+  // Rename: a custom title, which the written titles never replace. Before the first message it waits for the
+  // process, which writes it (Options.title); after, renameSession appends it to the session's file, and the
+  // transcript's custom-title record brings it to the pages.
+  async rename(title: string): Promise<SendResult> {
+    const t = title.trim().slice(0, 200);
+    if (!t) return { ok: false, error: 'A session needs a name.' };
+    if (this.placeholder) {
+      this.renamed = t;
+      seedTitle(this.d.store, this.id, t, this.d.now());
+      this.d.publisher.changed(this.id);
+      return { ok: true, sid: this.id };
+    }
+    if (!this.d.sdk.rename) return { ok: false, error: 'Plumie can\'t rename sessions here.' };
+    try {
+      await this.d.sdk.rename(this.id, t, this.cwd ? { dir: this.cwd } : undefined);
+    } catch {
+      this.d.log('session.renameFailed', { sid: this.id });
+      return { ok: false, error: 'Plumie couldn\'t rename this session.' };
+    }
+    return { ok: true, sid: this.id };
+  }
+
   // Its folder is gone: it goes on in `abs` as a fork (docs/Agent SDK.md, "Resume and fork in another
   // folder"). The process starts now, resuming it with forkSession in the new folder, and takes one context
   // line that starts no turn (the transcript shows "Continued in …"). Its system/init brings the fork's id,
@@ -577,6 +617,15 @@ export class Session {
   // Starts the process, or says why not: '' (starting), 'terminal' (a live terminal holds it at the
   // last check; one writer), else the error for the toast. `anyFolder`: startIdle's.
   private start(anyFolder = false): string {
+    // a new session asked for a folder of its own: made now, with its first message (`newFolderIn`)
+    if (!anyFolder && this.placeholder && !this.cwd && this.newFolderIn && this.d.newFolder) {
+      const made = this.d.newFolder(this.newFolderIn);
+      if ('error' in made) return made.error;
+      this.cwd = made.abs;
+      this.d.transcripts.moveCwd(this.id, made.abs);
+      this.d.publisher.changed(this.id);
+      this.d.log('session.newFolder', { sid: this.id });
+    }
     if (!anyFolder && (this.checkFolder() || !this.cwd)) {
       this.status.failed();
       this.d.log('session.noFolder', { sid: this.id });
@@ -667,6 +716,7 @@ export class Session {
       plan: facts?.permissionMode === 'plan',
       allowedTools: this.cards.rules(),
       mcpServers: this.d.tools?.(() => this.id),
+      ...(this.placeholder && this.renamed ? { title: this.renamed } : {}), // renamed before its first message
       ...(harness ? { plugin: harness.plugin, append: harness.append.text } : {}),
     };
   }

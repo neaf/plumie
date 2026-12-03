@@ -196,6 +196,14 @@ check('it sits after the step and before Claude\'s reply', await until(`(() => {
 await clickOn(c, `${LINE} [data-tr="raw"]`);
 check('its Details: the raw error', await until(`document.querySelector('${LINE} .raw')?.textContent === ${JSON.stringify(RAW)}`, 2000), JSON.stringify(await line()));
 await shot('turn-failed');
+// the chat's row while that connection waits on a sign-in, the turn over (P8.2): "Needs you, sign-in" with the red bars
+const rowWord = () => ev(`document.querySelector('.row[data-id="${M}"] .r-state')?.textContent.trim() ?? ''`);
+await until(`__plumie.cur().state.light !== 'green'`, 6000);
+const frame = await ev(`__plumie.mcpFrame('${M}')`);
+await ev(`__plumie.inject(${JSON.stringify({ ...frame, servers: frame.servers.map(s => s.name === 'calendar' ? { ...s, status: 'needs-auth' } : s) })})`);
+check('the row while calendar waits on a sign-in: "Needs you, sign-in" with the red bars', await until(`/^Needs you, sign-in, /.test(document.querySelector('.row[data-id="${M}"] .r-state')?.textContent.trim() ?? '') && !!document.querySelector('.row[data-id="${M}"] .r-side .bars')`, 4000), await rowWord());
+await ev(`__plumie.inject(${JSON.stringify(frame)})`);
+check('…and back to its turn\'s word once it no longer does', await until(`!/^Needs you/.test(document.querySelector('.row[data-id="${M}"] .r-state')?.textContent.trim() ?? '')`, 4000), await rowWord());
 await ev(`(() => { window.__copied = []; navigator.clipboard.write = async items => { for (const it of items) window.__copied.push(await (await it.getType('text/plain')).text()); }; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; return true; })()`);
 await clickOn(c, `${LINE} [data-tr="copy"]`);
 check('Copy what happened: "Copied" next to the button, the line stays', await until(`window.__copied.length === 1 && !!document.querySelector('${LINE} .copied')`, 4000) && !!(await line()), JSON.stringify(await ev('window.__copied')));

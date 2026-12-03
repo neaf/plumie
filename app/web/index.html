@@ -17,10 +17,11 @@
 <div class="app">
   <aside class="side" aria-label="Chats">
     <div class="side-head"><h1>Plumie</h1><span class="conn" id="conn" role="status" hidden>Reconnecting…</span><button class="btn new-chat" id="new" type="button" title="New chat (⌘N)">New chat</button></div>
+    <p class="new-why" id="new-why" hidden>New chat needs Claude Code, which isn't installed on this Mac.</p>
     <p class="mem-low" id="mem-low" role="status" hidden></p>
     <div class="side-scroll" id="groups"></div>
     <div class="side-past"><button class="btn quiet" id="past-chats" type="button" aria-pressed="false">Past chats</button></div>
-    <div class="side-foot"><span class="upd" id="upd" role="status" hidden>Update ready: restarts when idle</span><button class="theme-btn" id="theme" type="button" aria-label="Dark mode" title="Dark mode"><svg class="moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.3 10.2A5.7 5.7 0 0 1 5.8 2.7a5.7 5.7 0 1 0 7.5 7.5Z" fill="currentColor" fill-opacity=".3" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg><svg class="sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.9" fill="currentColor" fill-opacity=".3" stroke="currentColor" stroke-width="1.2"/><path d="M8 1.5v1.7M8 12.8v1.7M1.5 8h1.7M12.8 8h1.7M3.4 3.4l1.2 1.2M11.4 11.4l1.2 1.2M3.4 12.6l1.2-1.2M11.4 4.6l1.2-1.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button></div>
+    <div class="side-foot"><span class="upd" id="upd" role="status" hidden>Update ready: Plumie restarts once no chat is working</span><button class="btn quiet" id="help" type="button" aria-pressed="false">Help</button><button class="btn quiet" id="side-copy" type="button" data-tr="copy">Copy what happened</button><button class="theme-btn" id="theme" type="button" aria-label="Dark mode" title="Dark mode"><svg class="moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.3 10.2A5.7 5.7 0 0 1 5.8 2.7a5.7 5.7 0 1 0 7.5 7.5Z" fill="currentColor" fill-opacity=".3" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg><svg class="sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.9" fill="currentColor" fill-opacity=".3" stroke="currentColor" stroke-width="1.2"/><path d="M8 1.5v1.7M8 12.8v1.7M1.5 8h1.7M12.8 8h1.7M3.4 3.4l1.2 1.2M11.4 11.4l1.2 1.2M3.4 12.6l1.2-1.2M11.4 4.6l1.2-1.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button></div>
   </aside>
   <main class="conv" id="conv"></main>
 </div>

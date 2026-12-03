@@ -13,7 +13,7 @@
 import { request, act } from "./connection.js";
 import { esc, hhmm } from "./format.js";
 import { ind } from "./marks.js";
-import { store } from "./state.js";
+import { store, signInFor } from "./state.js";
 import { mcpOf, showMcp, connAction, failText } from "./mcp-panel.js";
 import { OFFICIAL } from "./official.js";
 import { copyWhatHappened, HINT } from "./diag-copy.js";
@@ -47,6 +47,10 @@ export function connLines(s, run) {
     const key = `${s.id}|${t.id}`;
     if (!trouble.asked.has(key)) { trouble.asked.add(key); request({ t: "mcp", sid: s.id }); } // the status now, once per failed step
     const r = rowFor(s, server); if (!r) continue;
+    /* the row reads "Needs you, sign-in" while a connection this chat's step needed waits on a sign-in (sidebar.js) */
+    const names = signInFor.get(s.id) || new Set();
+    if (r.status === "needs-auth") names.add(r.name); else names.delete(r.name);
+    if (names.size) signInFor.set(s.id, names); else signInFor.delete(s.id);
     const html = lineHTML(s, t, r, key);
     if (html) out.push([`conn:${t.id}`, html]);
   }
@@ -90,6 +94,10 @@ export function signedOutHTML(s) {
 /* ---------- Claude Code missing (P1.2) ---------- */
 export function applyClaude(m) {
   trouble.claude = m.found !== false;
+  /* New chat greyed, with its reason drawn under it, until Claude Code is found */
+  const nb = document.getElementById("new"), why = document.getElementById("new-why");
+  if (nb) { nb.disabled = !trouble.claude; nb.title = trouble.claude ? "New chat (⌘N)" : why.textContent; }
+  if (why) why.hidden = trouble.claude;
   let el = document.getElementById("claude-missing");
   if (trouble.claude) { el?.remove(); return; }
   if (el) { el.querySelector("[data-tr='check']").disabled = false; return; }
@@ -117,6 +125,8 @@ document.addEventListener("click", e => {
   connAction(sid, name, a);
 });
 const sessionOf = sid => store.sessions.get(sid);
+/* the sidebar footer's "Copy what happened" (P7.9): always drawn, the same log with no line of the page's own */
+document.getElementById("side-copy").title = HINT;
 const folderName = sid => folderOf(sessionOf(sid));
 /* main.js hands in the log's render, so this module stays below transcript.js */
 let redraw = () => {};

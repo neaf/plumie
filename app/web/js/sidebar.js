@@ -4,14 +4,15 @@
    `moveGroup` and `removeGroup` from a group's Edit, `moveToGroup` from the header's "Move to group…" (chat-head.js).
    Nothing here changes the layout itself, so a refused or unsent intent leaves the sidebar as the backend has it. */
 import { store, data, current, select, isEmptyChat } from "./state.js";
-import { esc, live, age } from "./format.js";
+import { esc, live } from "./format.js";
 import { act } from "./connection.js";
-import { ind, bgMarkKey, kindKey } from "./marks.js";
+import { ind } from "./marks.js";
 import { lineTweens } from "./tween.js";
-import { bgOf, bgState, scanGrace, mainTree } from "./rail.js";
-import { whoHTML } from "./runs.js";
+import { bgOf, bgState, scanGrace } from "./rail.js";
 import { nowish } from "./state.js";
+import { rowState } from "./row-state.js";
 import { hidePastChats } from "./past-chats.js";
+import { hideHelp } from "./help.js";
 
 /* the chats in sidebar order (⌘⇧[ ], keys.js; the chat after a closed one, main.js) */
 export let KEYS = [];
@@ -25,7 +26,6 @@ export function rowHTML(s) {
       ${st.word ? `<span class="r-state">${st.text}</span>` : ""}
       ${s.now && !empty ? `<span class="r-now" data-line="now">${esc(s.now)}</span>` : ""}
       ${s.gone ? `<span class="r-note">Folder moved or deleted</span>` : ""}
-      ${subLines(s)}
       ${(n => n ? `<span class="r-agent r-review" data-line="review"><i class="el"></i>${ind("review")} Ready for you: ${n} file${n === 1 ? "" : "s"}</span>` : "")(s.state.ready || 0)}
     </span>
     <span class="tg" aria-hidden="true"></span><span class="cap ct" aria-hidden="true"></span><span class="cap cb" aria-hidden="true"></span>
@@ -33,41 +33,10 @@ export function rowHTML(s) {
     <span class="r-side"${st.word ? ` title="${esc(st.word)}"` : ""}>${st.mark ? ind(st.mark) : ""}</span>
   </button>`;
 }
-/* The sub-lines: the panel's Main conversation tree, item for item (R4.2, R7.1, 2026-11-27, the user: "Render exactly
-   what we have inside the right panel. Even if there's 10 items, 3 levels deep, it's fine."). Each subagent, fork,
-   shell and monitor, yours and the refresh too, has its own line under what started it, one level deeper each, in the
-   panel's order, with its name and kind mark. No count lines, no cap. The tree is rail.js's (mainTree), the
-   session's scheduled tasks last, each its clock and its prompt (2026-11-30). */
-function subLines(s) {
-  const lines = (x, d) => [subLine(x, d), ...x.kids.flatMap(y => lines(y, d + 1))];
-  return mainTree(s).flatMap(x => lines(x, 0)).join("");
-}
-/* one sub-line: an item of the tree at its depth, its mark and its name only. No timer and no state word: the mark
-   carries the state, the pause mark for the refresh waiting for input, the still kind mark for one that waits and
-   for your run waiting for input, "Waiting for input" on hover (R8.2, 2026-12-01)
-   (2026-11-27, the user: "First subagent is saying waiting -> I know spinner is not moving. Let's remove all the times.") */
-function subLine(x, depth) {
-  const k = kindKey(x), at = depth ? ` style="--depth:${depth}"` : "";
-  const mark = x.cron ? ind("s_cron") : x.waits ? ind("pause") : x.waiting || x.input ? ind("s_" + k) : x.running ? ind("k_" + k) : `${ind(bgMarkKey(x))}${ind("s_" + k)}`;
-  return `<span class="r-agent kc-${k}${x.waits ? " waits" : ""}${x.input ? " input" : ""}" data-line="${x.cron ? "" : x.agent ? "a:" : "b:"}${esc(x.key)}"${x.input ? ` title="Waiting for input"` : x.detached ? ` title="Detached process"` : x.agent && x.agent.noReport ? ` title="Ended without a report"` : ""}${at}><i class="el"></i>${mark} <b class="kw">${whoHTML(x.who)}${esc(x.name)}</b></span>`;
-}
-/* A row's status in Plumie's words and marks (P8.1, P8.2), from the backend's state (status.ts sessionState), which
-   stays the one derivation: the row only names it. Working: any running turn (thinking, a command, tidying up, a
-   retry, no sign of progress; what it does stays on the chat's live line), the turning mark. Needs you: the two red
-   bars. Waiting for Claude: the turn is over and a helper or command still runs for it, the still green ring. Your
-   turn and Stopped: the grey square; Failed: the red one. Done shows only in Past chats (past-chats.js). An empty
-   chat has no word and an empty mark box (P1.1). The words that wait on you have how long; the moving ones none. */
-export function rowState(s) {
-  const st = s.state;
-  if (isEmptyChat(s)) return { word: "", text: "", mark: null, tone: "grey" };
-  const r = st.light === "red" ? { word: "Needs you", mark: "pause", tone: "red", age: true }
-    : st.light === "green" ? { word: "Working", mark: "work", tone: "green" }
-      : st.resting && st.word === "Waiting" ? { word: "Waiting for Claude", mark: "s_agent", tone: "grey" }
-        : st.status === "failed" ? { word: "Failed", mark: "failed", tone: "red", age: true }
-          : st.stopped ? { word: "Stopped", mark: "stopped", tone: "amber", age: true }
-            : { word: "Your turn", mark: "stopped", tone: "amber", age: true };
-  return { ...r, text: r.age ? `${esc(r.word)}, ${age(st.since)}` : esc(r.word) };
-}
+/* No sub-lines (Plumie P3.9, section 4 "Dropped": R4.2's background sub-lines): what runs in the background is the
+   chat's own background line, between its log and its box (bg-line.js). The row's word says whether it waits on
+   Claude ("Waiting for Claude") or on you. */
+export { rowState };
 
 /* a running command's timer, from its start (ms) */
 export const cmdTimer = c => live(new Date(c.since).toISOString(), nowish - c.since);
@@ -135,7 +104,7 @@ export function renderSide() {
   const el = document.getElementById("groups"), before = lineSnap(el); el.innerHTML = html;
   tweenLines(el, before);
   rendered.forEach(f => f(el));
-  el.querySelectorAll(".row").forEach(b => { b.onclick = () => { hidePastChats(); select(b.dataset.id); picked(); }; });
+  el.querySelectorAll(".row").forEach(b => { b.onclick = () => { hidePastChats(); hideHelp(); select(b.dataset.id); picked(); }; });
   const inp = document.getElementById("g-input");
   if (inp) {
     if (typed === null) { inp.focus(); inp.select(); } else { inp.value = typed; inp.focus(); } // a render while you type keeps what you typed
@@ -183,8 +152,8 @@ const lineSnap = sideTw.snap, tweenLines = sideTw.run;
 export function closeStops(s) {
   const n = k => bgOf(s).filter(b => !b.agentId && bgState(b) === "running" && b.kind === k).length; // a subagent's own stop with it
   const plural = (c, one, many) => c ? [`${c} ${c === 1 ? one : many}`] : [];
-  const work = [...(s.state.light !== "amber" ? ["Claude's turn"] : []), ...plural(agentsOfS(s).filter(a => !a.finished).length, "subagent", "subagents"),
-    ...plural(n("shell"), "shell", "shells"), ...plural(n("monitor"), "monitor", "monitors")];
+  const work = [...(s.state.light !== "amber" ? ["Claude's turn"] : []), ...plural(agentsOfS(s).filter(a => !a.finished).length, "helper", "helpers"),
+    ...plural(n("shell") + n("monitor"), "command in the background", "commands in the background")];
   if (!work.length) return "";
   return `${work.length > 1 ? `${work.slice(0, -1).join(", ")} and ${work.at(-1)}` : work[0]} will stop.`;
 }

@@ -5,12 +5,12 @@
    sends the output (`output` frames for Claude's shells and monitors, `term` frames for a run Plumie holds a
    pty for, publisher.ts); this module holds what the page has of it, per shell or monitor. Every run opens here
    (2026-11-26, runs.js): a `!` command of yours (state.js ownBg, R5.13), Claude's foreground Bash step
-   (state.js stepBg) with its result, and the credential refresh (state.js credsBg). Yours and the refresh are
-   a real terminal while they run (2026-11-27, the user: "It should behave more like normal terminal"): in
+   (state.js stepBg) with its result. Yours is
+   a real terminal while it runs (2026-11-27, the user: "It should behave more like normal terminal"): in
    insert mode (i, a, a click in it) every key goes to the program as typed, Ctrl-C too; one Esc goes to normal
    mode, where an Esc goes to the program as ESC. The box's place says which mode it is (runDockHTML). Claude's
    shells and monitors are read-only. Claude's command line has the grey `$` in the gutter. */
-import { store, cur, view, bgById, agentById, nowish, credsOf } from "./state.js";
+import { store, cur, view, bgById, agentById, agentName, nowish } from "./state.js";
 import { request, send } from "./connection.js";
 import { esc, lineHTML, markAt, live, took, hhmm } from "./format.js";
 import { ind } from "./marks.js";
@@ -101,7 +101,8 @@ export function loadEarlierOutput() {
 }
 
 const kb = n => n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
-const kindWord = b => b.own ? "Your shell command" : b.step ? "Shell in Claude's turn" : b.creds ? "Shell" : b.detached ? "Detached process" : b.kind === "monitor" ? (b.persistent ? "Monitor, until the session ends" : "Monitor") : "Background shell";
+/* what it is, in Plumie's words: a command, yours or Claude's, in its turn or in the background */
+const kindWord = b => b.own ? "Your command" : b.step ? "A command in Claude's turn" : b.detached ? "A command Claude left running" : b.kind === "monitor" ? (b.persistent ? "A command running in the background, until the chat closes" : "A command running in the background") : "A command running in the background";
 /* how it ended, as the panel words it (rail.js bgState): the word, its status mark */
 const ENDS = { done: ["Finished", "done"], failed: ["Failed", "failed"], stopped: ["Stopped", "stopped"], killed: ["Stopped", "stopped"], "timed out": ["Timed out", "timeout"], ended: ["Ended", "done"] };
 const endOf = st => ENDS[st] || ["Finished", "done"];
@@ -110,23 +111,22 @@ const msOf = (b, st) => (b.end ? new Date(b.end) : st === "timed out" ? new Date
 /* The title line of every view but the main conversation (R5.12, R7.2, 2026-11-26): "‹ <session title>", the
    one way back to Main conversation in the header, then the view's own title. It sits on the title's line, so
    the header keeps the main conversation's three lines (R5.1). */
-export const titleWithCrumb = (s, title, shown = title) => `<h2 class="c-title"><button class="link c-crumb" data-back title="Back to the main conversation">‹ ${esc(s.title)}</button><span class="c-name" title="${esc(title)}">${esc(shown)}</span></h2>`;
+export const titleWithCrumb = (s, title, shown = title) => `<h2 class="c-title"><button class="link c-crumb" data-back title="Back to the chat">‹ ${esc(s.title)}</button><span class="c-name" title="${esc(title)}">${esc(shown)}</span></h2>`;
 
 /* The header: its name, how it runs, and whose it is, on the lines a subagent's header uses (R5.1). */
 export function bgHeaderHTML(s, b, modelLabel) {
   const st = bgState(b), ms = msOf(b, st), owner = b.agentId && agentById(s, b.agentId);
   const now = st === "running" ? `${b.waiting ? (b.own ? "Waiting for input" : "Waits for input") : "Running"}, ${live(b.start, ms)}` : `${endOf(st)[0]}, ${took(ms)}`;
-  const back = `“${esc(s.title)}”`;
-  const whose = owner ? `of the subagent <button class="link" data-agent="${esc(owner.id)}" title="Open its transcript">${esc(owner.description)}</button> in ${back}` : `in ${back}`;
-  const f = b.creds ? credsOf(s.id) : null, n = f ? f.sids.length : 0;
-  const hears = b.own ? "Claude gets the command and its output when it ends." : b.creds ? `Plumie runs it for ${n === 1 ? "this session" : `the ${n} sessions`} in ${esc(b.creds)} when their sign-in expires.`
-    : b.detached ? `It outlived the Bash call that started it, so Claude isn't told when it ends. Process ${esc(b.pid)}${b.path ? `, output in ${esc(b.path)}` : ""}.`
-    : b.step ? (st === "running" ? "Claude waits for it." : "Claude read its result.") : b.kind === "monitor" ? "Claude hears each event." : "Claude hears when it ends.";
-  const title = b.own || b.creds ? b.command : b.description || b.command;
-  return `${titleWithCrumb(s, title, b.creds ? "Refresh credentials" : title)}
-        <p class="c-now">${now}. ${kindWord(b)}, started ${b.creds ? "by Plumie " : ""}${hhmm(b.start)}.</p>
-        <p class="c-meta">${hears} ${b.kind === "monitor" ? "Monitor" : "Shell"} ${whose}</p>
-      <div class="c-acts">${FIND_BTN}<button class="btn quiet model-btn" id="model-label" title="Change the model">${esc(modelLabel)}</button></div>`;
+  const back = `“<span class="theirs">${esc(s.title)}</span>”`; // the title is Claude's words (words.mjs skips them)
+  const whose = owner ? `Started by the helper <button class="link" data-agent="${esc(owner.id)}" title="Show its steps">${esc(agentName(owner))}</button> in ${back}.` : `In ${back}.`;
+  const hears = b.own ? "Claude gets the command and its output when it ends."
+    : b.detached ? `It kept running after Claude's step ended, so Claude isn't told when it ends.${b.path ? ` Its output goes to ${esc(String(b.path).split("/").pop())}.` : ""}`
+    : b.step ? (st === "running" ? "Claude waits for it." : "Claude read its result.") : b.kind === "monitor" ? "Claude hears each new line." : "Claude hears when it ends.";
+  const title = b.own ? b.command : b.description || b.command;
+  return `${titleWithCrumb(s, title)}
+        <p class="c-now">${now}. ${kindWord(b)}, started ${hhmm(b.start)}.</p>
+        <p class="c-meta">${hears} ${whose}</p>
+      <div class="c-acts">${FIND_BTN}<button class="btn quiet model-btn" id="model-label" title="Change the Claude version">${esc(modelLabel)}</button></div>`;
 }
 /* every view's header has Find (P3.10): the find bar over what the view shows, as ⌘F (find.js) */
 export const FIND_BTN = `<button class="btn quiet" type="button" data-find title="Find (⌘F)">Find</button>`;
@@ -136,12 +136,11 @@ export const FIND_BTN = `<button class="btn quiet" type="button" data-find title
 export function bgLogEntries(s, b, runView) {
   if (b.own) return ownLogEntries(s, b, runView);
   if (b.step) return stepLogEntries(s, b, runView);
-  if (b.creds) return credsLogEntries(s, b, runView);
   if (b.detached) return detachedLogEntries(s, b, runView);
   const o = outs.get(`${s.id}|${b.toolUseId}`), st = bgState(b), running = st === "running", out = [];
   if (o && o.from > 0) out.push(["earlier", `<p class="earlier"><button data-earlier>Show earlier output</button> (${b.kind === "monitor" ? `${+o.from} more events` : `${kb(o.from)} more`})</p>`]);
-  const lost = o && o.lost ? (o.lost === "gone" ? "Its output file is gone: macOS clears temporary files." : "The transcript names no output file for it.") : "";
-  const tool = b.kind === "monitor" ? "Monitor" : "Bash";
+  const lost = o && o.lost ? (o.lost === "gone" ? "Its output is gone: macOS clears temporary files." : "Claude didn't say where its output goes.") : "";
+  const tool = "Command";
   const run = runView({ input: b.command, out: null, stopped: false });
   const lostRow = lost ? `<div class="res"><span class="lcorner" aria-hidden="true"></span><span>${esc(lost)}</span></div>` : "";
   out.push(["run", `<div class="ln tool bg-run ${running ? "running" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${lineHTML(`<span class="name">${tool}</span>(`, esc(b.description || b.command.split("\n")[0]), ")")}</div>${PS}${run.replace(/<\/div>$/, `${lostRow}</div>`)}</div>`]);
@@ -152,12 +151,12 @@ export function bgLogEntries(s, b, runView) {
 
 /* The terminal's place in the log: an empty box term.js draws into, the same html each time so a redraw of the
    log keeps it (transcript.js patchChildren). `data-pty`: a run Plumie holds a pty for, which takes keys. */
-const termBox = b => `<div class="term-box${b.own || b.creds ? " pty" : ""}" data-term="${esc(b.toolUseId)}"></div>`;
-/* a run with a terminal that takes keys: yours or the refresh, while its pty runs */
-const ptyLive = b => !!b && !!(b.own || b.creds) && bgState(b) === "running" && termLive.get(b.toolUseId) !== false;
+const termBox = b => `<div class="term-box${b.own ? " pty" : ""}" data-term="${esc(b.toolUseId)}"></div>`;
+/* a run with a terminal that takes keys: yours, while its pty runs */
+const ptyLive = b => !!b && !!b.own && bgState(b) === "running" && termLive.get(b.toolUseId) !== false;
 
-/* Claude's command line: a grey `$` in the gutter under the step's dot, as the permission card shows a command */
-const PS = `<span class="g ps" aria-hidden="true">$</span>`;
+/* Claude's command line: an empty gutter under the step's dot (Plumie shows no `$`, the word table) */
+const PS = `<span class="g ps" aria-hidden="true"></span>`;
 /* the live line while it runs: Running; your run waiting for input quietly, with the still shell mark (R8.2,
    2026-12-01); the refresh's Waits for input in red with the pause mark of needs you */
 const liveRun = (b, extra = "") => b.waiting && b.own
@@ -182,29 +181,22 @@ function stepLogEntries(s, b, runView) {
   const note = !s.state.driven ? "" : t?.fg ? "Output shows when it finishes. Send to background, below, shows its output as it comes." : "Output shows when it finishes."; // the button shows only for a step that can go (composer.js bgSteps)
   const run = running ? `<div class="step-out"><div class="cmd">${esc(b.command)}</div>${note ? `<div class="res note"><span class="lcorner" aria-hidden="true"></span><span class="note">${esc(note)}</span></div>` : ""}</div>`
     : st === "failed" ? runView({ input: b.command, err: text }) : runView({ input: b.command, out: text });
-  const out = [["run", `<div class="ln tool bg-run ${running ? "running" : st === "failed" ? "failed" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${lineHTML(`<span class="name">Bash</span>(`, esc(b.description || b.command.split("\n")[0]), ")")}</div>${PS}${run}</div>`]];
+  const out = [["run", `<div class="ln tool bg-run ${running ? "running" : st === "failed" ? "failed" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${lineHTML(`<span class="name">Command</span>(`, esc(b.description || b.command.split("\n")[0]), ")")}</div>${PS}${run}</div>`]];
   out.push(running ? ["live", liveRun(b)] : ["end", endLine(b, st)]);
   return out;
-}
-
-/* the credential refresh: its lock in the gutter says Plumie started it, as `!` says you did; then its terminal */
-function credsLogEntries(s, b, runView) {
-  const run = runView({ input: b.command, out: null });
-  return [["run", `<div class="ln tool bg-run running"><span class="g"${markAt(b.start)}>${ind("creds")}</span><div><span class="name">Refresh credentials</span>${run}</div></div>`],
-    ["term", termBox(b)], ["live", liveRun(b)]];
 }
 
 /* A detached process (state.js detachedBg, 2026-11-30): its command with the grey `$`, then the file its stdout goes
    to in a read-only terminal (the backend's tail of it, growing while it runs), or where its output goes instead,
    then the live line or "Ended" (its exit code is never known). */
-const NO_FILE = { null: "Its output goes to /dev/null: there is nothing to show.", pipe: "Its output goes to a pipe, which Plumie can't read.",
-  tty: "Its output goes to a terminal, which Plumie can't read.", none: "It has no output open.", other: "Its output doesn't go to a file Plumie can read." };
+const NO_FILE = { null: "Its output is thrown away: there is nothing to show.", pipe: "Its output goes to another program, which Plumie can't read.",
+  tty: "Its output goes to a terminal, which Plumie can't read.", none: "It has no output.", other: "Its output doesn't go to a file Plumie can read." };
 function detachedLogEntries(s, b, runView) {
   const st = bgState(b), running = st === "running", out = [];
   const say = b.out === "file" ? "" : b.out ? NO_FILE[b.out] || NO_FILE.other : running ? "Looking for where its output goes…" : "Plumie didn't find where its output went.";
   const note = say ? `<div class="res note"><span class="lcorner" aria-hidden="true"></span><span class="note">${esc(say)}</span></div>` : "";
   const run = runView({ input: b.command, out: null, stopped: false });
-  out.push(["run", `<div class="ln tool bg-run ${running ? "running" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${lineHTML(`<span class="name">Detached</span>(`, esc(b.command.split("\n")[0]), ")")}</div>${PS}${run.replace(/<\/div>$/, `${note}</div>`)}</div>`]);
+  out.push(["run", `<div class="ln tool bg-run ${running ? "running" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${lineHTML(`<span class="name">Command</span>(`, esc(b.command.split("\n")[0]), ")")}</div>${PS}${run.replace(/<\/div>$/, `${note}</div>`)}</div>`]);
   if (b.out === "file") out.push(["term", termBox(b)]);
   out.push(running ? ["live", liveRun(b)] : ["end", endLine(b, st)]);
   return out;
@@ -241,8 +233,8 @@ function syncTerm(b) {
   const box = document.querySelector("#log .term-box");
   if (!box) { unmountTerm(); return; }
   const s = cur(), id = b.toolUseId, writable = ptyLive(b);
-  mountTerm(box, { id, writable, eol: !(b.own || b.creds),
+  mountTerm(box, { id, writable, eol: !b.own,
     onKeys: d => { if (s) send({ t: "termInput", sid: s.id, bg: id, data: d }); },
-    onSize: (cols, rows) => { if (s && (b.own || b.creds)) send({ t: "termSize", sid: s.id, bg: id, cols, rows }); } });
+    onSize: (cols, rows) => { if (s && b.own) send({ t: "termSize", sid: s.id, bg: id, cols, rows }); } });
 }
 document.addEventListener("click", e => { if (e.target.closest?.("[data-term-mode]") && !e.target.closest("button")) focusTerm(); });

@@ -87,7 +87,7 @@ await sleep(400);
 const sm = await ev(`JSON.stringify(__plumie.sent('setModel'))`);
 check('Enter sends setModel with the effort', /"model":"fixture-large","effort":"medium"/.test(sm), sm);
 check('the picker closed and the box is empty', (await box()) === null && (await val()) === '');
-check('header shows the model and effort', (await ev(`document.getElementById('model-label').textContent`)) === 'Fixture Large, medium effort', await ev(`document.getElementById('model-label').textContent`));
+check('header shows the Claude version and how hard it thinks', (await ev(`document.getElementById('model-label').textContent`)) === 'Claude version: Fixture Large, Thinking: Medium', await ev(`document.getElementById('model-label').textContent`));
 await sleep(1200);
 const st = JSON.parse(readFileSync(stateDir + '/state.json', 'utf8'));
 check('stored per session', JSON.stringify(st.models['11111111-0000-4000-8000-000000000001']) === '{"model":"fixture-large","effort":"medium"}', JSON.stringify(st.models));
@@ -105,7 +105,7 @@ await ev(`document.querySelectorAll('#slash .it')[0].dispatchEvent(new MouseEven
 await ev(`document.querySelector('#slash [aria-selected="true"] [data-eff="high"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
 await sleep(300);
 check('hover moves the effort row, a click on a level picks both', /"model":"default","effort":"high"/.test(await ev(`JSON.stringify(__plumie.sent('setModel').at(-1))`)), await ev(`JSON.stringify(__plumie.sent('setModel').at(-1))`));
-check('Default shows the CLI\'s current model', (await ev(`document.getElementById('model-label').textContent`)) === 'Default (Fixture Large), high effort', await ev(`document.getElementById('model-label').textContent`));
+check('Default shows the CLI\'s current model', (await ev(`document.getElementById('model-label').textContent`)) === 'Claude version: Default (Fixture Large), Thinking: High', await ev(`document.getElementById('model-label').textContent`));
 
 // a typed bare name of a bundled skill goes as its harness: form, not refused (FR-HAR-03, R5.16)
 await K.esc();

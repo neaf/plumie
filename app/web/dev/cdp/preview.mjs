@@ -72,7 +72,7 @@ await clickAt(row(SRC));
 check('a source file opens the preview', await until(`__plumie.preview().shown`));
 check('it asked for a preview, not open', await ev(`__plumie.sent().some(m => m.t === 'preview') && !__plumie.sent().some(m => m.t === 'open')`));
 const meta = await ev(`document.getElementById('pv-meta').textContent`);
-check('header: path, language and line count', (await ev(`document.getElementById('pv-path').textContent`)).endsWith('app/backend/src/open.ts') && /^TypeScript, \d+ lines, read-only$/.test(meta), meta);
+check('header: the file\'s name, then "Text, N lines, in <folder>" (P5.3), no path', (await ev(`document.getElementById('pv-path').textContent`)) === 'open.ts' && /^Text, \d+ lines, in src$/.test(meta), meta);
 const lines = fs.readFileSync(SRC, 'utf8').split('\n').length - 1;
 check('one row per line', (await ev(`document.querySelectorAll('#pv-lines .pl').length`)) === lines, String(lines));
 const colours = await ev(`[...new Set([...document.querySelectorAll('#pv-lines .tx span')].map(s => getComputedStyle(s).color))]`);

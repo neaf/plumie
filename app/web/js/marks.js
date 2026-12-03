@@ -51,7 +51,9 @@ export const ind = (k, size) => {
   const p = MARKS[k]; if (!p) throw new Error("no indicator " + k);
   return `<span class="ind ${p[0]}" role="img" aria-hidden="true"${size ? ` style="font-size:${size}px"` : ""}>${p[1]}</span>`;
 };
-export const KG = { sub: ["subagent"], fork: ["fork"], shell: ["shell"], mon: ["monitor"], cron: ["scheduled"] };
+/* each kind's word, Plumie's (the word table): a subagent or fork is a helper, a shell or monitor a command; the
+   mark's shape still tells them apart */
+export const KG = { sub: ["helper"], fork: ["helper"], shell: ["command"], mon: ["command"], cron: ["scheduled"] };
 /* kind tag: the still version of the kind's own mark plus its name (no person or eye glyphs) */
 export const kind = (k, glyphOnly) => `<span class="kind kd-${k}${glyphOnly ? " g" : ""}"${glyphOnly ? ` title="${KG[k][0]}" aria-label="${KG[k][0]}" role="img"` : ""}>${ind("s_" + k)}${glyphOnly ? "" : KG[k][0]}</span>`;
 

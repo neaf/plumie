@@ -261,12 +261,12 @@ const sideTree = () => ev(`(() => { const r = document.querySelector('#groups .r
 const same = (st) => st.side.length === st.panel.length && st.side.every((l, i) => l.key === st.panel[i].key && l.depth === st.panel[i].depth && l.name === st.panel[i].name);
 const bare = (st) => st.side.length > 0 && st.side.every((l) => l.text === l.name.replace(/\s+/g, ' ').trim());
 {
-  const st = await sideTree();
-  check("the sidebar's sub-lines are the panel's tree: each item on its own line, named, at its depth, in its order; no count line", same(st) && st.side.length === 4 && !st.grouped.length
-    && st.side.some((l) => l.name === 'Serve the demo' && l.depth === 0), JSON.stringify(st));
-  // the mark carries the state: a sub-line is its mark and its name, no timer and no word (R4.2, 2026-11-27, the user:
-  // "Let's remove all the times.")
-  check('a sub-line reads its name only: no timer, no state word', bare(st), JSON.stringify(st.side));
+  // Plumie P3.9: no sub-lines on the row; the chat's background line between the log and the box says what runs, in
+  // words, with each kind's moving mark, and the panel holds the tree
+  const st = await sideTree(), bl = await ev(`(() => { const l = document.querySelector('#bgline .bgline'); return l && { txt: l.querySelector('.txt').textContent, moving: l.getAnimations({ subtree: true }).filter(a => a.playState === 'running').length, above: !!(l.compareDocumentPosition(document.getElementById('msg')) & Node.DOCUMENT_POSITION_FOLLOWING) }; })()`);
+  check("no sub-lines on the row; the background line names what runs in words, its marks moving, above the box", st.side.length === 0 && st.panel.length === 4 && !st.grouped.length
+    && /^\d+ helpers? working, \d+ commands? running$/.test(bl?.txt || '') && bl.moving > 0 && bl.above, JSON.stringify([st, bl]));
+  void same; void bare;
 }
 check("the main transcript doesn't show them", await ev(`!/Resize the images|Watch the resize log|Optimise the images/.test(document.getElementById('log').textContent)`));
 // ---------- R7.2: a shell or monitor opens in the pane, as a subagent does ----------
@@ -283,7 +283,7 @@ await open('.rail .card[data-bg="toolu_rsh"]');
 await c.until(`${TERM}.includes('Serving!')`, 5000);
 let v = await view();
 check('a shell row opens its view in the pane, not in the panel: it alone is selected, nothing expands', v.view === 'toolu_rsh' && JSON.stringify(v.cur) === '["toolu_rsh"]' && !v.expanded, JSON.stringify(v));
-check('its header names it, says it runs and whose it is', v.title === 'Serve the demo' && /^Running, \d+.*\. Background shell, started /.test(v.now) && /^Claude hears when it ends\. Shell in “/.test(v.meta), JSON.stringify(v));
+check('its header names it, says it runs and whose it is', v.title === 'Serve the demo' && /^Running, \d+.*\. A command running in the background, started /.test(v.now) && /^Claude hears when it ends\. In “/.test(v.meta), JSON.stringify(v));
 check('its way back is the crumb at the start of the title line, as in a subagent view: "‹ <session title>"', /^‹ ./.test(v.crumb) && !v.metaBack, JSON.stringify(v));
 { const hShell = await head(); check('the shell view keeps the header shape of the main conversation (R5.1), but its group line', hMain.tops.length === hShell.tops.length + 1 && near(hMain.tops, hShell.tops) && near(hMain.hs, hShell.hs) && near(hMain.bases, hShell.bases), JSON.stringify({ hMain, hShell })); }
 check('its log is the command, then the whole output in its terminal (escape sequences drawn, not shown), then the moving running mark',
@@ -300,7 +300,7 @@ await shot('rail-shell-running');
 // a monitor of a subagent: its events
 await open('.rail .card[data-bg="toolu_bmon1"]');
 v = await view();
-check("a subagent's monitor opens with its events and names the subagent", v.view === 'toolu_bmon1' && v.title === 'Watch the resize log' && /^Claude hears each event\. Monitor of the subagent Build image thumbnails in “/.test(v.meta)
+check("a subagent's monitor opens with its events and names the subagent", v.view === 'toolu_bmon1' && v.title === 'Watch the resize log' && /^Claude hears each new line\. Started by the helper Build image thumbnails in “/.test(v.meta)
   && v.out === 'resized 12 of 48: hero.png, team.jpg\nresized 30 of 48\nskipped logo.svg (vector)' && v.live, JSON.stringify(v));
 { const p = await outPanel(c, "#log .term-box"); check("a monitor's events go in the same output panel", !!p && p.ok, JSON.stringify(p)); }
 // a finished shell from Past: its output, a carriage-returned line as it ended, how it ended
@@ -399,7 +399,7 @@ check("Main conversation's draft is back after the reload", (await ev(`document.
   // the fixture's shells come from its transcript, not from the scripted process, so the backend can't stop them
   // (scripted-sdk.ts stopTask knows its own tasks only): what is checked is what the page sends
   await open('.rail .card[data-bg="toolu_bmon1"]');
-  check("a running monitor's view has the row's Stop, titled for it", (await boxButtons(c)) === 'stop' && (await ev(`document.querySelector('.dock [data-box="stop"]').title`)) === 'Stop this monitor', JSON.stringify(await ev('__plumie.buttons()')));
+  check("a running monitor's view has the row's Stop, titled for it", (await boxButtons(c)) === 'stop' && (await ev(`document.querySelector('.dock [data-box="stop"]').title`)) === 'Stop this command', JSON.stringify(await ev('__plumie.buttons()')));
   await clickOn(c, '.dock [data-box="stop"]');
   check('its Stop sends stopTask for the monitor, the view stays', await c.until(`__plumie.sent('stopTask').length === 2`, 2000) && (await stopSent('stopTask')).at(-1)?.bg === 'toolu_bmon1' && (await ev('__plumie.view()')) === 'toolu_bmon1', JSON.stringify(await stopSent('stopTask')));
   await ev(`document.querySelector('[data-back-main]').click()`); await sleep(300);
@@ -497,11 +497,11 @@ const waitView = () => ev(`(() => { const card = document.querySelector('.rail .
     pastAgent: !!document.querySelector('.rail .pr[data-agent="${WA}"]'), pastShell: document.querySelector('.rail .pr[data-bg="toolu_dsh"]')?.innerHTML || '', side: row?.querySelector('.r-state')?.textContent || '', sub: row?.querySelector('[data-line="a:${WA}"]')?.textContent.trim() || '' }); })()`).then(JSON.parse);
 let w = await waitView();
 check('a subagent waiting on its own background work stays in the running part with the still kind mark and says so',
-  w.card && w.cardMoves === 0 && /^subagent, started .*, waiting on its background work$/.test(w.cardM) && !w.pastAgent, JSON.stringify(w));
+  w.card && w.cardMoves === 0 && /^helper, started .*, waiting on its background work$/.test(w.cardM) && !w.pastAgent, JSON.stringify(w));
 check('its own background shell runs under it, with the moving mark', w.shell && w.shellMoves > 0 && !w.pastShell, JSON.stringify(w));
 // motion means an agent is doing something: the main turn is over and background work runs, so the main mark is still;
 // the rail fixture's script has no writer, and with no answer the session is your turn (2026-11-30)
-check('Main conversation counts it, and the session is your turn with no moving mark, in the panel and the sidebar', w.main === '1 running in the background' && w.word === 'Your turn' && /^Your turn, /.test(w.side) && w.mainMoves === 0 && w.sideMoves === 0 && w.sub === 'Run the page bench', JSON.stringify(w));
+check('the chat card counts it, and the chat is your turn with no moving mark, in the panel and the sidebar, with no sub-line', w.main === '1 running in the background' && w.word === 'Your turn' && /^Your turn, /.test(w.side) && w.mainMoves === 0 && w.sideMoves === 0 && w.sub === '', JSON.stringify(w));
 check('no live line once the main turn is over, though its subagent and shell run', await ev(`!document.querySelector('#log .liveln')`), await ev(`document.querySelector('#log .liveln')?.textContent || ''`));
 await shot('rail-waiting');
 // its shell ends (notified in its own file), it reports: the subagent and its shell go to Past, the shell done, not stopped
@@ -558,8 +558,8 @@ await ev(`document.querySelector('[data-back]')?.click()`);
     const claude = document.querySelector('.rail .now .card[data-bg="toolu_dsh"], .rail .card.kc-shell:not([data-bg^="who-"]):not([data-bg^="creds:"])');
     return { run: one('who-run'), wait: one('who-wait'), soon: one('who-soon'), done: one('who-done'), instant: one('who-instant'), creds: one('creds:/tmp/fixture'), claude: claude ? { who: !!claude.querySelector('.who') } : 'none',
       pastClaude: [...document.querySelectorAll('.rail .past .pr[data-bg]')].filter(p => !/^(who-|creds:)/.test(p.dataset.bg)).map(p => !!p.querySelector('.who')) }; })()`);
-  check('your running ! run: its card with the pink ! before the command, "shell, started by you"', !!cards.run && cards.run.now && cards.run.who === '!' && /^rgb\((191, 57, 137|247, 120, 186)\)$/.test(cards.run.color) && cards.run.name === '!bin/rspec' && /^shell, started by you /.test(cards.run.m), JSON.stringify(cards.run));
-  check('your ! run waiting for input: quiet, the still shell mark, no red, no pause mark, "shell, waiting for input" (R8.2, 2026-12-01)', !!cards.wait && cards.wait.now && cards.wait.who === '!' && !cards.wait.waits && !cards.wait.pause && cards.wait.still && /^shell, waiting for input/.test(cards.wait.m), JSON.stringify(cards.wait));
+  check('your running ! run: its card with the pink ! before the command, "command, started by you"', !!cards.run && cards.run.now && cards.run.who === '!' && /^rgb\((191, 57, 137|247, 120, 186)\)$/.test(cards.run.color) && cards.run.name === '!bin/rspec' && /^command, started by you /.test(cards.run.m), JSON.stringify(cards.run));
+  check('your ! run waiting for input: quiet, the still shell mark, no red, no pause mark, "command, waiting for input" (R8.2, 2026-12-01)', !!cards.wait && cards.wait.now && cards.wait.who === '!' && !cards.wait.waits && !cards.wait.pause && cards.wait.still && /^command, waiting for input/.test(cards.wait.m), JSON.stringify(cards.wait));
   check('a run under 3 s old has no card yet', cards.soon === null, JSON.stringify(cards.soon));
   check('your ended run: its Past line with the !', !!cards.done && cards.done.past && cards.done.who === '!', JSON.stringify(cards.done));
   check('a run over at once (no cardAt) has no card and no Past line', cards.instant === null, JSON.stringify(cards.instant));
@@ -568,8 +568,8 @@ await ev(`document.querySelector('[data-back]')?.click()`);
   check('Main conversation counts only Claude\'s background work, not yours nor Plumie\'s', /^(Nothing|\d) /.test(await ev(`document.querySelector('.rail .main-row .m').textContent`)) && !/[2-9] running/.test(await ev(`document.querySelector('.rail .main-row .m').textContent`)), await ev(`document.querySelector('.rail .main-row .m').textContent`));
   check('the run under 3 s gets its card once due', await c.until(`!!document.querySelector('.rail .now [data-bg="who-soon"] .who')`, 5000));
   await ev(`__plumie.render('side')`);
-  const ws = await sideTree(), wl = (k) => ws.side.find((l) => l.key === k);
-  check('the sidebar shows your runs as the panel does: "!" and the command; no refresh', same(ws) && bare(ws) && !!wl('who-run') && wl('who-run').name === '!bin/rspec'
+  const ws = await sideTree(), wl = (k) => ws.panel.find((l) => l.key === k);
+  check('the panel shows your runs: "!" and the command; no refresh; no sub-line on the row (P3.9)', ws.side.length === 0 && !!wl('who-run') && wl('who-run').name === '!bin/rspec'
     && !wl('creds:/tmp/fixture') && !wl('who-instant'), JSON.stringify(ws));
   await shot('rail-who');
   if (process.env.PLUMIE_SHOTS) await shotTo(c, path.join(process.env.PLUMIE_SHOTS, `rail-who-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), await ev(`(() => { const r = document.querySelector('.rail').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: Math.min(r.height, 520), scale: 1 }; })()`));
@@ -588,14 +588,15 @@ await ev(`document.querySelector('[data-back]')?.click()`);
     bg('tr-b5', 'shell', 10, { description: 'Run the date tests', command: 'npm test -- dates', agentId: 'tr-a2' }), bg('tr-b6', 'monitor', 11, { description: 'Watch the test log', command: 'tail -f test.log', agentId: 'tr-a2' })];
   await ev(`__plumie.inject({ t: 'session', id: '${sid}', agents: ${JSON.stringify(agents)}, background: ${JSON.stringify(background)}, bangs: [] })`);
   await sleep(700);
-  const st = await sideTree(), mine = st.side.filter((l) => l.key.startsWith('tr-'));
+  // the panel's tree holds them (the row has no sub-lines since Plumie P3.9); the background line counts them
+  const st = await sideTree(), mine = st.panel.filter((l) => l.key.startsWith('tr-'));
   const want = [['tr-f1', 0, 'Draft the changelog'], ['tr-a1', 0, 'Audit the export columns'], ['tr-a2', 1, 'Check the date formats'], ['tr-a3', 2, 'Read the locale tables'], ['tr-b5', 2, 'Run the date tests'],
     ['tr-b6', 2, 'Watch the test log'], ['tr-b4', 1, 'Export a sample file'], ['tr-a4', 0, 'Record export columns docs'], ['tr-b1', 0, 'Serve the export preview'], ['tr-b2', 0, 'npm run watch:css'], ['tr-b3', 0, 'Tail the server log']];
   check('3 levels: a subagent under a subagent under a subagent, its own shell and monitor beside it', JSON.stringify(mine.map((l) => [l.key, l.depth, l.name])) === JSON.stringify(want), JSON.stringify(mine));
-  check('11 items: every one on its own line, no cap, the same as the panel', mine.length === 11 && same(st), JSON.stringify(st));
-  check('each shell and monitor named, by its description, else its command', ['tr-b1', 'tr-b2', 'tr-b3', 'tr-b4', 'tr-b5', 'tr-b6'].every((k) => st.side.find((l) => l.key === k)?.name === want.find((w) => w[0] === k)[2]), JSON.stringify(mine));
-  check('nothing grouped: no count line, no "N more"', !st.grouped.length && !(await ev(`!!document.querySelector('#groups .row[aria-current="true"] [data-line="bg"]')`)), JSON.stringify(st.grouped));
-  check('each line has its kind mark, moving while it runs', mine.every((l) => l.moving), JSON.stringify(mine.filter((l) => !l.moving)));
+  check('11 items: every one on its own line, no cap; the row has none', mine.length === 11 && st.side.length === 0, JSON.stringify(st));
+  check('each shell and monitor named, by its description, else its command', ['tr-b1', 'tr-b2', 'tr-b3', 'tr-b4', 'tr-b5', 'tr-b6'].every((k) => st.panel.find((l) => l.key === k)?.name === want.find((w) => w[0] === k)[2]), JSON.stringify(mine));
+  check('nothing grouped on the row: no count line, no "N more"', !st.grouped.length && !(await ev(`!!document.querySelector('#groups .row[aria-current="true"] [data-line="bg"]')`)), JSON.stringify(st.grouped));
+  check('the background line counts them in words: 5 helpers working, 6 commands running', await c.until(`document.querySelector('#bgline .txt')?.textContent === '5 helpers working, 6 commands running'`, 3000), await ev(`document.querySelector('#bgline .txt')?.textContent ?? 'no line'`));
   await shot('rail-side-tree');
 }
 c.print();

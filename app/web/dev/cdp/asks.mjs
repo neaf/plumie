@@ -267,10 +267,11 @@ check('a failed send: one red line, Send again and Copy what happened', await un
 check('a failed send: every pick and the note kept, no toast', (await ev(`document.querySelector('.qa-card .o[data-oi="1"]').classList.contains('on')`)) && (await ev(`document.getElementById('qa-note').value`)) === 'for the cousins abroad'
   && (await ev(`document.getElementById('toast').textContent`)) === '', await ev(`document.getElementById('toast').textContent`));
 await shot();
-await ev(`navigator.clipboard.writeText = t => { window.__copied = t; return Promise.resolve(); }`);
+await ev(`(() => { window.__copied = []; navigator.clipboard.write = async items => { for (const it of items) window.__copied.push(await (await it.getType('text/plain')).text()); }; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; return true; })()`);
 await clickOn(c, '#qa-copy');
-const copied = await ev('window.__copied');
-check('Copy what happened: a plain note of the failure, no chat text', /^Plumie: an answer to Claude wasn't sent\nWhen: .+\nAsk: questions \(AskUserQuestion\)\nWhat happened: .+/.test(copied || '') && !/cousins|A4/.test(copied), JSON.stringify(copied));
+await until(`window.__copied.length === 1`, 4000);
+const copied = await ev('window.__copied[0]');
+check('Copy what happened: the shared log, the failed send its last line, no chat text', /^Plumie \S+, Claude Code /.test(copied || '') && /answer to a question from Claude not sent\n  raw: .+\n$/.test(copied || '') && !/cousins|A4/.test(copied), JSON.stringify(copied));
 // Claude stops while the answer is on its way: the request goes before the backend's answer comes back
 await ev(`(() => { document.getElementById('qa-again').click(); __plumie.inject({ t: 'pending', sid: '${B}', cleared: 'f-1' }); })()`);
 check('Claude stopped first: the card says so, its answers read-only', await until(`/Claude stopped before your answer arrived/.test(document.querySelector('.qa-card .nd-err')?.textContent || '')`)

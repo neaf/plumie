@@ -5,6 +5,7 @@
 import { data, isEmptyChat, select, store } from "./state.js";
 import { act } from "./connection.js";
 import { want, hidePastChats } from "./past-chats.js";
+import { hideHelp } from "./help.js";
 import { chatsDir } from "./folder-list.js";
 
 let shown = () => {};
@@ -12,7 +13,8 @@ let shown = () => {};
 export function onNewChat(fn) { shown = fn; }
 
 export function newChat() {
-  hidePastChats();
+  if (document.getElementById("new").disabled) return; // greyed while Claude Code is missing (trouble.js, P1.2)
+  hidePastChats(); hideHelp();
   const empty = data.find(isEmptyChat);
   if (empty) { select(empty.id); shown(); return; }
   if (want.new) return; // asked already

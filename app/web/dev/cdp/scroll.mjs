@@ -66,7 +66,9 @@ const { ev, check } = c;
 const K = keyTable(c.key);
 const wait = (expr, ms = 6000) => c.until(expr, ms);
 // 520 px high (480 until the header's group line, Plumie P8.4): the log keeps the room a whole last block needs
-await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1100, height: 520, deviceScaleFactor: 1, mobile: false });
+// 560 high (520 until 2026-12-03): the chat's background line (Plumie P3.9) takes a line of the log, and a reply of
+// this fixture has to fit under the log's top with the last one at the end
+await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1100, height: 560, deviceScaleFactor: 1, mobile: false });
 
 // ---------- writing to X, as its CLI would, and knowing the backend has it ----------
 let n = 0;

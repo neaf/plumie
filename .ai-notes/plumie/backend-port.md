@@ -94,3 +94,11 @@ Asks:
 - The start_session Details show raw backend text.
 - The docs still say "Always allow".
 - The card's own "Copy what happened" text should use the shared events log (`events.ts`).
+
+## Done on the `sweep` branch (page and docs only, 2026-12-03)
+
+Done: Help and "Copy what happened" in the sidebar footer; New chat greyed with its reason while Claude Code is missing; rows read "Signed out" and "Needs you, sign-in"; "Looking in <connection>" on the live line and "looked in <connection>" on the step line; the asks card's Copy on the shared log; the sidebar's background sub-lines replaced by the chat's background line (with Hide and Show for the panel); the credential-refresh code and the ui-state `diffs` gone; the preview header "Text, N lines, in <folder>"; the docs' "Always allow" and keyboard modes marked replaced; the word sweep, with the `words` page check (principle 4).
+
+Still open, for the backend: P8.5 (Past chats lists only chats Plumie started) needs `listRecent` to filter, by Plumie's own open history in `state.json` or by the chats folder and the added folders; the page can't, since it lists the newest N the backend picked, its counts and search are the backend's, and it doesn't know the home folder behind `~/Plumie`. Backend sentences the page shows as they come (toasts, refusals, a failed step's error) still use the backend's words.
+
+Still open, page: the opened step list (after a click on a folded step line) and a step's expanded view keep the CLI's raw names (`Bash(…)`, `Read(…)`); the side panel stays beside the chat, the background line's Hide and Show toggle it, rather than the list in place that P3.9 draws.

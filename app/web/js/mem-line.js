@@ -10,5 +10,5 @@ export function renderMemLine() {
   el.hidden = !memory.low;
   if (!memory.low) { el.textContent = ""; return; }
   const big = memory.sid && store.sessions.get(memory.sid);
-  el.innerHTML = `Memory is low: sessions use ${esc(bytes(memory.total))}.${big && memory.bytes ? ` Largest: <span class="t">${esc(big.title)}</span>, ${esc(bytes(memory.bytes))}.` : ""}`;
+  el.innerHTML = `Memory is low: chats use ${esc(bytes(memory.total))}.${big && memory.bytes ? ` Largest: <span class="t">${esc(big.title)}</span>, ${esc(bytes(memory.bytes))}.` : ""}`;
 }

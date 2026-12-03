@@ -16,8 +16,8 @@ export const TOKEN = params.get("token") || "";
 /* the test hooks: open this subagent, expand the last diff (once each, main.js runHooks) */
 export const hooks = { agent: params.get("agent"), open: params.get("open") };
 
-const NOT_CONNECTED = "Not connected to the Plumie backend, so that wasn't done. Try again once it's back.";
-const LOST = "The connection to the Plumie backend dropped before it confirmed that. Check that it happened.";
+const NOT_CONNECTED = "Plumie is reconnecting, so that wasn't done. Try again once it's back.";
+const LOST = "Plumie lost its connection before it confirmed that. Check that it happened.";
 
 let ws = null, retryMs = 500, handlers = null, up = false, nextId = 0;
 let updating = false; // a daemon of another version answered: wait for one of this version, then reload

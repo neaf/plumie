@@ -335,6 +335,10 @@ details.step > summary::-webkit-details-marker { display: none; }
 
 /* the message box, the panel's last row: a card or status line above it, at the transcript's end */
 .dock { flex: none; padding: 0; overflow: visible; }
+/* the background line (Plumie P3.9): between the log and the box, one line of Plumie's words with each kind's mark */
+.bgline { display: flex; align-items: center; gap: 8px; padding: 5px 14.5px; background: var(--sub); border-top: 1px solid var(--line-2); font-size: 12px; line-height: 1.45; }
+.bgline .marks { display: inline-flex; gap: 4px; }
+.bgline .txt { flex: 1; min-width: 0; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dock-inner { max-width: none; }
 .dock-inner > :not(.composer) { border-top: 1px solid var(--line-2); margin-bottom: 23.5px; } /* then the gap the log's end has, then the box's line */
 /* a subagent, shell or monitor view has no message box (R5.12): the panel ends with the log; the row shows only
@@ -1122,6 +1126,23 @@ body { background: none; image-rendering: auto; }
 .side-foot .btn:hover { background: #FFFFFF; border-color: #FFFFFF; }
 .side-foot .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); box-shadow: none; }
 .side-foot .btn.quiet:hover { background: var(--frame-2); color: var(--frame-ink); }
+/* Help and Copy what happened at the foot's left (Plumie P8.6, P7.9), the look switch at its right */
+.side-foot #help { margin-left: -8px; }
+.side-foot #help, .side-foot #side-copy { padding-left: 8px; padding-right: 8px; }
+.side-foot #side-copy { margin-left: 2px; }
+.side-foot .theme-btn { margin-left: auto; }
+.side-foot .copied { margin-left: 6px; }
+/* New chat greyed while Claude Code is missing: the reason under it, always drawn (P1.2) */
+.new-why { margin: 0; padding: 0 12.5px 8px; font-size: 11px; line-height: 15px; color: var(--frame-ink-2); }
+.new-why[hidden] { display: none; }
+/* Help in the card's place (P8.6): what each button does, a heading per part, the control's name beside its line */
+.help-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.help-panel > .c-head { flex: none; border-bottom: 1px solid var(--line-2); }
+.help-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14.5px 18px; outline: none; }
+.help-body h3 { font-size: 13px; margin: 16px 0 6px; }
+.help-body dl { margin: 0; display: grid; grid-template-columns: minmax(150px, max-content) minmax(0, 62ch); column-gap: 18px; row-gap: 6px; font-size: 12.5px; line-height: 1.45; }
+.help-body dt { font-weight: 600; }
+.help-body dd { margin: 0; color: var(--ink-2); }
 
 /* =====================================================================================================
    Depth (2026-12-02, the user: "I like a little 3D but keep sharpness … We should make little highlights and 3D

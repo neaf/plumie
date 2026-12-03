@@ -1,5 +1,7 @@
 # Synopia requirements
 
+> **In Plumie:** this is the behaviour of Synopia, the app Plumie came from. Where it says Synopia and means the app itself, read Plumie. [plumie-requirements.md](plumie-requirements.md) wins wherever the two differ; the items it replaces are marked here, most of all keyboard modes (section 9) and "Always allow" (R6.5).
+
 Synopia is a desktop app for one person who runs several Claude Code sessions at the same time. It replaces "Claude in iTerm tabs" with one window that shows every open session at a glance, says which one needs the user, and lets the user chat in any of them.
 
 These requirements come from a day of prototyping against the user's real sessions (2026-11-23). The prototype in `prototype/app.html` is the UI reference: when a requirement and the prototype disagree on look, the prototype wins; when they disagree on behaviour, this document wins. Each section ends with what was tried and rejected, so it doesn't come back. [functional-requirements.md](functional-requirements.md) restates this behaviour as numbered FRs (FR-PLAT-01 and so on) with what is still open; [architecture.md](architecture.md) maps each FR to its modules.
@@ -274,6 +276,7 @@ The conversation pane is one panel from the title down (2026-11-25, prototype/co
   - Ctrl+J/K still switch sessions.
 - R6.5 Permission prompt: sessions keep the user's permission mode (`auto`), so a permission card appears only when `auto` would ask. A session in plan mode stays in plan mode. The card shows the exact command in a code block, the folder, and Claude's reason. Rows: "Allow once", "Always allow" (says exactly what is remembered and for how long) and "Deny" (type a reason in place, optional). Enter on "Allow once" or "Always allow" sends it (R6.4); Enter on "Deny" sends a deny, with the reason if one is typed.
   - An "Always allow" rule for this session lasts until the session closes. Closing it (R3.6) clears its rules, so reopening asks again (2026-11-24).
+  - **Replaced in Plumie:** the buttons are "Allow once", "Allow for this chat" and "Don't allow", each acting on one click, with Plumie's sentence first and "Claude's reason" after it; "Allow for this chat" is kept for this chat only and written to no settings file. See [plumie-requirements.md](plumie-requirements.md) P4.4 and decision 12. The same holds for the "Always allow" of R3.15 and section 15.
 - R6.6 Plan approval: the plan sits in the transcript as Claude's reply. The card holds only the decision: "Approve" or "Ask for changes" (typed in place). Enter on "Approve" sends it; Enter on "Ask for changes" opens its field (R6.4).
 - R6.7 Answers appear in the transcript as your turn ("Allow once", "Denied: …", "Changes: …").
 - R6.8 Detection: a session needs you while it has a pending `canUseTool` request: a question, a permission or a plan.
@@ -372,6 +375,8 @@ The conversation pane is one panel from the title down (2026-11-25, prototype/co
 - Storyboards: `prototype/status-storyboard.html` and `prototype/kind-storyboard.html`. The app's current choices override them where they differ.
 
 ## 9. Keyboard and modes
+
+> **Replaced in Plumie.** Plumie has no keyboard modes and no single-letter keys: every action is a labelled button, typing always goes to the message box, and only standard Mac keys exist, as extras (Esc stops Claude in one press, ⌘N, ⌘W, ⌘F). See [plumie-requirements.md](plumie-requirements.md), principles 1 to 3, "Standard Mac keys", P3.3, P3.5 and P3.15. R9.1, R9.2, R9.4 to R9.8 below are Synopia's only; R9.3 (⌘⇧[ ]) and R9.9 (⌘F) still hold.
 
 - R9.1 Vim-like modes:
   - Normal mode is the default:

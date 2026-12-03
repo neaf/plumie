@@ -2,7 +2,7 @@
    Claude Code CLI shows a conversation: prompts, Claude's text, tool steps and runs, subagent waves and
    reports, files changed, the turn's "Worked for" line, the live line, queued and held messages, `!`
    commands. renderLog patches the blocks by key, so open steps, diffs and folds stay as they are. */
-import { store, current, view, cur, isViewed, selectView, requestsOf, waitingOf, queuedOf, mounted, setMounted, nowish, agentsOf, agentById, agentMs, ownBg, bgById, keepOnly, folderName } from "./state.js";
+import { store, current, view, cur, isViewed, selectView, requestsOf, waitingOf, queuedOf, mounted, setMounted, nowish, agentsOf, agentById, agentName, agentMs, ownBg, bgById, keepOnly, folderName } from "./state.js";
 import { request, act } from "./connection.js";
 import * as ui from "./ui-state.js";
 import { openSteps } from "./ui-state.js";
@@ -27,6 +27,7 @@ import { ensureChat } from "./new-chat.js";
 import { headHTML, keepFields, onHeadChange } from "./chat-head.js";
 import { fitTables, watchTables } from "./table-fit.js";
 import { connLines, signedOutHTML } from "./trouble.js"; // plain errors (P1.3, P7.2): lines in the log
+import { mcpOf } from "./mcp-panel.js";
 
 /* ---------- conversation, rendered like the CLI ---------- */
 
@@ -40,7 +41,7 @@ const fgMark = t => isFg(t) && t.id !== onLive ? " data-fg" : "";
 /* a step a permission check denied with no card answer above it says who said no: auto mode, or you at a terminal */
 const deniedWord = t => t.state === "denied" && !t.answer ? (t.denied === "auto" ? "Blocked by auto mode" : "Denied") : "";
 /* a start_session step that started a session (R3.15): its result line links to it, as a subagent's name does */
-const startedHTML = t => `<span class="started">Started <button class="alink" data-session="${esc(t.session)}" title="Open this session">${esc(t.obj || "the new session")}</button></span>`;
+const startedHTML = t => `<span class="started">Started <button class="alink" data-session="${esc(t.session)}" title="Open this chat">${esc(t.obj || "the new chat")}</button></span>`;
 let showSession = () => {};
 export function onSession(fn) { showSession = fn; } // main.js: selects it, or opens it again
 /* Claude's Bash and Monitor steps, foreground and background, are steps like the others (R5.6, 2026-11-26, the
@@ -49,7 +50,7 @@ export function onSession(fn) { showSession = fn; } // main.js: selects it, or o
 const isShell = t => t.name === "Bash" || t.name === "Monitor";
 let rowOf = () => null; // the session the `!` rows are drawn for: its runs (set by itemsHTML)
 /* the source the viewer names for a step's images: a Read's file path, otherwise the step as its line reads */
-const imgFrom = t => t.name === "Read" && t.obj ? t.obj : `${toolName(t)}${t.obj ? `(${t.obj})` : ""}`;
+const imgFrom = t => t.name === "Read" && t.obj ? t.obj : `${connOf(t) ? t.verb : toolName(t)}${t.obj ? `(${t.obj})` : ""}`;
 
 /* ---------- a step, expanded (R5.6): its command or input, then its result under the drawn corner ----------
    The page has the result's first 20 lines (4 KB at most); "Show all" asks the server for the rest
@@ -138,26 +139,47 @@ export function applyToolOutput(m) {
 /* Steps fold into one line, a single step too ("1 Bash command", R5.6, 2026-11-26, the user's decision); a click lists
    them, each on its own line, which expands to its command and result. Every such line is one line (lineHTML). */
 function toolsHTML(run) {
-  const counts = {}; run.forEach(t => counts[t.verb] = (counts[t.verb] || 0) + 1);
-  const label = { Plan: n => `showed ${n} plans`, "Loaded tools": n => "loaded tools", Ran: n => `${n} Bash commands`, Read: n => `read ${n} files`, Edited: n => `edited ${n} files`, Wrote: n => `wrote ${n} files`,
-    Searched: n => `searched ${n} times`, Subagent: n => `started ${n} subagents`, Fetched: n => `fetched ${n} pages`, Skill: n => `used ${n} skills`, Watched: n => `started ${n} monitors`, "Start session": n => `started ${n} sessions` };
-  const one = { Plan: "showed a plan", "Loaded tools": "loaded tools", Ran: "1 Bash command", Read: "read 1 file", Edited: "edited 1 file", Wrote: "wrote 1 file", Searched: "searched once", Subagent: "started 1 subagent", Fetched: "fetched 1 page", Skill: "used 1 skill", Watched: "started 1 monitor", "Start session": "started 1 session" };
-  let text = Object.entries(counts).map(([v, n]) => n === 1 ? (one[v] || `used ${v} once`) : (label[v] || (n => `used ${v} ${n} times`))(n)).join(", ");
+  /* counted by Plumie's word for each step (stepKey): a connection's steps by its name, any step Plumie has no word
+     for as "did a step" (P9.4) */
+  const counts = {}; run.forEach(t => { const k = stepCount(t); counts[k] = (counts[k] || 0) + 1; });
+  const label = { Plan: n => `showed ${n} plans`, "Loaded tools": n => "got ready", Ran: n => `ran ${n} commands`, Read: n => `read ${n} files`, Edited: n => `edited ${n} files`, Wrote: n => `wrote ${n} files`,
+    Searched: n => `searched ${n} times`, "Searched the web": n => `searched the web ${n} times`, Subagent: n => `started ${n} helpers`, Fetched: n => `fetched ${n} pages`, Skill: n => `used ${n} actions`, Watched: n => `started ${n} commands in the background`, "Start session": n => `started ${n} chats` };
+  const one = { Plan: "showed a plan", "Loaded tools": "got ready", Ran: "ran a command", Read: "read 1 file", Edited: "edited 1 file", Wrote: "wrote 1 file", Searched: "searched once", "Searched the web": "searched the web", Subagent: "started a helper", Fetched: "fetched 1 page", Skill: "used an action", Watched: "started a command in the background", "Start session": "started a chat" };
+  const said = new Set(Object.values(SAID));
+  /* html: a connection's name is the user's own, in its span (words.mjs skips it) */
+  let text = Object.entries(counts).map(([v, n]) => v.startsWith(CONN) ? `looked in <span class="theirs">${esc(v.slice(CONN.length))}</span>${n === 1 ? "" : ` ${n} times`}`
+    : esc(said.has(v) ? `${v}${n === 1 ? "" : ` ${n} times`}` : n === 1 ? (one[v] || "did a step") : (label[v] || (n => `did ${n} steps`))(n))).join(", ");
   text = text.charAt(0).toUpperCase() + text.slice(1);
   const fails = run.filter(t => t.state === "failed").length, running = run.filter(t => t.state === "running").length;
   /* one step's dot reads its state, as the step's own. "done" adds no class: it is the day separator's (.done, its
      margin and grey), which made a single done step's line 3.5px taller and grey, so it jumped when a second step came
      (2026-11-27, the user: "Changing from 1 Bash command to 2 Bash commands changes the row height by a pixel or two") */
   const cls = run.length === 1 ? (run[0].state !== "done" ? esc(run[0].state) : "") : fails ? "failed" : "";
-  return `<div class="ln tool ${cls}"><span class="g"${markAt(run[0].ts)}>●</span><details class="fold"><summary${run.some(fgMark) ? " data-fg" : ""}>${lineHTML("", `<span class="name">${esc(text)}</span>`, `${fails ? ` <span style="color:var(--red)">${fails} failed</span>` : ""}${running ? ` <span style="color:var(--green)">${running} running</span>` : ""} <span class="hint">(click to expand)</span>`)}</summary>
+  return `<div class="ln tool ${cls}"><span class="g"${markAt(run[0].ts)}>●</span><details class="fold"><summary${run.some(fgMark) ? " data-fg" : ""}>${lineHTML("", `<span class="name">${text}</span>`, `${fails ? ` <span style="color:var(--red)">${fails} failed</span>` : ""}${running ? ` <span style="color:var(--green)">${running} running</span>` : ""} <span class="hint">(click to expand)</span>`)}</summary>
     <div class="body">${run.map(t => {
       const o = objOf(t), row = `<span class="lcorner" aria-hidden="true"></span>${lineHTML(`<span class="name" style="font-weight:400;color:inherit">${esc(toolName(t))}</span>${o ? "(" : ""}`, o, `${o ? ")" : ""}${editCounts(t)}${t.state === "failed" ? ", failed" : deniedWord(t) ? `, ${deniedWord(t).toLowerCase()}` : t.state === "stopped" ? ", stopped" : t.state === "running" ? ", running" : ""}${t.session ? `: ${startedHTML(t)}` : ""}`)}`, cls = `res ${t.state === "failed" ? "failed" : ""}`;
       return hasStep(t) ? `<details class="step"${stepOpen(t)}><summary class="${cls}"${fgMark(t)}>${row}</summary>${stepHTML(t)}</details>` : `<div class="${cls}"${fgMark(t)} data-item="${esc(t.id)}">${row}</div>`;
     }).join("")}</div></details>${thumbsHTML(run.flatMap(t => (t.imgs || []).map(m => ({ ...m, from: imgFrom(t) }))), current, view)}</div>`; // one row for the run's images (R5.12b)
 }
 
-/* a step's display name: the tool's Claude Code CLI name, as in the terminal; MCP tools read "server tool" */
-function toolName(t) { return t.name && !t.name.startsWith("mcp__") ? (t.name === "Task" ? "Agent" : t.name) : t.verb; }
+/* a step's display name in the opened list: the tool's Claude Code CLI name, as in the terminal, its raw form; a
+   connection's step names the connection ("Looked in calendar", Plumie P6.3) */
+function toolName(t) { const c = connOf(t); return c ? `Looked in ${c}` : t.name && !t.name.startsWith("mcp__") ? (t.name === "Task" ? "Agent" : t.name) : t.verb; }
+/* the connection a step looked in: its name as the chat's Connections list has it (mcp-panel.js), else the
+   step's name's part for it; null for any other step, and for Plumie's own tools (agent-tools.ts) */
+const CONN = "\u0001conn:";
+function connOf(t) {
+  const sv = /^mcp__(.+?)__/.exec(t?.name || "")?.[1]; if (!sv || sv === "plumie") return null;
+  const r = (mcpOf(current)?.servers || []).find(x => String(x.name).replace(/[^A-Za-z0-9_-]/g, "_") === sv);
+  return r ? r.name : sv.split("_").join(" ");
+}
+/* the words the folded line counts a step by (toolsHTML); the backend's own sentence verbs in Plumie's words */
+const KNOWN = new Set(["Plan", "Loaded tools", "Ran", "Read", "Edited", "Wrote", "Searched", "Searched the web", "Subagent", "Fetched", "Skill", "Watched", "Start session"]);
+const SAID = { "Asked you": "asked you", "Scheduled a check-in": "scheduled a check-in", "Checked a background task": "checked on a command in the background", "Messaged a subagent": "messaged a helper" };
+function stepCount(t) {
+  const c = connOf(t); if (c) return CONN + c;
+  return KNOWN.has(t.verb) ? t.verb : SAID[t.verb] ? SAID[t.verb] : "other";
+}
 /* a step's target, the part of its line in brackets. SendMessage names whom it went to (the subagent's name, from its id) and
    its summary, so it reads as a message to that subagent */
 function objOf(t) {
@@ -262,7 +284,7 @@ function waveHTML(tools, s) {
   // motion means it is doing something itself (2026-11-26): one waiting on its own background work is still
   const markOf = a => !a ? "done" : busy(a) && !a.waiting ? (a.fork ? "k_fork" : "k_sub") : a.review && !busy(a) ? "review" : (a.fork ? "s_fork" : "s_sub");
   // in a wave the name carries the b, b mark (R9); a single line carries it on the whole line
-  const nameOf = (t, a, mark = fgMark(t)) => a ? `<button class="alink"${mark} data-agent="${esc(a.id)}" data-item="${esc(t.id)}" title="Open this ${a.fork ? "fork" : "subagent"}'s transcript">${esc(a.description)}</button>` : `<span${mark} data-item="${esc(t.id)}">${esc(t.obj)}</span>`;
+  const nameOf = (t, a, mark = fgMark(t)) => a ? `<button class="alink"${mark} data-agent="${esc(a.id)}" data-item="${esc(t.id)}" title="Show this helper's steps">${esc(agentName(a))}</button>` : `<span${mark} data-item="${esc(t.id)}">${esc(t.obj)}</span>`;
   const time = a => a ? (busy(a) ? live(a.start, a.finished ? nowish - new Date(a.start) : agentMs(a)) : took(agentMs(a))) : "";
   if (rows.length === 1) {
     const { t, a } = rows[0];
@@ -270,9 +292,8 @@ function waveHTML(tools, s) {
   }
   // No duration bars (author, 2026-11-24): each row is its mark, its name and its time.
   const t0 = Math.min(...rows.map(r => r.a?.start ? +new Date(r.a.start) : Infinity));
-  const forks = rows.every(r => r.a?.fork);
   const parallel = rows.every(r => r.a) && Math.max(...rows.map(r => +new Date(r.a.start))) - t0 < 120000;
-  return `<div class="ln agent wave"><span class="g"></span><div><span class="name">${rows.length} ${forks ? "forks" : "subagents"}${parallel ? " in parallel" : ""}</span>
+  return `<div class="ln agent wave"><span class="g"></span><div><span class="name">${rows.length} helpers${parallel ? " at once" : ""}</span>
     <div class="wgrid">${rows.map(({ t, a }) => {
       return `${ind(markOf(a))}${nameOf(t, a)}<span class="adur">${time(a)}</span>`;
     }).join("")}</div></div></div>`;
@@ -344,13 +365,13 @@ export function itemsHTML(items, sessionBusy, s) {
     if (it.k === "moved") { out.push([it.id, `<div class="done retitle moved">Continued in <span class="t">${esc(folderName(it.cwd) || "another folder")}</span></div>`]); continue; }
     /* a subagent's "waiting on its own background work" notifications (2026-12-01): one quiet line with a count, and
        Claude's text-only replies to the repeats folded into it */
-    if (it.k === "waitnote") { const a = s && agentById(s, it.agent); out.push([it.id, `<div class="done retitle waitnote">${a ? esc(a.description) : "A subagent"} is waiting on its own background work${it.n > 1 ? `, ${it.n} times, last at ${hhmm(it.last)}` : ""}</div>`]); continue; }
+    if (it.k === "waitnote") { const a = s && agentById(s, it.agent); out.push([it.id, `<div class="done retitle waitnote">${a ? esc(agentName(a)) : "A helper"} is waiting on its own background work${it.n > 1 ? `, ${it.n} times, last at ${hhmm(it.last)}` : ""}</div>`]); continue; }
     /* f, f set the turn aside for your messages (R9.8, 2026-11-26): its live line, as it was, still and struck through */
     if (it.k === "aside") { out.push([it.id, asideHTML(it, s, items)]); continue; }
     if (it.k === "claude") out.push([it.id, `<div class="ln claude${it.aside ? " aside" : ""}"><span class="g"${markAt(it.ts)}>●</span><div class="md">${md(it.text, REPLY)}</div></div>`]);
     else if (it.k === "report") {
       const a = s && agentById(s, it.agent);
-      out.push([it.id, `<div class="ln agent"><span class="g"${markAt(it.ts)}>${a ? ind(a.review ? "review" : a.fork ? "s_fork" : "s_sub") : "●"}</span><details class="fold"><summary><span class="name">Report from ${a ? esc(a.description) : "a subagent"}</span>${a ? ` <span class="dim">${took(agentMs(a))}</span>` : ""} <span class="hint">(click to read)</span></summary><div class="body md">${md(it.text, REPLY)}</div>${a ? `<p><button class="alink" data-agent="${esc(a.id)}">Open its transcript</button></p>` : ""}</details></div>`]);
+      out.push([it.id, `<div class="ln agent"><span class="g"${markAt(it.ts)}>${a ? ind(a.review ? "review" : a.fork ? "s_fork" : "s_sub") : "●"}</span><details class="fold"><summary><span class="name">Report from a helper: ${a ? esc(agentName(a)) : ""}</span>${a ? ` <span class="dim">${took(agentMs(a))}</span>` : ""} <span class="hint">(click to read)</span></summary><div class="body md">${md(it.text, REPLY)}</div>${a ? `<p><button class="alink" data-agent="${esc(a.id)}">Show its steps</button></p>` : ""}</details></div>`]);
     } else if (it.k === "ask" && it.state === "pending" && (it.request || sessionBusy)) {
       flushFiles();
       out.push([`wait:${it.id}`, `<div class="ln waitln"><span class="g"${markAt(it.ts)}>${ind("pause")}</span><div><b>Waiting for you:</b> <span class="dim">${esc(it.wait || `${(it.qs || []).length === 1 ? "a question" : `${(it.qs || []).length} questions`} from Claude`)}</span></div></div>`]);
@@ -457,10 +478,20 @@ const liveStep = t => !!t && t.state === "running" && hasStep(t) && !isAgent(t);
    finished step. Background work (`bg`, a background subagent) is never the turn's step: the panel shows it. */
 const runningStep = items => { const last = [...(items || [])].reverse().find(x => x.k === "tool" && !x.bg); return last && last.state === "running" ? last : null; };
 /* the main conversation's step the live line names, when b, b could send it */
-const liveFg = s => { const t = s.state.light === "green" && !phaseText(s) ? runningStep(s.items) : null; return t && isFg(t) ? t.id : null; };
-/* what the live line names: a subagent or fork by the panel's kind tag and its name; any other tool by its
-   CLI name, Bash(…) */
-const liveName = (s, t) => { if (!isAgent(t)) { const o = objOf(t); return [`${esc(toolName(t))}${o ? "(" : ""}`, o, o ? ")" : ""]; } const a = agentByTool(s, t.toolUseId); return [`${kind(a?.fork ? "fork" : "sub")} `, esc(a ? a.description : t.obj || ""), ""]; };
+const liveFg = s => { const t = s.state.light === "green" && !phaseWord(s) && !phaseText(s) ? runningStep(s.items) : null; return t && isFg(t) ? t.id : null; };
+/* what the live line says a running step does, in Plumie's words (P3.4, P6.3): its word ("Reading", "Looking in")
+   and what it works on (a file by its name, a command by its description, a connection by its name); a helper by
+   the panel's kind tag and its name */
+const ING = { Read: "Reading", Edit: "Changing", MultiEdit: "Changing", Write: "Writing", NotebookEdit: "Changing", Grep: "Searching", Glob: "Searching",
+  WebFetch: "Reading a web page", WebSearch: "Searching the web", Bash: "Running", Skill: "Using an action", Monitor: "Starting a command in the background", ToolSearch: "Getting ready" };
+const FILE_STEP = new Set(["Read", "Edit", "MultiEdit", "Write", "NotebookEdit"]);
+const liveWord = t => connOf(t) ? "Looking in" : ING[t?.name] || null;
+const liveName = (s, t) => {
+  if (isAgent(t)) { const a = agentByTool(s, t.toolUseId); return [`${kind(a?.fork ? "fork" : "sub")} `, esc(a ? a.description : t.obj || ""), ""]; }
+  const c = connOf(t); if (c) return ["", `<span class="theirs">${esc(c)}</span>`, ""];
+  const o = String(t.obj || ""), shown = FILE_STEP.has(t.name) ? folderName(o) : t.name === "Bash" || ING[t.name] ? o : "";
+  return ["", esc(shown), ""];
+};
 /* MCP and web tools keep the arc while they run, with their timer on the line (R8.2, 2026-11-27): their time goes to a server */
 const isRemote = t => !!t && t.state === "running" && (t.name?.startsWith("mcp__") || t.name === "WebFetch" || t.name === "WebSearch");
 const stepTimer = t => { const at = new Date(t.since || t.ts); return isNaN(at) ? "" : ` ${live(at.toISOString(), nowish - at)}`; };
@@ -471,7 +502,7 @@ function liveLine(s, A) {
     const head = lineHTML(`<b>${esc(word)}</b>${pre || mid ? " " : ""}<span class="dim">${pre}</span>`, mid && `<span class="dim">${mid}</span>`, post && `<span class="dim">${post}</span>`); // one line (R5.6)
     /* a Bash step named here opens its shell view (R5.5, 2026-11-26), even while its own line folds and expands in
        place; a step with no view (a subagent's own Bash, any other tool) expands from here as from its line */
-    const opens = !A && !extra && t && isShell(t) && bgById(s, t.id) ? ` data-bg="${esc(t.id)}" title="Open its shell view"` : "";
+    const opens = !A && !extra && t && isShell(t) && bgById(s, t.id) ? ` data-bg="${esc(t.id)}" title="Show its output"` : "";
     const body = !extra && liveStep(t) && !opens ? `<details class="step live"${stepOpen(t)}><summary>${head}</summary>${stepHTML(t)}</details>` : `<div><span class="lh">${head}</span></div>`;
     return `<div class="ln liveln rule${cls}" data-state="${state}"${!A && !extra && t && t.id === onLive ? " data-fg" : ""}${opens}><span class="g"${markAt(t ? t.since || t.ts : A ? A.start : s.state.since)}>${ind(mark)}</span>${body}</div>`;
   };
@@ -482,31 +513,41 @@ function liveLine(s, A) {
   /* a command on your machine (R8.2, 2026-11-27): the moving shell mark and "Running Bash(…) 2m 14s", the word in the shell
      colour; a foreground subagent's own command names it: "Running Bash(Build the docs) 4s in Draft the release notes" */
   const c = s.state.command;
-  if (c && c.agent) return line("k_shell", null, "Running", `Bash(${esc(c.obj)}) ${live(new Date(c.since).toISOString(), nowish - c.since)} in ${esc(c.agent)}`, s.state.tone, " cmd");
+  if (c && c.agent) return line("k_shell", null, "Running", `${esc(c.obj)} ${live(new Date(c.since).toISOString(), nowish - c.since)}, in the helper ${esc(c.agent)}`, s.state.tone, " cmd");
   if (c) return line("k_shell", runningStep(s.items), "Running", "", s.state.tone, " cmd");
-  const t = runningStep(s.items);
-  return line(s.state.mark, t, s.state.word, phaseText(s) || (t ? "" : modelText(s.state)));
+  /* a phase of the turn (tidying up, trying again, no sign of progress) or a waiting message names no step */
+  const t = runningStep(s.items), phase = phaseWord(s), extra = phaseText(s);
+  if (phase || extra) return line(s.state.mark, null, phase || "Thinking", extra);
+  return line(s.state.mark, t, (t && liveWord(t)) || "Thinking", t ? "" : modelText(s.state));
 }
-/* what the model does, after "Thinking", while no step of the turn runs (status.ts Phase, R5.5, 2026-11-27,
+/* what Claude does, after "Thinking", while no step of the turn runs (status.ts Phase, R5.5, 2026-11-27,
    prototype/storyboards/working-vs-running-storyboard.html scenario 2). Its thinking needs no words: the word says it. */
 function modelText(st) {
   const d = st.status === "busy" ? st.detail : {};
-  if (d.phase === "model") return "waiting for the model";
+  if (d.phase === "model") return "waiting for Claude";
   if (d.phase === "reply") return "writing the reply";
-  if (d.phase === "step" && d.tool) { const n = toolName({ name: d.tool, verb: d.verb }); return `writing ${esc(n)}${d.obj ? `(${esc(d.obj)})` : ""}`; }
+  if (d.phase === "step" && d.tool) return "getting the next step ready";
   return "";
 }
-/* what the state means, after its word (status.ts: the source of each) */
+/* the live line's word for a phase of the turn, in Plumie's words (the word table, P3.17, P7.4, P7.5); null while
+   Claude just works */
+function phaseWord(s) {
+  const st = s.state.status, r = s.state.detail?.retry;
+  if (st === "compacting") return "Tidying up a long chat";
+  if (st === "retrying") return `Trying again${r?.attempt ? ` (${r.attempt}${r.max ? ` of ${r.max}` : ""})` : ""}`;
+  if (st === "refreshing") return "Waiting for the sign-in";
+  if (st === "stale") return "No sign of progress";
+  return null;
+}
+/* what the phase means, after its word (status.ts: the source of each) */
 function phaseText(s) {
   const st = s.state.status, d = s.state.detail;
-  if (st === "compacting") return "Summing up the conversation to free space";
-  if (st === "retrying") return d.retry ? `${d.retry.text ? `${esc(d.retry.text)} · ` : ""}retrying ${until(d.retry.at)}` : "Retrying by itself";
-  if (st === "refreshing") return "Running the refresh command";
-  if (st === "stale") return `Nothing for ${age(s.state.since)}; the session may be gone`;
+  if (st === "stale") return `for ${age(s.state.since)}`;
+  if (st === "retrying") return d.retry ? `${until(d.retry.at)}${d.retry.text ? ` · ${esc(d.retry.text)}` : ""}` : "";
   if (st === "busy" && d.queued && !queuedOf(s).length) return queuedText(d.queued); // shown as themselves above
   return "";
 }
-const queuedText = n => `${n === 1 ? "Your message is" : `${esc(n)} messages are`} queued and ${n === 1 ? "goes" : "go"} to Claude at its next step`;
+const queuedText = n => `Claude reads ${n === 1 ? "your message" : `your ${esc(n)} messages`} at its next step`;
 /* ---------- the session view: one panel (header, log, queue, the box as its last row), and the rail ---------- */
 export const conv = document.getElementById("conv");
 /* Builds the view's frame when the session or the subagent changed (the composer is made here, once
@@ -533,7 +574,7 @@ export function renderConv() {
     <div class="thread panel">
     <header class="c-head"></header>
     <div class="log" id="log"><div class="log-inner"></div></div>
-    <div class="dock${view ? (typesTo(shownBg()) ? " runbox" : " nobox") : ""}">${view ? "" : `<div class="dock-own" id="dock-own"></div>`}<div class="dock-inner">${view
+    <div class="dock${view ? (typesTo(shownBg()) ? " runbox" : " nobox") : ""}">${view ? "" : `<div class="bgline-slot" id="bgline"></div><div class="dock-own" id="dock-own"></div>`}<div class="dock-inner">${view
       /* a subagent, shell or monitor view has no message box (R5.12): the dock shows only the prompt of a key
          that acts on the session (Esc, Esc; x, x), on the box's line. A run you or Plumie started has, while it
          runs, a `!` band in the box's place that types into it (bg-view.js runDockHTML, 2026-11-26). */
@@ -558,14 +599,14 @@ export function renderHeader() {
   const head = conv.querySelector(".c-head");
   keepFields(head, () => { head.innerHTML = B ? bgHeaderHTML(s, B, modelName()) // a shell or monitor (bg-view.js)
     : A
-    ? `${titleWithCrumb(s, A.description)}
-        <p class="c-now">${A.finished ? `${A.stopped ? "Stopped" : "Finished"}, ${took(agentMs(A))}` : `Running, ${live(A.start, agentMs(A))}`}. ${esc(agentType(A))}${A.model ? `, model ${esc(A.model)}` : ""}${A.fork ? ", started with a copy of the session's context" : ""}</p>
-        <p class="c-meta">Subagent of “${esc(s.title)}”. Its report goes back to that session.</p>
-      <div class="c-acts">${FIND_BTN}<button class="btn quiet model-btn" id="model-label" title="Change the model">${esc(modelName())}</button></div>`
+    ? `${titleWithCrumb(s, agentName(A))}
+        <p class="c-now">${A.finished ? `${A.stopped ? "Stopped" : "Finished"}, ${took(agentMs(A))}` : `Working, ${live(A.start, agentMs(A))}`}. A helper${A.type && !A.fork ? ` (${esc(agentType(A))})` : ""}${A.model ? `, Claude version ${esc(A.model)}` : ""}${A.fork ? ", started with all of this chat so far" : ""}</p>
+        <p class="c-meta">Helper in “<span class="theirs">${esc(s.title)}</span>”. Its report goes back to that chat.</p>
+      <div class="c-acts">${FIND_BTN}<button class="btn quiet model-btn" id="model-label" title="Change the Claude version">${esc(modelName())}</button></div>`
     /* the main conversation (chat-head.js: Rename, the Works in and group lines, Move to group…, the Connections slot) */
     : headHTML(s, {
-      findBtn: FIND_BTN, modelBtn: `<button class="btn quiet model-btn" id="model-label" title="Change the model">${esc(modelName())}</button>`,
-      nowLine: `<p class="c-now"${s.now ? ` title="${esc(s.now)}"` : ""}>${isEmpty(s) || !s.now ? "&nbsp;" : `Now: ${esc(s.now)}`}</p>`,
+      findBtn: FIND_BTN, modelBtn: `<button class="btn quiet model-btn" id="model-label" title="Change the Claude version">${esc(modelName())}</button>`,
+      nowLine: `<p class="c-now" data-now${s.now ? ` title="${esc(s.now)}"` : ""}>${isEmpty(s) || !s.now ? "&nbsp;" : `Now: ${esc(s.now)}`}</p>`,
     }); });
   /* the subagent view's composer still sends to the main conversation, so it names the session */
   paintBash(s); // the placeholder: the message's, or bash mode's (composer.js)

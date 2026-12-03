@@ -14,7 +14,7 @@ export const imageUrl = (sid, agent, ref) => `/api/image?token=${encodeURICompon
 export function thumbHTML(src, w, h, label, from = "") {
   const [iw, ih] = imageSizes.get(src) || [w, h];
   const sized = iw > 0 && ih > 0, size = sized ? ` style="--iw:${+iw};--ih:${+ih}"` : "";
-  if (failedImages.has(src)) return `<span class="thumb gone${sized ? " sized" : ""}"${size} title="The image is no longer in the transcript file">Image gone</span>`;
+  if (failedImages.has(src)) return `<span class="thumb gone${sized ? " sized" : ""}"${size} title="The image is no longer in this chat's record">Image gone</span>`;
   /* 2026-11-30: the backend's thumbnail of a transcript image, scaled to 240 px high (thumbs.ts), not the image a web
      view decodes at full size (16 MB for a Retina page shot); the viewer opens the image itself. Only a sized one:
      one of unknown size takes its shape from the image it loads (sizeThumb). A sized one loads when it nears the

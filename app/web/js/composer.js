@@ -1,7 +1,7 @@
 /* Composer: the message box, pasted images, the Actions list and the model picker (split from prototype/app.html),
    bash mode, the box's row of buttons and its one question (Close chat), and the terminal-held line. mountComposer runs once per
    session view (transcript.js renderConv), so data never resets what you type. */
-import { store, cur, current, view, mounted, queuedOf, requestsOf } from "./state.js";
+import { store, cur, current, view, mounted, queuedOf, requestsOf, folderName } from "./state.js";
 import { act } from "./connection.js";
 import { esc, modelLabel } from "./format.js";
 import { thumbHTML } from "./images.js";
@@ -18,7 +18,7 @@ import { canStop, stopRun } from "./runs.js";
 export const attachments = [];
 const newUuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 const conv = () => document.getElementById("conv");
-const KEPT = "Not connected to the Plumie backend. Your message is still in the box.";
+const KEPT = "Plumie is reconnecting. Your message is still in the box.";
 
 /* ---------- slash commands and /model, from the menu of the session's folder (the backend leaves out internal ones, sdk.ts) ---------- */
 const MENU = () => store.menu[cur()?.cwd ?? ""] || { models: [], commands: [] };
@@ -30,7 +30,8 @@ export const modelName = () => {
   const cm = (m?.description || "").match(/currently ([^()]+)/);
   // no menu row yet (a folder's first launch): a name from the id (format.js)
   const name = !m ? modelLabel(s?.model) : m.value === "default" && cm ? `Default (${cm[1].trim()})` : m.name;
-  return s?.effort ? `${name}, ${s.effort} effort` : name;
+  /* "Claude version: Opus, Thinking: High" (Plumie P3.16, the word table) */
+  return `Claude version: ${name}${s?.effort ? `, Thinking: ${s.effort.charAt(0).toUpperCase()}${s.effort.slice(1)}` : ""}`;
 };
 /* the commands by name, then the one matcher (fuzzy.js, R3.14): ties keep that order */
 /* Plumie's own commands (R5.15, R5.17): Plumie runs them, the message goes nowhere; a session's row of the same name gives way */
@@ -82,7 +83,7 @@ function attachMenu(ta, onModel) {
   const rows = () => box.querySelector(".rows");
   const draw = () => {
     const r = rows(); if (!r) return;
-    if (!items.length) { r.innerHTML = `<div class="empty">${mode === "model" ? "No models to choose from yet" : "No matching action"}</div>`; return; }
+    if (!items.length) { r.innerHTML = `<div class="empty">${mode === "model" ? "No Claude versions to choose from yet" : "No matching action"}</div>`; return; }
     r.innerHTML = items.slice(0, 40).map((it, i) => mode === "model"
       ? `<div class="it" role="option" data-i="${i}" aria-selected="${i === sel}"><span class="n">${it.value === modelValue() ? "❯ " : "  "}${marked(it.name, ats[i])}</span><span class="d">${esc(it.description || "")}</span>${i === sel && (it.effort || []).length ? effortRow(it) : ""}</div>`
       : `<div class="it" role="option" data-i="${i}" aria-selected="${i === sel}"><span class="n">${marked(it.name, ats[i])}${it.hint ? ` <span class="h">${esc(it.hint)}</span>` : ""}</span><span class="d">${esc(it.description)}</span></div>`).join("");
@@ -97,7 +98,7 @@ function attachMenu(ta, onModel) {
   };
   /* the effort levels of the selected model, a second row of choices; the chosen one is boxed */
   const effortFor = m => { const s = cur(), lv = m?.effort || []; return s?.effort && lv.includes(s.effort) ? s.effort : null; };
-  const effortRow = m => `<span class="eff" role="radiogroup" aria-label="Effort"><span class="eff-l">Effort</span>${m.effort.map(l =>
+  const effortRow = m => `<span class="eff" role="radiogroup" aria-label="Thinking"><span class="eff-l">Thinking</span>${m.effort.map(l =>
     `<span class="eff-o" role="radio" data-eff="${esc(l)}" aria-checked="${l === eff}">${esc(l)}</span>`).join("")}</span>`;
   /* the list's frame: its head (the find field or the title) and Close, then its rows */
   const frame = head => {
@@ -261,7 +262,7 @@ export const prompt = () => ask?.kind || null;
 /* a running turn, or one waiting on a card; never for a session another process runs. Your `!` command keeps
    running: it stops in its shell view (2026-11-26) */
 const canInterrupt = s => Boolean(s) && s.state.driven && !termPid(s) && (s.state.light === "green" || s.state.light === "red" && s.state.status === "waiting");
-/* the run whose shell view is shown and that its Stop stops (runs.js canStop): your `!` command, the refresh, a
+/* the run whose shell view is shown and that its Stop stops (runs.js canStop): your `!` command, a
    detached process, or Claude's background shell or monitor in a session Plumie drives. Claude's foreground step
    is the turn: its view's Stop stops the turn. */
 const stoppable = s => { const b = shownBg(); return b && canStop(s, b) ? b : null; };
@@ -363,7 +364,7 @@ export function syncActs() {
     const b = s && stoppable(s), step = Boolean(shownBg()?.step) && canInterrupt(s);
     show("bg", bgSteps(s).length > 0);
     const stop = show("stop", Boolean(b || step));
-    stop.title = b ? `Stop this ${b.own || b.creds ? "command" : b.detached ? "process" : b.kind === "monitor" ? "monitor" : "shell"}` : "Stop Claude (Esc)";
+    stop.title = b ? "Stop this command" : "Stop Claude (Esc)";
   }
   box.classList.toggle("has-acts", Boolean(row.querySelector("button:not([hidden])")));
 }
@@ -393,7 +394,7 @@ export function restoreTexts(sid, texts, images = []) {
   // the backend's restore carries a queued message's images as base64 (protocol.js): back into pasted-image form
   const atts = (images || []).map(im => { const url = `data:${im.mediaType};base64,${im.data}`; return { id: ui.newId(), n: im.n, mediaType: im.mediaType, url, data: url }; });
   giveBack(sid, texts, atts);
-  toast(texts.length === 1 ? "Your queued message is back in the message box." : `Your ${texts.length} queued messages are back in the message box.`);
+  toast(texts.length === 1 ? "Your waiting message is back in the message box." : `Your ${texts.length} waiting messages are back in the message box.`);
 }
 function takeReturned(sid) {
   const r = returned.get(sid), ta = document.getElementById("msg");
@@ -555,10 +556,10 @@ export function paintBash(s) {
   const on = Boolean(ta.dataset.bash);
   box.classList.toggle("bash", on);
   box.querySelector(":scope > .g").textContent = on ? "!" : "❯";
-  ta.setAttribute("aria-label", on ? "Shell command" : "Message");
+  ta.setAttribute("aria-label", on ? "Command" : "Message");
   /* while messages wait for the turn (R5.5) the empty box says how many; the queue above the box shows which */
   const waiting = queuedOf(s).length;
-  ta.placeholder = on ? `Run a shell command in ${s.cwd}` : waiting ? `${waiting} waiting for Claude's next step` : "Ask Claude…";
+  ta.placeholder = on ? `Run a command in ${folderName(s.cwd)}` : waiting ? `${waiting} waiting for Claude's next step` : "Ask Claude…";
   syncActs();
 }
 function mountBash(s, ta) {
@@ -579,7 +580,7 @@ function runBang(s, ta) {
   const cmd = ta.value; if (!cmd.trim()) return;
   if (cur()?.bang?.running) { toast("A shell command is still running in this session. Wait for it, or stop it in its shell view."); return; }
   const done = ok => { if (!ok) giveBack(s.id, ["!" + cmd]); };
-  if (!act({ t: "bang", sid: s.id, command: cmd, uuid: newUuid() }, { done, refused: "Not connected to the Plumie backend. Your command is still in the box." })) return;
+  if (!act({ t: "bang", sid: s.id, command: cmd, uuid: newUuid() }, { done, refused: "Plumie is reconnecting. Your command is still in the box." })) return;
   ta.value = ""; ta.style.height = "auto"; setBash(ta, false);
   ui.flush();
 }
@@ -612,7 +613,7 @@ export function syncTakeover() {
     } else if (w.seen) takeoverWait = null; // it didn't: the text stays, and the toast said why
   }
   const line = box.querySelector(".term-line"), mark = box.querySelector(".term-wait");
-  if (line) line.textContent = pid ? `Open in a terminal (pid ${pid}). Type there, or send here to bring it back.` : "";
+  if (line) line.textContent = pid ? "This chat is open in Terminal. Type there, or send here to bring it back." : "";
   if (mark) mark.textContent = d.takeover === "taking" ? "Bringing it back from the terminal…" : d.takeover || takeoverWait?.sid === s.id ? "Waiting for the terminal to finish…" : "";
   box.classList.toggle("held", Boolean(pid));
   if (ta.dataset.bash && !bashOk(s)) paintBash(s); // no bash mode in a session a terminal holds

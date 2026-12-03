@@ -2,7 +2,7 @@
    Claude Code CLI shows a conversation: prompts, Claude's text, tool steps and runs, subagent waves and
    reports, files changed, the turn's "Worked for" line, the live line, queued and held messages, `!`
    commands. renderLog patches the blocks by key, so open steps, diffs and folds stay as they are. */
-import { store, current, view, cur, isViewed, selectView, requestsOf, waitingOf, queuedOf, mounted, setMounted, nowish, agentsOf, agentById, agentMs, ownBg, bgById, keepOnly } from "./state.js";
+import { store, current, view, cur, isViewed, selectView, requestsOf, waitingOf, queuedOf, mounted, setMounted, nowish, agentsOf, agentById, agentMs, ownBg, bgById, keepOnly, folderName } from "./state.js";
 import { request, act } from "./connection.js";
 import * as ui from "./ui-state.js";
 import { openSteps } from "./ui-state.js";
@@ -20,7 +20,9 @@ import { mountComposer, modelName, paintBash, unattach, openModelPicker, takeSen
 import { openFind } from "./find.js";
 import { canStop, stopRun } from "./runs.js";
 import { FIND_BTN } from "./bg-view.js";
-import { syncFixed } from "./folder-list.js";
+import { renderDockOwn } from "./folder-list.js";
+import { ensureChat } from "./new-chat.js";
+import { headHTML, keepFields, onHeadChange } from "./chat-head.js";
 import { fitTables, watchTables } from "./table-fit.js";
 
 /* ---------- conversation, rendered like the CLI ---------- */
@@ -355,7 +357,7 @@ export function itemsHTML(items, sessionBusy, s) {
     if (titles.length && it.k !== "you" && !(it.k === "tool" && it.answer)) { flush(); putTitles(); }
     flush();
     /* it continued in another folder (R3.11): a quiet line in place, as a title change */
-    if (it.k === "moved") { out.push([it.id, `<div class="done retitle moved">Continued in <span class="t">${esc(it.cwd || "another folder")}</span></div>`]); continue; }
+    if (it.k === "moved") { out.push([it.id, `<div class="done retitle moved">Continued in <span class="t">${esc(folderName(it.cwd) || "another folder")}</span></div>`]); continue; }
     /* a subagent's "waiting on its own background work" notifications (2026-12-01): one quiet line with a count, and
        Claude's text-only replies to the repeats folded into it */
     if (it.k === "waitnote") { const a = s && agentById(s, it.agent); out.push([it.id, `<div class="done retitle waitnote">${a ? esc(a.description) : "A subagent"} is waiting on its own background work${it.n > 1 ? `, ${it.n} times, last at ${hhmm(it.last)}` : ""}</div>`]); continue; }
@@ -529,11 +531,10 @@ export function renderConv() {
   const s = cur();
   if (!s) {
     setMounted(null);
-    conv.innerHTML = `<div class="missing"><p>${store.ui.connected ? "No open sessions." : "Connecting to the Plumie backend…"}</p></div>`;
-    if (store.ui.connected) syncFixed(true); // no open session: the folder list is the main area (R3.12)
+    conv.innerHTML = `<div class="missing"><p>${store.ui.connected ? "Starting a new chat…" : "Connecting to Plumie…"}</p></div>`;
+    ensureChat(); // no chat open: an empty one (Plumie P1.1, new-chat.js)
     return;
   }
-  syncFixed(false);
   if (view) selectView(view); // dropped when the session no longer has that subagent, shell or monitor
   const key = `${s.id}|${view || ""}`;
   if (mounted !== key) {
@@ -548,7 +549,7 @@ export function renderConv() {
     <div class="thread panel">
     <header class="c-head"></header>
     <div class="log" id="log"><div class="log-inner"></div></div>
-    <div class="dock${view ? (typesTo(shownBg()) ? " runbox" : " nobox") : ""}"><div class="dock-inner">${view
+    <div class="dock${view ? (typesTo(shownBg()) ? " runbox" : " nobox") : ""}">${view ? "" : `<div class="dock-own" id="dock-own"></div>`}<div class="dock-inner">${view
       /* a subagent, shell or monitor view has no message box (R5.12): the dock shows only the prompt of a key
          that acts on the session (Esc, Esc; x, x), on the box's line. A run you or Plumie started has, while it
          runs, a `!` band in the box's place that types into it (bg-view.js runDockHTML, 2026-11-26). */
@@ -570,19 +571,23 @@ export function renderConv() {
 export function renderHeader() {
   const s = cur(); if (!s || !mounted) return;
   const A = view && agentById(s, view), B = !A && shownBg();
-  conv.querySelector(".c-head").innerHTML = B ? bgHeaderHTML(s, B, modelName()) // a shell or monitor (bg-view.js)
+  const head = conv.querySelector(".c-head");
+  keepFields(head, () => { head.innerHTML = B ? bgHeaderHTML(s, B, modelName()) // a shell or monitor (bg-view.js)
     : A
     ? `${titleWithCrumb(s, A.description)}
         <p class="c-now">${A.finished ? `${A.stopped ? "Stopped" : "Finished"}, ${took(agentMs(A))}` : `Running, ${live(A.start, agentMs(A))}`}. ${esc(agentType(A))}${A.model ? `, model ${esc(A.model)}` : ""}${A.fork ? ", started with a copy of the session's context" : ""}</p>
         <p class="c-meta">Subagent of “${esc(s.title)}”. Its report goes back to that session.</p>
       <div class="c-acts">${FIND_BTN}<button class="btn quiet model-btn" id="model-label" title="Change the model">${esc(modelName())}</button></div>`
-    : `<h2 class="c-title" title="${esc(s.title)}">${esc(s.title)}</h2>
-        <p class="c-now"${s.now ? ` title="${esc(s.now)}"` : ""}>${isEmpty(s) || !s.now ? "&nbsp;" : `Now: ${esc(s.now)}`}</p>
-        <p class="c-meta">Folder <span class="mono">${esc(s.cwd)}</span>${s.gone ? ', <span class="gone">folder gone</span>' : ""}${s.prs.length ? `, PRs ${s.prs.slice(-4).map(p => `#${esc(p)}`).join(" ")}` : ""}.${s.name ? ` Tab “${esc(s.name)}”.` : ""}${s.mem ? ` <span class="c-mem">Memory ${esc(bytes(s.mem))}.</span>` : ""}</p>
-      <div class="c-acts">${FIND_BTN}<button class="btn quiet model-btn" id="model-label" title="Change the model">${esc(modelName())}</button><button class="btn quiet" type="button" data-close-chat title="Close chat (⌘W)">Close chat</button></div>`;
+    /* the main conversation (chat-head.js: Rename, the Works in and group lines, Move to group…, the Connections slot) */
+    : headHTML(s, {
+      findBtn: FIND_BTN, modelBtn: `<button class="btn quiet model-btn" id="model-label" title="Change the model">${esc(modelName())}</button>`,
+      nowLine: `<p class="c-now"${s.now ? ` title="${esc(s.now)}"` : ""}>${isEmpty(s) || !s.now ? "&nbsp;" : `Now: ${esc(s.now)}`}</p>`,
+    }); });
   /* the subagent view's composer still sends to the main conversation, so it names the session */
   paintBash(s); // the placeholder: the message's, or bash mode's (composer.js)
+  renderDockOwn(); // "Works in" and the folder list over the box (folder-list.js)
 }
+onHeadChange(renderHeader);
 /* a new session before its first turn: the header has the title and folder, the transcript nothing yet */
 const isEmpty = s => !s.total && !s.items.length && !s.stream && !s.now;
 function logEntries(s, A) {

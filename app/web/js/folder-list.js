@@ -1,247 +1,151 @@
-/* Folder list (requirements R3.3, R3.11-R3.13): New session asks where. Over the main area, drawn like the Open
-   list. The rows are the folders Plumie knows (the backend's `folders`: where sessions ran), newest first; the
-   folder of the session on screen is selected, so n, Enter starts there. Typing filters them with the one
-   matcher (fuzzy.js). Text starting with ~ or / is a path: Tab asks the backend for one read of the folder typed
-   so far (`completeFolder`), and typing filters its child folders with no new read; Tab on a row fills its path.
-   A typed path gets one check when typing stops; a missing one offers "Create folder <path> and start there".
-   The rows on screen get one gone check per opening (`checkFolders`); a gone one is dimmed and can't be picked.
-   The same list continues a session whose folder is gone ("Continue in a folder"). With no open session it is
-   the main area's content and stays (fixed): Esc only leaves its filter. */
-import { cur, store } from "./state.js";
+/* Where a chat works (Plumie P2.2, P2.3, P2.6, P7.8), in place above the message box: this module alone fills the
+   dock's own part (`#dock-own`, transcript.js). A new chat before its first message reads "Works in: <folder>" with
+   "Change". "Change", or "Continue in another folder" on a chat whose folder was moved or deleted, opens the folder
+   list: "A new folder for this chat", the folders you added, each with "Remove from list" (a missing one dimmed, read
+   "Moved or deleted", with only Remove, and can't be picked), then "Add a folder…", which opens the Mac folder picker
+   (folder-pick.js), and "Cancel". A pick closes the list. No path is ever shown: a folder is its name, and "in <the
+   folder it sits in>" when two share a name.
+   This module owns the list of added folders (kept by the backend as the page's ui state, `ui.folders`, ui-state.js)
+   and which chat's list is open. The backend owns the chat's folder (its meta's `cwd`, '' while a new chat waits for a
+   folder of its own) and makes the new folders: a chat with "A new folder for this chat" asks for one inside the
+   chats folder (`newFolder`, folders.ts makeDated), made with its first message. Each folder of the list gets one
+   check per opening (`checkFolders`, chosen: you picked it). */
+import { cur, store, isEmptyChat, folderName } from "./state.js";
 import { request, act } from "./connection.js";
-import { esc, ago } from "./format.js";
-import { rank, marked } from "./fuzzy.js";
-import { want } from "./open-list.js";
+import { esc } from "./format.js";
+import { pickFolder } from "./folder-pick.js";
 
-const CHECK_MS = 300; // a typed path's one check, once typing stops
-export const fl = {
-  el: null, fixed: false, sid: null, filter: "", known: [], loaded: false, failed: false,
-  comp: null, // the last completion: { path, names, error }
-  gone: new Map(), // path -> gone, this opening's checks
-  asked: new Set(), // paths asked about this opening
-  rows: [], sel: 0, selPath: null, timer: null,
-};
-const isPath = q => /^[~/]/.test(q);
-const shownPath = p => p.replace(/\/+$/, "") || "/"; // a typed path as a folder: no trailing slash
-const count = n => `${n} session${n === 1 ? "" : "s"}`;
-const filterEl = () => document.getElementById("fl-filter");
+/* The chats folder (Plumie decision 10): `~/Plumie`, or the folder the page's host names (window.PLUMIE_CHATS_DIR: the
+   shell from the PLUMIE_CHATS_DIR environment variable, the page checks for their state folder, cdp.mjs) */
+export const chatsDir = () => (typeof window.PLUMIE_CHATS_DIR === "string" && window.PLUMIE_CHATS_DIR) || "~/Plumie";
 
-export const folderListShown = () => Boolean(fl.el && !fl.el.hidden);
-/* the layer that has the keys (keys.js): the list while shown, except a fixed list whose filter you left */
-export const folderListKeys = () => folderListShown() && !(fl.fixed && document.activeElement !== filterEl());
+export const fl = { sid: null, mode: null, added: [], gone: new Map(), error: "", busy: false, changed: () => {} };
+export const folderListShown = () => !!fl.sid && fl.sid === cur()?.id;
+const NEW = "A new folder for this chat";
+const MAX = 100; // ui-state.ts FOLDERS_MAX
 
-function mount() {
-  if (fl.el) return;
-  document.querySelector(".app").insertAdjacentHTML("beforeend", `
-    <div class="open-list folder-list" id="folder-list" role="dialog" aria-labelledby="fl-title" hidden>
-      <div class="panel ol-panel">
-        <header class="ol-head"><h2 class="c-title" id="fl-title"></h2><p class="c-meta" id="fl-meta"></p></header>
-        <div class="composer ol-filter"><span class="g">❯</span><input id="fl-filter" autocomplete="off" spellcheck="false" placeholder="Type to find a folder, or a path starting with ~ or /" aria-label="Find a folder" aria-controls="fl-list"></div>
-        <div class="ol-list" id="fl-list" role="listbox" aria-label="Folders"></div>
-        <p class="ol-note" id="fl-note"></p>
-        <p class="ol-keys" id="fl-keys"></p>
-      </div>
-    </div>`);
-  fl.el = document.getElementById("folder-list");
-  const inp = filterEl();
-  inp.addEventListener("input", () => { fl.filter = inp.value; fl.selPath = null; typedCheckLater(); draw(); });
-  document.getElementById("fl-list").addEventListener("click", e => { const it = e.target.closest(".fl-it"); if (it) { fl.sel = +it.dataset.i; pick(); } });
-  document.getElementById("fl-list").addEventListener("scroll", () => { clearTimeout(fl.scrollTimer); fl.scrollTimer = setTimeout(checkOnScreen, 150); });
+/* the stored list (ui-state.js, from hello) and the hook that stores a change */
+export function setAdded(list, changed) {
+  if (Array.isArray(list)) fl.added = list.filter(p => typeof p === "string" && p);
+  if (changed) fl.changed = changed;
 }
+/* the same folder written two ways: `~/x` (the backend's) and `/Users/me/x` (the picker's) */
+export const samePath = (a, b) => !!a && !!b && (a === b || (a.startsWith("~/") && b.endsWith(a.slice(1))) || (b.startsWith("~/") && a.endsWith(b.slice(1))));
 
-/* New session (n, the footer's button), or "Continue in a folder" for the session `sid` whose folder is gone */
-export function showFolderList({ sid = null, fixed = false, filter = null } = {}) {
-  mount();
-  const s = sid ? store.sessions.get(sid) : null;
-  fl.fixed = fixed; fl.sid = s ? s.id : null;
-  fl.gone = new Map(); fl.asked = new Set(); fl.comp = null; fl.selPath = null;
-  fl.filter = filter ?? (s ? repoName(s.cwd) : "");
-  document.getElementById("fl-title").textContent = s ? "Continue in a folder" : "New session";
-  document.getElementById("fl-meta").textContent = s
-    ? `“${s.title}” continues here, with its whole history. The session in the old folder stays in Open session.`
-    : "Claude works in the folder you pick. It can't change after your first message.";
-  document.getElementById("fl-keys").innerHTML = `<kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Tab</kbd> completes a path, <kbd>Enter</kbd> ${s ? "continues here" : "starts"}${fixed ? "" : ", <kbd>Esc</kbd> closes"}`;
-  fl.el.hidden = false;
-  const inp = filterEl(); inp.value = fl.filter;
-  askFolders();
-  inp.focus();
-  if (isPath(fl.filter)) typedCheckLater();
+/* Change (mode "choose", a new chat) or Continue in another folder (mode "continue", a chat whose folder is gone) */
+export function showFolderList({ sid, mode }) {
+  if (!store.sessions.has(sid)) return;
+  Object.assign(fl, { sid, mode, error: "", busy: false, gone: new Map() });
+  checkAll();
+  renderDockOwn();
+}
+export function hideFolderList() {
+  if (!fl.sid) return false;
+  fl.sid = null; fl.mode = null; fl.error = "";
+  renderDockOwn();
+  return true;
 }
 /* the list a reload had open (ui-state.js) */
-export function restoreFolderList(u) { showFolderList({ sid: u.sid && store.sessions.has(u.sid) ? u.sid : null, filter: u.filter }); }
-export function hideFolderList() {
-  if (!folderListShown()) return;
-  fl.el.hidden = true; fl.fixed = false; clearTimeout(fl.timer);
-  filterEl().blur();
+export function restoreFolderList(u) {
+  const s = u.sid && store.sessions.get(u.sid);
+  if (s) showFolderList({ sid: s.id, mode: s.gone ? "continue" : "choose" });
 }
-/* the main area with no open session (transcript.js renderConv): the fixed list; gone once a session shows */
-export function syncFixed(none) {
-  if (none && !(folderListShown() && fl.fixed)) showFolderList({ fixed: true });
-  else if (!none && folderListShown() && fl.fixed) hideFolderList();
-}
-/* a worktree folder's repo: its name up to the first dot ("demo-app.billing-v2" is demo-app's) */
-const repoName = cwd => (String(cwd).split("/").filter(Boolean).pop() || "").split(".")[0];
-
-function askFolders() {
-  fl.failed = !request({ t: "listFolders" }); fl.loaded = false;
-  draw();
-}
-/* a new hello: ask again (a reply lost with the old socket never comes) */
-export function foldersAgain() { if (folderListShown() && !fl.loaded) askFolders(); }
-export function applyFolders(m) {
-  if (!folderListShown()) return;
-  fl.known = m.rows || []; fl.loaded = true; fl.failed = Boolean(m.error);
-  draw();
-}
-export function applyCompletion(m) {
-  if (!folderListShown()) return;
-  fl.comp = m; fl.selPath = null;
-  draw();
-}
+/* one check of each folder of the list, per opening */
+function checkAll() { if (fl.added.length) request({ t: "checkFolders", paths: fl.added, chosen: true }); }
+/* a new hello: the checks asked on the old socket get no answer */
+export function foldersAgain() { if (fl.sid) checkAll(); }
+/* the checks' answers (main.js) */
 export function applyFolderState(m) {
-  for (const st of m.states || []) fl.gone.set(st.path, Boolean(st.gone));
-  if (folderListShown()) draw();
+  let hit = false;
+  for (const st of m.states || []) if (fl.added.includes(st.path)) { fl.gone.set(st.path, Boolean(st.gone)); hit = true; }
+  if (hit) renderDockOwn();
 }
 
-/* ---------- the rows ---------- */
-function computeRows() {
-  const q = fl.filter, byPath = new Map(fl.known.map(k => [k.path, k]));
-  let rows;
-  if (!isPath(q)) {
-    rows = rank(fl.known, q, k => k.path).map(h => ({ kind: "known", path: h.row.path, k: h.row, at: h.at }));
-  } else {
-    const cut = q.lastIndexOf("/") + 1, dir = q.slice(0, cut), rest = q.slice(cut);
-    if (fl.comp && fl.comp.path === dir && !fl.comp.error) {
-      const names = fl.comp.names.filter(n => !n.startsWith(".") || rest.startsWith("."));
-      const from = [...dir].length;
-      rows = rank(names, rest, n => n).map(h => ({ kind: "child", path: dir + h.row, k: byPath.get(dir + h.row), at: h.at.map(p => p + from) }));
-    } else {
-      const low = q.toLowerCase(), n = [...q].length;
-      rows = fl.known.filter(k => k.path.toLowerCase().startsWith(low) || (k.path + "/").toLowerCase().startsWith(low))
-        .map(k => ({ kind: "known", path: k.path, k, at: [...Array(Math.min(n, [...k.path].length)).keys()] }));
-    }
-    const t = shownPath(q);
-    if (!rows.some(r => shownPath(r.path) === t) && fl.gone.has(t)) {
-      rows.push(fl.gone.get(t) ? { kind: "create", path: t } : { kind: "typed", path: t, k: byPath.get(t), at: [] });
-    }
-  }
-  for (const r of rows) r.gone = r.kind !== "create" && fl.gone.get(shownPath(r.path)) === true;
-  return rows;
+/* ---------- drawing ---------- */
+export function rows() {
+  const named = fl.added.map(p => ({ path: p, name: folderName(p) || p, gone: fl.gone.get(p) === true }));
+  for (const r of named) r.parent = named.some(x => x !== r && x.name === r.name) ? folderName(r.path.slice(0, r.path.length - r.name.length)) || null : null;
+  return named;
 }
-const pickable = r => r && !r.gone;
-function draw() {
-  const box = document.getElementById("fl-list"); if (!box) return;
-  const rows = fl.rows = computeRows();
-  /* the selection: the row it was on, else the session on screen's folder, else the first that can be picked */
-  const here = cur()?.cwd;
-  let i = fl.selPath !== null ? rows.findIndex(r => r.path === fl.selPath) : -1;
-  if (i < 0 && !fl.filter && !fl.sid && here) i = rows.findIndex(r => r.path === here);
-  if (i < 0 || !pickable(rows[i])) i = rows.findIndex(pickable);
-  fl.sel = Math.max(0, i); fl.selPath = rows[fl.sel]?.path ?? null;
-  const note = document.getElementById("fl-note");
-  if (!rows.length) {
-    box.innerHTML = `<p class="ol-empty">${fl.failed ? "Plumie couldn't read the folders. Close this and try again."
-      : !fl.loaded ? "Reading folders…"
-      : fl.comp?.pending && isPath(fl.filter) ? `Reading ${esc(fl.comp.path)}…`
-      : fl.comp?.error && isPath(fl.filter) ? esc(fl.comp.error)
-      : isPath(fl.filter) ? "Tab lists what is in this folder."
-      : `No folder you have used matches “${esc(fl.filter)}”. Type a path to start anywhere.`}</p>`;
-  } else {
-    box.innerHTML = rows.map((r, j) => rowHTML(r, j === fl.sel && pickable(r), j)).join("");
-    box.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-  }
-  note.textContent = fl.filter || !fl.loaded ? "" : fl.known.length <= 1
-    ? "No other folders yet. Type a path; Tab lists what is in it."
-    : `${fl.known.length} folders, newest first. Type to find one, or a path to start anywhere.`;
-  note.hidden = !note.textContent;
-  checkOnScreen();
+const rowName = r => `${esc(r.name)}${r.parent ? `<small>in ${esc(r.parent)}</small>` : ""}${r.gone ? "<small>Moved or deleted</small>" : ""}`;
+function listHTML(s) {
+  /* the folder this chat would work in: a new chat's own choice; continuing, a new folder until you pick one */
+  const on = fl.mode === "choose" ? s.cwd : "";
+  const title = fl.mode === "continue" ? "Continue in a folder" : "Where this chat works";
+  const list = rows();
+  const html = list.map((r, i) => `<div class="fo${samePath(r.path, on) ? " on" : ""}${r.gone ? " gone" : ""}" role="listitem">
+      <button class="fo-pick" type="button" data-fl-pick="${i}"${r.gone ? " disabled" : ""}><span class="radio" aria-hidden="true"></span><span class="n">${rowName(r)}</span></button>
+      <button class="btn sm quiet" type="button" data-fl-remove="${i}">Remove from list</button></div>`).join("");
+  return `<div class="fl-card" id="fl-card" role="group" aria-label="${title}">
+    <div class="fl-h"><b>${title}</b></div>
+    <div class="fl-b"><div class="fo-list" role="list">
+      <div class="fo${on === "" ? " on" : ""}" role="listitem"><button class="fo-pick" type="button" data-fl-pick="new"><span class="radio" aria-hidden="true"></span><span class="n">${NEW}</span></button><span></span></div>
+      ${html}${list.length ? "" : `<div class="fo hint" role="listitem"><span class="n">No folders added yet.</span></div>`}
+    </div>
+    ${fl.error ? `<p class="fl-err" role="alert">${esc(fl.error)}</p>` : ""}
+    <div class="acts"><button class="btn sm" type="button" data-fl-add${fl.busy ? " disabled" : ""}>Add a folder…</button><button class="btn sm quiet" type="button" data-fl-cancel>Cancel</button></div></div>
+  </div>`;
 }
-function rowHTML(r, on, i) {
-  if (r.kind === "create") return `<div class="fl-it mk" role="option" data-i="${i}" aria-selected="${on}"><span class="p">Create folder <span class="mono">${esc(r.path)}</span> and ${fl.sid ? "continue" : "start"} there</span></div>`;
-  const n = r.gone ? "Folder gone" : r.k ? (r.k.sessions ? count(r.k.sessions) : r.path === "~" ? "home folder" : "none yet") : "not used yet";
-  const label = r.kind === "child" ? r.path + "/" : r.path;
-  return `<div class="fl-it${r.gone ? " gone" : ""}" role="option" data-i="${i}" data-kind="${r.kind}" aria-selected="${on}"${r.gone ? ' aria-disabled="true"' : ""}>
-    <span class="p">${marked(label, r.at)}</span><span class="c">${esc(n)}</span><span class="a">${r.k?.lastUsed ? esc(ago(r.k.lastUsed)) : ""}</span></div>`;
+/* "Works in: …" over a new chat's box (P2.2), with Change while the list is closed */
+function worksHTML(s) {
+  const name = s.cwd ? esc(folderName(s.cwd)) : "a new folder for this chat";
+  return `<div class="wk" id="works">Works in: <b>${name}</b>${folderListShown() ? "" : `<button class="link" type="button" data-fl-change>Change</button>`}</div>`;
 }
-/* one gone check per row on screen, per opening of the list (R3.13); the backend leaves out a protected folder's */
-function checkOnScreen() {
-  const box = document.getElementById("fl-list"); if (!box || !folderListShown()) return;
-  const top = box.scrollTop, bottom = top + box.clientHeight, paths = [];
-  box.querySelectorAll(".fl-it:not(.mk):not([data-kind=child])").forEach(el => {
-    if (el.offsetTop + el.offsetHeight < top || el.offsetTop > bottom) return;
-    const p = shownPath(fl.rows[+el.dataset.i]?.path || "");
-    if (p && !fl.asked.has(p)) { fl.asked.add(p); paths.push(p); }
-  });
-  if (paths.length) request({ t: "checkFolders", paths });
-}
-/* a typed path: one check of exactly it, once typing stops, for the create row */
-function typedCheckLater() {
-  clearTimeout(fl.timer);
-  if (!isPath(fl.filter)) return;
-  fl.timer = setTimeout(() => {
-    const t = shownPath(fl.filter);
-    if (!isPath(fl.filter) || fl.gone.has(t)) return;
-    request({ t: "checkFolders", paths: [t], chosen: true });
-  }, CHECK_MS);
+/* the dock's own part, after each render of the view (transcript.js renderHeader) and each change here */
+export function renderDockOwn() {
+  const el = document.getElementById("dock-own"), s = cur(); if (!el) return;
+  if (fl.sid && (!s || fl.sid !== s.id)) { fl.sid = null; fl.mode = null; } // another chat on screen: the list closes
+  if (fl.sid && fl.mode === "continue" && !s.gone) { fl.sid = null; fl.mode = null; } // continued: the box is back
+  if (fl.sid && fl.mode === "choose" && !isEmptyChat(s)) { fl.sid = null; fl.mode = null; } // its first message went
+  const html = (s && fl.sid ? listHTML(s) : "") + (s && isEmptyChat(s) && !s.gone ? worksHTML(s) : "");
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
 
 /* ---------- acting ---------- */
-function pick() {
-  const r = fl.rows[fl.sel]; if (!pickable(r)) return;
-  const cwd = shownPath(r.path), create = r.kind === "create";
-  if (fl.sid) {
-    const sid = fl.sid;
-    if (act({ t: "continueSession", sid, cwd, ...(create ? { create } : {}) })) hideFolderList();
-    return;
-  }
-  if (!act({ t: "newSession", cwd, ...(create ? { create } : {}) }, { done: ok => { if (!ok) want.new = false; } })) return; // the list stays, to try again
-  want.new = true;
-  if (!fl.fixed) hideFolderList(); // a fixed list goes once the session shows (syncFixed)
+/* a folder of the list (path), or a new folder of its own (null) */
+function pick(path) {
+  const s = cur(); if (!s || fl.sid !== s.id) return;
+  const where = path ? { cwd: path } : { cwd: chatsDir(), newFolder: true };
+  const msg = fl.mode === "continue" ? { t: "continueSession", sid: s.id, ...where } : { t: "chooseFolder", sid: s.id, ...where };
+  fl.busy = true; renderDockOwn();
+  const sent = act(msg, { done: (ok, error) => {
+    fl.busy = false;
+    if (ok) hideFolderList(); else { fl.error = error || "That didn't work. Try again."; renderDockOwn(); }
+  } });
+  if (!sent) { fl.busy = false; renderDockOwn(); }
 }
-/* Tab: a path's folder read once; else the selected row's path filled in, to go one folder deeper */
-function tab() {
-  const q = fl.filter, cut = q.lastIndexOf("/") + 1, dir = q.slice(0, cut);
-  if (q === "~") { filterEl().value = fl.filter = "~/"; return tab(); }
-  if (isPath(q) && (!fl.comp || fl.comp.path !== dir)) {
-    fl.comp = { path: dir, names: [], pending: true };
-    if (!request({ t: "completeFolder", path: q })) fl.comp = null;
-    draw();
-    return;
-  }
-  const r = fl.rows[fl.sel]; if (!pickable(r) || r.kind === "create") return;
-  const inp = filterEl();
-  inp.value = fl.filter = shownPath(r.path) + "/";
-  fl.selPath = null; typedCheckLater(); draw();
+/* a folder the picker gave: first in the list; the same folder, or a missing one of the same name, goes (P2.3) */
+function keep(path) {
+  const name = folderName(path);
+  fl.added = [path, ...fl.added.filter(p => !samePath(p, path) && !(folderName(p) === name && fl.gone.get(p) === true))].slice(0, MAX);
+  fl.gone.set(path, false);
+  fl.changed();
 }
-function move(step) {
-  const n = fl.rows.length; if (!n) return;
-  for (let k = 1, i = fl.sel; k <= n; k++) { i = (i + step + n) % n; if (pickable(fl.rows[i])) { fl.sel = i; break; } }
-  fl.selPath = fl.rows[fl.sel]?.path ?? null; draw();
+async function add() {
+  const s = cur(); if (!s || fl.busy) return;
+  fl.busy = true; fl.error = ""; renderDockOwn();
+  const r = await pickFolder();
+  fl.busy = false;
+  if (r.error) { fl.error = r.error; renderDockOwn(); return; }
+  if (!r.path) { renderDockOwn(); return; } // nothing chosen: the list stays
+  keep(r.path);
+  pick(r.path); // and this chat works there
 }
-/* its keys while it has them (keys.js); the rest type into the filter */
-export function folderListKey(e) {
-  if (e.metaKey || e.ctrlKey || e.altKey) { if (e.metaKey && e.shiftKey && /^Bracket(Left|Right)$/.test(e.code)) e.preventDefault(); return; }
-  if (e.key === "Escape") { if (fl.fixed) filterEl().blur(); else hideFolderList(); }
-  else if (e.key === "Enter") pick();
-  else if (e.key === "Tab") tab();
-  else if (e.key === "ArrowDown") move(1);
-  else if (e.key === "ArrowUp") move(-1);
-  else return;
-  e.preventDefault(); e.stopPropagation();
+function remove(i) {
+  const r = rows()[i]; if (!r) return;
+  fl.added = fl.added.filter(p => p !== r.path); fl.gone.delete(r.path);
+  fl.changed(); renderDockOwn();
 }
-/* typing with the fixed list up and its filter left (keys.js): the filter takes the focus and the key */
-export function focusFixedFilter() {
-  if (!folderListShown() || !fl.fixed) return false;
-  filterEl().focus(); return true;
-}
-/* the footer's New session: the list, or back into the fixed one's filter */
-export function openNewSession() {
-  if (folderListShown() && fl.fixed && !fl.sid) { filterEl().focus(); return; }
-  showFolderList();
-}
-document.getElementById("new").onclick = () => openNewSession();
 
-/* a click outside a list that isn't fixed closes it */
-document.addEventListener("mousedown", e => {
-  if (folderListShown() && !fl.fixed && !e.target.closest("#folder-list .ol-panel") && !e.target.closest("#new") && !e.target.closest(".gone-line")) hideFolderList();
-}, true);
+/* the buttons are the only way in (P2.3): Change, Continue in another folder (the box's gone line), and the list's own */
+document.getElementById("conv").addEventListener("click", e => {
+  const b = e.target.closest("#dock-own button, .gone-line [data-gone]"); if (!b || b.disabled) return;
+  const s = cur(); if (!s) return;
+  if (b.hasAttribute("data-fl-change")) showFolderList({ sid: s.id, mode: "choose" });
+  else if (b.hasAttribute("data-gone")) showFolderList({ sid: s.id, mode: "continue" });
+  else if (b.hasAttribute("data-fl-cancel")) hideFolderList();
+  else if (b.hasAttribute("data-fl-add")) void add();
+  else if (b.dataset.flPick === "new") pick(null);
+  else if (b.dataset.flPick !== undefined) { const r = rows()[+b.dataset.flPick]; if (r && !r.gone) pick(r.path); }
+  else if (b.dataset.flRemove !== undefined) remove(+b.dataset.flRemove);
+});

@@ -89,6 +89,12 @@ const viewable = (s, id) => !!id && !!(agentById(s, id) || bgById(s, id));
 /* how long a subagent ran, or runs (to the ticker's time) */
 export const agentMs = a => a.start ? (a.finished ? new Date(a.end) : nowish) - new Date(a.start) : 0;
 
+/* a new chat no message went to yet (Plumie P1.1, P2.1): its row reads "New chat" with an empty mark, and "New chat"
+   shows it instead of making a second one */
+export const isEmptyChat = s => !!s && s.id.startsWith("new-") && !s.total && !s.items.length && !(s.outbox || []).length && s.state.light !== "green";
+/* a folder's name, the last part of its path: the page never shows a path (Plumie, "The words Plumie uses") */
+export const folderName = p => String(p || "").split("/").filter(Boolean).pop() || "";
+
 export const cur = () => store.sessions.get(current);
 export const isCurrent = sid => sid === current;
 export const isViewed = (sid, agent) => sid === current && (agent || null) === (view || null);

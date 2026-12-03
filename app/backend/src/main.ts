@@ -5,17 +5,20 @@
 import { parseArgs } from 'node:util';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { chmodSync, mkdirSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openLog } from './log.ts';
 import { openStore, ReviewedMarks } from './store.ts';
+import { MadeFiles } from './made-files.ts';
 import { startServer } from './server.ts';
 import { Transcripts } from './transcripts.ts';
 import { Publisher } from './publisher.ts';
 import { Sessions } from './sessions.ts';
 import { CliTerminals, realEnd } from './cli-terminals.ts';
-import { realSdk, mcpProbe, skyAuthRefreshOf, bundledCli } from './sdk.ts';
+import { realSdk, mcpProbe, skyAuthRefreshOf, bundledCli, claudeCodeVersion } from './sdk.ts';
+import { Events } from './events.ts';
+import { osVersion } from './macos.ts';
 import { Creds, guessCommand, runFolder } from './creds.ts';
 import { Terms } from './terms.ts';
 import { Detached, MARK as DETACHED_MARK } from './detached.ts';
@@ -26,11 +29,11 @@ import { reaper } from './reap.ts';
 import { endOrphans } from './orphans.ts';
 import { Mcp, cliRunner } from './mcp.ts';
 import { loadBat } from './preview.ts';
-import { Router } from './router.ts';
+import { Router, PICK_NONE } from './router.ts';
 import { loadLoginEnv } from './login-env.ts';
 import { Writer } from './writer.ts';
 import { Menus } from './menu.ts';
-import { BadgeCounter, quitSummary } from './status.ts';
+import { BadgeCounter, quitSummary, parseBadge } from './status.ts';
 import { startDaemon } from './daemon.ts';
 import { EXIT } from './daemon-files.ts';
 import { draftImage } from './ui-state.ts';
@@ -57,6 +60,7 @@ const OPTIONS = {
   'dry-run': { type: 'boolean', default: false }, // `open` and a take-over's signal log and act on nothing (checks)
   after: { type: 'string' }, // set by the daemon this one replaces: wait for its pid to go first
   harness: { type: 'string' }, // the agent-harness plugin folder (bundle.ts), from the app's config.json; dev and checks pass none
+  badge: { type: 'string' }, // what the Dock badge counts, a list of needs, review, ready (status.ts parseBadge); default needs,review
   // The flags of the daemons before the scripted SDK. A successor gets its old daemon's command
   // line, so the one update from such a daemon (a check's, never the app's) must start:
   // --fake is the scripted SDK with no script, --dry-open is --dry-run.
@@ -81,6 +85,11 @@ const stateDir = expand(flags['state-dir'] ?? '~/Library/Application Support/Syn
 const port = flags.port === undefined ? 0 : Number(flags.port);
 if (!Number.isInteger(port) || port < 0 || port > 65535) {
   process.stderr.write(`Synopia backend: bad --port ${flags.port}\n`);
+  process.exit(EXIT.badArgs);
+}
+const badgeCounts = flags.badge === undefined ? undefined : parseBadge(flags.badge);
+if (badgeCounts === null) {
+  process.stderr.write(`Synopia backend: bad --badge ${flags.badge}\n`);
   process.exit(EXIT.badArgs);
 }
 // A test-only duration flag: a positive number of ms, else the default.
@@ -139,6 +148,20 @@ const token = randomBytes(32).toString('hex');
 
 const VERSION = String(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
 let server: Server | undefined;
+
+// ---------- What a client shows when something is wrong ----------
+// The recent events (events.ts), for a client's diagnostic text; and whether Claude Code is there: the SDK's
+// platform package with its CLI (sdk.ts bundledCli). Under the script a `no-claude` file in the Claude
+// folder stands for a machine without it (a page check's).
+const events = new Events({ about: () => ({ app: VERSION, claude: claudeFound() ? claudeCodeVersion() : null, os: osVersion() }) });
+function claudeFound(): boolean {
+  return scripted ? !existsSync(join(claudeDir, 'no-claude')) : bundledCli() !== null;
+}
+function claudeFrame(): object {
+  const found = claudeFound();
+  events.claude(found);
+  return { t: 'claude', found };
+}
 const noClients = new Set<Client>();
 // Shutdown: once the router refused, the pages get nothing more (a card cleared on the way out
 // would flash away before "Reconnecting…").
@@ -156,6 +179,8 @@ const transcripts = new Transcripts({
   answerOf: (toolUseId) => store.state.answers[toolUseId],
   planOf: (toolUseId) => store.state.plans[toolUseId],
 });
+// The files Claude made (made-files.ts): which a page opened is kept with the reviewed marks.
+const madeFiles = new MadeFiles({ home, isRead: (k) => marks.has(k), markRead: (k) => marks.mark(k), changed: (sid) => publisher.changed(sid) });
 // The terminals of the runs Synopia holds a pty for (terms.ts): your `!` commands and the credential refresh.
 const terms = new Terms();
 const publisher = new Publisher({
@@ -169,6 +194,8 @@ const publisher = new Publisher({
   layout: () => sessions.layout.get(),
   detached: (sid) => detached.of(sid),
   mem: (sid) => resources.memOf(sid),
+  files: (sid, items, cwd) => madeFiles.files(sid, items, cwd),
+  badgeCounts,
 });
 // bat for the file preview, found once (plain text without it)
 const bat = loadBat({ log });
@@ -204,7 +231,10 @@ const sessions = new Sessions({
     const folder = publisher.meta(sid)?.cwd;
     if (folder) menus.commandsChanged(folder, commands);
   },
-  onSignedOut: (sid, cwd, on) => void creds.signedOut(sid, cwd, on),
+  onSignedOut: (sid, cwd, on) => {
+    if (on) events.signedOut(cwd, sessions.get(sid)?.status.detail.error ?? null);
+    void creds.signedOut(sid, cwd, on);
+  },
   onGone: (sid) => creds.forget(sid),
 });
 // The processes Claude left running past its Bash calls (detached.ts): found by the mark every session's
@@ -263,12 +293,20 @@ function busy(): boolean {
 }
 
 // /mcp (R5.15): a session's MCP servers; sign-in and sign-out through the bundled CLI (the script's pretend one).
-const mcp = new Mcp({ runner: scripted?.mcpRunner ?? cliRunner, probe: (cwd) => mcpProbe(sdk.query, cwd), send: (msg) => publisher.broadcast(msg), log });
+const mcp = new Mcp({ runner: scripted?.mcpRunner ?? cliRunner, probe: (cwd) => mcpProbe(sdk.query, cwd), send: (msg) => publisher.broadcast(msg), event: (e) => events.mcp(e), log });
 
 // Page frames (router.ts): checked, one module acts, actions acked.
 const fileRefs = new FileRefs({ home });
 const thumbs = new Thumbs();
-const router = new Router({ sessions, transcripts, publisher, menus, mcp, creds, terms, detached, store, marks, bat, home, log, dryRun, fileRefs, assessor: assessor ?? undefined, resources });
+// A folder picker for a page with no native one (dev and checks, docs/WKWebView and AppKit.md "The folder picker"):
+// the first line of <state>/pick-folder is the folder chosen; with no file there is none.
+const pickFolder = (): { path?: string; error?: string } => {
+  let line = '';
+  try { line = readFileSync(join(stateDir, 'pick-folder'), 'utf8').split('\n')[0].trim(); } catch { /* none */ }
+  return line ? { path: expand(line) } : { error: PICK_NONE };
+};
+const router = new Router({ sessions, transcripts, publisher, menus, mcp, creds, terms, detached, store, marks, bat, home, log, dryRun, fileRefs, assessor: assessor ?? undefined, resources, pickFolder,
+  events: () => events.frame(), claude: claudeFrame, madeFiles });
 
 try {
   server = await startServer({
@@ -279,6 +317,7 @@ try {
     log,
     onAuthed: (client) => {
       publisher.hello(client, { code: CODE, layout: sessions.layout.get(), menu: menus.all(), ui: store.state.ui, update: daemon.updatePending });
+      publisher.reply(client, claudeFrame()); // whether Claude Code is there
       for (const f of creds.frames()) publisher.reply(client, f); // a refresh that needs you or runs
       if (resources.pressed) publisher.reply(client, resources.frame()); // the memory warning line
     },

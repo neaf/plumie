@@ -13,7 +13,7 @@
 // - The user's `skyAuthRefresh` setting (resolveSettings, read from the home folder), creds.ts's first guess at
 //   the machine's refresh command (2026-12-03).
 // `query` and `listSessions` are injectable as one Sdk pair: tests pass a fake, dev a script.
-import { query as sdkQuery, listSessions as sdkListSessions, createSdkMcpServer, tool as sdkTool, resolveSettings } from '@anthropic-ai/claude-agent-sdk';
+import { query as sdkQuery, listSessions as sdkListSessions, renameSession as sdkRenameSession, createSdkMcpServer, tool as sdkTool, resolveSettings } from '@anthropic-ai/claude-agent-sdk';
 import type {
   CanUseTool, EffortLevel, ListSessionsOptions, McpSdkServerConfigWithInstance, McpServerStatus, ModelInfo, Options, PermissionUpdate,
   SDKControlInterruptResponse, SDKMessage, SDKSessionInfo, SDKUserMessage, SlashCommand,
@@ -21,6 +21,8 @@ import type {
 import type { ZodRawShape } from 'zod';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { MARK } from './detached.ts';
 import { reaper as theReaper } from './reap.ts';
 import type { Ended, Member, Reaper } from './reap.ts';
@@ -44,11 +46,13 @@ export type QueryLike = AsyncIterable<SDKMessage> & {
 };
 export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => QueryLike;
 export type ListFn = (opts?: ListSessionsOptions) => Promise<SDKSessionInfo[]>;
-export type Sdk = { query: QueryFn; listSessions: ListFn };
+// renameSession (P2.5): appends a custom-title record to the session's file, which wins over Claude's title.
+export type RenameFn = (sessionId: string, title: string, opts?: { dir?: string }) => Promise<void>;
+export type Sdk = { query: QueryFn; listSessions: ListFn; rename?: RenameFn };
 export type Content = SDKUserMessage['message']['content'];
 
 // The real SDK. The cast is the untyped `interrupt({cancelQueued})` of QueryLike.
-export const realSdk: Sdk = { query: sdkQuery as unknown as QueryFn, listSessions: sdkListSessions };
+export const realSdk: Sdk = { query: sdkQuery as unknown as QueryFn, listSessions: sdkListSessions, rename: sdkRenameSession };
 
 // docs/Agent SDK.md, "State events need an undocumented flag".
 export const STATE_FLAG = 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS';
@@ -640,6 +644,19 @@ export function mcpProbe(query: QueryFn, cwd: string): { control: McpControl | n
 export function bundledCli(): string | null {
   try {
     return createRequire(import.meta.url).resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`);
+  } catch {
+    return null;
+  }
+}
+
+// The Claude Code version the pinned SDK runs: its package.json's `claudeCodeVersion` (a published field of the
+// SDK package, read as data). Null when it can't be read. For the recent events' versions (events.ts).
+export function claudeCodeVersion(): string | null {
+  try {
+    // the package's exports hide its package.json: it sits next to the entry file
+    const entry = createRequire(import.meta.url).resolve('@anthropic-ai/claude-agent-sdk');
+    const pkg = JSON.parse(readFileSync(join(dirname(entry), 'package.json'), 'utf8')) as { claudeCodeVersion?: unknown };
+    return typeof pkg.claudeCodeVersion === 'string' ? pkg.claudeCodeVersion : null;
   } catch {
     return null;
   }

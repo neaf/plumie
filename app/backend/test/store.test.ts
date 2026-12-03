@@ -143,7 +143,7 @@ test('every map entry is checked on load; a wrong one is dropped', () => {
       a: { title: 'Ship it', now: 'Waiting', at: 9, history: [{ title: 'Ship', at: 1 }, { title: 2, at: 2 }] },
       b: { title: 'No time' }, c: { at: 3, title: 4 }, d: { at: 4, history: 'x' },
     },
-    reviewed: Array.from({ length: 1005 }, (_, i) => `agent-${i}`),
+    reviewed: Array.from({ length: REVIEWED_MAX + 5 }, (_, i) => `agent-${i}`),
   }));
   const st = openStore(dir).state;
   assert.deepEqual(st.models, { a: { model: 'opus', effort: 'high' }, b: { model: 'sonnet', effort: null }, e: { model: 'haiku' } });
@@ -160,7 +160,7 @@ test('every map entry is checked on load; a wrong one is dropped', () => {
   // reviewed marks: the newest REVIEWED_MAX kept
   assert.equal(st.reviewed.length, REVIEWED_MAX);
   assert.equal(st.reviewed[0], 'agent-5');
-  assert.equal(st.reviewed.at(-1), 'agent-1004');
+  assert.equal(st.reviewed.at(-1), `agent-${REVIEWED_MAX + 4}`);
 });
 
 test('reviewed marks: a new mark past REVIEWED_MAX drops the oldest', () => {

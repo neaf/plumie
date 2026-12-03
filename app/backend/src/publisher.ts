@@ -9,6 +9,7 @@
 // always go in this order: `session`, `agents`, `background`, `items`.
 import os from 'node:os';
 import { transcriptStatus, sessionState, badgeOf, commandOf, backgroundOf, lastWordsMs } from './status.ts';
+import type { BadgeCounts } from './status.ts';
 import type { BadgeCounter, Command, Running, SessionState, Needs, Status, StatusDetail, Thread } from './status.ts';
 import type { Agent, Item, PendingAsk, Transcript } from './transcript.ts';
 import { Transcripts, WINDOW, effortOf } from './transcripts.ts';
@@ -26,6 +27,7 @@ import { FIND_READ } from './find.ts';
 import type { FindSource } from './find.ts';
 import type { Terms, TermPart } from './terms.ts';
 import type { DetachedMeta } from './detached.ts';
+import type { Files } from './made-files.ts';
 
 export { WINDOW } from './transcripts.ts';
 export const RECHECK_MS = 60_000;
@@ -38,6 +40,7 @@ export type SessionMeta = {
   crons: Cron[]; // its process's scheduled tasks (session.ts setCrons, R7.1, 2026-11-30)
   detached: DetachedMeta[]; // the processes Claude left running past its Bash calls (detached.ts, R7.1, 2026-11-30)
   mem: number | null; // its processes' memory in bytes, as shown (resources.ts, 2026-11-30); null with none
+  files: Files; // the files Claude made: the created ones not opened yet, those gone (made-files.ts)
 };
 
 // What a session shows that it owns itself (session.ts): its queued messages and its `!` run, and
@@ -80,6 +83,10 @@ export type PublisherOptions = {
   detached?: (sid: string) => DetachedMeta[];
   // A session's memory as shown (resources.ts), null with no process.
   mem?: (sid: string) => number | null;
+  // The files Claude made in a session (made-files.ts): the created ones not opened yet, and the gone ones.
+  files?: (sid: string, items: Item[], cwd: string) => Files;
+  // What the Dock badge counts per session (status.ts badgeOf; main.ts --badge); BADGE_DEFAULT without it.
+  badgeCounts?: BadgeCounts;
 };
 
 // What `hello` carries besides the sessions and their cards (main.ts gathers it).
@@ -584,7 +591,7 @@ export class Publisher {
     }
     if (this.pubs.get(sid) !== p) return; // closed or moved meanwhile
     const meta = this.metaOf(p);
-    this.opts.badge?.set(sid, badgeOf(meta.state));
+    this.opts.badge?.set(sid, badgeOf(meta.state, this.opts.badgeCounts));
     const key = JSON.stringify(meta);
     if (key !== p.sent) {
       p.sent = key;
@@ -669,7 +676,7 @@ export class Publisher {
     this.pubs.set(to, next);
     const meta = this.metaOf(next);
     next.sent = JSON.stringify(meta);
-    this.opts.badge?.set(to, badgeOf(meta.state));
+    this.opts.badge?.set(to, badgeOf(meta.state, this.opts.badgeCounts));
     const layout = this.opts.layout?.();
     this.broadcast({ t: 'session', replaces: from, ...meta, ...(layout ? { layout } : {}) });
     for (const [client, sub] of this.liveSubs()) {
@@ -713,6 +720,7 @@ export class Publisher {
     const ask = status === 'waiting' && !p.pending.length ? ran.ask ?? null : null;
     // FR-SES-06: your rename, then Claude's title, then the CLI's ai-title, then the first prompt.
     const title = t.customTitle || w?.title || t.aiTitle || first.split('\n')[0].slice(0, 80) || 'New session';
+    const files = this.opts.files?.(p.id, t.items, this.transcripts.cwdOf(p.id)) ?? { ready: [], gone: [] };
     return {
       id: p.id,
       title,
@@ -735,6 +743,7 @@ export class Publisher {
         scheduled: p.shown?.crons?.().length ?? 0, // counted like background work for Waiting (R8.2, 2026-11-30)
         waiting: w?.waiting === true, // the writer's answer (R8.2, 2026-11-30)
         review: t.agents().filter((a) => a.finished && this.toReview(a)).length,
+        ready: files.ready.length, // the files Claude created that you haven't opened (made-files.ts)
         // a status from Synopia's own process, not the transcript alone nor a terminal that holds it
         driven: p.status !== null && !p.statusDetail.terminal && !p.statusDetail.external,
       }),
@@ -747,6 +756,7 @@ export class Publisher {
       crons: p.shown?.crons?.() ?? [],
       detached: (this.opts.detached?.(p.id) ?? []).map((d) => (d.path ? { ...d, path: displayPath(d.path, this.home) } : d)),
       mem: this.opts.mem?.(p.id) ?? null,
+      files,
     };
   }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { SessionStatus, transcriptStatus, outcomeOf, restored, sessionState, badgeOf, BadgeCounter, quitSummary, commandOf, backgroundOf, lastWordsMs, waitedStep, writingObj, COMMAND_MS, REPORT_MS } from '../src/status.ts';
+import { SessionStatus, transcriptStatus, outcomeOf, restored, sessionState, badgeOf, parseBadge, BADGE_DEFAULT, BadgeCounter, quitSummary, commandOf, backgroundOf, lastWordsMs, waitedStep, writingObj, COMMAND_MS, REPORT_MS } from '../src/status.ts';
 import type { StatusEntry, StateFacts, Status, StatusDetail, Thread } from '../src/status.ts';
 import { Transcripts } from '../src/transcripts.ts';
 import { Publisher } from '../src/publisher.ts';
@@ -605,6 +605,18 @@ test('state: the badge share is needs you plus the deliverables to review (R2.6)
   assert.equal(of('signedout', { pending: ['question'] }), 1);
   assert.equal(of('busy', { review: 2 }), 2);
   assert.equal(of('waiting', { review: 1 }), 2);
+  assert.equal(of('busy', { ready: 3 }), 0, 'created files not opened count only when asked for');
+});
+
+test('state: --badge picks what the badge counts: needs, review, ready', () => {
+  const st = sessionState({ status: 'waiting', at: 0 }, facts({ review: 2, ready: 3 }));
+  assert.equal(st.ready, 3);
+  assert.deepEqual(parseBadge('needs,ready'), { needs: true, review: false, ready: true });
+  assert.equal(badgeOf(st, parseBadge('needs,ready')!), 4);
+  assert.equal(badgeOf(st, parseBadge('needs, review, ready')!), 6);
+  assert.equal(badgeOf(st, BADGE_DEFAULT), 3);
+  assert.equal(parseBadge(''), null);
+  assert.equal(parseBadge('needs,files'), null, 'an unknown word is refused');
 });
 
 test('badge counter: the total moves as sessions change, and says so only when it moves', () => {

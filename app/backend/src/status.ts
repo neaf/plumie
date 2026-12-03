@@ -563,6 +563,7 @@ function sameDetail(a: StatusDetail, b: StatusDetail): boolean {
 //   needsYou what the session waits on: the oldest request's kind, or the question or plan
 //            another process asks, or `signin`; null when it waits on nothing.
 //   review   finished "For review: …" subagents not marked reviewed (R10.1).
+//   ready    files a step created that no page has opened or marked read since, still there (made-files.ts).
 //   driven   the status comes from Synopia's own process: not the transcript alone (`external`),
 //            nor a terminal that holds the session. Only then are Esc Esc, b b and bash mode offered.
 export type Light = 'red' | 'amber' | 'green';
@@ -574,7 +575,7 @@ export type SessionState = {
   status: Status; since: number; detail: StatusDetail;
   light: Light; tone: Light | 'grey'; word: string; mark: string;
   command: Command | null; background: number; resting: boolean;
-  stopped: boolean; needsYou: Needs | null; review: number; driven: boolean;
+  stopped: boolean; needsYou: Needs | null; review: number; ready: number; driven: boolean;
 };
 export type StateFacts = {
   pending: Needs[]; // the session's requests' kinds, oldest first
@@ -585,6 +586,7 @@ export type StateFacts = {
   scheduled?: number; // the process's scheduled jobs (session.ts setCrons), counted like background work for Waiting
   waiting?: boolean; // the writer's answer: the user waits on something running to come back (writer.ts, 2026-11-30)
   review: number;
+  ready?: number; // files created and not opened (made-files.ts)
   driven: boolean;
 };
 
@@ -623,7 +625,7 @@ export function sessionState(e: { status: Status; at: number; detail?: StatusDet
   // the mark says what the agent does, never whether messages are queued (2026-12-02)
   const mark = light === 'red' ? 'pause' : phase ? phase.mark : light === 'green' ? (command ? 'k_shell' : 'work')
     : resting ? 's_agent' : status === 'failed' ? 'failed' : 'stopped';
-  return { status, since: e.at, detail, light, tone, word, mark, command, background: running, resting, stopped, needsYou, review: f.review, driven: f.driven };
+  return { status, since: e.at, detail, light, tone, word, mark, command, background: running, resting, stopped, needsYou, review: f.review, ready: f.ready ?? 0, driven: f.driven };
 }
 
 // ---------- what runs: the command the main turn waits on, and the background work ----------
@@ -698,9 +700,21 @@ const msOf = (ts: string | null | undefined): number | null => {
   return Number.isNaN(ms) ? null : ms;
 };
 
-// What a session adds to the Dock badge (R2.6): 1 while it needs you, plus its deliverables to review.
+// What the Dock badge counts, chosen by the client that starts the backend (main.ts --badge): `needs` (1 while a
+// session needs you), `review` (its deliverables to review), `ready` (its created files not opened yet).
+export type BadgeCounts = { needs: boolean; review: boolean; ready: boolean };
+export const BADGE_DEFAULT: BadgeCounts = { needs: true, review: true, ready: false };
+// "needs,ready" to its counts; null for an empty list or an unknown word.
+export function parseBadge(v: string): BadgeCounts | null {
+  const words = v.split(',').map((w) => w.trim()).filter(Boolean);
+  if (!words.length || words.some((w) => w !== 'needs' && w !== 'review' && w !== 'ready')) return null;
+  return { needs: words.includes('needs'), review: words.includes('review'), ready: words.includes('ready') };
+}
+
+// What a session adds to the Dock badge (R2.6): by default 1 while it needs you, plus its deliverables to review.
 // No updates, retrying, compacting, refreshing, thinking, running a command and idle don't count; signed out needs you (2026-11-26).
-export const badgeOf = (s: SessionState): number => (s.needsYou ? 1 : 0) + s.review;
+export const badgeOf = (s: SessionState, c: BadgeCounts = BADGE_DEFAULT): number =>
+  (c.needs && s.needsYou ? 1 : 0) + (c.review ? s.review : 0) + (c.ready ? s.ready : 0);
 
 // The Dock badge's count, kept as sessions change: the shell polls it every 2 s and nothing is rebuilt
 // per poll. `onChange` runs when the total moves (the `badge` log line).

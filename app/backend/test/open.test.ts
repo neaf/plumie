@@ -19,6 +19,14 @@ test('open: a plain file is opened', () => {
   assert.deepEqual(planOpen({ path: txt }), { ok: true, how: 'open', args: [txt] });
   const html = file('report.html');
   assert.deepEqual(planOpen({ path: html }), { ok: true, how: 'open', args: [html] });
+  // office documents and more image kinds open in their usual app
+  for (const name of ['price-list.pdf', 'note.docx', 'takings.xlsx', 'photo.heic']) assert.equal((planOpen({ path: file(name) }) as { how: string }).how, 'open', name);
+});
+
+test('open: reveal selects any file in Finder, a document too', () => {
+  const txt = file('flyer.txt');
+  assert.deepEqual(planOpen({ path: txt, reveal: true }), { ok: true, how: 'reveal', args: ['-R', txt] });
+  assert.equal(planOpen({ path: join(dir, 'gone.txt'), reveal: true }).ok, false);
 });
 
 test('open: scripts, executables and app bundles are revealed, not opened', () => {

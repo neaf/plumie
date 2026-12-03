@@ -6,7 +6,7 @@ import { Mcp, rowOf, sentence, TERMINAL_NOTE, NO_CONTROL } from '../src/mcp.ts';
 import type { McpRunner, McpTarget } from '../src/mcp.ts';
 import type { McpControl } from '../src/sdk.ts';
 
-type Frame = { t: string; sid: string; servers: { name: string; status: string; busy: string | null; signIn: boolean; reconnect: boolean; kind: string }[]; error: string | null; note: string | null; reading: boolean };
+type Frame = { t: string; sid: string; servers: { name: string; status: string; busy: string | null; signIn: boolean; reconnect: boolean; kind: string; fail?: unknown }[]; error: string | null; note: string | null; reading: boolean };
 const http = (name: string, status: McpServerStatus['status']): McpServerStatus => ({ name, status, scope: 'user', config: { type: 'http', url: 'https://example.test/mcp' } } as McpServerStatus);
 
 // A process's control calls over a little state: reconnect connects a signed-in server, else it needs auth.
@@ -33,7 +33,9 @@ function setup(o: { list?: McpServerStatus[]; runner?: McpRunner; terminal?: boo
 }
 
 test('mcp: rows carry the kind, what can be signed in to and reconnected', () => {
-  assert.deepEqual(rowOf(http('a', 'needs-auth')), { name: 'a', status: 'needs-auth', kind: 'http', scope: 'user', signIn: true, reconnect: true, busy: null });
+  assert.deepEqual(rowOf(http('a', 'needs-auth')), { name: 'a', status: 'needs-auth', kind: 'http', scope: 'user', signIn: true, reconnect: true, busy: null, raw: null });
+  // a failed server's own error, scrubbed
+  assert.equal(rowOf({ ...http('f', 'failed'), error: 'connection closed (code -32000) at https://x.test/mcp?token=abc' } as McpServerStatus).raw, 'connection closed (code -32000) at https://x.test/mcp');
   assert.equal(rowOf({ name: 's', status: 'connected', source: 'sdk' } as McpServerStatus).kind, 'sdk');
   assert.equal(rowOf({ name: 's', status: 'connected', source: 'sdk' } as McpServerStatus).reconnect, false); // MC-1: an SDK server can't be reconnected
   assert.equal(rowOf({ name: 'l', status: 'failed', config: { command: 'x' } } as McpServerStatus).signIn, false);
@@ -96,6 +98,31 @@ test('mcp: a failed sign-in is one sentence in the panel, the ack is ok', async 
   assert.deepEqual(await s.mcp.act(s.t, 'figma', 'login'), { ok: true });
   assert.equal(s.last().error, 'Sign-in to figma failed: Authentication failed: the server refused.');
   assert.ok(!s.calls.includes('reconnect figma'));
+  // the same error as data on its row, until the next action on that row
+  assert.deepEqual(s.last().servers.find((r) => r.name === 'figma')?.fail, { action: 'login', kind: 'failed', why: 'Authentication failed: the server refused.' });
+  assert.equal(s.last().servers.find((r) => r.name === 'synopia')?.fail, null);
+  await s.mcp.act(s.t, 'figma', 'disable');
+  assert.equal(s.last().servers.find((r) => r.name === 'figma')?.fail, null);
+});
+
+test('mcp: events for a status change and a failed action, with the folder', async () => {
+  const got: unknown[] = [];
+  const list = [http('cal', 'connected')];
+  const { control } = fakeControl(list, new Set());
+  const mcp = new Mcp({ runner: async () => ({ code: null, stdout: '', stderr: '', timedOut: true }), send: () => {}, settleMs: 2, event: (e) => got.push(e), probe: () => ({ control, close: () => {} }) });
+  const t: McpTarget = { id: 'S', cwd: '/work/garden', terminal: false, control: () => null };
+  await mcp.list(t);
+  assert.deepEqual(got, []); // a first read gives only what needs something
+  list[0] = { ...http('cal', 'failed'), error: 'connection closed' } as McpServerStatus;
+  await mcp.list(t);
+  await mcp.act(t, 'cal', 'login');
+  await mcp.act(t, 'nope', 'reconnect');
+  assert.deepEqual(got, [
+    { cwd: '/work/garden', name: 'cal', status: 'failed', raw: 'connection closed' },
+    { cwd: '/work/garden', name: 'cal', action: 'login', kind: 'timeout', raw: null },
+    { cwd: '/work/garden', name: 'nope', action: 'reconnect', kind: 'failed', raw: 'Server not found: nope' },
+  ]);
+  mcp.stop();
 });
 
 test('mcp: Cancel kills a waiting sign-in: no error, no reconnect, the row is free again', async () => {

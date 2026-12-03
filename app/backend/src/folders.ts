@@ -5,7 +5,10 @@
 // - check: is a named path gone? One stat each, only for paths the page names (rows on screen, the row
 //   chosen, the path typed). A path inside a folder macOS protects is checked only when chosen, since a
 //   stat there can bring a privacy prompt.
-// - create: mkdir -p of the one path typed on the create row. Synopia's only write to your folders.
+// - create: mkdir -p of the one path typed on the create row.
+// - dated: a new session's own folder inside a folder the page names, made when its first message goes, named by
+//   that moment ("2026-12-03 14.05", then " 2", " 3" when taken), the folder above made too (`newFolder` of
+//   newSession, chooseFolder and continueSession). These two are the only writes to your folders.
 // Paths come from the page as it shows them (`~/dev/x`, `/tmp/x`); `expand` turns them into absolute ones.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,6 +36,9 @@ export type Completion = { path: string; names: string[]; error?: string };
 export type FolderState = { path: string; gone: boolean };
 
 const under = (p: string, dir: string) => p === dir || p.startsWith(dir + '/');
+const pad = (n: number) => String(n).padStart(2, '0');
+// A dated folder's name: the local date and time to the minute, "2026-12-03 14.05" (no colon: Finder shows it as a slash).
+export const datedName = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}`;
 
 // A page path to an absolute one: `~` and `~/…` under home, anything else must be absolute already.
 // null for a relative path (there's no folder it could mean).
@@ -125,6 +131,21 @@ export class Folders {
     } catch {
       return false;
     }
+  }
+
+  // A new folder inside `parent` (absolute), named by `at`'s local date and time, made now with `parent` (mkdir -p).
+  makeDated(parent: string, at: number): { abs: string } | { error: string } {
+    const base = datedName(new Date(at));
+    try {
+      fs.mkdirSync(parent, { recursive: true });
+      for (let i = 1; i < 100; i++) {
+        const abs = path.join(parent, i === 1 ? base : `${base} ${i}`);
+        if (fs.existsSync(abs)) continue;
+        fs.mkdirSync(abs);
+        return { abs };
+      }
+    } catch { /* below */ }
+    return { error: `Synopia couldn't make a new folder in ${displayPath(parent, this.home)}.` };
   }
 
   // The folder a new or continued session starts in: absolute, and there (made first with `create`). An

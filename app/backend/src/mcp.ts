@@ -30,8 +30,17 @@ export type Action = 'login' | 'logout' | 'reconnect' | 'enable' | 'disable';
 export const MCP_ACTIONS: readonly Action[] = ['login', 'logout', 'reconnect', 'enable', 'disable'];
 export type Kind = 'http' | 'sse' | 'ws' | 'stdio' | 'sdk' | 'claudeai-proxy' | 'other';
 // What the page shows of one server: `signIn` for the kinds `claude mcp login` takes (HTTP, SSE, a
-// claude.ai connector); `reconnect` not for an in-process server or a disabled one (MC-1).
-export type McpRow = { name: string; status: McpServerStatus['status']; kind: Kind; scope: string | null; signIn: boolean; reconnect: boolean; busy: Action | null };
+// claude.ai connector); `reconnect` not for an in-process server or a disabled one (MC-1). `raw`: a
+// failed server's own status error, scrubbed; `fail`: the last action's error on this row, as data a page
+// words itself (Fail), until the next action on that row. Both are additive: `error` keeps its sentence.
+export type McpRow = { name: string; status: McpServerStatus['status']; kind: Kind; scope: string | null; signIn: boolean; reconnect: boolean; busy: Action | null; raw: string | null; fail?: Fail | null };
+// An action's error as data: `failed` (why: the CLI's or the control call's sentence, may be ''), `timeout`
+// (a sign-in past `minutes`), `noanswer` (the CLI didn't answer), `reconnect` (signed in, the reconnect
+// after it failed: why), `unread` (no control call to make it with).
+export type Fail = { action: Action; kind: 'failed' | 'timeout' | 'noanswer' | 'reconnect' | 'unread'; why: string; minutes?: number };
+// What happened, for a client's diagnostic text (`events`): a server's status changed, or an action on it failed.
+export type McpEvent = { cwd: string; name: string; status?: McpServerStatus['status']; action?: Action; kind?: Fail['kind']; raw: string | null };
+export const RAW_CAP = 300;
 
 export type RunResult = { code: number | null; stdout: string; stderr: string; timedOut?: boolean };
 // `pty`: run it under a pseudo-terminal, as `claude mcp login` needs one (MC-2).
@@ -44,6 +53,7 @@ export type McpDeps = {
   runner: McpRunner;
   probe: ProbeFn;
   send: (msg: object) => void; // to every page (publisher.broadcast)
+  event?: (e: McpEvent) => void; // to the recent events (events.ts)
   log?: Log;
   settleMs?: number;
   loginTimeoutMs?: number;
@@ -54,6 +64,8 @@ type Panel = {
   rows: McpRow[];
   busy: Map<string, Action>;
   runs: Map<string, AbortController>; // a server's running CLI, for Cancel
+  fails: Map<string, Fail>; // each server's last action's error (McpRow.fail)
+  seen: Map<string, string>; // each server's last status, for the events
   error: string | null;
   note: string | null;
   reading: boolean;
@@ -75,7 +87,19 @@ export function kindOf(s: McpServerStatus): Kind {
 
 export function rowOf(s: McpServerStatus, busy: Action | null = null): McpRow {
   const kind = kindOf(s);
-  return { name: s.name, status: s.status, kind, scope: s.scope ?? null, signIn: REMOTE.includes(kind), reconnect: kind !== 'sdk' && s.status !== 'disabled', busy };
+  const raw = s.status === 'failed' && typeof s.error === 'string' && s.error.trim() ? scrub(s.error).slice(0, RAW_CAP) : null;
+  return { name: s.name, status: s.status, kind, scope: s.scope ?? null, signIn: REMOTE.includes(kind), reconnect: kind !== 'sdk' && s.status !== 'disabled', busy, raw };
+}
+
+// A raw error as it may be shown or copied, with no secret: no URL's query or fragment (a sign-in URL
+// carries its state), no value after a word such as token or key, no long key-like word, no control characters.
+export function scrub(text: string): string {
+  return text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ' ')
+    .replace(/\b([a-z][a-z0-9+.-]*:\/\/[^\s?#]+)[?#]\S*/gi, '$1')
+    .replace(/\b(bearer|token|key|secret|password|authorization)(\s*[:=]\s*|\s+)(bearer\s+)?\S+/gi, '$1$2$3…')
+    .replace(/\b(sk|pk|rk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{8,}/g, '…')
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '…')
+    .replace(/\s+/g, ' ').trim();
 }
 
 // One sentence from what a CLI or a control call said: its last line, the first sentence of it, with
@@ -121,18 +145,27 @@ export class Mcp {
     const p = this.panel(t.id);
     if (p.busy.has(name)) return { ok: false, error: `${name} is still busy. Wait for it to finish.` };
     p.busy.set(name, action);
+    p.fails.delete(name);
     p.error = null;
     p.note = null;
     this.publish(t.id);
     this.log('mcp.action', { sid: t.id, action });
+    let raw: string | null = null;
     try {
-      p.error = await this.run(t, p, name, action);
+      const f = await this.run(t, p, name, action);
+      p.error = f?.text ?? null;
+      if (f) p.fails.set(name, f.fail);
     } catch (e) {
-      p.error = failed(action, name, sentence(String((e as Error)?.message ?? e)));
+      const msg = String((e as Error)?.message ?? e), why = sentence(msg);
+      p.error = failed(action, name, why);
+      p.fails.set(name, { action, kind: 'failed', why });
+      raw = scrub(msg).slice(0, RAW_CAP);
     } finally {
       p.busy.delete(name);
     }
     if (p.error) this.log('mcp.failed', { sid: t.id, action });
+    const fail = p.fails.get(name);
+    if (fail) this.d.event?.({ cwd: t.cwd, name, action, kind: fail.kind, raw });
     await this.refresh(t, p);
     return { ok: true };
   }
@@ -162,7 +195,7 @@ export class Mcp {
   // what the page is sent
   frame(sid: string): object {
     const p = this.panel(sid);
-    return { t: 'mcp', sid, servers: p.rows.map((r) => ({ ...r, busy: p.busy.get(r.name) ?? null })), error: p.error, note: p.note, reading: p.reading };
+    return { t: 'mcp', sid, servers: p.rows.map((r) => ({ ...r, busy: p.busy.get(r.name) ?? null, fail: p.fails.get(r.name) ?? null })), error: p.error, note: p.note, reading: p.reading };
   }
 
   private publish(sid: string): void {
@@ -171,7 +204,7 @@ export class Mcp {
 
   private panel(sid: string): Panel {
     let p = this.panels.get(sid);
-    if (!p) this.panels.set(sid, p = { rows: [], busy: new Map(), runs: new Map(), error: null, note: null, reading: false, probe: null, probeCwd: '', idle: null, fresh: true, seq: 0 });
+    if (!p) this.panels.set(sid, p = { rows: [], busy: new Map(), runs: new Map(), fails: new Map(), seen: new Map(), error: null, note: null, reading: false, probe: null, probeCwd: '', idle: null, fresh: true, seq: 0 });
     return p;
   }
 
@@ -221,6 +254,7 @@ export class Mcp {
       const waitMore = (p.fresh && !list.length) || list.some((s) => s.status === 'pending');
       if (list.length) p.fresh = false;
       p.rows = list.filter((s) => s && typeof s.name === 'string').map((s) => rowOf(s)).sort((a, b) => a.name.localeCompare(b.name));
+      this.statusEvents(t, p);
       if (!waitMore || i === SETTLE_TRIES - 1) break;
       this.publish(t.id);
       await new Promise((r) => setTimeout(r, ms));
@@ -231,25 +265,39 @@ export class Mcp {
     this.publish(t.id);
   }
 
-  // The action; its error sentence, or null.
-  private async run(t: McpTarget, p: Panel, name: string, action: Action): Promise<string | null> {
+  // An event for each server whose status changed since the last read; a panel's first read gives only
+  // the ones that need something (failed, needs-auth).
+  private statusEvents(t: McpTarget, p: Panel): void {
+    for (const r of p.rows) {
+      const was = p.seen.get(r.name);
+      p.seen.set(r.name, r.status);
+      if (was === r.status || r.status === 'pending' || (was === undefined && r.status !== 'failed' && r.status !== 'needs-auth')) continue;
+      this.d.event?.({ cwd: t.cwd, name: r.name, status: r.status, raw: r.raw });
+    }
+  }
+
+  // The action; its error as a sentence (`error`) and as data (`fail`), or null.
+  private async run(t: McpTarget, p: Panel, name: string, action: Action): Promise<{ text: string; fail: Fail } | null> {
+    const out = (text: string, kind: Fail['kind'], why = '', minutes?: number) => ({ text, fail: { action, kind, why, ...(minutes ? { minutes } : {}) } });
     if (action === 'login' || action === 'logout') {
       const login = action === 'login';
       const r = await this.cli(p, name, ['mcp', action, name], t.cwd, login ? this.d.loginTimeoutMs ?? LOGIN_TIMEOUT_MS : CLI_TIMEOUT_MS, login);
       if (r.cancelled) return null;
-      if (r.timedOut) return action === 'login' ? `The sign-in to ${name} didn't finish within ${Math.round((this.d.loginTimeoutMs ?? LOGIN_TIMEOUT_MS) / 60_000)} minutes.` : failed(action, name, 'the CLI didn\'t answer');
-      if (r.code !== 0) return failed(action, name, sentence(r.stderr || r.stdout) || `the CLI ended with code ${r.code}`);
+      const minutes = Math.round((this.d.loginTimeoutMs ?? LOGIN_TIMEOUT_MS) / 60_000);
+      if (r.timedOut) return action === 'login' ? out(`The sign-in to ${name} didn't finish within ${minutes} minutes.`, 'timeout', '', minutes) : out(failed(action, name, 'the CLI didn\'t answer'), 'noanswer');
+      if (r.code !== 0) { const why = sentence(r.stderr || r.stdout); return out(failed(action, name, why || `the CLI ended with code ${r.code}`), 'failed', why); }
       // the running session picks the new credentials up on a reconnect (logout too: it drops the old ones)
       const c = this.control(t, p);
       try {
         await c?.reconnectMcpServer(name);
       } catch (e) {
-        if (action === 'login') return `Signed in, but ${name} didn't reconnect: ${sentence(String((e as Error)?.message ?? e)).replace(/\.$/, '')}.`;
+        const why = sentence(String((e as Error)?.message ?? e));
+        if (action === 'login') return out(`Signed in, but ${name} didn't reconnect: ${why.replace(/\.$/, '')}.`, 'reconnect', why);
       }
       return null;
     }
     const c = this.control(t, p);
-    if (!c) return NO_CONTROL;
+    if (!c) return out(NO_CONTROL, 'unread');
     if (action === 'reconnect') await c.reconnectMcpServer(name);
     else await c.toggleMcpServer(name, action === 'enable');
     return null;

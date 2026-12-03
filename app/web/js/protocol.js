@@ -5,7 +5,7 @@
    `ack {id, ok, error}` back, to the page that sent it.
 
    Field types: "str", "num", "bool", "obj", "arr", "any"; a trailing "?" also takes a missing field or null. */
-export const VERSION = 9; // 4 had the openItems frame (tried and reverted, 2026-11-27); 6: terminals (`term`, `termInput`, `termSize`); 7: `menu.aliases`; 8: the rules card (`harness`); 9: memory (`session.mem`, `memory`)
+export const VERSION = 10; // 4 had the openItems frame (tried and reverted, 2026-11-27); 6: terminals (`term`, `termInput`, `termSize`); 7: `menu.aliases`; 8: the rules card (`harness`); 9: memory (`session.mem`, `memory`); 10: new folders and groups (`newFolder`, `first`, `chooseFolder`, `rename`, `moveToGroup`, `removeGroup`, `openFolder`, `pickFolder`/`picked`, `ui.folders`), connections and plain errors (`events`, `claude`, `mcp` servers' `raw` and `fail`), the files Claude made (`session.files`, `fileRead`, `open.reveal`), a permission's `session` choice in `answer`
 
 /* page to backend */
 export const PAGE = {
@@ -27,12 +27,22 @@ export const PAGE = {
   listFolders: {},
   completeFolder: { path: "str" },
   checkFolders: { paths: "arr", chosen: "bool?" },
+  /* a folder picker for a page with no native one (dev and checks; the app's shell has its own): answered by
+     `picked` from the backend's fallback (main.ts, <state>/pick-folder) */
+  pickFolder: {},
   preview: { path: "str", theme: "str?" },
-  open: { path: "str?", url: "str?" },
+  /* reveal: the file selected in its Finder folder, whatever it is */
+  open: { path: "str?", url: "str?", reveal: "bool?" },
+  /* the session's folder itself, opened in Finder (`open` on a folder shows it in the one above) */
+  openFolder: { sid: "str" },
   /* inline-code paths in a reply (R5.9, path-links.js): resolved against the session's folder and home, answered by `pathState` */
   resolvePaths: { sid: "str", paths: "arr" },
   /* /mcp (R5.15): the session's MCP servers, read now; answered by `mcp` */
   mcp: { sid: "str" },
+  /* the recent events and the versions, for a diagnostic text, answered by `events` (events.ts); whether Claude Code is
+     there now, answered by `claude` */
+  events: {},
+  claude: {},
   /* state the page holds: the last one wins; sent again whole on a reconnect */
   ui: { patch: "obj" },
   /* actions: each with an id, acked */
@@ -44,13 +54,23 @@ export const PAGE = {
   /* f, f (R9.8): send the queued messages now; `draft` the box's message as a send's {text, images, uuid}, if any */
   sendNow: { id: "str?", sid: "str", draft: "obj?" },
   close: { id: "str?", sid: "str" },
-  /* a folder as the page shows it (`~/…` or absolute); `create`: mkdir -p it first, the create row's */
-  newSession: { id: "str?", cwd: "str", create: "bool?" },
-  continueSession: { id: "str?", sid: "str", cwd: "str", create: "bool?" },
+  /* a folder as the page shows it (`~/…` or absolute); `create`: mkdir -p it first, the create row's. `newFolder`:
+     the session works in a new folder of its own made inside `cwd`, named by the date and time (folders.ts
+     makeDated): for newSession with its first message (no folder until then), for continueSession now. `first`:
+     the new session goes first under Not in a group, not last */
+  newSession: { id: "str?", cwd: "str", create: "bool?", newFolder: "bool?", first: "bool?" },
+  continueSession: { id: "str?", sid: "str", cwd: "str", create: "bool?", newFolder: "bool?" },
+  /* a new session's folder before its first message: one that is there, or with `newFolder` the folder its own new
+     folder will be made in */
+  chooseFolder: { id: "str?", sid: "str", cwd: "str", newFolder: "bool?" },
+  /* the session's own title (renameSession), which the written titles no longer replace */
+  rename: { id: "str?", sid: "str", title: "str" },
   openSession: { id: "str?", sid: "str" },
   cancelTakeover: { id: "str?", sid: "str" },
   setModel: { id: "str?", sid: "str", model: "str", effort: "str?" },
   reviewed: { id: "str?", agentId: "str" },
+  /* a file Claude made was opened or marked read on the page (made-files.ts): no longer in `session.files.ready` */
+  fileRead: { id: "str?", sid: "str", path: "str" },
   /* the sidebar's layout, which the backend owns (layout.ts): a session moves before or after another, or last
      into a group ("others" is Not in a group); a new group of a session not in a group and the one dropped on it;
      a new group of one session alone, before the group `before` or last (a drop in the gap between groups);
@@ -60,6 +80,10 @@ export const PAGE = {
   ownGroup: { id: "str?", sid: "str", group: "str", name: "str?", before: "str?" },
   moveGroup: { id: "str?", group: "str", before: "str?" },
   renameGroup: { id: "str?", group: "str", name: "str" },
+  /* a session into a group ("others": Not in a group) at the place its start gives it, newest first; a group
+     removed, its sessions to Not in a group */
+  moveToGroup: { id: "str?", sid: "str", group: "str" },
+  removeGroup: { id: "str?", group: "str" },
   /* /mcp (R5.15): one server's action: login, logout, reconnect, enable, disable, or cancel (kills a running sign-in) (mcp.ts); its outcome comes as `mcp` */
   mcpAction: { id: "str?", sid: "str", name: "str", action: "str" },
   /* the credential refresh of the session's folder (creds.ts, 2026-11-26): save its command and run it now (empty
@@ -88,7 +112,7 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024;
 
 /* the page's frames that are actions: the router acks each one that has an id */
-export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "reviewed", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "credsSave", "credsCancel", "bangStop", "stopTask", "detachedStop", "harness"]);
+export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "reviewed", "fileRead", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "credsSave", "credsCancel", "bangStop", "stopTask", "detachedStop", "harness", "chooseFolder", "rename", "moveToGroup", "removeGroup"]);
 
 /* backend to page */
 export const SERVER = {
@@ -106,6 +130,9 @@ export const SERVER = {
     detached: "arr?",
     /* its processes' memory in bytes, rounded as shown (resources.ts, 2026-11-30); null with no process */
     mem: "num?",
+    /* the files Claude made (made-files.ts): {ready: [path], gone: [path]}, absolute paths; ready
+       are the created ones not opened yet, gone the ones not where Claude left them */
+    files: "obj?",
   },
   /* memory pressure (resources.ts, 2026-11-30), to every page: `low` while under it, what the sessions use in all
      (bytes), and under it the largest session and its bytes */
@@ -138,6 +165,8 @@ export const SERVER = {
   recent: { filter: "str", sessions: "arr", total: "num?", folders: "num?", matched: "num?", error: "bool?" },
   /* the known folders ({path, sessions, lastUsed}), newest first */
   folders: { rows: "arr", error: "bool?" },
+  /* the dev fallback of the folder picker (router.ts pickFolder): the folder chosen, or none with why */
+  picked: { path: "str?", error: "str?" },
   /* the child folders of `path`, the folder typed so far */
   completion: { path: "str", names: "arr", error: "str?" },
   /* per path asked: {path, gone} */
@@ -149,9 +178,15 @@ export const SERVER = {
   /* messages that didn't go, back in the box: their texts, and the pasted images they carried ({mediaType, data, n?}) */
   restore: { sid: "str", texts: "arr", images: "arr?" },
   update: { pending: "bool" },
-  /* /mcp (R5.15), to every page, whole: the session's servers ({name, status, kind, scope, signIn, reconnect, busy}),
+  /* /mcp (R5.15), to every page, whole: the session's servers ({name, status, kind, scope, signIn, reconnect, busy,
+     raw: a failed one's scrubbed status error, fail: the row's last action's error as {action, kind, why, minutes?}}),
      the last action's error (one sentence), a note instead of the list (a terminal holds it), and `reading` while asked */
   mcp: { sid: "str", servers: "arr", error: "str?", note: "str?", reading: "bool?" },
+  /* to the page that asked: the versions (app: the backend's, claude, os; null when not known) and the recent events
+     [{at, folder (its name), kind: mcp {name, status?, action?, fail?, raw} | signedout {raw} | claude {found}}] (events.ts) */
+  events: { app: "str", claude: "any", os: "any", events: "arr" },
+  /* whether Claude Code is there: after hello, and to the page that asked again */
+  claude: { found: "bool" },
   /* the credential refresh of a folder (creds.ts, 2026-11-26), to every page, whole: the sessions whose sign-in
      expired there, `phase` (ask: no command saved; running; failed; idle: nothing to show), the command saved
      (or the guess to confirm), the running command's output so far (16 KB at most), the last failure's sentence */

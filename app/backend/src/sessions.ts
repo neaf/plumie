@@ -40,6 +40,9 @@ export type Recent = { id: string; title: string; cwd: string; lastModified: num
 // The Open list's reply: the rows, and the totals its header and last line give (R3.2).
 export type RecentPage = { rows: Recent[]; total: number; folders: number; matched: number };
 export type { TerminalSource } from './session.ts';
+// How a new session starts: in a new folder of its own made inside its `cwd` with its first message, and first under
+// Not in a group (protocol.js newSession `newFolder`, `first`).
+export type NewOptions = { newFolder?: boolean; first?: boolean };
 
 export type SessionsOptions = {
   store: Store;
@@ -172,22 +175,49 @@ export class Sessions {
   // An empty session in `cwd` (absolute, or `~`-relative). It isn't stored until system/init gives its id.
   // `title`: its first title (a session that start_session started, R3.15), stored as written text
   // the writer replaces after a turn; never a custom-title record.
-  newSession(cwd: string, title = ''): string {
+  // `newFolder`: `cwd` is the folder its own new folder is made in, with its first message (folders.ts makeDated);
+  // until then it has no folder. `first`: it goes first under Not in a group, else last.
+  newSession(cwd: string, title = '', o: NewOptions = {}): string {
     const id = `new-${randomUUID()}`;
     if (title) seedTitle(this.store, id, title, this.now());
-    this.add(id, this.expand(cwd), true, null);
+    const s = this.add(id, o.newFolder ? '' : this.expand(cwd), true, null);
+    if (o.newFolder) s.newFolderIn = this.expand(cwd);
     this.layout.sync(); // last under Not in a group
-    this.log('sessions.new', { sid: id });
+    if (o.first) this.layout.first(id);
+    this.log('sessions.new', { sid: id, newFolder: Boolean(o.newFolder) });
     return id;
   }
 
+  // A new session before its first message: the folder it will work in, which must be there, or with `newFolder`
+  // the folder its own new folder will be made in.
+  async chooseFolder(sid: string, folder: string, newFolder = false): Promise<SendResult> {
+    const s = this.get(sid);
+    if (!s) return gone;
+    if (newFolder) {
+      const abs = this.folders.expand(folder);
+      return abs ? s.chooseFolder(abs, true) : { ok: false, error: 'Type a folder that starts with ~ or /.' };
+    }
+    const r = await this.folders.ready(folder, false);
+    if ('error' in r) return { ok: false, error: r.error };
+    return this.get(sid) === s ? s.chooseFolder(r.abs) : gone;
+  }
+
+  rename(sid: string, title: string): Promise<SendResult> {
+    const s = this.get(sid);
+    return s ? s.rename(title) : Promise.resolve(gone);
+  }
+
   // A new session in a folder the page names (R3.3): made first with `create` (mkdir -p, folders.ts), and
-  // refused when it isn't there.
-  async newSessionIn(folder: string, create = false): Promise<SendResult> {
+  // refused when it isn't there. With `newFolder` it is the folder the session's own new folder will be made in.
+  async newSessionIn(folder: string, create = false, o: NewOptions = {}): Promise<SendResult> {
+    if (o.newFolder) {
+      const abs = this.folders.expand(folder);
+      return abs ? { ok: true, sid: this.newSession(abs, '', o) } : { ok: false, error: 'Type a folder that starts with ~ or /.' };
+    }
     const r = await this.folders.ready(folder, create);
     if ('error' in r) return { ok: false, error: r.error };
     if (create) this.log('folders.created', {});
-    return { ok: true, sid: this.newSession(r.abs) };
+    return { ok: true, sid: this.newSession(r.abs, '', o) };
   }
 
   // The folder list (R3.3): every folder a known session ran in, Synopia's and listSessions()'s, newest
@@ -231,11 +261,13 @@ export class Sessions {
 
   // R3.11: a session whose folder is gone goes on in another folder, as a fork with a new id; the old id
   // stays a past session. The folder is made first with `create`.
-  async continueSession(sid: string, folder: string, create = false): Promise<SendResult> {
+  // `newFolder`: it continues in a new folder of its own made inside `folder` now (folders.ts makeDated).
+  async continueSession(sid: string, folder: string, create = false, newFolder = false): Promise<SendResult> {
     const s = this.get(sid);
     if (!s) return gone;
     if (!s.checkFolder()) return { ok: false, error: 'This session\'s folder is still there.' };
-    const r = await this.folders.ready(folder, create);
+    const parent = newFolder ? this.folders.expand(folder) : null;
+    const r = newFolder ? (parent ? this.folders.makeDated(parent, this.now()) : { error: 'Type a folder that starts with ~ or /.' }) : await this.folders.ready(folder, create);
     if ('error' in r) return { ok: false, error: r.error };
     if (this.get(sid) !== s) return gone; // closed meanwhile
     const res = s.continueIn(r.abs);
@@ -368,6 +400,7 @@ export class Sessions {
       store: this.store, transcripts: this.transcripts, publisher: this.publisher, log: this.log, sdk: this.opts.sdk ?? realSdk, terminals: this.opts.terminals ?? null,
       now: this.now, timer: this.opts.timer, idleMs: this.opts.idleMs ?? IDLE_MS, idleClass: this.opts.idleClass, onBash: this.opts.onBash, tilde: (p) => this.tilde(p),
       isDir: (p) => Boolean(this.opts.pretendFolder?.(p)) || isDir(p),
+      newFolder: (parent) => this.folders.makeDated(parent, this.now()),
       onTurnEnded: this.opts.onTurnEnded, onWaiting: this.opts.onWaiting, onCommands: this.opts.onCommands,
       onSignedOut: (x, on) => this.opts.onSignedOut?.(x.id, x.cwd, on),
       rekey: (x, newId, why) => this.rekey(x, newId, why),

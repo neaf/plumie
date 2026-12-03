@@ -1,6 +1,6 @@
 {
   "t": "hello",
-  "v": 9,
+  "v": 10,
   "code": "<code>",
   "sessions": [
     {
@@ -29,6 +29,7 @@
         "stopped": false,
         "needsYou": null,
         "review": 0,
+        "ready": 0,
         "driven": true
       },
       "ask": null,
@@ -41,6 +42,16 @@
       "crons": [],
       "detached": [],
       "mem": null,
+      "files": {
+        "ready": [],
+        "gone": [
+          "/Users/fixture/dev/demo/notes.md",
+          "/Users/fixture/dev/demo/CHANGELOG.md",
+          "/Users/fixture/dev/demo/big.md",
+          "/Users/fixture/dev/demo/scripts/tidy.sh",
+          "/Users/fixture/dev/demo/.tidy-stamp"
+        ]
+      },
       "agents": [],
       "background": [],
       "stream": null,
@@ -67,6 +78,7 @@
         "stopped": false,
         "needsYou": "question",
         "review": 0,
+        "ready": 0,
         "driven": true
       },
       "ask": null,
@@ -79,6 +91,10 @@
       "crons": [],
       "detached": [],
       "mem": null,
+      "files": {
+        "ready": [],
+        "gone": []
+      },
       "agents": [],
       "background": [],
       "stream": null,
@@ -105,6 +121,7 @@
         "stopped": false,
         "needsYou": "permission",
         "review": 0,
+        "ready": 0,
         "driven": true
       },
       "ask": null,
@@ -117,6 +134,10 @@
       "crons": [],
       "detached": [],
       "mem": null,
+      "files": {
+        "ready": [],
+        "gone": []
+      },
       "agents": [],
       "background": [
         {
@@ -183,6 +204,7 @@
         "stopped": false,
         "needsYou": null,
         "review": 1,
+        "ready": 0,
         "driven": true
       },
       "ask": null,
@@ -195,6 +217,10 @@
       "crons": [],
       "detached": [],
       "mem": null,
+      "files": {
+        "ready": [],
+        "gone": []
+      },
       "agents": [
         {
           "id": "aaaa0001",
@@ -331,6 +357,7 @@
         "stopped": false,
         "needsYou": "plan",
         "review": 0,
+        "ready": 0,
         "driven": true
       },
       "ask": null,
@@ -343,6 +370,10 @@
       "crons": [],
       "detached": [],
       "mem": null,
+      "files": {
+        "ready": [],
+        "gone": []
+      },
       "agents": [],
       "background": [],
       "stream": null,

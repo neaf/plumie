@@ -59,6 +59,7 @@ const OPTIONS = {
   'update-read-ms': { type: 'string' }, // test-only: a shorter update reading than 10 s
   'successor-ms': { type: 'string' }, // test-only: another wait for a new daemon than 20 s (shorter, or a loaded machine's)
   'dry-run': { type: 'boolean', default: false }, // `open` and a take-over's signal log and act on nothing (checks)
+  'no-open': { type: 'boolean', default: false }, // `open` only logs, nothing else changes (every page check: no Finder or browser window)
   after: { type: 'string' }, // set by the daemon this one replaces: wait for its pid to go first
   harness: { type: 'string' }, // the agent-harness plugin folder (bundle.ts), from the app's config.json; dev and checks pass none
   badge: { type: 'string' }, // what the Dock badge counts, a list of needs, review, ready (status.ts parseBadge); default needs,review
@@ -311,7 +312,7 @@ const pickFolder = (): { path?: string; error?: string } => {
   try { line = readFileSync(join(stateDir, 'pick-folder'), 'utf8').split('\n')[0].trim(); } catch { /* none */ }
   return line ? { path: expand(line) } : { error: PICK_NONE };
 };
-const router = new Router({ sessions, transcripts, publisher, menus, mcp, creds, terms, detached, store, marks, bat, home, log, dryRun, fileRefs, assessor: assessor ?? undefined, resources, pickFolder,
+const router = new Router({ sessions, transcripts, publisher, menus, mcp, creds, terms, detached, store, marks, bat, home, log, dryRun: dryRun || flags['no-open'], fileRefs, assessor: assessor ?? undefined, resources, pickFolder,
   events: () => events.frame(), claude: claudeFrame, madeFiles });
 
 try {

@@ -174,7 +174,9 @@ if [ "$name" = rail ]; then node "$here/rail.mjs" make "$fix" "$state/tasks" || 
 PLUMIE_CHROME_PORT="$("$here/chrome.sh" "$profile")" || exit 1
 export PLUMIE_CHROME_PORT
 port=0 # the backend picks a free port; a restart reuses it
-start() { "$here/backend.sh" "$port" "$state" --claude-dir "$fix" --sdk-script "$fix/sdk-script.json" ${dry[@]+"${dry[@]}"} >/dev/null || exit 1; port="$(sed -n 's/^http:\/\/127.0.0.1:\([0-9]*\)\/.*/\1/p' "$state/url")"; }
+# --no-open on every suite: a check never opens a real Finder or browser window (2026-12-03, the chats
+# suite's "Open folder" opened one per run on the author's screen)
+start() { "$here/backend.sh" "$port" "$state" --claude-dir "$fix" --sdk-script "$fix/sdk-script.json" --no-open ${dry[@]+"${dry[@]}"} >/dev/null || exit 1; port="$(sed -n 's/^http:\/\/127.0.0.1:\([0-9]*\)\/.*/\1/p' "$state/url")"; }
 stop() { stopPid "$(cat "$state/pid")"; }
 start
 # the check runs as a waited child, so a signal runs the teardown at once (and stops the check too)

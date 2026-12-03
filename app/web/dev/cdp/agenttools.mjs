@@ -1,5 +1,5 @@
 // Plumie's tools for agents (R3.15): a scripted session calls start_session, on a made-up fixture with the
-// scripted SDK. The permission card words the call; Always allow starts the new session right under the caller
+// scripted SDK. The permission card words the call; Allow for this chat starts the new session right under the caller
 // in its group and shows it (you were looking at the caller); the caller stays open; the step reads
 // "Start session(<title>)" with a link to the new session. A second call, allowed by the rule with no card while
 // you look at another session, only adds the row. A caller in no group gets a new group named after it. The
@@ -60,21 +60,22 @@ const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)})?.textCo
 const pick = async (sid) => { await ev(`document.querySelector('.row[data-id="${sid}"]').click()`); await until(`__plumie.current() === '${sid}' && !!__plumie.mounted()`); };
 const layout = () => ev('__plumie.layout()');
 const group = async (name) => (await layout()).groups.find((g) => g.name === name)?.ids ?? null;
-const answer = async (oi) => { await ev(`document.querySelector('.qa-card .o[data-oi="${oi}"]').click()`); await ev(`document.getElementById('qa-send').click()`); };
+const answer = async (oi) => { await ev(`document.getElementById('${['qa-once', 'qa-chat'][oi]}').click()`); }; // 0 Allow once, 1 Allow for this chat
 
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
 await c.load(`${url}#${A.slice(0, 8)}`, `__plumie.current() === '${A}' && __plumie.pending('${A}').length === 1 && __plumie.pending('${C}').length === 1`);
 
 // 1. the card: what the call does, in the card's rows
-check('card: Claude wants to start a new session', /^Needs you ?Claude wants to start a new session, for /.test(await text('.qa-card .nd-head')), await text('.qa-card .nd-head'));
-check('card: the call in words', (await text('.qa-card .why2.own')) === 'Start a new session in ~/dev/billing with: Read HANDOFF.md, then finish the CSV export.', await text('.qa-card .why2.own'));
-const rows = await ev(`[...document.querySelectorAll('.qa-card .o .l')].map(l => l.textContent)`);
-check('card: Allow once, Always allow, Deny with a reason', JSON.stringify(rows) === JSON.stringify(['Allow once', 'Always allow', 'Deny with a reason']), JSON.stringify(rows));
-check('card: every row a button, the last one the reason\'s row', (await ev(`(() => { const o = [...document.querySelectorAll('.qa-card .o')]; return o.length === 3 && o.every(x => x.tagName === 'BUTTON' && x.dataset.oi != null) && o[2].classList.contains('other'); })()`)));
-check('card: the log says what waits', (await text('#log .waitln')) === 'Waiting for you: permission to start a new session, in the message panel', await text('#log .waitln'));
+check('card: Claude wants to start a new chat to continue this work (P4.8)', (await text('.qa-card .lead')) === 'Claude wants to start a new chat to continue this work.', await text('.qa-card .lead'));
+await ev(`document.getElementById('qa-details').click()`);
+check('card: Details shows the new chat\'s first line and what Allow for this chat remembers', (await text('.qa-card .details .cmd')) === 'Start a new session in ~/dev/billing with: Read HANDOFF.md, then finish the CSV export.'
+  && (await text('.qa-card .details')).includes('remembers: new chats from this chat, until you close this chat. Closing this chat forgets it.'), await text('.qa-card .details'));
+const rows = await ev(`[...document.querySelectorAll('.qa-card .nd-foot .btn')].map(l => l.textContent)`);
+check('card: Allow once, Allow for this chat, Don\'t allow', JSON.stringify(rows) === JSON.stringify(['Allow once', 'Allow for this chat', 'Don\'t allow']), JSON.stringify(rows));
+check('card: the log says what waits', (await text('#log .waitln')) === 'Waiting for you: permission to start a new chat to continue this work, below', await text('#log .waitln'));
 await shot('permission-card');
 
-// 2. Always allow: the new session under the caller in its group, shown, the caller still open
+// 2. Allow for this chat: the new session under the caller in its group, shown, the caller still open
 const before = (await ev('__plumie.data()')).length;
 await answer(1);
 check('allowed: the new session shows, titled as asked', await until(`__plumie.cur()?.title === 'CSV export, part 2' && !__plumie.current().startsWith('new-')`, 8000), JSON.stringify(await ev('__plumie.cur()?.title')));
@@ -104,7 +105,8 @@ check('rule: the view stays on the session you look at', (await ev('__plumie.cur
 
 // 5. a caller in no group: Allow once makes a group of the two, named after it
 await pick(C);
-check('no group: the card', (await text('.qa-card .why2.own')) === `Start a new session in ~/dev/billing with: ${PROMPT3}`, await text('.qa-card .why2.own'));
+await ev(`document.getElementById('qa-details').click()`);
+check('no group: the card', (await text('.qa-card .details .cmd')) === `Start a new session in ~/dev/billing with: ${PROMPT3}`, await text('.qa-card .details .cmd'));
 await answer(0);
 check('no group: the new session shows', await until(`__plumie.cur()?.title === 'Go through the docs TODO list.' && !__plumie.current().startsWith('new-')`, 8000), JSON.stringify(await ev('__plumie.cur()?.title')));
 const N3 = await ev('__plumie.current()');

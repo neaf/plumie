@@ -1,5 +1,5 @@
-// A question or plan asked in another Claude Code process (R6.8), on the ext fixture: the row reads
-// needs you, the read-only card shows the questions, their options and the quiet footer, keys and
+// A question or plan asked in another app's Claude Code (R6.8, Plumie P4.6), on the ext fixture: the row reads
+// needs you, the read-only card shows the questions or the plan and "Answer it there" with no button, keys and
 // the message box stay the page's, a session Plumie drives keeps "Not answered", the Dock badge counts
 // them, and the card goes once the answer lands. Writes extcard-<n>.png in the state folder.
 // usage: node extcard.mjs make <fixture-dir> <claude-dir>   copies the fixture, its cards 4 min old (run.sh does this)
@@ -48,17 +48,17 @@ for (const sid of [Q, P]) {
 await open(Q);
 check('question: the read-only card', await ev(`!!document.querySelector('.dock .qa-card.ro')`));
 const head = await text('.qa-card.ro .nd-head');
-check('question: header', /^Needs you ?Claude asks 2 questions, for [45] min$/.test(head), JSON.stringify(head));
-const qs = await ev(`[...document.querySelectorAll('.qa-card.ro .acc.open')].map(a => ({ hd: a.querySelector('.acc-h .hd')?.textContent, q: a.querySelector('.qt')?.textContent, radio: a.querySelectorAll('.o > .radio').length, box: a.querySelectorAll('.o > .box').length, rec: [...a.querySelectorAll('.rc-t')].map(x => x.parentElement.firstChild.textContent), d: [...a.querySelectorAll('.o > .d')].map(x => x.textContent) }))`);
+check('question: header', /^Needs you ?Claude asks 2 questions in another app, for [45] min$/.test(head), JSON.stringify(head));
+const qs = await ev(`[...document.querySelectorAll('.qa-card.ro .acc-open')].map(a => ({ hd: a.querySelector('.acc .hd')?.textContent, q: a.querySelector('.qt')?.textContent, radio: a.querySelectorAll('.o > .radio').length, box: a.querySelectorAll('.o > .box').length, rec: [...a.querySelectorAll('.rc-t')].map(x => x.parentElement.firstChild.textContent), d: [...a.querySelectorAll('.o > .d')].map(x => x.textContent) }))`);
 check('question: both questions open, with headers', qs?.length === 2 && qs[0].hd === 'Channel' && qs[1].hd === 'Checks', JSON.stringify(qs?.map((x) => x.hd)));
 check('question: single choice as radios, Recommended on Beta', qs?.[0].radio === 3 && qs[0].box === 0 && qs[0].rec.join() === 'Beta' && qs[0].q === 'Which release channel should the checklist target?', JSON.stringify(qs?.[0]));
 check('question: multi-select as checkboxes, with descriptions', qs?.[1].box === 4 && qs[1].radio === 0 && qs[1].d[1] === 'Headless Chrome over CDP', JSON.stringify(qs?.[1]));
 const inert = await ev(`(() => { const k = document.querySelector('.qa-card.ro'); return { focus: k.querySelectorAll('.focus, .on, .other').length, buttons: k.querySelectorAll('button, input').length, cursor: [...k.querySelectorAll('.o > .k')].map(x => x.textContent).join('') }; })()`);
 check('question: no cursor, no selection, no controls', inert?.focus === 0 && inert.buttons === 0 && inert.cursor === '', JSON.stringify(inert));
 const foot = await text('.qa-card.ro .nd-foot');
-check('question: the quiet footer', foot === 'Asked in another Claude Code process. Answer it there.', JSON.stringify(foot));
+check('question: the quiet footer, no button', foot === 'Claude asked this in another app. Answer it there.', JSON.stringify(foot));
 const wait = await text('.log .waitln');
-check('question: transcript line points at the other process', wait === 'Waiting for you: 2 questions from Claude, asked in another process', JSON.stringify(wait));
+check('question: transcript line points at the other app', wait === 'Waiting for you: 2 questions from Claude, asked in another app', JSON.stringify(wait));
 check('question: no working line', !(await ev(`!!document.querySelector('.liveln')`)));
 await shot();
 
@@ -85,16 +85,15 @@ check('keys: i is no key of its own, it types in the box with the rest', (await 
 await clearMsg();
 await key('Escape', { code: 'Escape', vk: 27 }); await sleep(200);
 
-// 3. the plan: its text in the transcript, the two decisions in the card
+// 3. the plan: on the read-only card, not repeated in the chat, no button
 await open(P);
 const ph = await text('.qa-card.ro .nd-head');
-check('plan: header', /^Needs you ?Claude wrote a plan and waits for your approval, for [45] min$/.test(ph), JSON.stringify(ph));
-const pr = await ev(`[...document.querySelectorAll('.qa-card.ro .o')].map(o => o.querySelector('.l').textContent + '|' + o.querySelector('.d').textContent + '|' + o.children[1].className)`);
-check('plan: Approve and Ask for changes', pr?.length === 2 && pr[0].startsWith('Approve|Claude starts with step 1') && pr[1].startsWith('Ask for changes|') && pr[1].endsWith('|pen'), JSON.stringify(pr));
-check('plan: the question', (await text('.qa-card.ro .qt')) === 'Approve the plan above?');
-check('plan: the plan above it, in the transcript', (await ev(`[...document.querySelectorAll('.log .ln.claude')].some(x => x.textContent.includes('Move the settings into one file'))`)));
+check('plan: header', /^Needs you ?Claude wrote a plan and waits for your approval in another app, for [45] min$/.test(ph), JSON.stringify(ph));
+check('plan: the plan on the card, no button', (await text('.qa-card.ro .plan-box')).includes('Move the settings into one file') && (await ev(`document.querySelectorAll('.qa-card.ro button, .qa-card.ro textarea').length`)) === 0, await text('.qa-card.ro .plan-box'));
+check('plan: the quiet footer', (await text('.qa-card.ro .nd-foot')) === 'Claude asked this in another app. Answer it there.');
+check('plan: not repeated in the chat', !(await ev(`[...document.querySelectorAll('.log .ln.claude')].some(x => x.textContent.includes('Move the settings into one file'))`)));
 const pw = await text('.log .waitln');
-check('plan: transcript line', pw === 'Waiting for you: your approval of the plan above, asked in another process', JSON.stringify(pw));
+check('plan: transcript line', pw === 'Waiting for you: approval of the plan, asked in another app', JSON.stringify(pw));
 await shot();
 
 // 4. a session Plumie drives, whose ask has no request: Not answered, as before

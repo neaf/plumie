@@ -46,6 +46,16 @@ How the Swift shell hosts the page, and what WebKit and AppKit do that the page 
 
 WKWebView shows no `alert()` or `confirm()` itself: without a `WKUIDelegate` `runJavaScriptConfirmPanelWithMessage` implementation, `confirm()` returns false at once. The page uses no `alert()` or `confirm()`: closing asks in the message box, so the shell implements no panel delegate. Code: `WebView.swift` `WKUIDelegate` (createWebViewWith only).
 
+## The folder picker
+
+"Add a folder…" (Plumie P2.3) opens the Mac folder picker, which a page can't show. The shell adds a `WKScriptMessageHandlerWithReply` named `pickFolder` (macOS 11+) in the page's content world: `await window.webkit.messageHandlers.pickFolder.postMessage({})` resolves with the chosen folder's absolute path, or null when cancelled. The shell answers only messages from the backend's origin, and shows an `NSOpenPanel` (folders only, New Folder allowed, "Choose") as a sheet on the window. A folder chosen there needs no further macOS question to be read (user intent); `unverified` for a folder inside `~/Documents` on a later launch, since the page's checks of it (`checkFolders` with `chosen`) are stats. `syncChrome`'s `removeAllUserScripts` leaves message handlers in place.
+
+Outside the app (a browser on `app/dev.sh`, the page checks) there is no `window.webkit`: the page sends `pickFolder` to the backend, whose fallback answers `picked` with the first line of `<state>/pick-folder` as the chosen folder, or an error when there is none. A check writes that file before it presses "Add a folder…"; `dev.sh`'s is `app/.dev-state/pick-folder`.
+
+The chats folder, where each new chat's own folder is made (`~/Plumie`, Plumie decision 10), is the page's: `window.PLUMIE_CHATS_DIR` when the host sets it, which the shell does from the `PLUMIE_CHATS_DIR` environment variable and the page checks do from theirs (`run.sh` sets `<state>/Plumie`, `cdp.mjs` injects it before each load).
+
+Code: `WebView.swift` `userContentController(_:didReceive:replyHandler:)`, `syncChrome`; `folder-pick.js`; `folder-list.js` `chatsDir`; backend `main.ts` `pickFolder`.
+
 ## Snapshots without permission
 
 `WKWebView.takeSnapshot` needs no Screen Recording permission. The debug hook `SYNOPIA_SNAPSHOT=/path.png` writes the first load 1.5 s after it finishes; it captures web content only, not the title bar. Code: `WebView.swift` `didFinish`. Page checks do not use it: they never launch the app.

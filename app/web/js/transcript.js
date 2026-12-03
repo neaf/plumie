@@ -15,7 +15,7 @@ import { shownBg, bgHeaderHTML, titleWithCrumb, bgLogEntries, loadEarlierOutput,
 import { ownRowHTML, ownRun } from "./runs.js";
 import { thumbsHTML } from "./images.js";
 import { previewClick } from "./preview.js";
-import { renderCard, resetCard, withPending, extAsk } from "./card.js";
+import { renderCard, resetCard, withPending, extAsk, answerWords } from "./card.js";
 import { mountComposer, modelName, paintBash, unattach, openModelPicker, takeSent, closeChat, canSendNow, sendNowNow, syncActs } from "./composer.js";
 import { openFind } from "./find.js";
 import { canStop, stopRun } from "./runs.js";
@@ -326,7 +326,7 @@ export function itemsHTML(items, sessionBusy, s) {
   for (const it of items) {
     if (it.folded) continue; // a reply folded into its "waiting" line
     /* your answer to a permission or plan card shows as your turn, before the tool it let run (R6.7) */
-    if (it.k === "tool" && it.answer) { prompt(esc(it.answer), it.ts, `ans:${it.id}`); lastTs = it.ts; }
+    if (it.k === "tool" && it.answer) { prompt(esc(answerWords(it.answer)), it.ts, `ans:${it.id}`); lastTs = it.ts; }
     /* a plan whose process ended before you answered reads "Not answered (Plumie quit)", as a question does */
     if (it.k === "tool" && it.name === "ExitPlanMode" && it.state === "running" && !sessionBusy) { flush(); out.push([`na:${it.id}`, notAnswered(it.ts)]); continue; }
     if (it.k === "tool") { run.push(it); if (it.patch || it.patches) turnPatches.push(it); if (it.ts) lastTs = it.ts; continue; }
@@ -367,7 +367,7 @@ export function itemsHTML(items, sessionBusy, s) {
       out.push([it.id, `<div class="ln agent"><span class="g"${markAt(it.ts)}>${a ? ind(a.review ? "review" : a.fork ? "s_fork" : "s_sub") : "●"}</span><details class="fold"><summary><span class="name">Report from ${a ? esc(a.description) : "a subagent"}</span>${a ? ` <span class="dim">${took(agentMs(a))}</span>` : ""} <span class="hint">(click to read)</span></summary><div class="body md">${md(it.text, REPLY)}</div>${a ? `<p><button class="alink" data-agent="${esc(a.id)}">Open its transcript</button></p>` : ""}</details></div>`]);
     } else if (it.k === "ask" && it.state === "pending" && (it.request || sessionBusy)) {
       flushFiles();
-      out.push([`wait:${it.id}`, `<div class="ln waitln"><span class="g"${markAt(it.ts)}>${ind("pause")}</span><div><b>Waiting for you:</b> <span class="dim">${it.kind === "permission" ? (it.request.own ? `permission to ${esc(it.request.own.wants)}` : it.request.toolName === "Bash" ? `permission to run ${esc(it.cmd || "a command")}` : `permission to use ${esc(it.request.toolName)} on ${esc(it.cmd)}`) : it.kind === "plan" ? "your approval of the plan above" : `${it.qs.length === 1 ? "a question" : `${it.qs.length} questions`} from Claude`}, ${it.ext ? "asked in another process" : "in the message panel"}</span></div></div>`]);
+      out.push([`wait:${it.id}`, `<div class="ln waitln"><span class="g"${markAt(it.ts)}>${ind("pause")}</span><div><b>Waiting for you:</b> <span class="dim">${esc(it.wait || `${(it.qs || []).length === 1 ? "a question" : `${(it.qs || []).length} questions`} from Claude`)}</span></div></div>`]);
       waiting = true; continue;
     } else if (it.k === "ask") {
       /* the transcript's question (a card's ask is always pending with its request, above) */

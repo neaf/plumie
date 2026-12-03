@@ -84,6 +84,10 @@
 :root[data-theme="dark"] .nd-head.rules-head { background: var(--sub); border-bottom-color: var(--line-2); }
 :root[data-theme="dark"] .o.on > .box::after { border-color: var(--panel); }
 :root[data-theme="dark"] .qa-own { border-color: var(--blue-line); box-shadow: 0 0 0 2px var(--blue-bg); }
+/* Claude's asks (Plumie P4): the picked row's edge, a focused field's ring, the plan box's focus */
+:root[data-theme="dark"] .qa-card.ask .o.on { border-color: var(--blue-line); }
+:root[data-theme="dark"] .qa-card.ask .field:focus { border-color: var(--blue-line); box-shadow: 0 0 0 2px var(--blue-bg); }
+:root[data-theme="dark"] .qa-card.ask .plan-box:focus-visible { outline-color: var(--blue-line); }
 
 /* ---------- the image viewer and the toast ---------- */
 :root[data-theme="dark"] .viewer { background: rgba(22, 29, 38, .94); }

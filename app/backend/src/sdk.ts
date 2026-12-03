@@ -21,6 +21,8 @@ import type {
 import type { ZodRawShape } from 'zod';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { MARK } from './detached.ts';
 import { reaper as theReaper } from './reap.ts';
 import type { Ended, Member, Reaper } from './reap.ts';
@@ -640,6 +642,19 @@ export function mcpProbe(query: QueryFn, cwd: string): { control: McpControl | n
 export function bundledCli(): string | null {
   try {
     return createRequire(import.meta.url).resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`);
+  } catch {
+    return null;
+  }
+}
+
+// The Claude Code version the pinned SDK runs: its package.json's `claudeCodeVersion` (a published field of the
+// SDK package, read as data). Null when it can't be read. For the recent events' versions (events.ts).
+export function claudeCodeVersion(): string | null {
+  try {
+    // the package's exports hide its package.json: it sits next to the entry file
+    const entry = createRequire(import.meta.url).resolve('@anthropic-ai/claude-agent-sdk');
+    const pkg = JSON.parse(readFileSync(join(dirname(entry), 'package.json'), 'utf8')) as { claudeCodeVersion?: unknown };
+    return typeof pkg.claudeCodeVersion === 'string' ? pkg.claudeCodeVersion : null;
   } catch {
     return null;
   }

@@ -56,6 +56,8 @@ export type RouterOptions = {
   fileRefs?: FileRefs; // paths named in replies (R5.9): `resolvePaths`
   assessor?: Assessor; // the rules assessment (R3.17, FR-HAR-05 to -07); none without --harness
   resources?: Pick<Resources, 'viewed'>; // the session in view (2026-11-30): its priority and idle end
+  events?: () => object; // the recent events and the versions, as one `events` frame (events.ts)
+  claude?: () => object; // whether Claude Code is there now, as one `claude` frame (main.ts)
 };
 
 type Msg = { t: string; [k: string]: unknown };
@@ -215,6 +217,9 @@ export class Router {
       open: (client, m) => { openTarget({ path: m.path, url: m.url }, { dryRun: this.o.dryRun, log, onError: toastTo(client) }); },
       // /mcp (R5.15): the session's MCP servers, as one `mcp` frame (mcp.ts)
       mcp: (_client, m) => this.act(m.sid, (s) => { void this.o.mcp?.list(mcpTarget(s)); }),
+      // what a client shows when something is wrong: the recent events (events.ts), Claude Code there or not
+      events: (client) => { if (this.o.events) publisher.reply(client, this.o.events()); },
+      claude: (client) => { if (this.o.claude) publisher.reply(client, this.o.claude()); },
       // ---------- state the page holds ----------
       // the page's UI state (R3.9): stored, returned in hello, never broadcast
       ui: (client, m) => { patchUi(store, m.patch, { resolve: (id) => sessions.resolve(id), known: (id) => transcripts.has(id), toast: toastTo(client) }); },

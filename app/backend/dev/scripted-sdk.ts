@@ -68,6 +68,8 @@ export type Step = {
   // `description` is the Bash call's, as Claude writes one
   bash?: string;
   description?: string;
+  // a scripted MCP server's status changes now, as one that stops answering mid-turn (with its status's error)
+  mcp?: { name: string; status: McpServerStatus['status']; error?: string };
 };
 export type SessionScript = {
   // seeded into a fresh state folder: the status and its age, the open entry's folder, and how long
@@ -93,7 +95,7 @@ export type Script = {
   // takes loginMs (default 1500); one of a server in failLogin fails with the CLI's stderr line.
   mcp?: { servers: McpScript[]; loginMs?: number; pendingMs?: number; failLogin?: string[] };
 };
-export type McpScript = { name: string; status: McpServerStatus['status']; kind?: string; scope?: string };
+export type McpScript = { name: string; status: McpServerStatus['status']; kind?: string; scope?: string; error?: string };
 
 export function loadScript(file: string | null): Script {
   if (!file || !fs.existsSync(file)) return { sessions: {} };
@@ -423,6 +425,7 @@ class ScriptedSession implements QueryLike {
   // One step, with the clock moved: returns the answer to wait for, for an ask.
   private async step(step: Step, t: Turn): Promise<{ answer: Promise<unknown> | null }> {
     if (t.cancelled || this.out.closed) return { answer: null };
+    if (step.mcp) this.env.mcpSet(step.mcp.name, step.mcp.status, step.mcp.error);
     if (step.append) this.env.append(this.sid, this.cwd, step.append);
     if (step.send !== undefined) this.env.send(this.sid, step.send);
     if (step.crons) {
@@ -588,6 +591,7 @@ export class Scripted {
   private mcp = new Map<string, { status: McpServerStatus['status']; at: number }>(); // by name, across queries
   private mcpAuth = new Map<string, boolean>(); // signed in: a reconnect connects
   private mcpOff = new Set<string>();
+  private mcpErr = new Map<string, string>(); // a failed server's status error, set by a step
 
   constructor(opts: { file: string | null; claudeDir: string; log?: Log }) {
     this.script = loadScript(opts.file);
@@ -677,7 +681,8 @@ export class Scripted {
     const out: McpServerStatus[] = (this.script.mcp?.servers ?? []).map((m) => {
       const kind = m.kind ?? 'http';
       const config = kind === 'stdio' ? { command: '/usr/bin/true' } : { type: kind, url: `https://${m.name}.example.test/mcp` };
-      return { name: m.name, status: this.mcpNow(m), scope: m.scope ?? 'user', source: m.scope ?? 'user', config } as McpServerStatus;
+      const status = this.mcpNow(m), error = status === 'failed' ? this.mcpErr.get(m.name) ?? m.error : undefined;
+      return { name: m.name, status, scope: m.scope ?? 'user', source: m.scope ?? 'user', config, ...(error ? { error } : {}) } as McpServerStatus;
     });
     for (const name of own) out.push({ name, status: this.mcpOff.has(name) ? 'disabled' : 'connected', scope: 'dynamic', source: 'sdk' } as McpServerStatus);
     return out;
@@ -691,6 +696,17 @@ export class Scripted {
     this.mcpNow(m);
     const remote = (m.kind ?? 'http') !== 'stdio';
     this.mcp.set(name, { status: !remote || this.mcpAuth.get(name) ? 'connected' : 'needs-auth', at: Date.now() });
+    this.mcpErr.delete(name);
+  }
+
+  // a step's change of a server's status (Step.mcp): needs-auth also forgets its sign-in
+  mcpSet(name: string, status: McpServerStatus['status'], error?: string): void {
+    const m = this.mcpScript(name);
+    if (!m) return;
+    this.mcpNow(m);
+    this.mcp.set(name, { status, at: Date.now() });
+    if (status === 'needs-auth') this.mcpAuth.set(name, false);
+    if (error) this.mcpErr.set(name, error); else this.mcpErr.delete(name);
   }
 
   mcpToggle(name: string, enabled: boolean, own: string[]): void {

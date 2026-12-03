@@ -291,3 +291,15 @@ export async function descendsFrom(
   }
   return false;
 }
+
+// The macOS version (`sw_vers -productVersion`, such as "15.2"), for the recent events' versions (events.ts). Asked once,
+// at its first use, off the event loop; null until then or when it failed.
+export const SW_VERS = '/usr/bin/sw_vers';
+let osVersionSeen: string | null | undefined;
+export function osVersion(): string | null {
+  if (osVersionSeen === undefined) {
+    osVersionSeen = null;
+    execFile(SW_VERS, ['-productVersion'], { timeout: PS_TIMEOUT_MS }, (err, out) => { if (!err && /^[\d.]+$/.test(String(out).trim())) osVersionSeen = String(out).trim(); });
+  }
+  return osVersionSeen;
+}

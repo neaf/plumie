@@ -1,5 +1,5 @@
 /* A row of text that acts on a click (a `!` command's row opening its shell view, a subagent's or shell's row or
-   card, a Files changed row) acts only on a plain click (R5.13, 2026-12-03): a drag that selected text in it, or a
+   card, a To review card) acts only on a plain click (R5.13, 2026-12-03): a drag that selected text in it, or a
    double or triple click that selects a word or a line, leaves the view where it was, so its text can be copied.
    A mouse click waits out the double-click time first; a click with no mouse behind it (a key, `el.click()`,
    detail 0) acts at once. */

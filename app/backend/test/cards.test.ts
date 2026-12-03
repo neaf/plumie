@@ -85,6 +85,20 @@ test('cards: permission Allow once, Always allow and Deny', () => {
   assert.ok('error' in settle(req, { choice: 'maybe' }));
 });
 
+test('cards: "session" allows with every suggested update kept for this session only', () => {
+  const input = { command: 'npm test', description: 'Run the tests' };
+  const suggestions = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }], behavior: 'allow', destination: 'localSettings' },
+    { type: 'setMode', mode: 'acceptEdits', destination: 'session' }] as PermissionUpdate[];
+  const s = settle(asked('Bash', input, { suggestions, alwaysAllowed: true }), { choice: 'session' });
+  assert.ok(!('error' in s));
+  assert.deepEqual(s.result, { behavior: 'allow', updatedInput: input, decisionClassification: 'user_temporary', updatedPermissions: [
+    { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }], behavior: 'allow', destination: 'session' },
+    { type: 'setMode', mode: 'acceptEdits', destination: 'session' }] });
+  assert.equal(s.label, 'Allowed for this session');
+  assert.deepEqual(s.rules, ['Bash(npm test)'], 'stored, so the close forgets it');
+  assert.ok('error' in settle(asked('Bash', input), { choice: 'session' }), 'none without suggestions');
+});
+
 test('cards: plan Approve returns to the mode before plan mode; Ask for changes denies with the text', () => {
   const input = { plan: '1. Do it', planFilePath: '/tmp/p.md' };
   const ok = settle(asked('ExitPlanMode', input, { modeBefore: 'auto' }), { choice: 'approve' });

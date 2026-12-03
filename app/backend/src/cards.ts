@@ -20,7 +20,8 @@ const MAX_INPUT_TEXT = 4000; // a Write's content and the like: the card shows t
 
 // What the page sends in `answer` (one shape per card):
 //   question    {questions: [{picks: [label…], own?: text, note?: text}]}, one entry per question
-//   permission  {choice: 'once' | 'always' | 'deny', text?: reason}
+//   permission  {choice: 'once' | 'always' | 'session' | 'deny', text?: reason}; 'session' is "Always allow"
+//               with every suggested update kept for this session only (none written to a settings file)
 //   plan        {choice: 'approve' | 'changes', text?: what to change}
 export type QuestionAnswer = { picks?: unknown; own?: unknown; note?: unknown };
 export type CardAnswer = { questions?: QuestionAnswer[]; choice?: unknown; text?: unknown };
@@ -241,6 +242,12 @@ export function sessionRules(suggestions: PermissionUpdate[]): string[] {
   return suggestions.flatMap((u) => (u.type === 'addRules' && u.behavior === 'allow' && u.destination === 'session' ? u.rules.map(ruleText) : []));
 }
 
+// The suggestions with every destination the session's: rules the CLI meant for a settings file
+// are kept for this session instead.
+export function forSession(suggestions: PermissionUpdate[]): PermissionUpdate[] {
+  return suggestions.map((u) => ({ ...u, destination: 'session' }) as PermissionUpdate);
+}
+
 // The card's answer to its canUseTool result, or an error the page shows.
 export function settle(req: Asked, answer: CardAnswer): Settled | { error: string } {
   const kind = kindOf(req.toolName);
@@ -266,6 +273,16 @@ export function settle(req: Asked, answer: CardAnswer): Settled | { error: strin
     return {
       result: { behavior: 'allow', updatedInput: req.input, updatedPermissions: req.suggestions, decisionClassification: 'user_permanent' },
       label: 'Always allow', rules: sessionRules(req.suggestions),
+    };
+  }
+  // "Always allow" for this session only: every suggested update with its destination set to the
+  // session (a documented PermissionUpdateDestination), so nothing outlives the session's close (Q6)
+  if (choice === 'session') {
+    if (!req.alwaysAllowed) return { error: 'This request has no "Always allow".' };
+    const kept = forSession(req.suggestions);
+    return {
+      result: { behavior: 'allow', updatedInput: req.input, updatedPermissions: kept, decisionClassification: 'user_temporary' },
+      label: 'Allowed for this session', rules: sessionRules(kept),
     };
   }
   if (choice === 'deny') {

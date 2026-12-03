@@ -82,12 +82,12 @@ check('second group', (await L()) === '{"groups":[{"name":"Alpha","ids":["1","5"
 await drag('2', S('1'), 0.12);
 await drag('3', `document.querySelector('.g-empty')`, 0.5);
 check('emptied group disappears', (await L()) === '{"groups":[{"name":"Alpha","ids":["2","1","5","4"]}],"others":["3"]}', await L());
-// 9. rename by double-click; Esc keeps the old name
-await ev(`document.querySelector('.group:not(.others) .g-name').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
-check('double-click opens the name field', await ev(`document.activeElement?.id === 'g-input'`));
+// 9. rename by the heading's Edit (Plumie P8.4; no double-click); Esc keeps the old name
+await ev(`document.querySelector('.group:not(.others) [data-g="edit"]').click()`);
+check('Edit opens the name field', await ev(`document.activeElement?.id === 'g-input'`));
 await ev(`(() => { const i = document.getElementById('g-input'); i.value = 'Gamma'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); })()`);
 check('Esc keeps the name', (await L()).includes('"Alpha"'), await L());
-await ev(`document.querySelector('.group:not(.others) .g-name').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+await ev(`document.querySelector('.group:not(.others) [data-g="edit"]').click()`);
 await ev(`(() => { const i = document.getElementById('g-input'); i.value = '  Work  '; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
 await settle();
 check('renamed (trimmed)', (await L()).includes('"Work"'), await L());

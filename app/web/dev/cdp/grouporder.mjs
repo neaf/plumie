@@ -53,12 +53,15 @@ for (const theme of ['light', 'dark']) {
   await mouse('mousePressed', h.x, h.y + h.h / 2); await mouse('mouseMoved', h.x + 2, h.y + h.h / 2 + 2); await mouse('mouseReleased', h.x + 2, h.y + h.h / 2 + 2);
   await sleep(100);
   check(`${theme}: a click on a heading starts no drag and moves nothing`, !(await ev(`!!document.querySelector('.ghost') || document.body.classList.contains('is-dragging')`)) && (await L()) === before, await L());
-  // a double-click still renames; Esc keeps the name
+  // its Edit button renames (Plumie P8.4: a double-click opens nothing); Esc keeps the name
   for (const n of [1, 2]) {
     await c.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: h.x, y: h.y + h.h / 2, button: 'left', buttons: 1, clickCount: n });
     await c.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: h.x, y: h.y + h.h / 2, button: 'left', buttons: 0, clickCount: n });
   }
-  check(`${theme}: a double-click on a heading opens its name field`, await until(`document.activeElement?.id === 'g-input' && document.activeElement.dataset.group === ${SEC(2)}.dataset.group`, 2000));
+  check(`${theme}: a double-click on a heading opens nothing`, !(await ev(`!!document.getElementById('g-input')`)) && (await L()) === before, await L());
+  const eb = await rect(`${SEC(2)}.querySelector('[data-g="edit"]')`);
+  await c.mouse('mousePressed', eb.x, eb.y + eb.h / 2); await c.mouse('mouseReleased', eb.x, eb.y + eb.h / 2);
+  check(`${theme}: a click on its Edit opens its name field and drags nothing`, await until(`document.activeElement?.id === 'g-input' && document.activeElement.dataset.group === ${SEC(2)}.dataset.group`, 2000) && (await L()) === before, await L());
   await ev(`document.getElementById('g-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   check(`${theme}: Esc closes it, the name kept`, !(await ev(`!!document.getElementById('g-input')`)) && (await L()) === before, await L());
 

@@ -83,8 +83,8 @@ await shot('schedule-fired.png');
 const word = () => ev(`(() => { const r = document.querySelector('.row[data-id="${S}"]'); return { row: r?.querySelector('.r-state')?.textContent.trim() ?? '', card: document.querySelector('.rail .main-row .w')?.textContent ?? '', still: !!r?.querySelector('.r-side') && r.querySelector('.r-side').getAnimations({ subtree: true }).length === 0 }; })()`);
 let w = await word();
 check('scheduled, before the writer answers: your turn', /^Your turn/.test(w.row), JSON.stringify(w));
-check('scheduled, the writer says the user waits: the row and the Main conversation card read "Waiting", the mark still',
-  await c.until(`document.querySelector('.row[data-id="${S}"] .r-state')?.textContent.trim() === 'Waiting'`, 40000)
+check('scheduled, the writer says the user waits: the row reads "Waiting for Claude", the Main conversation card "Waiting", the mark still',
+  await c.until(`document.querySelector('.row[data-id="${S}"] .r-state')?.textContent.trim() === 'Waiting for Claude'`, 40000)
   && (w = await word()).card === 'Waiting' && w.still, JSON.stringify(w));
 
 // the last one deleted: no line, no panel, and with nothing scheduled your turn, whatever the writer says

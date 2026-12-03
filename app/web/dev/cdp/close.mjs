@@ -107,9 +107,9 @@ check('no confirm dialog', dialogs.length === 0 && (await ev('window.__confirmed
 check('the row is gone from the sidebar and another session shows', await c.until(`!document.querySelector('.row[data-id="${A}"]') && !!__plumie.current() && __plumie.current() !== '${A}'`));
 check('the group keeps its place for it', JSON.stringify(await group()) === JSON.stringify([C, B]) && (await ev(`__plumie.layout().groups[0].ids.includes('${A}')`)));
 
-// back through the Open list, in its place in its group
-await ev(`document.getElementById('open').click()`);
-check('the Open list lists it', await c.until(`[...document.querySelectorAll('#ol-list .ol-it .n')].some(n => n.textContent === ${JSON.stringify(title)})`));
+// back through Past chats, in its place in its group
+await ev(`document.getElementById('past-chats').click()`);
+check('Past chats lists it', await c.until(`[...document.querySelectorAll('#pc-list .pc .t')].some(n => n.textContent === ${JSON.stringify(title)})`));
 await key('Enter', { code: 'Enter', vk: 13 });
 check('opening it shows it', await c.until(`__plumie.current() === '${A}' && !!__plumie.mounted()`));
 check('it is back between the same two sessions', JSON.stringify(await group()) === JSON.stringify([C, A, B]), JSON.stringify(await group()));

@@ -141,19 +141,19 @@ await ev('document.activeElement.blur()'); await K.x(); await K.x();
 check('busy: x, x types and closes nothing', (await box()) === 'xx' && !(await ev(`__plumie.sent('close').length`)) && !(await ev('!!document.querySelector(".composer.asking")')));
 await clear();
 
-// the Open list: its keys come first; letters and ⌘⇧] type into its filter or leave the session
-await ev(`document.getElementById('open').click()`); await sleep(400);
+// Past chats: its keys come first; letters and ⌘⇧] type into its search or leave the chat
+await ev(`document.getElementById('past-chats').click()`); await sleep(400);
 const before = await shownId();
 await K.J(); await K.next(); await K.j();
-check('Open list: J, ⌘⇧] and j leave the session', (await shownId()) === before && (await ev('document.getElementById("open-list")?.hidden === false')));
-check('Open list: J and j typed into the filter', (await ev('document.getElementById("ol-filter").value')) === 'Jj');
+check('Past chats: J, ⌘⇧] and j leave the chat', (await shownId()) === before && (await ev('document.getElementById("past-view")?.hidden === false')));
+check('Past chats: J and j typed into the search', (await ev('document.getElementById("pc-q").value')) === 'Jj');
 await K.esc();
-check('Open list: Esc closes it', !(await ev('document.getElementById("open-list")?.hidden === false')));
-check('Esc that closed the Open list asked nothing', !(await ev('!!document.querySelector(".composer.asking")')));
+check('Past chats: Esc closes it', !(await ev('document.getElementById("past-view")?.hidden === false')));
+check('Esc that closed Past chats asked nothing', !(await ev('!!document.querySelector(".composer.asking")')));
 
 // An open the backend refuses clears what the page waits for, so a later frame of that id doesn't switch the view
 const GONE = 'c0ffee00-0000-4000-8000-00000000b3b3';
-await ev(`document.getElementById('open').click()`); await sleep(400);
+await ev(`document.getElementById('past-chats').click()`); await sleep(400);
 const was = await ev('__plumie.current()');
 await ev(`__plumie.inject({ t: 'recent', filter: '', sessions: [{ id: '${GONE}', title: 'Gone since', cwd: '/tmp', lastModified: Date.now() }] })`);
 await K.enter();

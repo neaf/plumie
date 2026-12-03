@@ -237,13 +237,15 @@ check('a subagent view: "‹ <session title>" at the start of the title line, th
 await ev(`document.querySelector('[data-back-main]').click()`);
 await sleep(300);
 const hMain = await head();
-const near = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 0.5);
+// the lines both views have sit at the same tops and baselines; the main conversation's header has one line more,
+// its group with "Move to group…" (Plumie P3, P8.4), at the end
+const near = (a, b) => b.length <= a.length && b.every((v, i) => Math.abs(v - a[i]) <= 0.5);
 // the header's buttons differ by view (Close chat only in the main one), so they are held to one line, not one count
 const oneLine = (a, b) => a.length > 0 && b.length > 0 && [...a, ...b].every((v) => Math.abs(v - a[0]) <= 0.5);
-check('the header has the same height and line tops in the main and the subagent view (within 0.5 px)',
-  Math.abs(hMain.h - hSub.h) <= 0.5 && near(hMain.tops, hSub.tops) && near(hMain.hs, hSub.hs) && near(hMain.bases, hSub.bases) && oneLine(hMain.acts, hSub.acts), JSON.stringify({ hMain, hSub }));
-const acts = () => ev(`[...document.querySelectorAll('.c-head .c-acts button')].map((b) => b.id || (b.hasAttribute('data-find') ? 'find' : b.hasAttribute('data-close-chat') ? 'close-chat' : '?') + ':' + b.textContent).join()`);
-check("the main conversation's header has Find, the model button and Close chat", /^find:Find,model-label,close-chat:Close chat$/.test(await acts()), await acts());
+check('the header\'s shared lines have the same tops and baselines in the main and the subagent view (within 0.5 px), the group line last in the main one',
+  hMain.tops.length === hSub.tops.length + 1 && near(hMain.tops, hSub.tops) && near(hMain.hs, hSub.hs) && near(hMain.bases, hSub.bases) && oneLine(hMain.acts, hSub.acts), JSON.stringify({ hMain, hSub }));
+const acts = () => ev(`[...document.querySelectorAll('.c-head .c-acts button')].map((b) => b.id || (b.hasAttribute('data-find') ? 'find' : b.hasAttribute('data-close-chat') ? 'close-chat' : b.dataset.h || '?') + ':' + b.textContent).join()`);
+check("the main conversation's header has Rename, the model button, Find and Close chat", /^rename:Rename,model-label,find:Find,close-chat:Close chat$/.test(await acts()), await acts());
 await ev(`document.querySelector('.rail .card[data-agent="bbbb0001"]').click()`); await sleep(300);
 check("a subagent's header has Find and the model button, no Close chat", /^find:Find,model-label$/.test(await acts()), await acts());
 await ev(`document.querySelector('[data-back-main]').click()`); await sleep(300);
@@ -283,7 +285,7 @@ let v = await view();
 check('a shell row opens its view in the pane, not in the panel: it alone is selected, nothing expands', v.view === 'toolu_rsh' && JSON.stringify(v.cur) === '["toolu_rsh"]' && !v.expanded, JSON.stringify(v));
 check('its header names it, says it runs and whose it is', v.title === 'Serve the demo' && /^Running, \d+.*\. Background shell, started /.test(v.now) && /^Claude hears when it ends\. Shell in “/.test(v.meta), JSON.stringify(v));
 check('its way back is the crumb at the start of the title line, as in a subagent view: "‹ <session title>"', /^‹ ./.test(v.crumb) && !v.metaBack, JSON.stringify(v));
-{ const hShell = await head(); check('the shell view keeps the header shape of the main conversation (R5.1)', Math.abs(hMain.h - hShell.h) <= 0.5 && near(hMain.tops, hShell.tops) && near(hMain.hs, hShell.hs) && near(hMain.bases, hShell.bases), JSON.stringify({ hMain, hShell })); }
+{ const hShell = await head(); check('the shell view keeps the header shape of the main conversation (R5.1), but its group line', hMain.tops.length === hShell.tops.length + 1 && near(hMain.tops, hShell.tops) && near(hMain.hs, hShell.hs) && near(hMain.bases, hShell.bases), JSON.stringify({ hMain, hShell })); }
 check('its log is the command, then the whole output in its terminal (escape sequences drawn, not shown), then the moving running mark',
   v.cmd === 'npx serve demo' && v.out.startsWith('   ┌') && v.out.includes('- Local:    http://localhost:3000') && v.out.includes('HTTP  13:00:12') && !/\x1b|\[0m|\[32m/.test(v.out) && v.live && v.moving > 0 && !v.end, JSON.stringify(v));
 check('its log is monospace', await ev(`getComputedStyle(document.querySelector('#log .term-box .xterm-rows')).fontFamily.includes('JetBrains Mono')`));

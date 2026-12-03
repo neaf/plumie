@@ -44,6 +44,9 @@ export async function connect(port = +process.env.PLUMIE_CHROME_PORT, limit = 18
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   await cdp('Page.bringToFront');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: SEEN });
+  // the chats folder in this run's state folder (run.sh PLUMIE_CHATS_DIR), set as the app's shell sets it, so a
+  // check's new chats never write to ~/Plumie (folder-list.js chatsDir)
+  if (process.env.PLUMIE_CHATS_DIR) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.PLUMIE_CHATS_DIR = ${JSON.stringify(process.env.PLUMIE_CHATS_DIR)};` });
   // PLUMIE_CDP_THEME=dark (or light): the system appearance the page sees, so any check runs in either theme;
   // kept when a check sets its own media features (reduced motion)
   const theme = process.env.PLUMIE_CDP_THEME;

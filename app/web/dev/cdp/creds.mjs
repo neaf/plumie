@@ -65,6 +65,8 @@ const MISS = '#claude-missing';
 check('missing: the chat card\'s area says Claude Code isn\'t installed', await until(`!!document.querySelector('${MISS}') && /^Plumie works through Claude Code, which isn't installed on this Mac\\.$/.test(document.querySelector('${MISS} h2').textContent)`, 4000), await ev(`document.querySelector('${MISS}')?.textContent ?? 'none'`));
 check('missing: it covers the conversation card', await ev(`(() => { const m = document.querySelector('${MISS}').getBoundingClientRect(), v = document.getElementById('conv').getBoundingClientRect(); return m.left <= v.left + 1 && m.right >= v.right - 1 && m.top <= v.top + 1 && m.bottom >= v.bottom - 1; })()`));
 check('missing: its buttons', JSON.stringify(await ev(`[...document.querySelectorAll('${MISS} .acts .btn')].map(b => b.textContent)`)) === '["How to install Claude Code","Try again","Copy what happened"]', JSON.stringify(await ev(`[...document.querySelectorAll('${MISS} .acts .btn')].map(b => b.textContent)`)));
+check('missing: New chat is greyed, its reason drawn under it', await ev(`document.getElementById('new').disabled && !document.getElementById('new-why').hidden && document.getElementById('new-why').textContent === "New chat needs Claude Code, which isn't installed on this Mac."`),
+  await ev(`document.getElementById('new-why').textContent`));
 await shot('missing');
 check('missing: "How to install Claude Code" opens the official page', await clickOn(c, `${MISS} a.btn`) && await until(`__plumie.sent('open').some(m => m.url === 'https://code.claude.com/docs/en/setup')`, 2000), JSON.stringify(await sent('open')));
 await clickOn(c, `${MISS} [data-tr="copy"]`);
@@ -74,19 +76,20 @@ check('missing: Try again while it is still missing: the screen stays', await un
 fs.unlinkSync(path.join(claudeDir, 'no-claude'));
 await clickOn(c, `${MISS} [data-tr="check"]`);
 check('missing: once it is there, Try again brings the chats back', await until(`!document.querySelector('${MISS}') && __plumie.trouble().claude === true`, 3000));
+check('found: New chat works again, its reason gone', await ev(`!document.getElementById('new').disabled && document.getElementById('new-why').hidden`));
 
 // 1. a retry that isn't about the sign-in: the attempt in the sidebar, the CLI's sentence and the countdown in the live line
 check('retry: the attempt in the state, the row says Working', await until(`/^Retrying, attempt 4 of 10$/.test(__plumie.data().find(s => s.id === '${R1}')?.state.word ?? '') && document.querySelector('.row[data-id="${R1}"] .r-state')?.textContent.trim() === 'Working'`, 6000), JSON.stringify(await word(R1)));
 await pick(R1);
 await until(`!!document.querySelector('.liveln')`, 4000);
 const ln = await live();
-check('retry: live line has the word, the sentence and the countdown', /Retrying, attempt 4 of 10 Service Unavailable · retrying in \d+s/.test(ln), JSON.stringify(ln));
+check('retry: live line has "Trying again (4 of 10)", the countdown and the sentence (P7.5)', /Trying again \(4 of 10\) in \d+s · Service Unavailable/.test(ln), JSON.stringify(ln));
 check('retry: the row\'s turning mark; the amber dashes stay on the live line', await ev(`!!document.querySelector('.row[data-id="${R1}"] .r-side .rot') && !!document.querySelector('#log .liveln .rl')`));
 await shot('retry');
 
 // 2. signed out: the line at the message that wasn't answered; no dock line, no refresh command
 const LINE = '#log .eline[data-trouble="signedout"]';
-check('signed out: the row needs you', await until(`/^Needs you, sign-in expired$/.test(__plumie.data().find(s => s.id === '${A1}')?.state.word ?? '') && /^Needs you\\b/.test(document.querySelector('.row[data-id="${A1}"] .r-state')?.textContent.trim() ?? '')`, 6000), JSON.stringify(await word(A1)));
+check('signed out: the row says "Signed out"', await until(`/^Needs you, sign-in expired$/.test(__plumie.data().find(s => s.id === '${A1}')?.state.word ?? '') && /^Signed out, /.test(document.querySelector('.row[data-id="${A1}"] .r-state')?.textContent.trim() ?? '')`, 6000), JSON.stringify(await word(A1)));
 check('signed out: the red pause mark', await ev(`!!document.querySelector('.row[data-id="${A1}"] .r-side .bars')`));
 await pick(A1);
 check('signed out: the line in the chat', await until(`document.querySelector('${LINE} .msg')?.textContent.trim() === "You're signed out of Claude, so this message wasn't answered."`, 4000), await ev(`document.getElementById('log').textContent.slice(-300)`));

@@ -60,8 +60,8 @@ check('no keyboard modes, nothing asked', (await ev('"mode" in document.body.dat
 // the live line names the turn's own step, the foreground subagent, as the panel does: kind tag and name, no Agent(…)
 const liveText = () => ev(`document.querySelector('#log .liveln')?.textContent.trim().replace(/\\s+/g, ' ') ?? null`);
 const liveKind = () => ev(`[...document.querySelectorAll('#log .liveln .kind')].map(k => k.className + ':' + k.textContent)`);
-check('the live line names the running foreground subagent by its kind tag and name, not Agent(…)', (await liveText()) === 'Thinking subagent Look around the demo folder'
-  && JSON.stringify(await liveKind()) === JSON.stringify(['kind kd-sub:subagent']), JSON.stringify([await liveText(), await liveKind()]));
+check('the live line names the running foreground subagent by its kind tag and name, not Agent(…)', (await liveText()) === 'Thinking helper Look around the demo folder'
+  && JSON.stringify(await liveKind()) === JSON.stringify(['kind kd-sub:helper']), JSON.stringify([await liveText(), await liveKind()]));
 // The rule breaks only for the mark and the words: on a wide and a narrow panel, nothing opaque between the
 // live line and the point a few px past the label's last glyph, the middle of the rest, and the panel's right edge,
 // while the last glyph itself sits on the break. Measured against the words' own range rect, through elementFromPoint.
@@ -86,7 +86,7 @@ check('the background subagent is flagged as background work', await ev(`__plumi
 check('the steps that can go carry the mark, the background Agent not: the Bash fold line, the step in it, the live line', (await ev(`document.querySelectorAll('#log [data-fg]').length`)) === 3
   && (await ev(`!!document.querySelector('#log .ln.tool > details.fold > summary[data-fg]') && !!document.querySelector('#log .liveln[data-fg]')`)), await ev(`document.querySelectorAll('#log [data-fg]').length`));
 const m = await fgs();
-check('the marked steps: the Bash fold line, its step in it and the foreground subagent', m.length === 3 && /^1 Bash command/.test(m[0]) && /^Bash\(/.test(m[1]) && /Look around/.test(m[2]), JSON.stringify(m));
+check('the marked steps: the Bash fold line, its step in it and the foreground subagent', m.length === 3 && /^Ran a command/.test(m[0]) && /^Bash\(/.test(m[1]) && /Look around/.test(m[2]), JSON.stringify(m));
 check('the background Agent is not marked', !(await ev(`[...document.querySelectorAll('#log .wgrid [data-fg]')].some(el => /Draft the notes/.test(el.textContent))`)));
 
 // the row's Send to background: there while a foreground step runs (the CLI registers it about 2 s in)
@@ -122,7 +122,7 @@ const where = () => ev(`(() => { const g = document.querySelector('#log details.
 const w0 = await where();
 check('live line names the foreground Bash: the mark is on the live line, not its own step line (the earlier Bash: its fold line and its step)', w0.live === true && w0.group === false && w0.sleep === true && w0.agent === true && w0.n === 4, JSON.stringify(w0));
 const m2 = await fgs();
-check('three steps marked, the live line one of them, the earlier Bash on its fold line and its step', m2.length === 4 && m2.filter(t => /npm run build/.test(t)).length === 1 && /^Thinking/.test(m2[3]), JSON.stringify(m2));
+check('three steps marked, the live line one of them, the earlier Bash on its fold line and its step', m2.length === 4 && m2.filter(t => /npm run build/.test(t)).length === 1 && /^Running npm run build/.test(m2[3]), JSON.stringify(m2));
 check('the live line has no ring of its own: no highlight anymore', (await ev(`getComputedStyle(document.querySelector('#log .liveln')).boxShadow`)) === 'none');
 await ev(`__plumie.redraw()`);
 const w1 = await where();
@@ -154,10 +154,10 @@ const iso = new Date().toISOString();
 await upsert([{ id: 'toolu_bfg', k: 'tool', ts: iso, name: 'Agent', verb: 'Agent', obj: 'Look around the demo folder', state: 'done', toolUseId: 'toolu_bfg' }]);
 await upsert([{ id: 'b-u2', k: 'you', ts: iso, text: 'And the changelog?' }]);
 // no step named: "Thinking" and the model's phase only (R5.5, 2026-11-27)
-check('a new turn thinking, a background subagent from before: just "Thinking waiting for the model"', await c.until(`/^Thinking( waiting for the model)?$/.test(document.querySelector('#log .liveln')?.textContent.replace(/\\s+/g, ' ').trim() ?? '')`), await liveText());
+check('a new turn thinking, a background subagent from before: just "Thinking waiting for Claude"', await c.until(`/^Thinking( waiting for Claude)?$/.test(document.querySelector('#log .liveln')?.textContent.replace(/\\s+/g, ' ').trim() ?? '')`), await liveText());
 await ruleClear('"Thinking" alone');
 await upsert([{ id: 'toolu_bnew', k: 'tool', ts: iso, name: 'Bash', verb: 'Bash', obj: 'git log -5', state: 'running', toolUseId: 'toolu_bnew' }]);
-check('its foreground Bash: Bash(…), no Agent( and no kind tag', await c.until(`document.querySelector('#log .liveln')?.textContent.trim() === 'Thinking Bash(git log -5)'`)
+check('its foreground Bash: "Running" and the command, no Agent( and no kind tag', await c.until(`document.querySelector('#log .liveln')?.textContent.trim() === 'Running git log -5'`)
   && (await liveKind()).length === 0, await liveText());
 await ruleClear('a Bash named');
 await upsert([{ id: 'toolu_bnew', k: 'tool', ts: iso, name: 'Bash', verb: 'Bash', obj: 'git log -5', state: 'done', toolUseId: 'toolu_bnew' }]);

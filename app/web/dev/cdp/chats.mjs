@@ -223,6 +223,24 @@ check('a folder from the picker continues it there: its row and history kept, "C
   && (await sent('continueSession')).at(-1)?.cwd === `${fx}/Archive/Book club`, JSON.stringify(await sent('continueSession')));
 fs.rmSync(PICK);
 
+// ---------- the sidebar's foot: Help and Copy what happened (P8.6, P7.9), always drawn ----------
+check('the foot: Help and Copy what happened', JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot .btn')].map(b => b.textContent)`)) === '["Help","Copy what happened"]',
+  JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot .btn')].map(b => b.textContent)`)));
+await clickOn(c, '#help');
+check('Help opens in the card\'s place, with Back to chat and a line per control', await until(`!document.getElementById('help-view')?.hidden && document.getElementById('help-back')?.textContent === 'Back to chat'`, 2000)
+  && (await ev(`document.querySelectorAll('#help-view dt').length`)) >= 20 && (await ev(`document.getElementById('help').getAttribute('aria-pressed')`)) === 'true');
+await shot('help');
+await K.esc();
+check('Esc is Back to chat', await until(`document.getElementById('help-view').hidden`, 2000));
+await clickOn(c, '#help');
+await clickOn(c, '#past-chats');
+check('Past chats takes Help\'s place', await until(`__plumie.pastChats().shown && document.getElementById('help-view').hidden`, 2000));
+await clickOn(c, '#pc-back');
+await ev(`(() => { window.__copied = []; navigator.clipboard.write = async items => { for (const it of items) window.__copied.push(await (await it.getType('text/plain')).text()); }; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; return true; })()`);
+await clickOn(c, '#side-copy');
+check('the foot\'s Copy what happened: the shared log, "Copied" beside it', await until(`window.__copied.length === 1 && !!document.querySelector('.side-foot .copied')`, 4000)
+  && /^Plumie \S+, Claude Code \S+/.test(await ev('window.__copied[0]')), JSON.stringify(await ev('window.__copied')));
+
 // ---------- no chat left: an empty one ----------
 const ids = await ev(`__plumie.data().map(s => s.id)`);
 await serverSend(url, ...ids.map((sid) => ({ t: 'close', sid })));

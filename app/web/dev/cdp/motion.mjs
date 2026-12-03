@@ -22,11 +22,12 @@ check('app.css animations have no ease, alternate, pulse or blink', !badWord.tes
 const frames = [...css.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)];
 check('app.css keyframes found, every one parsed', frames.length > 0 && frames.length === (css.match(/@keyframes\b/g) || []).length, String(frames.length));
 check('no keyframe animates opacity, visibility or a colour', frames.every((f) => !/opacity|visibility|color|background-color|fill:|stroke:/.test(f[2])), frames.filter((f) => /opacity|visibility|color|fill:|stroke:/.test(f[2])).map((f) => f[1]).join(' '));
-// a running shell comes to a row that has no background line, then goes (as a server message would put it)
-const tweenOf = () => `(async () => { const row = [...document.querySelectorAll('#groups .row')].find(r => !r.querySelector('[data-line^="b:"]')), s = __plumie.data().find(s => s.id === row.dataset.id);
-  __plumie.inject({ t: 'background', sid: s.id, upsert: [{ toolUseId: 'mt-bg', kind: 'shell', status: 'running', start: new Date().toISOString() }] });
+// the "Ready for you" sub-line comes to a row that has none, then goes (as a server message would put it); background
+// work has no sub-line (Plumie P3.9)
+const tweenOf = () => `(async () => { const row = [...document.querySelectorAll('#groups .row')].find(r => !r.querySelector('[data-line="review"]')), s = __plumie.data().find(s => s.id === row.dataset.id);
+  __plumie.inject({ t: 'session', id: s.id, state: { ...s.state, ready: 1 } });
   const a = document.getAnimations().find(a => a.id === 'side-line'); const r = a && { duration: a.effect.getComputedTiming().duration, iterations: a.effect.getComputedTiming().iterations, kf: a.effect.getKeyframes().map(k => ({ o: k.computedOffset, e: k.easing, op: +k.opacity, h: k.height })) };
-  __plumie.inject({ t: 'session', id: s.id, background: s.background || [] }); await new Promise(r => setTimeout(r, 400)); return r || null; })()`;
+  __plumie.inject({ t: 'session', id: s.id, state: { ...s.state, ready: s.state.ready || 0 } }); await new Promise(r => setTimeout(r, 400)); return r || null; })()`;
 
 await reduce(false);
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });

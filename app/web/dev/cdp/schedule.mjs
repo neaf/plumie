@@ -62,7 +62,12 @@ check('the one-shot: once, on its date and time', /^scheduled, once on 30 \S+ at
 check('the clock is still: no animation on it', await ev(`[...document.querySelectorAll('.rail .card.sched .ind')].every(i => i.getAnimations({ subtree: true }).length === 0)`));
 check('"Nothing running in the background": a task is not work', await ev(`document.querySelector('.rail .main-row .m').textContent === 'Nothing running in the background'`));
 let s = await side();
-check('the sidebar row mirrors them: clock and prompt, no schedule, no timer', s.length === 2 && s.every((x) => x.clock) && s[0].t === WEEKDAYS.prompt && s[1].t === ONCE.prompt, JSON.stringify(s));
+const bgl = await ev(`(() => { const l = document.querySelector('#bgline .bgline'); return l && { txt: l.querySelector('.txt').textContent, still: l.getAnimations({ subtree: true }).length === 0, btn: l.querySelector('button')?.textContent }; })()`);
+check('no sidebar sub-line; the chat\'s background line says "2 scheduled tasks", its clock still, with Hide (P3.9)', s.length === 0 && bgl?.txt === '2 scheduled tasks' && bgl.still && bgl.btn === 'Hide', JSON.stringify([s, bgl]));
+await ev(`document.querySelector('[data-bgline]').click()`);
+check('Hide puts the panel away and turns into Show', await c.until(`!document.querySelector('#conv .rail') && document.querySelector('[data-bgline]')?.textContent === 'Show'`, 2000));
+await ev(`document.querySelector('[data-bgline]').click()`);
+check('Show brings it back', await c.until(`!!document.querySelector('#conv .rail .card.sched') && document.querySelector('[data-bgline]')?.textContent === 'Hide'`, 2000));
 await shot('schedule-tree.png');
 
 // the one-shot fires: a turn with no message of yours
@@ -83,9 +88,9 @@ await shot('schedule-fired.png');
 const word = () => ev(`(() => { const r = document.querySelector('.row[data-id="${S}"]'); return { row: r?.querySelector('.r-state')?.textContent.trim() ?? '', card: document.querySelector('.rail .main-row .w')?.textContent ?? '', still: !!r?.querySelector('.r-side') && r.querySelector('.r-side').getAnimations({ subtree: true }).length === 0 }; })()`);
 let w = await word();
 check('scheduled, before the writer answers: your turn', /^Your turn/.test(w.row), JSON.stringify(w));
-check('scheduled, the writer says the user waits: the row reads "Waiting for Claude", the Main conversation card "Waiting", the mark still',
+check('scheduled, the writer says the user waits: the row and the panel\'s chat card read "Waiting for Claude", the mark still',
   await c.until(`document.querySelector('.row[data-id="${S}"] .r-state')?.textContent.trim() === 'Waiting for Claude'`, 40000)
-  && (w = await word()).card === 'Waiting' && w.still, JSON.stringify(w));
+  && (w = await word()).card === 'Waiting for Claude' && w.still, JSON.stringify(w));
 
 // the last one deleted: no line, no panel, and with nothing scheduled your turn, whatever the writer says
 check('the last one gone: no line in the tree or the sidebar, and no panel', await c.until(`!document.querySelector('.rail') && !document.querySelector('.row[data-id="${S}"] .r-agent.kc-cron')`, 20000));

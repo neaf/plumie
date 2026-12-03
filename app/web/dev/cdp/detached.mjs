@@ -105,10 +105,11 @@ async function before() {
   const cards = () => ev(`[...document.querySelectorAll('.rail .now .kid .card[data-bg^="detached:"]')].map(x => ({ id: x.dataset.bg, n: x.querySelector('.n').textContent, m: x.querySelector('.m').textContent, d: x.querySelector('.d').textContent, moving: x.querySelector('.ind').getAnimations({ subtree: true }).some(a => a.playState === 'running') }))`);
   await c.until(`document.querySelectorAll('.rail .card[data-bg^="detached:"]').length === 2`, 3000);
   const cs = await cards();
-  check('a card each in the Main conversation tree: its call\'s name, "detached", started at, a live age, a moving mark',
-    cs.length === 2 && cs.every((x) => /^detached, started \d/.test(x.m) && /\d/.test(x.d) && x.moving) && cs.some((x) => x.n.includes(M_NAME)) && cs.some((x) => x.n.includes(Q_NAME)), JSON.stringify(cs));
+  check('a card each in the chat\'s tree: its call\'s name, "command left running", started at, a live age, a moving mark',
+    cs.length === 2 && cs.every((x) => /^command left running, started \d/.test(x.m) && /\d/.test(x.d) && x.moving) && cs.some((x) => x.n.includes(M_NAME)) && cs.some((x) => x.n.includes(Q_NAME)), JSON.stringify(cs));
   check('the Main conversation card counts them as running in the background', await ev(`document.querySelector('.rail .main-row .m').textContent === '2 running in the background'`));
-  check('the sidebar row has a sub-line each, marked as detached', await ev(`document.querySelectorAll('.row[data-id="${S}"] .r-agent[title="Detached process"]').length`) === 2);
+  check('the chat\'s background line counts them, and the sidebar row has no sub-line (P3.9)', await ev(`document.querySelector('#bgline .txt')?.textContent === '2 commands running' && !document.querySelector('.row[data-id="${S}"] .r-agent:not(.r-review)')`),
+    await ev(`document.querySelector('#bgline')?.textContent ?? 'no line'`));
   const stops = () => ev(`[...document.querySelectorAll('.rail .now .kid button.kstop[data-stop-bg^="detached:"]')].map(b => b.dataset.stopBg + ':' + b.textContent + ':' + !!b.closest('.kid').querySelector(':scope > .card.has-stop')).sort()`);
   check('each card has its Stop, always drawn, the card marked has-stop', JSON.stringify(await stops()) === JSON.stringify([m.id, q.id].map((id) => `${id}:Stop:true`).sort())
     && (await ev(`[...document.querySelectorAll('.rail .now button.kstop')].every(b => getComputedStyle(b).display !== 'none' && getComputedStyle(b).visibility !== 'hidden')`)), JSON.stringify(await stops()));
@@ -122,7 +123,7 @@ async function before() {
   const was = n(await lines());
   check('it grows while the process runs', await c.until(`(() => { const t = (__plumie.term()?.lines || []).join('\\n'); return Math.max(0, ...[...t.matchAll(/step (\\d+)/g)].map(x => +x[1])) >= ${was + 2}; })()`, 8000), await lines());
   check('read-only: the terminal takes no keys', await ev(`__plumie.term()?.writable === false && !document.querySelector('[data-term-mode]')`));
-  check('the header says what it is and where its output goes', await ev(`/Detached process, started/.test(document.querySelector('.c-now').textContent) && /isn't told when it ends/.test(document.querySelector('.c-meta').textContent) && /detached-measure\\.log/.test(document.querySelector('.c-meta').textContent)`));
+  check('the header says what it is and where its output goes', await ev(`/A command Claude left running, started/.test(document.querySelector('.c-now').textContent) && /isn't told when it ends/.test(document.querySelector('.c-meta').textContent) && /detached-measure\\.log/.test(document.querySelector('.c-meta').textContent)`));
   await shot('detached-view.png');
 
   // x, x only types: nothing asked, nothing stopped
@@ -131,7 +132,7 @@ async function before() {
   await new Promise((r) => setTimeout(r, 300));
   check('x, x in its view asks nothing and stops nothing', !(await ev(`!!document.querySelector('.composer.asking')`)) && !((await runs()).find((r) => r.id === m.id)?.end > 0) && alive(m.pid));
   // the row under the view: one Stop, which stops it at once
-  check('its view\'s row: Stop alone, "Stop this process"', (await boxButtons(c)) === 'stop' && (await ev(`document.querySelector('.dock .c-row [data-box="stop"]').title`)) === 'Stop this process',
+  check('its view\'s row: Stop alone, "Stop this command"', (await boxButtons(c)) === 'stop' && (await ev(`document.querySelector('.dock .c-row [data-box="stop"]').title`)) === 'Stop this command',
     JSON.stringify([await boxButtons(c), await ev(`document.querySelector('.dock .c-row [data-box="stop"]')?.title`)]));
   await clickOn(c, '.dock .c-row [data-box="stop"]');
   check('Stop: no question, it ends', !(await ev(`!!document.querySelector('.composer.asking')`)) && await c.until(`(__plumie.cur().detached || []).find(r => r.id === '${m.id}')?.end > 0`, 10000));
@@ -139,14 +140,14 @@ async function before() {
   check('stopped, the row has no Stop left', await c.until(`!document.querySelector('.dock .c-row [data-box="stop"]:not([hidden])')`, 3000), await boxButtons(c));
   check('the view says it stopped', await c.until(`/^Stopped after/.test(document.querySelector('#log .bg-end')?.textContent || '')`, 3000), await ev(`document.querySelector('#log .bg-end')?.textContent || ''`));
   await ev(`document.querySelector('[data-back]').click()`);
-  check('it moved to Past as "detached, stopped"', await c.until(`[...document.querySelectorAll('.rail .past .pr[data-bg="${m.id}"]')].some(x => /detached, stopped/.test(x.textContent))`, 5000));
+  check('it moved to Past as "left running, stopped"', await c.until(`[...document.querySelectorAll('.rail .past .pr[data-bg="${m.id}"]')].some(x => /left running, stopped/.test(x.textContent))`, 5000));
   check('Past holds no other detached run: the test run\'s helpers never reach it', await ev(`document.querySelectorAll('.rail .past .pr[data-bg^="detached:"]').length`) === 1);
   check('the other one still runs, alone in the tree', await c.until(`document.querySelectorAll('.rail .now .card[data-bg^="detached:"]').length === 1`, 5000));
   check('Past has no Stop; the one still running keeps its own', await ev(`!document.querySelector('.rail .past button.kstop') && document.querySelectorAll('.rail .now button.kstop[data-stop-bg^="detached:"]').length === 1 && !!document.querySelector('.rail .now button.kstop[data-stop-bg="${q.id}"]')`));
 
   // the /dev/null one's view says so
   await ev(`document.querySelector('.rail .card[data-bg="${q.id}"]').click()`);
-  check('a job writing to /dev/null: its view says so, no terminal', await c.until(`__plumie.view() === '${q.id}' && /goes to \\/dev\\/null/.test(document.getElementById('log').textContent) && !document.querySelector('#log .term-box')`, 5000));
+  check('a job writing to /dev/null: its view says so, no terminal', await c.until(`__plumie.view() === '${q.id}' && /output is thrown away/.test(document.getElementById('log').textContent) && !document.querySelector('#log .term-box')`, 5000));
   await shot('detached-null.png');
 }
 

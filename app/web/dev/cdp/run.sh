@@ -43,6 +43,7 @@
 #   app/web/dev/cdp/run.sh schedule  scheduled tasks (R7.1, 2026-11-30): a still line per task in the panel's tree with its clock and its schedule in words, the sidebar's mirror, the one-shot's turn with no message of yours (the task's line in the log, Claude's reply, "Worked for"), its line gone after, none left: no panel, with shots
 #   app/web/dev/cdp/run.sh detached  detached processes (R7.1, R7.2, 2026-11-30, 2026-12-01): two real `nohup … &` jobs the scripted SDK's Bash steps leave running are cards marked "detached", named by their calls, 30 s after them, with a moving mark and sidebar sub-lines; a test run's short-lived re-parented helpers and a foreground one never show; the file one's view is a read-only terminal growing with its file, the /dev/null one's says so; its view's Stop stops one (Past: "detached, stopped"), each card has a Stop; after a backend restart the other is found again and its card's Stop stops it; it kills what it started, with shots
 #   app/web/dev/cdp/run.sh resources  the page's idle work and memory (2026-11-30): every running mark animated as a box, never a shape inside an <svg>; the ticker touches only text that changes; the main thread's idle work bounded; a session's memory in its header, the warning line under pressure with the largest session, gone after, with a shot
+#   app/web/dev/cdp/run.sh words   Plumie's own words (principle 4): the visible text of every fixture chat with the sidebar, a helper's view, Past chats, Help and Connections holds none of the word table's "never shown" words, with nothing opened
 #   app/web/dev/cdp/run.sh memory  the page's memory over a long day (2026-11-30): ten cycles over six long sessions (earlier pages, the subagent, a big shell's terminal, ⌘F, a long Past); the JS heap after a GC under a bound and not growing from the second cycle, nor the DOM's nodes and listeners; each visit back lands where it was, with one range shown
 # PLUMIE_CDP_THEME=dark run.sh <name|all> runs any check with the system appearance dark (the page follows it).
 # Each run starts its own headless Chrome (its own profile, a debugging port Chrome picks) and its own backend
@@ -52,7 +53,7 @@ set -uo pipefail
 # never a Plumie session's mark on a check's processes: run from inside one, they'd show as its detached runs
 unset PLUMIE_SESSION
 here="$(cd "$(dirname "$0")" && pwd)"
-SUITES=(dnd gap grouporder keys menu states earlier csp files made steps preview tween images rail motion extcard asks restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools sendnow mcp creds find harness schedule detached resources memory)
+SUITES=(dnd gap grouporder keys menu states earlier csp files made steps preview tween images rail motion extcard asks restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools sendnow mcp creds find harness schedule detached resources memory words)
 name="${1:-}"
 
 # Each run's time limit in seconds: past it the run stops its check and its teardown runs, and it fails with

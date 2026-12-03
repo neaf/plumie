@@ -73,8 +73,8 @@ const line = `(() => { const e = document.getElementById('mem-low'); return e &&
 check('no warning line while memory is fine', (await ev(line)) === null);
 await ev(`(() => { const s = __plumie.data().find(s => s.id.startsWith('11111111')); __plumie.inject({ t: 'memory', low: true, total: ${Math.round(9.4 * GiB)}, sid: s.id, bytes: ${Math.round(3.2 * GiB)} }); })()`);
 const title = await ev(`__plumie.data().find(s => s.id.startsWith('11111111')).title`);
-check('under pressure: one line above the session list with the total and the largest session', await c.until(`${line} === ${JSON.stringify(`Memory is low: sessions use 9.4 GB. Largest: ${title}, 3.2 GB.`)}`, 3000), String(await ev(line)));
-check('the line sits between the sidebar\'s head and the session list', await ev(`document.getElementById('mem-low').nextElementSibling?.id === 'groups' && document.getElementById('mem-low').previousElementSibling?.classList.contains('side-head')`));
+check('under pressure: one line above the session list with the total and the largest session', await c.until(`${line} === ${JSON.stringify(`Memory is low: chats use 9.4 GB. Largest: ${title}, 3.2 GB.`)}`, 3000), String(await ev(line)));
+check('the line sits between the sidebar\'s head and the session list', await ev(`document.getElementById('mem-low').nextElementSibling?.id === 'groups' && (e => e?.id === 'new-why' ? e.previousElementSibling : e)(document.getElementById('mem-low').previousElementSibling)?.classList.contains('side-head')`));
 check('it is still: nothing in it moves', await ev(`document.getElementById('mem-low').getAnimations({ subtree: true }).length === 0`));
 await shot(c, stateDir + '/resources-low.png', { x: 0, y: 0, width: 1280, height: 200 });
 await ev(`__plumie.inject({ t: 'memory', low: false, total: ${Math.round(4 * GiB)}, sid: null, bytes: null })`);

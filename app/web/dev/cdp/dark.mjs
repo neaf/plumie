@@ -156,10 +156,13 @@ const DEPTH = `(() => {
 const depthOk = (d) => d.n > 3 && !d.blurred.length && !d.uneven.length && d.bevel && d.panel && d.tabOk && d.above;
 check('depth: blur only under the main panels, the card above the open tab, inner elements hard-edged and even', depthOk(await ev(DEPTH)), await ev(DEPTH));
 // a subagent with no description (the fixture's aaaa0005, no meta yet) is named by its prompt's first line (2026-12-02)
-check('every sidebar sub-line has a name; one with no description takes its prompt\'s first line', await ev(`(() => {
-  const ls = [...document.querySelectorAll('#groups .r-agent:not(.r-review)')];
-  return ls.length > 0 && ls.every(l => l.querySelector('b')?.textContent.trim()) && ls.some(l => l.textContent.includes('A subagent whose meta has not arrived.'));
-})()`), await ev(`[...document.querySelectorAll('#groups .r-agent:not(.r-review)')].map(l => l.textContent.trim())`));
+// (the sidebar has no sub-lines since Plumie P3.9: the panel's helper cards are where the names show)
+await ev(`document.querySelector('.row[data-id^="44444444"]')?.click()`);
+await until(`document.querySelectorAll('.rail [data-agent] .n').length > 0`, 4000);
+check('every helper in the panel has a name; one with no description takes its prompt\'s first line', await ev(`(() => {
+  const ls = [...document.querySelectorAll('.rail [data-agent] .n')];
+  return ls.length > 0 && ls.every(l => l.textContent.trim()) && ls.some(l => l.textContent.includes('A subagent whose meta has not arrived.'));
+})()`), await ev(`[...document.querySelectorAll('.rail [data-agent] .n')].map(l => l.textContent.trim())`));
 check('no transition on the page', await ev(`[...document.querySelectorAll('body, body *')].every(e => { const s = getComputedStyle(e); return s.transitionDuration.split(',').every(d => parseFloat(d) === 0); })`));
 // the frame is the darkest surface, under the grain; the switch back is instant: the slate frame in the same frame.
 // The grain is the root's fixed background only, painted once on its own layer; the body draws none.

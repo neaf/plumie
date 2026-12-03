@@ -1,5 +1,5 @@
 // Sidebar sub-line tweens (R8.1, R4.3, R4.4), on the scripted SDK. Puts two sessions in a group (so the guides
-// show), then adds and removes a running background shell and a "to review" subagent on the first one, and
+// show), then adds and removes the "Ready for you" line on the first one (background work has no sub-line, Plumie P3.9), and
 // samples every frame (requestAnimationFrame) while the sidebar re-renders every 40 ms. Asserts: coming, the
 // height opens first and the line stays transparent until it is full, then it fades in; going, the line fades
 // out at full height, then the height closes; no jump (the first frame keeps the old height, no frame steps
@@ -104,22 +104,23 @@ async function aligned(name) {
   check(name + ': geometry afterwards equals a fresh render (lines, L corners, the guide and its tick, the mark box)', a === b, a + '\n  vs ' + b);
 }
 
-for (const [name, on, off, key] of [['background line', 'bgOn', 'bgOff', 'b:tw-bg'], ['review line', 'revOn', 'revOff', 'review']]) {
+// the row's one sub-line left is "Ready for you: N files": background work has no sub-line (Plumie P3.9)
+for (const [name, on, off, key] of [['review line', 'revOn', 'revOff', 'review']]) {
   judge(name + ' coming', await sample(on, key, 480), true); await aligned(name + ' coming');
   judge(name + ' going', await sample(off, key, 480), false); await aligned(name + ' going');
 }
 
 // a turn-around mid-way goes back from where it is: no jump
-const turn = await ev(`(async () => { const h0 = TW_GEO().h; TW_CHANGE.bgOn(); await new Promise(r => setTimeout(r, 100)); const h1 = TW_GEO().h;
-  TW_CHANGE.bgOff(); const h2 = TW_GEO().h; await new Promise(r => setTimeout(r, 450)); return { h0, h1, h2, h3: TW_GEO().h }; })()`);
+const turn = await ev(`(async () => { const h0 = TW_GEO().h; TW_CHANGE.revOn(); await new Promise(r => setTimeout(r, 100)); const h1 = TW_GEO().h;
+  TW_CHANGE.revOff(); const h2 = TW_GEO().h; await new Promise(r => setTimeout(r, 450)); return { h0, h1, h2, h3: TW_GEO().h }; })()`);
 check('turning round mid-way keeps the height (no jump), then closes', turn.h1 > turn.h0 + 0.5 && eq(turn.h2, turn.h1, 0.3) && eq(turn.h3, turn.h0, 0.05), JSON.stringify(turn));
 
-// a text-only change doesn't animate (the line's name changing)
-await ev(`TW_CHANGE.bgOn()`); await sleep(450);
-const textOnly = await ev(`(() => { TW_PUT({ t: 'background', sid: TWID, upsert: [{ ...TW_S().background.find(b => b.toolUseId === 'tw-bg'), description: 'tween check two' }] });
+// a text-only change doesn't animate (the line's count changing)
+await ev(`TW_CHANGE.revOn()`); await sleep(450);
+const textOnly = await ev(`(() => { TW_CHANGE.revOn(); __plumie.render('side');
   return document.getAnimations().filter(a => a.id === 'side-line').length; })()`);
 check('a line whose text alone changes does not animate', textOnly === 0, String(textOnly));
-await ev(`TW_PUT({ t: 'session', id: TWID, background: TW_S().background.filter(b => !b.toolUseId.startsWith('tw-')) })`); await sleep(450);
+await ev(`TW_CHANGE.revOff(); TW_CHANGE.revOff()`); await sleep(450);
 
 // a row being dragged: a line comes mid-drag, the row stays dimmed and its guide aligned
 const r = await ev(`(() => { const b = [...document.querySelectorAll('#groups .row')].find(r => r.dataset.id === TWID).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
@@ -132,7 +133,7 @@ await ev(`TW_CHANGE.revOff()`); await sleep(450);
 
 // reduced motion: both steps instant
 await reduce(true); await sleep(100);
-for (const [ch, key, coming] of [['bgOn', 'b:tw-bg', true], ['bgOff', 'b:tw-bg', false]]) {
+for (const [ch, key, coming] of [['revOn', 'review', true], ['revOff', 'review', false]]) {
   const res = await sample(ch, key, 120), fr = res.frames, end = fr.at(-1);
   check('reduced motion ' + (coming ? 'coming' : 'going') + ': instant (first frame final, nothing animates)', fr.every((f) => eq(f.h, end.h, 0.05) && (coming ? f.op === 1 : !f.line)) && !eq(end.h, res.before.h, 4) && res.anims === 0, JSON.stringify(fr[0]) + ' ' + res.anims);
 }
@@ -190,7 +191,7 @@ for (const [name, rm] of [['', false], ['reduced motion: ', true]]) {
   check(name + 'grace at 4 s: the panel keeps the subagent and the shell where they were, with their final status', g.kid && g.ended && g.marks === 2 && !g.kidLive && gs.kid && gs.ended && gs.marks === 2 && !gs.kidLive && !g.past, JSON.stringify([g, gs]));
   check(name + 'grace at 4 s: the panel keeps the running order (subagent before shell), the tree first', g.order.indexOf('tw-ag') >= 0 && g.order.indexOf('tw-ag') < g.order.indexOf('tw-rb') && g.before, JSON.stringify(g.order));
   // the mark carries the state, no duration (R4.2, 2026-11-27, the user: "Let's remove all the times.")
-  check(name + 'grace at 4 s: the sidebar keeps the sub-lines and their still marks, the name alone, no duration', g.side && g.sideMarks === 2 && !g.sideLive && gs.side && gs.sideMarks === 2 && gs.sideText === 'rail tween check', JSON.stringify([g.sideText, gs.sideText]));
+  check(name + 'grace at 4 s: the sidebar has no sub-line for them (Plumie P3.9)', !g.side && !gs.side, JSON.stringify([g.sideText, gs.sideText]));
   await sleep(5600 - (Date.now() - t0));
   const e = await graceState('tw-ag', 'a:tw-ag'), es = await graceState('tw-rb', 'b:tw-rb');
   check(name + 'after about 5.3 s: gone from the tree and the sidebar, the shell in Past', !e.kid && !es.kid && !e.side && !es.side && es.past, JSON.stringify([e, es]));

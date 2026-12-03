@@ -88,7 +88,7 @@ const streaming = PERF ? await c.trace() : null;
 await ev(`(() => { const ta = document.getElementById('msg'); ta.focus(); ta.value = 'Summarise the demo run.'; ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
 // the live line names the model's phase after "Thinking" (R5.5, 2026-11-27): no word back yet, then the reply
 const liveIs = (text) => c.until(`document.querySelector('#log .liveln')?.textContent.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(text)}`, 5000);
-check('before the first block, the live line says it waits for the model', await liveIs('Thinking waiting for the model'), await ev(`document.querySelector('#log .liveln')?.textContent`));
+check('before the first block, the live line says it waits for Claude', await liveIs('Thinking waiting for Claude'), await ev(`document.querySelector('#log .liveln')?.textContent`));
 check('the reply streams', await c.until(`!!__plumie.cur().stream`, 5000));
 check('while it streams, the live line says it writes the reply', await liveIs('Thinking writing the reply'), await ev(`document.querySelector('#log .liveln')?.textContent`));
 const tablesWhile = async () => ev(`document.querySelectorAll('#log [data-key="stream"] .tw table').length`);

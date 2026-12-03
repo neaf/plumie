@@ -65,7 +65,7 @@ const step = (name) => `[...document.querySelectorAll('details.step')].find(d =>
 const click = (name) => ev(`${step(name)}.querySelector('summary').click()`);
 const BASH = step('Bash(List the demo folder)'), FOLD0 = `${BASH}?.closest('details.fold')`;
 check('a foreground Bash folds with the steps around it: one line, no run row', await until(`!!${FOLD0} && !document.querySelector('#log .runrow')`), await ev(`document.getElementById('log').textContent.slice(0, 300)`));
-check('the fold counts it with the others: "2 Bash commands, read 1 file, …"', /^2 Bash commands, read 1 file, /.test(await ev(`${FOLD0}.querySelector('summary .name').textContent`)), await ev(`${FOLD0}.querySelector('summary').textContent`));
+check('the fold counts it with the others: "Ran 2 commands, read 1 file, …"', /^Ran 2 commands, read 1 file, /.test(await ev(`${FOLD0}.querySelector('summary .name').textContent`)), await ev(`${FOLD0}.querySelector('summary').textContent`));
 await ev(`${FOLD0}.querySelector('summary').click()`);
 await click('Bash(List the demo folder)');
 await sleep(150);
@@ -90,7 +90,7 @@ await ev(`(() => { const s = __plumie.cur();
     { id: 'toolu_bgm', k: 'tool', ts: '${T(12)}', name: 'Monitor', verb: 'Watched', obj: 'Watch the server log', state: 'done', input: 'command: tail -f server.log', out: { text: 'Monitor started (task bgm1).', lines: 1, cut: false } },
     { id: 'bang-shape', k: 'bang', ts: '${T(20)}', cmd: 'ls demo', sh: { out: 'notes.md\\nREADME.md\\n', err: '', cut: false, exit: 0 } }] }); })()`);
 const FOLD3 = `${step('Bash(Count the notes)')}?.closest('details.fold')`;
-check('three foreground Bash steps, a background one and a Monitor fold into one line: "4 Bash commands, started 1 monitor"', await until(`!!${FOLD3} && /^4 Bash commands, started 1 monitor$/.test(${FOLD3}.querySelector('summary .name').textContent)`),
+check('three foreground Bash steps, a background one and a Monitor fold into one line: "Ran 4 commands, started a command in the background"', await until(`!!${FOLD3} && /^Ran 4 commands, started a command in the background$/.test(${FOLD3}.querySelector('summary .name').textContent)`),
   await ev(`[...document.querySelectorAll('details.fold > summary')].map(s => s.textContent.replace(/\\s+/g, ' ')).join(' | ')`));
 check('the fold is closed and holds all five; no run row for Claude\'s steps', await ev(`!${FOLD3}.open && ${FOLD3}.querySelectorAll('.body details.step').length === 5 && ${FOLD3}.closest('.ln.tool').getBoundingClientRect().height < 30 && !document.querySelector('#log .ln.tool.runrow, #log .g.ps')`));
 await ev(`${FOLD3}.querySelector('summary').click()`);
@@ -178,7 +178,7 @@ const LONG = "cd ~/.claude/projects/-Users-fixture-dev-demo/memory && cat > comm
 await ev(`(() => { const s = __plumie.cur(); __plumie.inject({ t: 'items', sid: s.id, agent: null, total: s.total + 2, upsert: [{ id: 'mt-long-c', k: 'claude', ts: '2026-11-20T10:06:00.000Z', text: 'One more.' },
   { id: 'toolu_long', k: 'tool', ts: '2026-11-20T10:06:01.000Z', name: 'Bash', verb: 'Ran', obj: ${JSON.stringify(LONG)}, state: 'done', input: ${JSON.stringify(LONG)}, out: { text: 'done', lines: 1, cut: false } }] }); })()`);
 const LSTEP = `document.querySelector('#log details.step[data-step="toolu_long"]')`, LFOLD = `${LSTEP}.closest('details.fold')`;
-check('the long Bash folds into "1 Bash command"', await until(`!!${LSTEP} && ${LFOLD}.querySelector('summary .name').textContent === '1 Bash command'`));
+check('the long Bash folds into "Ran a command"', await until(`!!${LSTEP} && ${LFOLD}.querySelector('summary .name').textContent === 'Ran a command'`));
 await ev(`${LFOLD}.open = true`);
 const oneLine = (sel) => ev(`(() => { const el = ${sel}, lh = parseFloat(getComputedStyle(document.getElementById('log')).lineHeight); if (!el) return null;
   const l = el.querySelector('.oneln'), t = l.querySelector('.oneln-t'), lr = l.getBoundingClientRect(), last = l.lastElementChild.getBoundingClientRect();
@@ -217,7 +217,7 @@ const LIVE = `document.querySelector('#log .liveln')`;
 const OWN = `document.querySelector('#log details.step[data-step="toolu_live1"]:not(.live)')`;
 await reload(`${url}#${S.slice(0, 8)}`, `__plumie.current() === '${S}' && !!__plumie.mounted() && __plumie.cur().state.driven === true && __plumie.cur().items.some(i => i.id === 'toolu_live1' && i.since)`);
 // past 3 s it is a command on your machine: the shell mark, "Running" and its timer (R8.2, 2026-11-27)
-check('the live line names the running step, a command: Running Bash(…) and its timer', new RegExp(`^Running Bash\\(${DESC}\\) \\d+(m \\d+)?s$`).test(await ev(`${LIVE}?.textContent.replace(/\\s+/g, ' ').trim()`)) && await ev(`${LIVE}.classList.contains('cmd') && !!${LIVE}.querySelector('.g .bounce')`), await ev(`${LIVE}?.outerHTML`));
+check('the live line names the running step, a command: Running, its description and its timer', new RegExp(`^Running ${DESC} \\d+(m \\d+)?s$`).test(await ev(`${LIVE}?.textContent.replace(/\\s+/g, ' ').trim()`)) && await ev(`${LIVE}.classList.contains('cmd') && !!${LIVE}.querySelector('.g .bounce')`), await ev(`${LIVE}?.outerHTML`));
 check('its own line is a step in a fold, not a run row: Bash(description), Running', await until(`!!${OWN} && !document.querySelector('#log .runrow') && ${OWN}.closest('.ln.tool').classList.contains('running') && ${OWN}.querySelector('summary').textContent.startsWith('Bash(${DESC})')`), await ev(`document.getElementById('log').innerHTML.slice(-800)`));
 { // a dot and a spinner: the same, not text, no click; the tip says when the row started, today's to the second
   const DOT = `${OWN}.closest('.ln.tool').querySelector(':scope > .g')`, SPIN = `${LIVE}.querySelector(':scope > .g')`;
@@ -279,8 +279,8 @@ await until(`__plumie.view() === 'toolu_live1'`, 3000);
 // the view switches at once, but its log is built from the backend's reply to its `view` request, which comes later
 // under load: wait for the whole view, not for the switch
 const RV = `({ head: document.querySelector('.c-head')?.textContent.replace(/\\s+/g, ' ') || '', note: document.querySelector('#log .bg-run .res.note')?.textContent, cmd: document.querySelector('#log .bg-run .cmd')?.textContent, live: document.querySelector('#log .liveln')?.textContent.trim() })`;
-const rvOk = `(rv => /Running, .*\\. Shell in Claude's turn, started/.test(rv.head) && /Claude waits for it/.test(rv.head) && rv.note === 'Output shows when it finishes.' && /npm test/.test(rv.cmd || '') && /^Running/.test(rv.live || ''))(${RV})`;
-check('its view: "Shell in Claude\'s turn", what it can show and how to see more, Running', await until(rvOk, 8000), JSON.stringify(await ev(RV)));
+const rvOk = `(rv => /Running, .*\\. A command in Claude's turn, started/.test(rv.head) && /Claude waits for it/.test(rv.head) && rv.note === 'Output shows when it finishes.' && /npm test/.test(rv.cmd || '') && /^Running/.test(rv.live || ''))(${RV})`;
+check('its view: "A command in Claude\'s turn", what it can show and how to see more, Running', await until(rvOk, 8000), JSON.stringify(await ev(RV)));
 // the result lands while its view is open
 fs.appendFileSync(fileOf(claude, S), rec(S, { timestamp: fresh(60), type: 'user', uuid: 's-r1', toolUseResult: { stdout: 'built 3 modules\n12 passing', stderr: '', interrupted: false },
   message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_live1', content: 'built 3 modules\n12 passing' }] } }));
@@ -290,7 +290,7 @@ await until(`__plumie.view() === null`, 3000);
 await sleep(200);
 const done = await ev(`(() => { const r = ${OWN}; return r && { open: r.open, out: r.querySelector('.step-out .out')?.textContent, running: !!r.querySelector('.step-out .res.running, .step-out .res.note') }; })()`);
 check('the open step turns into the finished view in place: its result, no Running', !!done && done.open && done.out === 'built 3 modules\n12 passing' && !done.running, JSON.stringify(done));
-check('the live line no longer names it', !/Bash\(/.test(await ev(`${LIVE}?.textContent || ''`)));
+check('the live line no longer names it', !(await ev(`${LIVE}?.textContent || ''`)).includes(DESC));
 // a session Plumie doesn't drive: the command and "Running", no note
 await reload(`${url}#${N.slice(0, 8)}`, `__plumie.current() === '${N}' && !!__plumie.mounted() && __plumie.cur().items.some(i => i.id === 'toolu_ext1')`);
 const EXT = `document.querySelector('#log details.step[data-step="toolu_ext1"]:not(.live)')`;
@@ -302,7 +302,7 @@ for (const width of [2000, 640]) {
   await c.cdp('Emulation.setDeviceMetricsOverride', { width, height: 820, deviceScaleFactor: 1, mobile: false });
   await sleep(200);
   const l = await oneLine(`${LIVE}?.querySelector('summary, .lh')`);
-  check(`${width}px: the live line naming it is one line, its closing bracket in view`, !!l && Math.abs(l.h - l.lh) < 0.5 && l.cut && l.endShown && /^\)/.test(l.end), JSON.stringify(l));
+  check(`${width}px: the live line naming it is one line, cut with an ellipsis`, !!l && Math.abs(l.h - l.lh) < 0.5 && l.cut, JSON.stringify(l));
 }
 await c.cdp('Emulation.clearDeviceMetricsOverride', {});
 
@@ -317,7 +317,7 @@ await c.cdp('Emulation.clearDeviceMetricsOverride', {});
     await ev(`(() => { const s = __plumie.cur(); __plumie.inject({ t: 'items', sid: s.id, agent: null, total: s.total + 1, upsert: [{ id: 'h-you-${scheme}', k: 'you', ts: '${H(0)}', text: 'Run the checks.' }] }); })()`);
     const bash = Array.from({ length: 57 }, (_, i) => st('Ran', 'Bash', i, i === 3 || i === 9 ? 'failed' : i === 56 ? 'running' : 'done'));
     const more = [st('Wrote', 'Write', 57), st('Wrote', 'Write', 58), st('Read', 'Read', 59), st('Edited', 'Edit', 60), st('Edited', 'Edit', 61)];
-    const stages = [['1 Bash command', bash.slice(0, 1)], ['2 Bash commands', bash.slice(1, 2)], ['57 Bash commands, wrote 2 files, read 1 file, edited 2 files 2 failed 1 running', [...bash.slice(2), ...more]]];
+    const stages = [['Ran a command', bash.slice(0, 1)], ['Ran 2 commands', bash.slice(1, 2)], ['Ran 57 commands, wrote 2 files, read 1 file, edited 2 files 2 failed 1 running', [...bash.slice(2), ...more]]];
     const FOLDH = `[...document.querySelectorAll('#log .ln.tool > details.fold > summary')].find(s => s.closest('.ln').querySelector('[data-item="toolu_${scheme}0"], [data-step="toolu_${scheme}0"]'))`;
     await c.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
     await until(`document.documentElement.dataset.theme === '${scheme}'`, 2000);

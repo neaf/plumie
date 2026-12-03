@@ -53,7 +53,7 @@ const sent = await spySent(c);
 const K = keyTable(key);
 const asking = () => ev(`(() => { const p = document.querySelector('.composer.asking .int-ask'); return p && getComputedStyle(p).display !== 'none' ? p.textContent : null; })()`);
 const closes = () => sent('close');
-const ASK = "Close this chat? Claude stops working on it. Claude's turn, 2 subagents and 1 shell will stop.";
+const ASK = "Close this chat? Claude stops working on it. Claude's turn, 2 helpers and 1 command in the background will stop.";
 const askText = async () => (await ev(`(() => { const p = document.querySelector('.composer.asking .int-ask'); if (!p) return null; const q = p.cloneNode(true); q.querySelector('.ask-acts')?.remove(); return q.textContent.replace(/\\s+/g, ' ').trim(); })()`));
 const askBtns = () => ev(`[...document.querySelectorAll('.composer.asking .int-ask [data-ask]')].map(b => b.dataset.ask + ':' + b.textContent).join(',')`);
 const CLOSE = '.c-head [data-close-chat]';

@@ -7,6 +7,7 @@
 // never a crash: sessions then run with no plugin, as dev.sh and the page checks do (the menu check
 // passes the test fixture).
 import { readFileSync } from 'node:fs';
+import { APP } from './identity.ts';
 import { readdir, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
@@ -56,7 +57,7 @@ async function skillsOf(dir: string): Promise<string[]> {
   return names.sort();
 }
 
-// plugin.json `agents`: paths relative to the plugin root, the files install.py --plugin renders
+// plugin.json `agents`: paths relative to the plugin root, the files every install.py run renders
 // into build/agents/. Each must be readable, or the render did not run.
 function manifestOf(manifest: string): { name?: unknown; agents?: unknown } {
   let parsed: unknown;
@@ -105,7 +106,7 @@ export async function load(dir: string, log: Log): Promise<Bundle | null> {
 export type Append = { text: string; rules: boolean; decisions: number };
 
 // The rules name skills and agents by their bare names ("follow the `handoff` skill"), which a
-// Plumie session hides (sdk.ts): this line points the model at the plugin's names. It goes in even
+// Synopia session hides (sdk.ts): this line points the model at the plugin's names. It goes in even
 // when the rules themselves are skipped.
 export function nameLine(b: Bundle): string {
   return `Skills and agents these rules name are the \`${b.name}\` plugin's: \`<name>\` is \`${b.name}:<name>\`.`;
@@ -126,7 +127,7 @@ export function holdsRules(claudeMd: string, rules: string): boolean {
 // rules unless `<claude dir>/CLAUDE.md` holds them. `claudeDir` is --claude-dir, so a check never
 // reads your own. `decided`: the lines of the conflicts you decided (assess.ts decidedLines), last,
 // under their own heading, with or without the rules (2026-12-01: a choice holds on every machine).
-export const DECIDED_HEADING = 'Decided for Plumie sessions, where these rules and the user\'s own files disagree:';
+export const DECIDED_HEADING = `Decided for ${APP.name} sessions, where these rules and the user's own files disagree:`;
 export function appendFor(b: Bundle, claudeDir: string, decided: string[] = []): Append {
   let mine = '';
   try {

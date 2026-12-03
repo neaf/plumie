@@ -131,7 +131,7 @@ test('shell contract: discovery, ping, badge, quit-check and stop on a --no-pare
   const [code] = await exited;
   assert.equal(code, 0);
   assert.equal(existsSync(join(d.stateDir, 'daemon.json')), false);
-  assert.match(err, /Plumie backend: stop \(stopAll\)\n/);
+  assert.match(err, /Synopia backend: stop \(stopAll\)\n/);
 
   // --no-parent: the first stdout line is {port, token} (dev.sh reads it), nothing more
   assert.deepEqual(JSON.parse(out.split('\n')[0]), { port: i.port, token: i.token });

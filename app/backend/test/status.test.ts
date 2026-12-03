@@ -695,7 +695,7 @@ test('badge: a session whose turn runs in another process, with nothing pending,
 
 test('badge: a question or plan another process asks counts, with its ask for the page, until its result lands (R6.8)', () => {
   const src = path.join(import.meta.dirname, 'fixtures', 'claude-ext');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-ext-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-ext-'));
   fs.cpSync(src, dir, { recursive: true });
   const { transcripts, publisher, badge } = badgeReading(dir);
   const Q = 'e1e1e1e1-0000-4000-8000-00000000000a', P = 'e2e2e2e2-0000-4000-8000-00000000000b';

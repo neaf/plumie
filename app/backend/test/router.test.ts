@@ -106,7 +106,7 @@ test('open: a path or an http link is planned and logged (dry run), anything els
   await logged(/ open how=url dry=true/);
   const at = p.frames.length;
   p.send({ t: 'open', url: 'file:///etc/hosts' });
-  assert.equal((await p.next('toast', () => true, 5000, at)).text, 'Only http and https links open from Plumie.');
+  assert.equal((await p.next('toast', () => true, 5000, at)).text, 'Only http and https links open from Synopia.');
   p.send({ t: 'open', path: 'relative/notes.txt' });
   assert.match(String((await p.next('toast', (m) => m !== p.frames[at], 5000, at + 1)).text), /the path is not absolute/);
   await p.close();

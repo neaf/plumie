@@ -249,7 +249,7 @@ export class Layouts {
     return !e ? 0 : e.openedAt || Number.MAX_SAFE_INTEGER;
   }
 
-  // ---------- Plumie's tools for agents ----------
+  // ---------- Synopia's tools for agents ----------
 
   // A started session goes right under the session that started it (placeUnder); a new group gets
   // an id no group has.

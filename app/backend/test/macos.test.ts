@@ -8,7 +8,7 @@ import { alive, descendsFrom, parentOf, procStart, ps, sameStart, ttyOf } from '
 
 // A stand-in for /bin/ps: a shell script that prints `out`, exits `code`, or hangs.
 function fakePs(body: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-ps-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-ps-'));
   const bin = path.join(dir, 'ps');
   fs.writeFileSync(bin, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   return bin;
@@ -30,7 +30,7 @@ test('ps: no such process is empty, a failure is null', async () => {
   assert.equal(await ttyOf(deadPid()), '');
   assert.equal(await parentOf(deadPid()), 0);
   assert.equal(await ps('lstart', 1, { bin: fakePs('sleep 5'), timeoutMs: 100 }), null, 'a timeout');
-  assert.equal(await ps('lstart', 1, { bin: path.join(os.tmpdir(), 'plumie-no-such-ps') }), null, 'no binary');
+  assert.equal(await ps('lstart', 1, { bin: path.join(os.tmpdir(), 'synopia-no-such-ps') }), null, 'no binary');
   assert.equal(await ps('lstart', 1, { bin: fakePs('echo oops >&2; exit 2') }), null, 'another exit code');
   assert.equal(await parentOf(1, { bin: fakePs('sleep 5'), timeoutMs: 100 }), null);
 });

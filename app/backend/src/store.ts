@@ -2,6 +2,7 @@
 // rules, written text, settings, the rules assessment and the page's ui state. Loaded once, kept in memory, and written
 // atomically (temp file, then rename) at most once per second.
 import { chmodSync, readFileSync, writeFileSync, renameSync, mkdirSync, unlinkSync } from 'node:fs';
+import { APP } from './identity.ts';
 import { join } from 'node:path';
 import type { Log } from './log.ts';
 import { nullLog } from './log.ts';
@@ -23,10 +24,10 @@ export type Settings = { writerModel: string; assessModel: string; model?: strin
 export type Conflict = { key: string; topic: string; ours: string; theirs: string; line: number; why: string; merged: string };
 export type Overlap = { ours: string; theirs: string; line: number; both: string };
 export type Assessed = { rules: string; file: string; at: number; conflicts: Conflict[]; overlaps: Overlap[]; effects: string[] };
-export type Choice = 'plumie' | 'mine' | 'merged';
+export type Choice = string; // the app's id (identity.ts: its own rule), mine or merged: one of CHOICES
 export type Decision = { choice: Choice; text?: string; ours: string; theirs: string; scope: string; at: number };
 export type HarnessState = { assessed: Record<string, Assessed>; decisions: Record<string, Decision> };
-export const CHOICES: readonly Choice[] = ['plumie', 'mine', 'merged'];
+export const CHOICES: readonly Choice[] = [APP.id, 'mine', 'merged'];
 
 // The subagents marked reviewed (R10.2) and the files Claude made that a page opened or marked read
 // (`file:<item id>|<path>`, made-files.ts), newest last: the oldest go past this many.

@@ -11,7 +11,7 @@ import { startServer, MAX_PAYLOAD } from '../src/server.ts';
 import type { Client, Server } from '../src/server.ts';
 
 const TOKEN = 'a'.repeat(64);
-const base = mkdtempSync(join(tmpdir(), 'plumie-server-'));
+const base = mkdtempSync(join(tmpdir(), 'synopia-server-'));
 const webRoot = join(base, 'web');
 mkdirSync(join(webRoot, 'css'), { recursive: true });
 writeFileSync(join(webRoot, 'index.html'), '<p>index</p>');

@@ -53,19 +53,19 @@
 // it when I can."): a session's scheduled jobs (session.ts setCrons, StateFacts.scheduled) count like background
 // work for the Waiting rule, so a session with one scheduled check and nothing running reads "Waiting" when the
 // writer says so, else "Your turn". With nothing running and nothing scheduled, the rules above stand.
-// A turn in another process (2026-11-23): with no process of Plumie's, a main turn the transcript
+// A turn in another process (2026-11-23): with no process of Synopia's, a main turn the transcript
 // shows running (Transcript.turnRunning: a tool_use without a result, or a turn opened by a prompt
 // and not closed by turn_duration, stop_hook_summary or an interrupt marker, quiet for less than
 // QUIET_MS) is working too. Sessions with no status of our process use transcriptStatus().
 // A permission request nobody answered (claude-jsonl.ts `unanswered`: the process that asked went
 // away) closes the turn in the transcript, so it is your turn at once (2026-11-27).
 // No process at all (2026-11-27): once the pid files are read (cli-terminals.ts `free`: no live
-// Claude Code outside Plumie has the session open) and no process of ours runs it, session.ts marks
+// Claude Code outside Synopia has the session open) and no process of ours runs it, session.ts marks
 // the transcript's process ended as of its last record (Transcript.processEnded). A tool cut off
 // mid-way, the open turn, an ask, subagents, shells and monitors then read ended, so the session is
 // your turn at once, not working for QUIET_MS or for ever. Before the first scan nothing is known and
 // the rules above stand.
-// A card in another process (R6.8, 2026-11-24): with no process of Plumie's, a transcript whose
+// A card in another process (R6.8, 2026-11-24): with no process of Synopia's, a transcript whose
 // thread (main or a running subagent's) ends on an AskUserQuestion or ExitPlanMode with no result
 // (Transcript.pendingAsk) is needs you, over working; its age counts from the tool_use. It clears
 // when the result lands, or once the transcript has been quiet for ASK_STALE_MS (your turn then).
@@ -97,7 +97,7 @@ export type ResultLike = { subtype: string; is_error?: boolean; terminal_reason?
 // error: the sentence of a failed turn, or of the expired sign-in.
 export type Takeover = 'waiting' | 'taking';
 // external: the status is another process's, read from the transcript (its main turn, or its question
-// or plan), not Plumie's own process's: publisher.ts sends the session as not `driven`.
+// or plan), not Synopia's own process's: publisher.ts sends the session as not `driven`.
 export type Retry = { attempt: number; max: number; at: number; text: string };
 // phase: what the main turn's model does while thinking (phaseOf); tool, verb, obj: the step it writes, for `step`.
 export type StatusDetail = { queued?: number; retry?: Retry; error?: string; terminal?: number; takeover?: Takeover; external?: true; phase?: Phase; tool?: string; verb?: string; obj?: string };
@@ -160,7 +160,7 @@ const realTimer: Timer = (fn, ms) => {
 type Loose = { type: string; subtype?: string; [k: string]: unknown };
 
 // The status a session has when its process isn't running (after a restart): a turn that was
-// working or waiting when Plumie quit is your turn now. Signed out stays until the next turn.
+// working or waiting when Synopia quit is your turn now. Signed out stays until the next turn.
 export function restored(stored: { status?: unknown; at?: unknown } | undefined): StatusEntry | null {
   if (!stored || typeof stored.at !== 'number') return null;
   const st = stored.status;
@@ -564,7 +564,7 @@ function sameDetail(a: StatusDetail, b: StatusDetail): boolean {
 //            another process asks, or `signin`; null when it waits on nothing.
 //   review   finished "For review: …" subagents not marked reviewed (R10.1).
 //   ready    files a step created that no page has opened or marked read since, still there (made-files.ts).
-//   driven   the status comes from Plumie's own process: not the transcript alone (`external`),
+//   driven   the status comes from Synopia's own process: not the transcript alone (`external`),
 //            nor a terminal that holds the session. Only then are Esc Esc, b b and bash mode offered.
 export type Light = 'red' | 'amber' | 'green';
 export type Needs = 'question' | 'permission' | 'plan' | 'signin';

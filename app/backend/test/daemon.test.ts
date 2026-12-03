@@ -13,7 +13,7 @@ import { acquireLock, isLive, lockOwner, readDaemonInfo, writeDaemonInfo } from 
 import type { DaemonInfo } from '../src/daemon-files.ts';
 import { backendCopy, connectPage, own, scripted, shellDaemon, waitFor as until, watchDaemonJson, START_MS } from './daemon-harness.ts';
 
-const tmp = () => mkdtempSync(join(tmpdir(), 'plumie-daemon-'));
+const tmp = () => mkdtempSync(join(tmpdir(), 'synopia-daemon-'));
 const MAIN = new URL('../src/main.ts', import.meta.url).pathname;
 const NODE_FLAGS = ['--experimental-strip-types', '--disable-warning=ExperimentalWarning'];
 const TOKEN = 'a'.repeat(64);
@@ -309,7 +309,7 @@ test('an uncaught error writes state.json first, removes daemon.json and exits 1
   assert.deepEqual(JSON.parse(readFileSync(join(d.stateDir, 'state.json'), 'utf8')).ui.openList, { filter: 'crash' });
   assert.equal(existsSync(join(d.stateDir, 'daemon.json')), false);
   assert.match(d.log(), /backend\.crash kind=uncaughtException/);
-  assert.match(d.daemonLog(), /Plumie backend: uncaughtException: Error: made-up crash/);
+  assert.match(d.daemonLog(), /Synopia backend: uncaughtException: Error: made-up crash/);
   acquireLock(d.stateDir).release(); // the kernel dropped the lock with the process
 });
 

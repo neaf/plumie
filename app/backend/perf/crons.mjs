@@ -4,7 +4,7 @@
 // minute) and a one-shot (two minutes on); the check waits for both to fire, then asks Claude to delete
 // the recurring one. Opt-in, outside check.sh: real haiku calls, about 4 minutes.
 // usage: node app/backend/perf/crons.mjs <repo>. Prints shapes only (keys, types, counts, enum values);
-// deletes its own session files after, under ~/.claude/projects/-private-tmp-plumie-croncheck.
+// deletes its own session files after, under ~/.claude/projects/-private-tmp-synopia-croncheck.
 import { createRequire } from 'node:module';
 import { mkdirSync, rmSync, realpathSync, readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -14,7 +14,7 @@ import path from 'node:path';
 const [, , wt] = process.argv;
 const req = createRequire(path.join(wt, 'app/backend/package.json'));
 const { query } = await import(req.resolve('@anthropic-ai/claude-agent-sdk'));
-const D = '/tmp/plumie-croncheck';
+const D = '/tmp/synopia-croncheck';
 mkdirSync(D, { recursive: true });
 const RD = realpathSync(D);
 const projects = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');

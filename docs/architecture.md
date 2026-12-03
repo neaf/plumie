@@ -85,6 +85,7 @@ Rules the design keeps:
 | `file-refs.ts` | Paths named in replies (R5.9, 2026-11-25): `resolvePaths` against the session's folder and home, one stat each (there or not, file or folder; protected folders skipped as in `folders.ts`); the viewer's image of a file it answered for that session (`/api/image` ref `file:<abs>`: image name and bytes, 20 MB at most). Opening goes through `preview` and `open`. |
 | `thumbs.ts` | The log's thumbnails (R5.12b, 2026-11-30): `/api/image` with `thumb=1` (`server.ts` passes it, `main.ts` wraps every image source), an image taller than 240 px scaled to that height by macOS `sips` (`--resampleHeight`, `-s format`; the sips adapter), one run at a time, kept by the image's hash within 16 MB; a GIF, a small image or a failed run goes as it is. |
 | `login-env.ts` | Login shell environment merge once at start, allow-list, fallback PATH. |
+| `identity.ts` | The app's identity, the one owner of every name the backend gives itself (state and log folders, env names, session mark, MCP server, temp prefix, the app's name in sentences), from `--app <Name>`, read from argv when it loads; default Synopia (docs/Daemon files.md "The app's identity"). |
 | `paths.ts` | Display paths (`~`, `/tmp`) with left boundaries; also the absolute path used as cache key (display strings are never keys); `isDir`. |
 | `log.ts` | `backend.log` event lines with quoted, capped values. |
 
@@ -126,6 +127,7 @@ Dev and test only (not loaded in production):
 | `js/card.js` | Needs-you card and the status line, every choice a click; keeps picks until the answer is acked. |
 | `js/keys.js` | The one keyboard dispatcher (window capture), with no keyboard modes (Plumie P3): layers in a fixed order (preview, image viewer, Past chats, MCP panel, sidebar drag), then the session keys: a printable key focuses the box (or a run's terminal) and types there, Esc closes the nearest open thing (the folder list, Rename, the group list, a group's Edit among them) before it stops Claude, ⌘F, ⌘W, ⌘N, ⌘⇧[ ]; `renderAll`. |
 | `js/toast.js` | The toast line. |
+| `js/plain-click.js` | A row that acts on a click acts on a plain click only: not on a drag, double or triple click that selected its text; a mouse click waits out the double-click time. |
 | `js/mark-time.js` | The marks in the transcript's bullet column: no click, and on hover the tip with the time their row appeared (`data-at`). |
 | `js/fuzzy.js` | The one matcher (R3.14): a port of nota's `FuzzyMatch` and `SearchIndex.search` (fzf v2), ranking and the highlight markup. DOM-free; the backend imports it for the Open list. |
 | `js/past-chats.js` | Past chats (Plumie P8.3), in the conversation card's place (`#past-view`, over the main area): the search field, one row per past chat (Done's check, title, folder name, day), gone rows on screen, "Back to chat"; opening one (`openSession`). Owns `want` (the new or opened chat to show when its `session` frame comes). |
@@ -187,7 +189,7 @@ Shell test: `app/shell/test/DaemonFilesTest.swift` decodes the goldens in `app/s
 
 ## Interfaces
 
-### WebSocket protocol (`app/web/js/protocol.js` is the source, `VERSION` 9; 4 had the open-items frame, reverted; 7 added `menu.aliases`; 8 the rules card's `harness` frames; 9 memory, 2026-11-30: `session.mem` and `memory`)
+### WebSocket protocol (`app/web/js/protocol.js` is the source, `VERSION` 10; 4 had the open-items frame, reverted; 7 added `menu.aliases`; 8 the rules card's `harness` frames; 9 memory, 2026-11-30: `session.mem` and `memory`; 10 phase 2, 2026-12-03 (its comment there lists the additions; Synopia's backend has them too, and its page ignores them))
 
 - Transport: `/ws`, `auth` first within 10 s, 32 MB cap, close 4001 on auth failure, 1009 on oversize.
 - `hello` carries `v` (protocol version) and `code` (daemon code hash). A page of another version shows "Updating…", sends nothing and waits; it reloads once for a newer daemon.
@@ -282,7 +284,7 @@ Written atomically (temp file, then rename), 0600, at most once per second, only
 
 ### CLI flags and env
 
-`--claude-dir`, `--state-dir`, `--port`, `--no-parent`, `--sdk-script <file>` (dev and checks: the scripted SDK over `--claude-dir`), `--dry-run` (`open` and a take-over's signal log and act on nothing), `--after <pid>` (set by the daemon this one replaces), `--harness <dir>` (the agent-harness plugin folder, from `config.json`; a successor inherits it; `dev.sh` and the page checks pass none, except the `menu` check, which passes the invented `test/fixtures/harness/`), `--badge <list>` (what the Dock badge counts per session, any of `needs`, `review`, `ready`, status.ts `parseBadge`; default `needs,review`; Plumie's shell passes `needs,ready`; a successor inherits it). Test-only: `--idle-ms`, `--exit-idle-ms`, `--update-read-ms`, `--successor-ms`. Accepted for the one update from a `rearch-base` daemon: `--fake` (the scripted SDK with no script) and `--dry-open` (as `--dry-run`). An unknown flag exits 2.
+`--claude-dir`, `--state-dir`, `--port`, `--no-parent`, `--sdk-script <file>` (dev and checks: the scripted SDK over `--claude-dir`), `--dry-run` (`open` and a take-over's signal log and act on nothing), `--after <pid>` (set by the daemon this one replaces), `--harness <dir>` (the agent-harness plugin folder, from `config.json`; a successor inherits it; `dev.sh` and the page checks pass none, except the `menu` check, which passes the invented `test/fixtures/harness/`), `--app <Name>` (the app's identity, `identity.ts`, default Synopia; Plumie's shell, `dev.sh` and the page checks pass `--app Plumie`; docs/Daemon files.md "The app's identity"), `--badge <list>` (what the Dock badge counts per session, any of `needs`, `review`, `ready`, status.ts `parseBadge`; default `needs,review`; Plumie's shell passes `needs,ready`; a successor inherits it). Test-only: `--idle-ms`, `--exit-idle-ms`, `--update-read-ms`, `--successor-ms`. Accepted for the one update from a `rearch-base` daemon: `--fake` (the scripted SDK with no script) and `--dry-open` (as `--dry-run`). An unknown flag exits 2.
 
 Env read by the shell: `SYNOPIA_STATE_DIR`, `SYNOPIA_SDK_SCRIPT` (a fixture tree: `--claude-dir <tree> --sdk-script <tree>/sdk-script.json`), `SYNOPIA_EXIT_IDLE_MS`, `SYNOPIA_SNAPSHOT`, `SYNOPIA_DEBUG_DRAG`.
 

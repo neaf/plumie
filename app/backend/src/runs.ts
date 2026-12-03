@@ -1,4 +1,4 @@
-// A run's panel card (R7.1, FR-BG-01, 2026-11-26) for a run you or Plumie started: your `!` commands and the
+// A run's panel card (R7.1, FR-BG-01, 2026-11-26) for a run you or Synopia started: your `!` commands and the
 // credential refresh. A run gets its card CARD_AFTER_MS after it starts, or as soon as it waits for input
 // (pty.ts InputWatch); one that ended sooner, never having waited, gets none, and no Past line either. `cardAt`
 // is that moment (ms), or null for none: the page shows the card once its clock passes it, so no timer here.

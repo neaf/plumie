@@ -21,7 +21,7 @@ const timeOf = (l: string) => (JSON.parse(l).timestamp as string).slice(11, 19);
 // A copy of the fixture with its metas and no records, and `upTo`, which appends each file's records up to a time
 // (HH:MM:SS), as the CLI writes them.
 function session() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-resume-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-resume-'));
   const to = path.join(dir, 'projects', '-tmp-fixture');
   fs.mkdirSync(path.join(to, SID, 'subagents'), { recursive: true });
   for (const a of ['rrrr0001', 'rrrr0002']) fs.copyFileSync(path.join(FROM, SID, 'subagents', `agent-${a}.meta.json`), path.join(to, SID, 'subagents', `agent-${a}.meta.json`));

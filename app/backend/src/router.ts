@@ -5,6 +5,7 @@
 // (`router.failed`) and acked `ok: false`; the daemon goes on serving. Once stopped (a shutdown or a
 // handover), every action is refused with an ack, and an action still running is acked at once.
 import { ACTIONS, PAGE, problem } from '../../web/js/protocol.js';
+import { APP } from './identity.ts';
 import type { Client } from './server.ts';
 import type { Sessions } from './sessions.ts';
 import type { Session, SendResult } from './session.ts';
@@ -32,9 +33,9 @@ import { find } from './find.ts';
 import type { Assessor } from './assess.ts';
 import type { Resources } from './resources.ts';
 
-export const STOPPING = 'Plumie is restarting, so that wasn\'t done. Do it again in a moment.';
-export const FAILED = 'Something went wrong in Plumie, so that wasn\'t done. backend.log has the details.';
-export const UNREADABLE = 'Plumie couldn\'t read that message from the page.';
+export const STOPPING = `${APP.name} is restarting, so that wasn't done. Do it again in a moment.`;
+export const FAILED = `Something went wrong in ${APP.name}, so that wasn't done. backend.log has the details.`;
+export const UNREADABLE = `${APP.name} couldn't read that message from the page.`;
 export const PICK_NONE = 'Choosing a folder needs the app\'s folder picker.';
 const GONE: SendResult = { ok: false, error: "That session isn't open any more." };
 const NO_AGENT = "That subagent isn't in an open session any more.";
@@ -47,7 +48,7 @@ export type RouterOptions = {
   menus: Menus;
   mcp?: Mcp; // /mcp (R5.15)
   creds?: Creds; // the machine's credential refresh (2026-11-26; one for the machine since 2026-12-03)
-  terms?: Terms; // the terminals of the runs Plumie holds a pty for (2026-11-27)
+  terms?: Terms; // the terminals of the runs Synopia holds a pty for (2026-11-27)
   detached?: Detached; // the processes Claude left running past its Bash calls (2026-11-30)
   store: Store;
   marks: ReviewedMarks;
@@ -274,7 +275,7 @@ export class Router {
       chooseFolder: (_client, m) => sessions.chooseFolder(m.sid as string, m.cwd as string, m.newFolder === true),
       rename: (_client, m) => sessions.rename(m.sid as string, m.title as string),
       openSession: (_client, m) => sessions.openSession(m.sid as string)
-        .catch((): SendResult => ({ ok: false, error: "Plumie couldn't read the list of past sessions." })),
+        .catch((): SendResult => ({ ok: false, error: `${APP.name} couldn't read the list of past sessions.` })),
       // a mark only for a subagent an open session has: an unknown id would be stored for nothing;
       // the 1000 newest marks are kept (store.ts REVIEWED_MAX)
       reviewed: (_client, m) => {
@@ -300,7 +301,7 @@ export class Router {
       credsCancel: (_client, m) => this.act(m.sid, (s) => this.o.creds?.cancel(s.id) ?? NO_CREDS),
       // the rules card (FR-HAR-06): your choice for one conflict
       harness: (_client, m) => m.act !== 'decide' ? { ok: false, error: UNREADABLE }
-        : this.o.assessor?.decide(m.key as string, m.choice as string, str(m.text)) ?? { ok: false, error: 'Plumie runs without its bundled rules here.' },
+        : this.o.assessor?.decide(m.key as string, m.choice as string, str(m.text)) ?? { ok: false, error: `${APP.name} runs without its bundled rules here.` },
     };
   }
 }

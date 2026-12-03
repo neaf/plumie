@@ -10,7 +10,7 @@ import { fileEditOf } from '../src/claude-jsonl.ts';
 const realTmp = fs.realpathSync('/tmp');
 
 test('paths: the real path of /tmp reads /tmp, home reads ~, other paths stay', () => {
-  assert.equal(displayPath(`${realTmp}/plumie-scratch/x`, '/Users/fixture'), '/tmp/plumie-scratch/x');
+  assert.equal(displayPath(`${realTmp}/synopia-scratch/x`, '/Users/fixture'), '/tmp/synopia-scratch/x');
   assert.equal(displayPath('/tmp/x', '/Users/fixture'), '/tmp/x');
   assert.equal(displayPath('/Users/fixture/dev/a', '/Users/fixture'), '~/dev/a');
   assert.equal(displayPath('/Users/fixture', '/Users/fixture'), '~');
@@ -19,7 +19,7 @@ test('paths: the real path of /tmp reads /tmp, home reads ~, other paths stay', 
 });
 
 test('paths: a home reached through a link reads ~ by its real path too', () => {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-paths-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-paths-')));
   const realHome = path.join(dir, 'real-home');
   fs.mkdirSync(realHome);
   const link = path.join(dir, 'home');
@@ -30,10 +30,10 @@ test('paths: a home reached through a link reads ~ by its real path too', () => 
 });
 
 test('paths: files changed and tool lines show /tmp, not its real path', () => {
-  const abs = `${realTmp}/plumie-scratch/s/notes.txt`;
+  const abs = `${realTmp}/synopia-scratch/s/notes.txt`;
   const p = patchOf(fileEditOf({ type: 'create', filePath: abs, structuredPatch: [] })!, '/Users/fixture');
-  assert.deepEqual([p.file, p.abs], ['/tmp/plumie-scratch/s/notes.txt', abs], 'shown mapped, opened by its real path');
-  assert.deepEqual(toolLine('Read', { file_path: abs }, '/Users/fixture'), ['Read', '/tmp/plumie-scratch/s/notes.txt']);
+  assert.deepEqual([p.file, p.abs], ['/tmp/synopia-scratch/s/notes.txt', abs], 'shown mapped, opened by its real path');
+  assert.deepEqual(toolLine('Read', { file_path: abs }, '/Users/fixture'), ['Read', '/tmp/synopia-scratch/s/notes.txt']);
 });
 
 test('a path inside a text maps only where a path starts', () => {

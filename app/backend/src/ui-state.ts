@@ -5,6 +5,7 @@
 // is pruned when the session closes and moves with it when its id changes. Nothing here is broadcast:
 // the last page to write wins.
 import fs from 'node:fs';
+import { APP } from './identity.ts';
 import path from 'node:path';
 import type { Store } from './store.ts';
 
@@ -209,7 +210,7 @@ function writeImages(store: Store, sid: string, d: Draft, was: Draft | undefined
       fs.mkdirSync(draftsDir(store, sid), { recursive: true, mode: 0o700 });
       fs.writeFileSync(imageFile(store, sid, im), bytes, { mode: 0o600 });
     } catch {
-      toast?.("Plumie couldn't keep a pasted image with the draft.");
+      toast?.(`${APP.name} couldn't keep a pasted image with the draft.`);
       continue;
     }
     total += bytes.length;

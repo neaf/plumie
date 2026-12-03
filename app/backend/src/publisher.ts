@@ -8,6 +8,7 @@
 // and sets the status) marks the session dirty and flushes again after, so the frames of one flush
 // always go in this order: `session`, `agents`, `background`, `items`.
 import os from 'node:os';
+import { APP } from './identity.ts';
 import { transcriptStatus, sessionState, badgeOf, commandOf, backgroundOf, lastWordsMs } from './status.ts';
 import type { BadgeCounts } from './status.ts';
 import type { BadgeCounter, Command, Running, SessionState, Needs, Status, StatusDetail, Thread } from './status.ts';
@@ -77,7 +78,7 @@ export type PublisherOptions = {
   onWorkEnded?: (sid: string) => void;
   // The sidebar's layout (layout.ts), for the `session` frame of an id that changed.
   layout?: () => unknown;
-  // The terminals of the runs Plumie holds a pty for (terms.ts): a page that shows one gets `term` frames.
+  // The terminals of the runs Synopia holds a pty for (terms.ts): a page that shows one gets `term` frames.
   terms?: Terms;
   // A session's detached processes (detached.ts); their views are terminals in `terms`.
   detached?: (sid: string) => DetachedMeta[];
@@ -267,7 +268,7 @@ export class Publisher {
     this.broadcast({ t: 'session', id: sid, held: texts });
   }
 
-  // The SDK's tool_progress for a running tool of a Plumie-driven session (main or subagent). It
+  // The SDK's tool_progress for a running tool of a Synopia-driven session (main or subagent). It
   // carries only the elapsed seconds (sdk.d.ts SDKToolProgressMessage, no output), so the tool's
   // start is now minus those. Kept once per tool, until the tool ends: the page's timer counts from
   // it, so later ones change nothing. The tool's item goes again to the pages that show it, with
@@ -333,7 +334,7 @@ export class Publisher {
   async toolOutput(client: Client, sid: string, agent: string | null, toolUseId: string): Promise<boolean> {
     const text = await this.transcripts.resultText(sid, agent, toolUseId);
     if (text === null) {
-      client.send({ t: 'toast', text: "Plumie couldn't read that result again: the transcript file is gone or was rewritten." });
+      client.send({ t: 'toast', text: `${APP.name} couldn't read that result again: the transcript file is gone or was rewritten.` });
       return false;
     }
     client.send({ t: 'toolOutput', sid, agent: agent || null, toolUseId, text });
@@ -365,7 +366,7 @@ export class Publisher {
   // Returns when the reset went (tests).
   // A `!` run of yours (R5.13, 2026-11-26) has its output in the session, not a file: each frame is a reset
   // with all of it, stdout as `text` and stderr as `err`, sent again when it changed.
-  // A run Plumie holds a pty for (terms.ts, 2026-11-27) is a terminal: one `term` reset with the raw stream
+  // A run Synopia holds a pty for (terms.ts, 2026-11-27) is a terminal: one `term` reset with the raw stream
   // kept, then each part as it comes (termPart).
   viewOutput(client: Client, sid: string, bg: string, from?: string | null): Promise<void> {
     const sub: Sub = { sid, agent: null, from: 0, bg, out: null };
@@ -375,8 +376,12 @@ export class Publisher {
       sub.term = true;
       return this.outRun(client, sub, async () => ({ t: 'term', sid, bg, ...termFields(term.snapshot()), reset: true }));
     }
-    // a detached process whose stdout isn't a file (detached.ts): its view says where it goes, nothing to send
-    if (bg.startsWith('detached:')) { sub.term = true; return Promise.resolve(); }
+    // a detached process whose stdout isn't a file (detached.ts): its view says where it goes, so an empty reset,
+    // which the page's view waits for before it draws (ui-state.js holding); a terminal opened later sends `term` parts
+    if (bg.startsWith('detached:')) {
+      sub.term = true;
+      return this.outRun(client, sub, async () => this.outFrame(sub, { text: '', from: 0, to: 0, total: 0 }, { reset: true }));
+    }
     if (this.pubs.get(sid)?.shown?.bangOutput(bg)) {
       sub.own = '';
       return this.outRun(client, sub, async () => this.ownFrame(sub));
@@ -721,7 +726,7 @@ export class Publisher {
       id: p.id,
       title,
       // R3.4: the CLI's own name for it (its ai-title), shown small in the header so you recognise
-      // its terminal tab; only while another process (a terminal) holds it, not in a session Plumie
+      // its terminal tab; only while another process (a terminal) holds it, not in a session Synopia
       // runs, which has no tab, and left out while it is the title itself.
       name: t.aiTitle && t.aiTitle !== title && (p.statusDetail.terminal || p.statusDetail.external) ? t.aiTitle : '',
       now: w?.now ?? '',
@@ -740,7 +745,7 @@ export class Publisher {
         waiting: w?.waiting === true, // the writer's answer (R8.2, 2026-11-30)
         review: t.agents().filter((a) => a.finished && this.toReview(a)).length,
         ready: files.ready.length, // the files Claude created that you haven't opened (made-files.ts)
-        // a status from Plumie's own process, not the transcript alone nor a terminal that holds it
+        // a status from Synopia's own process, not the transcript alone nor a terminal that holds it
         driven: p.status !== null && !p.statusDetail.terminal && !p.statusDetail.external,
       }),
       ask,

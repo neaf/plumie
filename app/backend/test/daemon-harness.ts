@@ -17,7 +17,7 @@ export const NODE_FLAGS = ['--experimental-strip-types', '--disable-warning=Expe
 const BACKEND = new URL('..', import.meta.url).pathname;
 const WEB = new URL('../../web', import.meta.url).pathname;
 
-export const tmp = (name = 'daemon') => mkdtempSync(join(tmpdir(), `plumie-${name}-`));
+export const tmp = (name = 'daemon') => mkdtempSync(join(tmpdir(), `synopia-${name}-`));
 
 // Every state folder a daemon of this test file runs on. When the file ends (its tests done, or the
 // runner's SIGTERM, or Ctrl-C), whatever still names one is SIGKILLed: a check that failed before its

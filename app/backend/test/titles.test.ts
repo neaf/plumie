@@ -60,7 +60,7 @@ test('history: written titles go in by time among the records, across sources, a
   assert.deepEqual(ch.items, [`title:${Date.parse(T(7))}`]);
   assert.deepEqual(kinds(t).slice(-1), ['title:Login test and docs']);
   // a restart (state.json round trip) reads the file again: the same items, in the same places
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-titles-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-titles-'));
   const s1 = openStore(dir);
   s1.state.written.s = { title: 'Login test and docs', now: '', at: history[2].at, history };
   s1.changed();
@@ -87,7 +87,7 @@ test('history: the writer keeps a new title only when it changed, the newest 50'
   assert.deepEqual(h[0], { title: 'T10', at: 20 });
   assert.deepEqual(h[h.length - 1], { title: 'T59', at: 69 });
   // the writer stores it in written[sid].history
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-titles-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-titles-'));
   const store = openStore(dir);
   let n = 0;
   const replies = ['Fix the test', 'Fix the test', 'Fix the docs'];
@@ -107,7 +107,7 @@ test('history: the writer keeps a new title only when it changed, the newest 50'
 });
 
 test('store: a malformed history loads as the valid entries only', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-titles-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-titles-'));
   fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ written: { s: { title: 'x', at: 1, history: [{ title: 'ok', at: 2 }, { title: 3 }, null] }, r: { at: 1, history: 'no' } } }));
   const s = openStore(dir);
   assert.deepEqual(s.state.written.s.history, [{ title: 'ok', at: 2 }]);

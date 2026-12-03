@@ -1,5 +1,5 @@
 // The Claude Agent SDK adapter: the only value import of @anthropic-ai/claude-agent-sdk. Every
-// option Plumie passes, every control call and every untyped extension sits here, with the facts
+// option Synopia passes, every control call and every untyped extension sits here, with the facts
 // in docs/Agent SDK.md. The rest of the backend imports SDK types only.
 // - A session's process (SessionProcess): one `query()` fed by an async-iterable input queue, so
 //   messages pushed before system/init and during a turn reach the CLI in order. Its stderr is kept
@@ -7,7 +7,7 @@
 // - The menu: commands and models from a running process or an idle probe, filtered and unescaped.
 // - The writer's one-shot call, and listSessions().
 // - The content of a message you send, with its `[Image #N]` tags and images.
-// - Plumie's in-process tool server for its sessions (agent-tools.ts defines the tools).
+// - Synopia's in-process tool server for its sessions (agent-tools.ts defines the tools).
 // - The MCP control calls (mcpServerStatus, reconnectMcpServer, toggleMcpServer) of a process or of an
 //   idle probe, and the path of the bundled CLI that mcp.ts runs `claude mcp login|logout` with.
 // - The user's `skyAuthRefresh` setting (resolveSettings, read from the home folder), creds.ts's first guess at
@@ -28,7 +28,7 @@ import { reaper as theReaper } from './reap.ts';
 import type { Ended, Member, Reaper } from './reap.ts';
 import { MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES, IMAGE_TYPES } from '../../web/js/protocol.js';
 
-// The part of the SDK's Query that Plumie uses. `interrupt` takes `{cancelQueued}`, which the
+// The part of the SDK's Query that Synopia uses. `interrupt` takes `{cancelQueued}`, which the
 // typings don't list (docs/Agent SDK.md, "Quirk: interrupt() takes no argument in the typings").
 // The control calls are optional so a fake can leave out what a test doesn't need.
 export type QueryLike = AsyncIterable<SDKMessage> & {
@@ -73,7 +73,7 @@ export type StartOptions = {
   effort?: string;
   plan?: boolean; // the session's last permission-mode record is `plan`
   allowedTools?: string[];
-  // Plumie's tools for agents (agent-tools.ts): a fresh server per process, by its key in mcpServers.
+  // Synopia's tools for agents (agent-tools.ts): a fresh server per process, by its key in mcpServers.
   mcpServers?: Record<string, McpSdkServerConfigWithInstance>;
   // A new session's title (Options.title: the CLI writes it as the session's custom-title record).
   title?: string;
@@ -84,7 +84,7 @@ export type StartOptions = {
   // The session's id before the CLI says it (2026-11-30): a new session's or a fork's, as Options.sessionId,
   // so the mark below names the id the session will have.
   sessionId?: string;
-  // The session id every process of the session carries as PLUMIE_SESSION (detached.ts MARK), inherited
+  // The session id every process of the session carries as SYNOPIA_SESSION (detached.ts MARK), inherited
   // by what Claude starts, so a detached job is found again.
   mark?: string;
 };
@@ -97,7 +97,7 @@ export type Plugin = { path: string; name: string; skills: string[]; agents: str
 // list, the menu and supportedCommands, and leaves the plugin's copy; it merges with your own
 // skillOverrides key by key, ours winning a shared key (run SO-1). A deny rule on a bare skill would
 // block the plugin's copy too, so agents alone get `Agent(<name>)` rules: the bare call fails, the
-// plugin's spawns, and the bare agent stays listed (Plumie lists no agents).
+// plugin's spawns, and the bare agent stays listed (Synopia lists no agents).
 function pluginOptions(p: Plugin): Pick<Options, 'plugins' | 'disallowedTools'> & { skillOverrides: Record<string, 'off'> } {
   return {
     plugins: [{ type: 'local', path: p.path }],
@@ -178,7 +178,7 @@ export function userMessage(content: Content, uuid: string): SDKUserMessage {
   return { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, uuid: uuid as SDKUserMessage['uuid'] };
 }
 
-// The start options (docs/Agent SDK.md, "Options Plumie passes"): permissionMode unset so your own
+// The start options (docs/Agent SDK.md, "Options Synopia passes"): permissionMode unset so your own
 // setting applies, except plan; settingSources at its default; `env` replaces the environment, so
 // the state flag (and the session's mark, detached.ts) goes on top of the inherited one. bashEditDiffEnabled: without it an SDK-driven
 // CLI writes no `bashEditDiff` (docs/Claude Code transcripts.md). The append needs Claude Code's
@@ -186,7 +186,7 @@ export function userMessage(content: Content, uuid: string): SDKUserMessage {
 // started without it never gets it (docs/Agent SDK.md, "Live run PL-2", e). `onCrons`: a Stop hook that
 // reads the scheduled tasks at each main turn's end and lets the turn end as it would (docs/Agent SDK.md,
 // "Scheduled tasks"); with it the CLI writes a `stop_hook_summary` record at each turn's end.
-// `spawn`: the process's start (cliSpawner), so Plumie knows its pid and ends its tree.
+// `spawn`: the process's start (cliSpawner), so Synopia knows its pid and ends its tree.
 export function buildOptions(o: StartOptions, canUseTool: CanUseTool, stderr: (data: string) => void, onCrons?: (crons: Cron[]) => void, spawnCli?: Options['spawnClaudeCodeProcess']): Options {
   const opts: Options = {
     cwd: o.cwd,
@@ -224,7 +224,7 @@ export function buildOptions(o: StartOptions, canUseTool: CanUseTool, stderr: (d
   return opts;
 }
 
-// docs/Agent SDK.md, "Plumie starts the CLI" (2026-11-30): the documented spawnClaudeCodeProcess, which runs
+// docs/Agent SDK.md, "Synopia starts the CLI" (2026-11-30): the documented spawnClaudeCodeProcess, which runs
 // the command, arguments, folder and environment the SDK gives with Node's spawn, and passes on its `signal`
 // (aborted only after the SDK's stdin-EOF grace, so its force-kill comes after the graceful chance). stderr is
 // piped to `stderr`: the SDK reads none from a process it didn't spawn. `detached`: the CLI leads its own
@@ -484,7 +484,7 @@ export function planApproval(modeBefore: string): PermissionUpdate[] {
   return [{ type: 'setMode', mode: (modeBefore || 'auto') as 'auto', destination: 'session' }];
 }
 
-// ---------- Plumie's tools for agents ----------
+// ---------- Synopia's tools for agents ----------
 
 // One tool as agent-tools.ts defines it: the model reads `description` and `input` (a zod shape).
 export type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
@@ -493,10 +493,10 @@ export type ToolDef = {
   run: (args: Record<string, unknown>) => Promise<ToolResult>;
 };
 
-// The in-process MCP server (docs/Agent SDK.md, "Plumie's tools for agents"): the model sees each tool
+// The in-process MCP server (docs/Agent SDK.md, "Synopia's tools for agents"): the model sees each tool
 // as `mcp__<name>__<tool>`, with its full schema from the first turn (`alwaysLoad`, no tool search).
 // Every tool is `always_ask` with `destructiveHint`, so each call reaches canUseTool (the card):
-// neither an allow rule nor auto mode's classifier approves it in Plumie's place. Live run TL-1.
+// neither an allow rule nor auto mode's classifier approves it in Synopia's place. Live run TL-1.
 export function toolServer(name: string, version: string, tools: ToolDef[]): McpSdkServerConfigWithInstance {
   const srv = createSdkMcpServer({
     name, version, alwaysLoad: true,
@@ -515,7 +515,7 @@ export type FolderMenu = { commands: MenuCommand[]; models: MenuModel[]; aliases
 
 export const PROBE_TIMEOUT_MS = 30_000;
 
-// Commands that are listed but can't run in a session Plumie drives (docs/Agent SDK.md,
+// Commands that are listed but can't run in a session Synopia drives (docs/Agent SDK.md,
 // "Command and model list shapes"): `__` names are internal, workflow-launch-exec runs server-side only.
 const HIDDEN_COMMANDS = new Set(['workflow-launch-exec']);
 

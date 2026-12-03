@@ -8,6 +8,7 @@
 // page newer than its daemon. Under app/dev.sh (`parent: false`) there is no idle exit, update or
 // restart, and the page is read from disk.
 import { closeSync, openSync } from 'node:fs';
+import { APP } from './identity.ts';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -273,7 +274,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   } catch (e) {
     if (!(e instanceof LockedError)) throw e;
     log('lock.refused', { pid: Number.isNaN(e.pid) ? null : e.pid });
-    process.stderr.write(`Plumie backend: ${e.message}. Quit it first.\n`);
+    process.stderr.write(`${APP.name} backend: ${e.message}. Quit it first.\n`);
     process.exit(EXIT.locked);
   }
   clearStaleDaemonInfo(stateDir);
@@ -295,7 +296,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const crash = (kind: string) => (err: unknown) => {
     if (crashed) return;
     crashed = true;
-    process.stderr.write(`${new Date().toISOString()} Plumie backend: ${kind}: ${(err as Error)?.stack ?? String(err)}\n`);
+    process.stderr.write(`${new Date().toISOString()} ${APP.name} backend: ${kind}: ${(err as Error)?.stack ?? String(err)}\n`);
     log('backend.crash', { kind });
     // no time to wait: SIGCONT and SIGTERM to every tree it owns; the next backend ends what is left (orphans.ts)
     try { log('backend.crashEnded', { n: reaper.endAllSync() }); } catch { /* the exit goes on */ }
@@ -321,14 +322,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     const was = state;
     state = 'stopping';
     log('backend.stop', { reason });
-    process.stderr.write(`${new Date().toISOString()} Plumie backend: stop (${reason})\n`);
+    process.stderr.write(`${new Date().toISOString()} ${APP.name} backend: stop (${reason})\n`);
     for (const t of timers) clearInterval(t);
     if (was === 'starting' || !parts) { lock.release(); process.exit(EXIT.ok); }
     parts.refuse();
     if (successor !== undefined && markHandover(stateDir, process.pid, { reason: reason as HandoverReason, successor })) handedOver = true;
     else removeDaemonInfo(stateDir, process.pid);
     parts.stop();
-    // every process tree Plumie started ends before the exit (reap.ts): at most its 3 s grace and the SIGKILL
+    // every process tree Synopia started ends before the exit (reap.ts): at most its 3 s grace and the SIGKILL
     await reaper.settled();
     parts.flush();
     await parts.close();
@@ -414,7 +415,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     cannotListen(port, errCode) {
       lock.release();
       log('server.failed', { code: errCode });
-      process.stderr.write(`Plumie backend: cannot listen on 127.0.0.1:${port} (${errCode})\n`);
+      process.stderr.write(`${APP.name} backend: cannot listen on 127.0.0.1:${port} (${errCode})\n`);
       process.exit(EXIT.listen);
     },
   };

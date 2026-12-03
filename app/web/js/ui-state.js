@@ -24,7 +24,7 @@ const uiS = {}; // sid -> { scroll: {view: anchor}, earlier: {view: oldest item 
 const drafts = new Map(); // sid -> { text, cursor, atts } for the sessions not on screen
 const stored = new Set(); // pasted image ids the backend has as files
 let sentTop = {}, sentSess = {}; // what the backend has, as JSON per field
-let uiLoaded = false, timer = null, firstChange = 0, restoring = null, typing = null, afterFirst = null, lastShown = null;
+let uiLoaded = false, timer = null, firstChange = 0, restoring = null, afterFirst = null, lastShown = null;
 const TOP = ["current", "view", "openList", "folderList", "preview", "viewer", "theme", "folders"];
 const sess = sid => (uiS[sid] ||= { scroll: {}, earlier: {}, diffs: new Set(), folds: new Set() });
 const viewKey = () => view || "";
@@ -64,9 +64,7 @@ export function applyHello(u) {
     const ids = new Set(requestsOf({ id: sid }).map(r => r.id));
     for (const [rid, st] of Object.entries(x.cards || {})) {
       if (!ids.has(rid) || !st || typeof st !== "object") continue; // the request is gone: so is its card
-      const { typing: text, ...rest } = st;
-      cards[`${sid}:${rid}`] = { qi: 0, oi: 0, picks: {}, own: {}, notes: {}, target: null, noteRow: null, ...rest };
-      if (typeof text === "string" && rest.target != null) typing = { key: `${sid}:${rid}`, text };
+      cards[`${sid}:${rid}`] = st; // card.js fills in what an older state lacks; its fields' text is kept as typed
     }
     if (x.draft) {
       const atts = (x.draft.images || []).map(im => {
@@ -90,8 +88,6 @@ export function afterRender() {
   if (u.viewer && Array.isArray(u.viewer.srcs) && u.viewer.srcs.length)
     showViewer(u.viewer.srcs.map(s => s.replace("/api/image?", `/api/image?token=${encodeURIComponent(TOKEN)}&`)), +u.viewer.i || 0, Array.isArray(u.viewer.froms) ? u.viewer.froms.map(String) : []);
 }
-/* card.js: the text a field of the card held, put back once into its input */
-export function takeTyping(key) { if (!typing || typing.key !== key) return null; const t = typing.text; typing = null; return t; }
 
 /* ---------- a view leaving and coming on screen (renderConv, mountComposer) ---------- */
 export function leave() {
@@ -439,9 +435,7 @@ function sessionNow(sid, fresh) {
     if (!k.startsWith(sid + ":")) continue;
     const rid = k.slice(sid.length + 1);
     if (!ids.has(rid)) { delete cards[k]; continue; } // the request is gone
-    const st = { ...cards[k] }, own = document.getElementById("qa-own");
-    if (st.target != null && own && current === sid) st.typing = own.value;
-    mine[rid] = st;
+    mine[rid] = { ...cards[k] };
   }
   const or = (v, empty) => empty ? null : v;
   return {

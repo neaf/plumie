@@ -51,7 +51,7 @@ const paste = () => ev(`(() => { const b = Uint8Array.from(atob('${png}'), c => 
   document.getElementById('msg').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); })()`);
 const stepOpen = (name) => ev(`(() => { const d = [...document.querySelectorAll('#log details.step')].find(d => d.querySelector('summary').textContent.includes(${JSON.stringify(name)})); return !!d && d.open; })()`);
 const foldOpen = () => ev(`!!document.querySelector('#log details.fold') && document.querySelector('#log details.fold').open`);
-const card = () => ev(`JSON.stringify((({ typing, ...x }) => x)(__plumie.cards()['${S2}:req-question-1'] || {}))`);
+const card = () => ev(`JSON.stringify((({ focus, ...x }) => x)(__plumie.cards()['${S2}:req-question-1'] || {}))`);
 
 // ---------- set up ----------
 check('the page loads', await load());
@@ -70,13 +70,13 @@ await ev(`document.getElementById('msg').setSelectionRange(2, 7)`);
 check('the pasted image is read', await wait(`__plumie.attachments().length === 1 && !!__plumie.attachments()[0].data`));
 check('session 2 shows its card', await goTo(S2) && await wait(`!!document.querySelector('.qa-card')`));
 // single choice: a click on a row picks it, replacing an earlier pick (no keyboard modes: every choice is a click)
-const row = (oi) => clickOn(c, `.qa-card .acc.open .o[data-oi="${oi}"]`);
+const row = (oi) => clickOn(c, `.qa-card .acc-open .o[data-oi="${oi}"]`);
 await row(0); await row(1);
 const cardE = await card();
 check('a click on a single-choice row picks it, replacing the earlier pick', /"picks":\{"0":\["No"\]\}/.test(cardE) && /"qi":0/.test(cardE), cardE);
-// the next question opens with a click on its header; multiple choice: a click toggles
-await clickOn(c, '.qa-card .acc[data-qi="1"]');
-check('a click on the next question\'s header opens it', /"qi":1/.test(await card()), await card());
+// the next question opens with Next (P4.3); multiple choice: a click toggles
+await clickOn(c, '#qa-next');
+check('Next opens the next question', /"qi":1/.test(await card()), await card());
 await row(0);
 const cardM = await card();
 await row(0);
@@ -112,7 +112,7 @@ async function checkSession1(tag, firstLoad) {
 async function checkCard(tag) {
   check(`${tag}: session 2 shows its card`, await goTo(S2) && await wait(`!!document.querySelector('.qa-card')`));
   check(`${tag}: the card's picks and cursor`, (await card()) === card0, await card());
-  check(`${tag}: the card shows them`, await ev(`document.querySelector('.qa-card .acc[data-qi="0"] .ans')?.textContent === 'No' && !!document.querySelector('.qa-card .o.on[data-oi="1"]')`));
+  check(`${tag}: the card shows them`, await ev(`document.querySelector('.qa-card .acc[data-line="0"] .ans')?.textContent === 'No' && !!document.querySelector('.qa-card .o.on[data-oi="1"]')`));
 }
 check('1: reloaded', await load());
 check('1: the subagent view is back, with no default view first', await ev(`__plumie.current() === '${S4}' && __plumie.view() === '${AGENT}' && __plumie.mounted() === '${S4}|${AGENT}'`));
@@ -124,7 +124,7 @@ await checkSession1('1', false);
 await checkCard('1');
 
 // ---------- 2. restart the backend, on a card with half a typed answer ----------
-await clickOn(c, '.qa-card .acc.open .o.other');
+await clickOn(c, '.qa-card .acc-open .o.other');
 check('2: one click on "Something else…" opens its field, focused', await wait(`__plumie.focused() === 'qa-own'`));
 for (const ch of 'half') await key(ch);
 const card1 = await card();
@@ -187,7 +187,8 @@ await stopBackend('SIGKILL'); // a crash: the page keeps what it showed
 check('4: the page sees the socket down', await wait(`__plumie.readiness().connected === false`, 8000));
 await ev('__plumie.spy()');
 await ev(`document.getElementById('qa-send').click()`);
-check('4: offline, the answer is refused with a toast', await wait(`/answer wasn't sent/.test(document.getElementById('toast').textContent)`), await ev(`document.getElementById('toast').textContent`));
+check('4: offline, the card says the answers weren\'t sent, with Send again (P4.10)', await wait(`/^Your answers weren't sent\\. ?Plumie can't reach Claude right now\\./.test(document.querySelector('.qa-card .nd-err')?.textContent || '') && !!document.getElementById('qa-again')`),
+  await ev(`document.querySelector('.qa-card')?.textContent`));
 check('4: nothing went, the picks are kept', (await ev(`__plumie.sent('answer').length`)) === 0 && (await card()) === card2 && await ev(`!!document.querySelector('.qa-card')`), `${await card()} vs ${card2}`);
 startBackend();
 check('4: reloaded on the backend that is back', await load());

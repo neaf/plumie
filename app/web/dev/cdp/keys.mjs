@@ -88,27 +88,29 @@ await K.y();
 check('card: typing with a card up goes to the box', (await focused()) === 'msg' && (await box()) === 'y' && !(await ev('document.getElementById("qa-own")')));
 await clear();
 check('card: no key hints, no cursor mark', (await ev(`!document.querySelector('.qa-card kbd') && !document.querySelector('.qa-card .o.focus')`)));
-const other = '.qa-card .acc.open .o.other';
+const other = '.qa-card .acc-open .o.other';
 check('card: the last row reads "Something else…" with no "Press i"', (await ev(`document.querySelector('${other} .l').textContent`)) === 'Something else…' && !(await ev(`/Press i/.test(document.querySelector('.qa-card').textContent)`)));
 await clickOn(c, other); await sleep(50);
 check('card: one click on "Something else…" opens its field, focused (P4.3)', (await focused()) === 'qa-own', await focused());
 await K.esc();
-check('card: Esc leaves the field, asks nothing, sends nothing', (await focused()) !== 'qa-own' && !(await ev('document.getElementById("qa-own")')) && !(await ev('!!document.querySelector(".composer.asking")')) && (await ev(`__plumie.sent('interrupt').length`)) === 0);
-const qi0 = await ev('__plumie.card().qi'), sentQ = (await ev(`__plumie.sent('answer')`)).length;
-await clickOn(c, other); await sleep(50);
-await c.cdp('Input.insertText', { text: 'my own answer' }); await K.enter(); await sleep(100);
-check('card: Enter in the field takes that answer (sends it, or shows the next open question), the field shut',
-  !(await ev('document.getElementById("qa-own")')) && ((await ev(`__plumie.sent('answer')`)).length > sentQ || ((await ev('__plumie.card()?.qi')) !== qi0 && (await ev(`__plumie.card().own[${qi0}]`)) === 'my own answer')), JSON.stringify(await ev('__plumie.card()')));
+check('card: Esc leaves the field, asks nothing, sends nothing', (await focused()) !== 'qa-own' && !(await ev('!!document.querySelector(".composer.asking")')) && (await ev(`__plumie.sent('interrupt').length`)) === 0 && (await ev(`__plumie.sent('answer').length`)) === 0);
+const qi0 = await ev('__plumie.card().qi'), sentQ = (await ev(`__plumie.sent('answer')`)).length, nQ = await ev(`document.querySelectorAll('.qa-card .acc-open, .qa-card .acc[data-line]').length`);
+await clickOn(c, '#qa-own'); await sleep(50);
+await c.cdp('Input.insertText', { text: 'my own answer' });
+check('card: what the field holds is the answer as typed, with no save step', (await ev(`__plumie.card().own[${qi0}]`)) === 'my own answer');
+await K.enter(); await sleep(100);
+check('card: Enter in the field does the button beside it (Next, or Send once all are answered), the Enter prevented',
+  (await ev(`__plumie.sent('answer')`)).length > sentQ || (nQ > 1 && (await ev('__plumie.card()?.qi')) === qi0 + 1), JSON.stringify(await ev('__plumie.card()')));
 if ((await ev(`__plumie.sent('answer')`)).length === sentQ) {
   // the next question: a click on a row picks it, and "Add a note" under the options opens a note's field
   const qi1 = await ev('__plumie.card().qi');
-  await clickOn(c, '.qa-card .acc.open .o[data-oi="0"]'); await sleep(50);
-  check('card: a click on a row picks it', (await ev(`(__plumie.card().picks[${qi1}] || []).length`)) === 1);
-  check('card: once something is picked, "Add a note" sits under the options', await ev(`document.querySelector('.qa-card .qa-notes [data-note]')?.textContent === 'Add a note'`));
-  await clickOn(c, '.qa-card .qa-notes [data-note]'); await sleep(50);
-  check('card: "Add a note" opens the note\'s field, focused', (await focused()) === 'qa-own' && await ev(`document.getElementById('qa-own').classList.contains('qa-note')`));
-  await c.cdp('Input.insertText', { text: 'a note' }); await K.enter(); await sleep(50);
-  check('card: Enter saves the note, shown under the options', (await ev(`__plumie.card().notes[${qi1}]`)) === 'a note' && await ev(`/Note: a note/.test(document.querySelector('.qa-card .qa-notes').textContent)`));
+  await clickOn(c, '.qa-card .acc-open .o[data-oi="0"]'); await sleep(50);
+  check('card: a click on a row picks it, the question stays', (await ev(`(__plumie.card().picks[${qi1}] || []).length`)) === 1 && (await ev('__plumie.card().qi')) === qi1);
+  check('card: once something is picked, "Add a note" sits under the options', await ev(`document.getElementById('qa-add-note')?.textContent === 'Add a note'`));
+  await clickOn(c, '#qa-add-note'); await sleep(50);
+  check('card: "Add a note" opens the note\'s field, focused', (await focused()) === 'qa-note');
+  await c.cdp('Input.insertText', { text: 'a note' }); await K.esc(); await sleep(50);
+  check('card: the note is kept as typed; Esc leaves its field', (await ev(`__plumie.card().notes[${qi1}]`)) === 'a note' && (await focused()) !== 'qa-note');
 }
 // a card that appears never takes the focus from the box, and keeps the draft
 const perm = await ev(`__plumie.data().find(s => __plumie.pending(s.id)[0]?.kind === 'permission')?.id`);
@@ -162,47 +164,50 @@ await ev(`__plumie.inject({ t: 'session', id: '${GONE}', title: 'Gone since', cw
 check('a frame of that id later does not switch the view', (await ev('__plumie.current()')) === was);
 await ev(`__plumie.inject({ t: 'removed', id: '${GONE}' })`);
 
-// permission and plan cards (R6.5, R6.6, P4.2): each choice a click, then Send; "Deny with a reason" opens its
-// optional field, and Enter in it denies; "Ask for changes" opens its field. An Enter the page acts on is
-// preventDefault'ed, else WKWebView hands it to AppKit, which beeps
+// permission and plan cards (P4.2, P4.4, P4.5): each button acts on one click; "Don't allow" opens its optional
+// reason, Enter in it refuses, Esc does Back; "Ask for changes" opens its field, Esc does Back. An Enter the page
+// acts on is preventDefault'ed, else WKWebView hands it to AppKit, which beeps
 await ev(`window.addEventListener('keydown', e => { if (e.key === 'Enter') window.__enterKept = e.defaultPrevented; })`);
 const kept = () => ev('window.__enterKept === true');
 const answers = async () => (await ev(`__plumie.sent('answer')`)).map(m => m.answer.choice);
 const cardUp = () => ev('!!document.querySelector(".qa-card")');
-const row = (i) => `.qa-card .acc.open .o[data-oi="${i}"]`;
 await go(perm.slice(0, 8));
 const sent0 = (await answers()).length;
-await clickOn(c, row(1)); await clickOn(c, '#qa-send');
-check('permission: a click on Always allow, then Send, sends always', await c.until(`__plumie.sent('answer').length === ${sent0 + 1}`) && (await answers())[sent0] === 'always', JSON.stringify(await answers()));
+check('permission: no "Press i", no key hints', !(await ev(`/Press i/.test(document.querySelector('.qa-card').textContent) || !!document.querySelector('.qa-card kbd')`)));
+await clickOn(c, '#qa-chat');
+check('permission: one click on Allow for this chat sends it', await c.until(`__plumie.sent('answer').length === ${sent0 + 1}`) && (await answers())[sent0] === 'session', JSON.stringify(await answers()));
 check('permission: the answered card goes', await c.until(`!__plumie.pending('${perm}').length`));
 const again = async (id) => { await ev(`__plumie.inject({ t: 'pending', sid: '${perm}', request: { ...${JSON.stringify(req)}, id: '${id}' } })`); await sleep(100); };
+/* a request handed to the page alone: the backend refuses its answer, and once it goes the card says Claude stopped (P4.11); Close */
+const drop = async (id) => { await c.until('__plumie.acting() === 0', 3000); await ev(`__plumie.inject({ t: 'pending', sid: '${perm}', cleared: '${id}' })`); await sleep(100); await clickOn(c, '#qa-close'); await sleep(50); };
 await again('req-permission-again');
-check('permission: a fresh card has nothing picked, Send off', await cardUp() && (await ev('document.getElementById("qa-send").disabled')));
-await clickOn(c, row(0)); await clickOn(c, '#qa-send');
-check('permission: Allow once, then Send, sends once', await c.until(`__plumie.sent('answer').length === ${sent0 + 2}`) && (await answers())[sent0 + 1] === 'once', JSON.stringify(await answers()));
-await ev(`__plumie.inject({ t: 'pending', sid: '${perm}', cleared: 'req-permission-again' })`);
+await clickOn(c, '#qa-once');
+check('permission: one click on Allow once sends it', await c.until(`__plumie.sent('answer').length === ${sent0 + 2}`) && (await answers())[sent0 + 1] === 'once', JSON.stringify(await answers()));
+await drop('req-permission-again');
 await again('req-permission-deny');
-check('permission: the last row reads "Deny with a reason", no "Press i"', (await ev(`document.querySelector('.qa-card .o.other .l').textContent`)) === 'Deny with a reason' && !(await ev(`/Press i/.test(document.querySelector('.qa-card').textContent)`)));
-await clickOn(c, '.qa-card .o.other'); await sleep(50);
-check('permission: one click on it opens its field, focused, and Send is on (the reason is optional)', (await focused()) === 'qa-own' && !(await ev('document.getElementById("qa-send").disabled')));
-await clickOn(c, '#qa-send');
+await clickOn(c, '#qa-deny'); await sleep(50);
+check('permission: Don\'t allow opens its reason, focused', (await focused()) === 'qa-reason');
+const int1 = await ev(`__plumie.sent('interrupt').length`);
+await K.esc();
+check('permission: Esc in the reason does Back, nothing sent, nothing stopped', !(await ev('document.getElementById("qa-reason")')) && (await answers()).length === sent0 + 2 && (await ev(`__plumie.sent('interrupt').length`)) === int1);
+await clickOn(c, '#qa-deny'); await clickOn(c, '#qa-deny-send');
 const denied = () => ev(`__plumie.sent('answer').at(-1).answer`);
-check('permission: Send with the field empty denies with no reason', await c.until(`__plumie.sent('answer').length === ${sent0 + 3}`) && JSON.stringify(await denied()) === '{"choice":"deny","text":""}', JSON.stringify(await denied()));
-await ev(`__plumie.inject({ t: 'pending', sid: '${perm}', cleared: 'req-permission-deny' })`);
+check('permission: Don\'t allow with the reason empty refuses with none', await c.until(`__plumie.sent('answer').length === ${sent0 + 3}`) && JSON.stringify(await denied()) === '{"choice":"deny","text":""}', JSON.stringify(await denied()));
+await drop('req-permission-deny');
 await again('req-permission-reason');
-await clickOn(c, '.qa-card .o.other'); await sleep(50);
+await clickOn(c, '#qa-deny'); await sleep(50);
 await c.cdp('Input.insertText', { text: 'not yet' }); await K.enter();
-check('permission: Enter in the reason denies with it, the Enter prevented', await kept() && await c.until(`__plumie.sent('answer').length === ${sent0 + 4}`) && JSON.stringify(await denied()) === '{"choice":"deny","text":"not yet"}', JSON.stringify(await denied()));
-await ev(`__plumie.inject({ t: 'pending', sid: '${perm}', cleared: 'req-permission-reason' })`);
+check('permission: Enter in the reason refuses with it, the Enter prevented', await kept() && await c.until(`__plumie.sent('answer').length === ${sent0 + 4}`) && JSON.stringify(await denied()) === '{"choice":"deny","text":"not yet"}', JSON.stringify(await denied()));
+await drop('req-permission-reason');
 const plan = await ev(`__plumie.data().find(s => __plumie.pending(s.id)[0]?.kind === 'plan')?.id`);
 await go(plan.slice(0, 8));
-check('plan: the card is up, nothing picked', await cardUp() && (await ev('document.getElementById("qa-send").disabled')));
-await clickOn(c, '.qa-card .o.other'); await sleep(50);
-check('plan: one click on "Ask for changes" opens its field, focused', (await focused()) === 'qa-own' && (await ev(`document.querySelector('.qa-card .o.other .l').textContent`)) === 'Ask for changes');
+check('plan: the card is up with Ask for changes and Approve', await cardUp() && !!(await ev('document.getElementById("qa-approve")')));
+await clickOn(c, '#qa-changes'); await sleep(50);
+check('plan: one click on "Ask for changes" opens its field, focused', (await focused()) === 'qa-change');
 await K.esc();
-check('plan: Esc leaves it, nothing sent', !(await ev('document.getElementById("qa-own")')) && (await answers()).length === sent0 + 4);
-await clickOn(c, row(0)); await clickOn(c, '#qa-send');
-check('plan: Approve, then Send, sends approve', await c.until(`__plumie.sent('answer').length === ${sent0 + 5}`) && (await answers())[sent0 + 4] === 'approve', JSON.stringify(await answers()));
+check('plan: Esc does Back, nothing sent', !(await ev('document.getElementById("qa-change")')) && (await answers()).length === sent0 + 4);
+await clickOn(c, '#qa-approve');
+check('plan: one click on Approve sends it', await c.until(`__plumie.sent('answer').length === ${sent0 + 5}`) && (await answers())[sent0 + 4] === 'approve', JSON.stringify(await answers()));
 
 // hidden sessions are skipped: drop one from the store as a close would
 const hide = order[1];

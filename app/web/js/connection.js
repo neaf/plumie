@@ -43,11 +43,14 @@ export function request(msg) {
 
 /* An action (protocol.js ACTIONS): sent with an id; done(ok, error) once the backend acks it. While the
    socket is down it isn't sent: a toast (`refused`, else NOT_CONNECTED) and false, and the caller keeps
-   its state. A refusal in the ack is toasted here; so is a connection lost before the ack. */
-export function act(msg, { done, refused } = {}) {
-  if (!up || !ws || ws.readyState !== WebSocket.OPEN) { handlers?.toast(refused || NOT_CONNECTED); return false; }
+   its state. A refusal in the ack is toasted here; so is a connection lost before the ack. `quiet`: no toast
+   for the refusal or the ack, as the caller shows them in place (a card's failed send, Plumie P4.10). */
+const quietIds = new Set();
+export function act(msg, { done, refused, quiet } = {}) {
+  if (!up || !ws || ws.readyState !== WebSocket.OPEN) { if (!quiet) handlers?.toast(refused || NOT_CONNECTED); return false; }
   const id = `a${++nextId}`;
   waiting.set(id, done || null);
+  if (quiet) quietIds.add(id);
   send({ ...msg, id });
   return true;
 }
@@ -76,7 +79,8 @@ function receive(m) {
 function acked(m) {
   if (!waiting.has(m.id)) return;
   const done = waiting.get(m.id); waiting.delete(m.id);
-  if (!m.ok) handlers.toast(m.error || "Plumie didn't do that.");
+  if (!m.ok && !quietIds.has(m.id)) handlers.toast(m.error || "Plumie didn't do that.");
+  quietIds.delete(m.id);
   done?.(m.ok, m.error || "");
 }
 /* A daemon of another version. Newer: reload once for it (sessionStorage), as its page files may be newer.
@@ -111,8 +115,9 @@ function open() {
     up = false;
     /* actions sent and not acked: the backend may or may not have done them */
     if (waiting.size) {
-      const dones = [...waiting.values()]; waiting.clear();
-      handlers.toast(LOST);
+      const loud = [...waiting.keys()].some(id => !quietIds.has(id));
+      const dones = [...waiting.values()]; waiting.clear(); quietIds.clear();
+      if (loud) handlers.toast(LOST);
       for (const done of dones) done?.(false, LOST);
     }
     handlers.close(was);

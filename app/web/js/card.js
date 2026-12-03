@@ -1,170 +1,263 @@
-/* Card: the needs-you card for questions, permissions and plans (split from prototype/app.html). It renders the
-   oldest pending request of the session (`pending` from the server), turned into the ask shape the card reads,
-   above the message box. Questions one at a time; every choice is a click: a row picks, the last row opens its
-   field, "Add a note" opens a note's field, Send sends (Plumie P4.2, P4.3). */
+/* Card: the needs-you card for Claude's asks (Plumie P4, prototype/plumie/asks-storyboard.html). It renders the
+   oldest pending request of the chat (`pending` from the server), turned into the ask shape the card reads, above
+   the message box. Every choice is a labelled button in the footer or a clickable row; the card's text fields are
+   its only typing, and what a field holds is kept as it is typed, with no save step (P4.2).
+   - Questions one at a time, the others as lines with their answer; Back and Next move, a pick never jumps (P4.3).
+   - A permission: Plumie's own sentence, then Claude's reason; three equal buttons that act on one click (P4.4).
+   - A plan: rendered in the card, scrolling inside it with a scroll bar always drawn (P4.5).
+   - Another app's ask: read-only (P4.6). A send that fails keeps every pick (P4.10, P4.11). */
 import { view, cur, mounted, agentById, bgById, requestsOf } from "./state.js";
 import { act } from "./connection.js";
 import { esc, age, still } from "./format.js";
 import { md } from "./md.js";
 import { ind } from "./marks.js";
+import { toast } from "./toast.js";
 import * as ui from "./ui-state.js";
 import { signedOut } from "./trouble.js";
 import { rulesCardHTML, rulesLineHTML, wireRules, onRulesChange } from "./rules.js";
 
-/* ask key "<sid>:<request id>" -> { qi, oi, picks: {qi: [labels]}, own: {qi: text}, notes, target: qi|null, noteRow };
-   kept with the UI state (ui-state.js), so a half-answered card comes back after a reload */
+/* ask key "<sid>:<request id>" -> the card's state, kept with the UI state (ui-state.js), so a half-answered card
+   comes back after a reload:
+   { qi: the open question, picks: {qi: [labels]}, other: {qi: "Something else…" picked}, own: {qi: its text},
+     notes: {qi: text}, noteOpen: {qi: true}, field: null | "deny" | "changes", text: that field's text,
+     details: Details open, focus: the id of the card's field that has the focus } */
 export const qstate = {};
 ui.useCards(qstate);
-/* ---------- pending requests to asks: {id, kind, toolName, toolUseId, agentId, since, input, cwd, description, title,
-   decisionReason, defaultToNo, always (the "Always allow" text, null when hidden), suggestions, own} ----------
+const BLANK = () => ({ qi: 0, picks: {}, other: {}, own: {}, notes: {}, noteOpen: {}, field: null, text: "", details: false, focus: null });
+/* sends in flight or failed, by ask key: { state: "sending" | "failed" | "stopped", why, at, ask, st, sid, answer }.
+   Not kept over a reload. It holds the ask, so the card stays while the answer is on its way and after Claude
+   stopped (its request is gone by then). */
+const sends = new Map();
+
+/* ---------- Plumie's sentence for a permission (decision 3): a fixed sentence per kind of step ---------- */
+const READS = ["Read", "Glob", "Grep", "LS", "NotebookRead"];
+const CHANGES = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+const connOf = r => (/^mcp__(.+?)__/.exec(r.toolName || "") || [])[1] || "";
+const START_CHAT = /__start_session$/;
+/* a step's plain name: "NotebookEdit" -> "Notebook edit", "mcp__notes__create_page" -> "Create page" */
+export const plainName = t => { const w = String(t || "").replace(/^mcp__.+?__/, "").replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim().toLowerCase(); return w.charAt(0).toUpperCase() + w.slice(1); };
+const folderName = p => { const t = String(p || "").replace(/\/+$/, ""); return t.split("/").pop() || t; };
+/* a path inside the chat's folder (the request's folder is shown with ~, so its tail is compared) */
+const inFolder = (r, p) => { if (!p || !String(p).startsWith("/")) return true; const c = String(r.cwd || "").replace(/^~/, ""); return !c || p === c || p.includes(c + "/"); };
+/* the kind of step: its sentence after "<who> wants to", and the short form for the chat's "Waiting for you" line */
+function stepKind(r) {
+  const t = r.toolName || "", inp = r.input || {};
+  /* one of the app's own tools (agent-tools.ts): starting a chat reads as P4.8; another one by its plain name */
+  if (r.own) { const w = START_CHAT.test(t) ? "start a new chat to continue this work" : `do a step called “${plainName(t)}”`; return { k: "own", wants: w, short: w }; }
+  if (t === "Bash") return { k: "command", wants: "run a command in this chat's folder", short: "run a command" };
+  if (READS.includes(t)) { const p = inp.file_path || inp.notebook_path || inp.path; return { k: "read", wants: `read files ${inFolder(r, p) ? "in" : "outside"} this chat's folder`, short: "read files" }; }
+  if (CHANGES.includes(t)) { const p = inp.file_path || inp.notebook_path; return { k: "change", wants: `change files ${inFolder(r, p) ? "in" : "outside"} this chat's folder`, short: "change files" }; }
+  if (t === "WebSearch") return { k: "web", wants: "search the web", short: "search the web" };
+  if (t === "WebFetch") { let host = ""; try { host = new URL(inp.url).host; } catch { /* no host: the sentence goes without it */ } return { k: "web", wants: host ? `open a web page on ${host}` : "open a web page", short: "open a web page" }; }
+  const conn = connOf(r);
+  if (conn) return { k: "connection", wants: `use the connection “${conn}”: ${plainName(t)}`, short: `use the connection “${conn}”` };
+  const name = plainName(t);
+  return { k: "other", wants: `do a step called “${name}”`, short: `do a step called “${name}”` };
+}
+/* who asks: Claude, or the helper the request came from */
+const whoOf = (s, r) => { const A = r.agentId && s && agentById(s, r.agentId); return A ? `The helper “${A.description}”` : r.agentId ? "A helper" : "Claude"; };
+/* what "Allow for this chat" remembers, from the CLI's suggestions (shown under Details) */
+const RULE_MODES = { acceptEdits: "changing files without asking", default: "asking before each step", plan: "planning before each change", dontAsk: "not asking", bypassPermissions: "not asking at all" };
+function ruleWords(rule) {
+  const t = rule.toolName || "", c = rule.ruleContent || "";
+  if (t === "Bash") return !c ? "every command" : / ?[:]?\*$/.test(c) ? `commands that start with ${c.replace(/ ?:?\*$/, "")}` : `the command ${c}`;
+  if (READS.includes(t)) return c ? `reading files in ${c}` : "reading files";
+  if (CHANGES.includes(t)) return c ? `changes to files in ${c}` : "changes to files";
+  if (t === "WebFetch") return c.startsWith("domain:") ? `web pages on ${c.slice(7)}` : "opening web pages";
+  if (t === "WebSearch") return "searching the web";
+  const m = /^mcp__(.+?)(?:__(.+))?$/.exec(t);
+  if (m) return m[2] ? `“${plainName(m[2])}” in the connection “${m[1]}”` : `the connection “${m[1]}”`;
+  return `“${plainName(t)}” steps`;
+}
+export function remembers(r) {
+  if (!r.always) return "";
+  if (r.own) return `${START_CHAT.test(r.toolName || "") ? "new chats from this chat" : `“${plainName(r.toolName)}” steps`}, until you close this chat`;
+  const parts = (r.suggestions || []).flatMap(u => u.type === "addRules" || u.type === "replaceRules" ? (u.behavior === "allow" ? u.rules.map(ruleWords) : [])
+    : u.type === "setMode" ? [RULE_MODES[u.mode] || "a different way of asking"] : u.type === "addDirectories" ? [`access to ${u.directories.map(folderName).join(", ")}`] : []);
+  const uniq = [...new Set(parts)];
+  if (!uniq.length) return "this kind of step, until you close this chat";
+  return `${uniq.length > 1 ? uniq.slice(0, -1).join(", ") + " and " + uniq.at(-1) : uniq[0]}, until you close this chat`;
+}
+
+/* ---------- pending requests to asks ----------
+   request: {id, kind, toolName, toolUseId, agentId, since, input, cwd, description, title,
+   decisionReason, defaultToNo, always (null when "Allow for this chat" can't be offered), suggestions, own}.
    own: a call of one of Plumie's own tools (R3.15), worded by the backend (agent-tools.ts): {header, wants, text, once} */
-const FILE_TOOLS = ["Edit", "Write", "NotebookEdit", "Read"];
-/* who asks: Claude, or the subagent the request came from */
-const askerOf = (s, r) => { const A = r.agentId && s && agentById(s, r.agentId); return A ? `Subagent “${esc(A.description)}”` : r.agentId ? "A subagent" : "Claude"; };
-const wantsTo = r => r.own ? esc(r.own.wants) : r.toolName === "Bash" ? "run a command" : r.toolName === "Read" ? "read a file" : FILE_TOOLS.includes(r.toolName) ? "change a file" : `use ${esc(r.toolName)}`;
+const nQs = n => n === 1 ? "a question" : `${n} questions`;
 export function askOf(r) {
   const base = { id: r.id, k: "ask", ts: new Date(r.since).toISOString(), state: "pending", kind: r.kind === "question" ? undefined : r.kind, request: r };
   const inp = r.input || {};
-  if (r.kind === "permission" && r.own) {
-    const o = r.own;
-    return { ...base, cmd: o.text, startOi: 0, qs: [{ header: o.header, multi: false,
-      pre: `<p class="why2 own">${esc(o.text)}</p>`,
-      opts: [["Allow once", o.once], ...(r.always ? [["Always allow", r.always]] : [])],
-      otherLabel: "Deny with a reason", otherHint: "Tell Claude why, or what to do instead. The reason is optional.", otherPrefix: "Denied", otherEmptyOk: true, otherPlaceholder: "Why, or what to do instead (optional); Enter denies, Esc cancels" }] };
-  }
   if (r.kind === "permission") {
-    const bash = r.toolName === "Bash", cmd = inp.command || inp.file_path || inp.notebook_path || inp.url || inp.pattern || r.toolName;
-    /* Claude's reason (input.description), else the CLI's (a Read's options.description is only the path) */
-    const said = inp.description || "", why = said || r.decisionReason || r.title || (r.description !== cmd ? r.description : "") || "";
-    return { ...base, cmd, startOi: r.defaultToNo ? (r.always ? 2 : 1) : 0, qs: [{ header: bash ? "Run command" : r.toolName, multi: false,
-      pre: `<code class="cmd">${bash ? `<span class="ps">$ </span>` : ""}${esc(cmd)}</code><p class="why2"><span class="who">In ${esc(r.cwd || "")}.${said ? " Claude says:" : ""}</span> ${esc(why)}</p>`,
-      opts: [["Allow once", bash ? "Runs this command now. Claude asks again next time." : "Allows it this time. Claude asks again next time."], ...(r.always ? [["Always allow", r.always]] : [])],
-      otherLabel: "Deny with a reason", otherHint: "Tell Claude why, or what to do instead. The reason is optional.", otherPrefix: "Denied", otherEmptyOk: true, otherPlaceholder: "Why, or what to do instead (optional); Enter denies, Esc cancels" }] };
+    const sk = stepKind(r);
+    const cmd = r.own ? r.own.text : inp.command || inp.file_path || inp.notebook_path || inp.url || inp.query || inp.pattern || (Object.keys(inp).length ? JSON.stringify(inp, null, 1).slice(0, 1200) : r.toolName);
+    /* Claude's own words for the step (its input's description); the CLI's subtitle for a step Plumie has no sentence for */
+    const reason = inp.description || (sk.k === "other" || sk.k === "connection" ? r.description || "" : "");
+    return { ...base, cmd, qs: [], perm: { kind: sk.k, wants: sk.wants, reason, ps: r.toolName === "Bash", folder: folderName(r.cwd), why: r.decisionReason || "", remembers: remembers(r), canChat: !!r.always },
+      wait: `permission to ${sk.short}, below` };
   }
-  if (r.kind === "plan") return { ...base, plan: inp.plan || "", qs: [{ header: "Plan", multi: false, q: "Approve the plan above?",
-    opts: [["Approve", "Claude starts with step 1 and follows the plan."]],
-    otherLabel: "Ask for changes", otherHint: "Say what to change", otherPrefix: "Changes", otherPlaceholder: "What should change; Enter sends it, Esc cancels" }] };
-  return { ...base, qs: (inp.questions || []).map(q => ({ q: q.question, header: q.header, multi: !!q.multiSelect, opts: (q.options || []).map(o => [o.label, o.description || ""]) })) };
+  if (r.kind === "plan") return { ...base, plan: inp.plan || "", qs: [], wait: "approval of the plan, below" };
+  const qs = (inp.questions || []).map(q => ({ q: q.question, header: q.header, multi: !!q.multiSelect, opts: (q.options || []).map(o => [o.label, o.description || ""]) }));
+  return { ...base, qs, wait: `${nQs(qs.length)} from Claude, below` };
 }
-/* The items with the session's pending requests as asks: a request takes the place of its tool (or the
-   transcript's ask) for the same tool use, the others go at the end, a plan after its text. */
+/* The items with the chat's pending requests as asks: a request takes the place of its tool (or the transcript's ask)
+   for the same tool use, the others go at the end. A plan waiting on its card shows there, not in the chat too. */
 export function withPending(items, requests, ext = null) {
   if (!requests.length && !ext) return items;
   const asks = ext ? [ext] : requests.map(askOf), byTool = new Map(asks.map(a => [a.request.toolUseId, a]));
-  const ids = new Set(items.map(it => it.id));
-  const plans = new Map(asks.filter(a => a.plan).map(a => [`plan:${a.request.toolUseId}`, a.plan]));
-  /* the plan as the request has it: the CLI reads it from the plan file, which a revision may have changed */
-  const out = items.map(it => (it.k === "ask" && it.state === "pending" || it.k === "tool" && it.state === "running") && byTool.has(it.id) ? byTool.get(it.id) : plans.has(it.id) ? { ...it, text: plans.get(it.id) } : it);
-  for (const a of asks) {
-    if (out.includes(a)) continue;
-    if (a.plan && !ids.has(`plan:${a.request.toolUseId}`)) out.push({ id: `plan:${a.id}`, k: "claude", ts: a.ts, text: a.plan });
-    out.push(a);
-  }
+  const onCard = new Set(asks.filter(a => a.kind === "plan").map(a => `plan:${a.request.toolUseId}`));
+  const out = items.filter(it => !onCard.has(it.id)).map(it => (it.k === "ask" && it.state === "pending" || it.k === "tool" && it.state === "running") && byTool.has(it.id) ? byTool.get(it.id) : it);
+  for (const a of asks) if (!out.includes(a)) out.push(a);
   return out;
 }
 export const pendingAsk = s => { const r = requestsOf(s)[0]; return r ? askOf(r) : null; };
-/* A question or plan another Claude Code process asks (R6.8): the server's `ask` fact, sent only while
-   it is why the session needs you and no request of ours waits. Shown read-only: no cursor, no keys. */
+/* A question or plan another app's Claude asks (R6.8): the server's `ask` fact, sent only while it is why the chat
+   needs you and no request of ours waits. Shown read-only: no buttons, rows that don't answer to the pointer. */
 export function extAsk(s) {
   const x = s.ask; if (!x || requestsOf(s).length) return null;
   const r = { id: `ext:${x.toolUseId}`, kind: x.kind, toolName: x.kind === "plan" ? "ExitPlanMode" : "AskUserQuestion", toolUseId: x.toolUseId, agentId: x.agentId, since: x.since || s.state.since, input: { plan: x.plan || "" } };
   const a = { ...askOf(r), ext: true };
   if (x.kind !== "plan") a.qs = (x.qs || []).map(q => ({ q: q.q, header: q.header, multi: !!q.multi, opts: q.opts || [] }));
+  a.wait = `${x.kind === "plan" ? "approval of the plan" : `${nQs(a.qs.length)} from Claude`}, asked in another app`;
   return a;
 }
-/* the read-only card: the prototype's card with every question open, its rows inert, and one quiet line for the footer */
-function extHTML(s, a) {
-  const n = a.qs.length;
-  const item = (q, qi) => {
-    const rows = [...q.opts.map(([l, d]) => ({ l, d })), ...(a.kind === "plan" ? [{ l: q.otherLabel, d: "Claude replans and asks again.", other: true }] : [])];
-    return `<div class="acc open">${n > 1 ? `<div class="acc-h"><span class="am">○</span><span class="hd">${esc(q.header || `Question ${qi + 1}`)}</span></div>` : ""}<div class="acc-b">
-      ${q.q ? `<div class="qt md">${md(q.q)}</div>` : ""}<div class="opts">${rows.map(r => {
-        const rec = /\(recommended\)\s*$/i.test(r.l), label = r.l.replace(/\s*\(recommended\)\s*$/i, "");
-        return `<div class="o ${r.other ? "other" : ""}"><span class="k"></span><span class="${r.other ? "pen" : q.multi ? "box" : "radio"}"></span>
-          <span class="l">${esc(label)}${rec ? `<span class="rc-t">Recommended</span>` : ""}</span><span class="d">${esc(r.d)}</span></div>`; }).join("")}</div></div></div>`;
-  };
-  return `<div class="qa-card ro" aria-label="Claude's questions, asked in another process">
-    <div class="nd-head"><b>${ind("pause")} Needs you</b><span class="why">${askerOf(s, a.request)} ${a.kind === "plan" ? "wrote a plan and waits for your approval" : `asks ${n === 1 ? "a question" : `${n} questions`}`}, for ${age(a.request.since)}</span></div>
-    <div class="qbody">${a.qs.map(item).join("")}</div>
-    <div class="nd-foot"><span class="ext-note">Asked in another Claude Code process. Answer it there.</span></div>
-  </div>`;
-}
 export const askKey = (s, a) => `${s.id}:${a.id}`;
-const qs = (s, a) => (qstate[askKey(s, a)] ||= { qi: 0, oi: a.startOi || 0, picks: {}, own: {}, notes: {}, target: null, noteRow: null });
-const answered = (st, qi) => (st.picks[qi] || []).length > 0 || !!(st.own[qi] || "").trim();
-const answerOf = (st, qi) => (st.own[qi] || "").trim() || (st.picks[qi] || []).map(l => l.replace(/\s*\(recommended\)\s*$/i, "")).join(", ") + ((st.notes || {})[qi] ? `, note: ${st.notes[qi]}` : "");
+const stOf = (s, a) => { const st = (qstate[askKey(s, a)] ||= BLANK()); for (const [f, v] of Object.entries(BLANK())) if (st[f] === undefined) st[f] = v; return st; };
+
+/* ---------- answers ---------- */
+const REC = /\s*\(recommended\)\s*$/i;
+const labelOf = l => l.replace(REC, "");
+const answered = (st, qi) => (st.picks[qi] || []).length > 0 || (!!st.other[qi] && !!(st.own[qi] || "").trim());
 const allAnswered = (st, a) => a.qs.every((q, qi) => answered(st, qi));
-/* "1 of 3" when several requests wait (the card shows the oldest), and "k of N answered" for several questions */
-function prog(s, a, done, n) {
-  const all = requestsOf(s).length, t = [all > 1 ? `1 of ${all}` : "", n > 1 ? `${done} of ${n} answered` : ""].filter(Boolean).join(", ");
-  return t ? `<span class="prog">${t}</span>` : "";
+const answerOf = (st, qi) => [...(st.picks[qi] || []).map(labelOf), ...(st.other[qi] && (st.own[qi] || "").trim() ? [st.own[qi].trim()] : [])].join(", ");
+/* The answer to the server, which turns it into the canUseTool result (cards.ts): one shape per card.
+   What "Something else…" holds goes as one more pick, so it joins a multi-select's picks and keeps its note (the
+   backend joins picks with ", " and takes a note only with picks). */
+const questionsAnswer = (st, a) => ({ questions: a.qs.map((q, qi) => ({ picks: [...(st.picks[qi] || []), ...(st.other[qi] && (st.own[qi] || "").trim() ? [st.own[qi].trim()] : [])], own: "", note: (st.notes[qi] || "").trim() })) });
+/* the backend's label for an answer (cards.ts), in Plumie's words, for your turn in the chat (P4.9) */
+export function answerWords(label) {
+  const l = String(label || "");
+  if (l === "Allow once") return "Allowed once";
+  if (l === "Allowed for this session") return "Allowed for this chat";
+  if (l === "Always allow") return "Always allowed";
+  if (l === "Approved") return "Approved the plan";
+  if (l === "Denied") return "Not allowed";
+  if (l.startsWith("Denied: ")) return `Not allowed: ${l.slice(8)}`;
+  return l;
 }
-export function qaHTML(s, a) { // exported for the escape test
-  const st = qs(s, a), n = a.qs.length, done = a.qs.filter((q, qi) => answered(st, qi)).length;
-  if (st.qi >= n) st.qi = n - 1;
-  const item = (q, qi) => {
-    const open = qi === st.qi, hd = esc(q.header || `Question ${qi + 1}`);
-    const mark = answered(st, qi) ? `<span class="am ok">✓</span>` : open ? `<span class="am cur">●</span>` : `<span class="am">○</span>`;
-    if (!open) return `<button class="acc" data-qi="${qi}">${mark}<span class="hd">${hd}</span><span class="${answered(st, qi) ? "ans" : "miss"}">${answered(st, qi) ? esc(answerOf(st, qi)) : "Not answered"}</span></button>`;
-    const picked = st.picks[qi] || [], own = (st.own[qi] || "").trim();
-    const editing = st.target === qi && st.noteRow == null;
-    const noting = st.target === qi && st.noteRow != null ? st.noteRow : -1, note = (st.notes || {})[qi] || "";
-    const otherL = q.otherLabel || "Something else…", otherH = q.otherHint || "Type your own answer";
-    const rows = [...q.opts.map(([l, d], oi) => ({ l, d, oi, on: picked.includes(l), noting: noting === oi })), { l: otherL, d: own ? `“${own}”` : otherH, oi: q.opts.length, on: !!own || (st.otherPicked || {})[qi], other: true, editing }];
-    /* "Add a note" (P4.3): one quiet button under the options once something is picked; its field opens on the picked row */
-    const notes = !a.kind && picked.length && noting < 0 && !editing
-      ? `<div class="qa-notes">${note ? `<span class="qnote">Note: ${esc(note)}</span> <button class="link" type="button" data-note>Change the note</button>` : `<button class="link" type="button" data-note>Add a note</button>`}</div>` : "";
-    return `<div class="acc open">${n > 1 ? `<div class="acc-h">${mark}<span class="hd">${hd}</span></div>` : ""}<div class="acc-b">
-      ${q.pre || ""}${q.q ? `<p class="qt md">${md(q.q)}</p>` : ""}<div class="opts">${rows.map(r => {
-        const rec = /\(recommended\)\s*$/i.test(r.l), label = r.l.replace(/\s*\(recommended\)\s*$/i, "");
-        return `<button class="o ${r.on ? "on" : ""} ${r.other ? "other" : ""}" type="button" data-oi="${r.oi}">
-          <span class="k"></span><span class="${r.other ? "pen" : q.multi ? "box" : "radio"}"></span>
-          <span class="l">${esc(label)}${rec ? `<span class="rc-t">Recommended</span>` : ""}</span>${r.editing
-            ? `<span class="d"><input class="qa-own" id="qa-own" value="${esc(own)}" placeholder="${esc(q.otherPlaceholder || "Type your answer; Enter saves, Esc cancels")}" aria-label="${esc(otherL)}"></span>`
-            : `<span class="d">${esc(r.d)}${r.noting ? `<input class="qa-own qa-note" id="qa-own" value="${esc(note)}" placeholder="A note to this answer; Enter saves, Esc cancels" aria-label="Note">` : ""}</span>`}</button>`; }).join("")}</div>${notes}</div></div>`;
-  };
-  return `<div class="qa-card" aria-label="Claude's questions">
-    <div class="nd-head"><b>${ind("pause")} Needs you</b><span class="why">${askerOf(s, a.request)} ${a.kind === "permission" ? `wants to ${wantsTo(a.request)}` : a.kind === "plan" ? "wrote a plan and waits for your approval" : `asks ${n === 1 ? "a question" : `${n} questions`}`}, for ${age(a.request.since)}</span>${prog(s, a, done, n)}</div>
-    <div class="qbody">${a.qs.map(item).join("")}</div>
-    <div class="nd-foot"><span class="hint"></span>
-      <button class="btn ${allAnswered(st, a) ? "primary" : ""}" type="button" id="qa-send" ${allAnswered(st, a) ? "" : "disabled"}>${a.kind ? "Send" : `Send answer${n > 1 ? "s" : ""}`}</button></div>
-  </div>`;
+/* the answers in words, for the message box after Claude stopped (P4.11); "" when there is nothing to put there */
+function answersText(st, a, answer) {
+  if (a.kind === "permission") return answer?.choice === "deny" && answer.text ? `Not allowed: ${answer.text}` : "";
+  if (a.kind === "plan") return answer?.choice === "changes" ? `Changes: ${answer.text}` : "";
+  return a.qs.map((q, qi) => `${q.header || q.q}: ${answerOf(st, qi)}${(st.notes[qi] || "").trim() ? ` (note: ${st.notes[qi].trim()})` : ""}`).join(". ") + ".";
 }
-/* after an answer typed in a field: the next question not answered yet */
-function nextOpen(s, a) {
-  const st = qs(s, a);
-  const nx = a.qs.findIndex((q, qi) => qi > st.qi && !answered(st, qi)), any = a.qs.findIndex((q, qi) => !answered(st, qi));
-  st.qi = nx >= 0 ? nx : any >= 0 ? any : st.qi; if (nx >= 0 || any >= 0) st.oi = 0;
-}
-/* a click on a row: it picks the option; the last row ("Something else…", "Deny with a reason", "Ask for
-   changes") opens its field at once (P4.3) */
-function qaPick(s, a) {
-  const st = qs(s, a); if (st.qi >= a.qs.length) return;
-  const q = a.qs[st.qi];
-  if (st.oi >= q.opts.length) { st.target = st.qi; st.noteRow = null; return; } // its field opens in place
-  const l = q.opts[st.oi][0], cur = st.picks[st.qi] || [];
-  delete st.own[st.qi];
-  if (q.multi) st.picks[st.qi] = cur.includes(l) ? cur.filter(x => x !== l) : [...cur, l];
-  else st.picks[st.qi] = [l];
-}
-/* The answer goes to the server, which turns it into the canUseTool result (cards.ts): one shape per card. */
-function cardAnswer(st, a) {
-  const pick = (st.picks[0] || [])[0], own = st.own[0] || "", after = p => own.startsWith(p + ": ") ? own.slice(p.length + 2) : "";
-  if (a.kind === "permission") return pick === "Allow once" ? { choice: "once" } : pick === "Always allow" ? { choice: "always" } : { choice: "deny", text: after("Denied") };
-  if (a.kind === "plan") return pick === "Approve" ? { choice: "approve" } : { choice: "changes", text: after("Changes") };
-  return { questions: a.qs.map((q, qi) => ({ picks: st.picks[qi] || [], own: (st.own[qi] || "").trim(), note: (st.notes || {})[qi] || "" })) };
-}
-/* the picks stay until the backend acks the answer: refused while disconnected, or not taken, the card
-   keeps them for another Enter (requirements Q9) */
-function answerAsk(s, a) {
-  const st = qs(s, a), key = askKey(s, a);
-  const sent = act({ t: "answer", sid: s.id, requestId: a.id, answer: cardAnswer(st, a) }, {
-    done: ok => { if (ok && qstate[key] === st) delete qstate[key]; },
-    refused: "Not connected to the Plumie backend, so the answer wasn't sent. Your picks are kept.",
+function send(s, a, answer) {
+  const key = askKey(s, a), st = stOf(s, a);
+  const fail = (state, why) => { sends.set(key, { state, why, at: Date.now(), ask: a, st, sid: s.id, answer }); lastCard = null; renderCard(); };
+  sends.set(key, { state: "sending", ask: a, st, sid: s.id, answer });
+  const sent = act({ t: "answer", sid: s.id, requestId: a.id, answer }, {
+    quiet: true,
+    done: (ok, error) => {
+      if (ok) { sends.delete(key); if (qstate[key] === st) delete qstate[key]; renderCard(); return; }
+      const waits = requestsOf(s).some(r => r.id === a.id);
+      fail(waits ? "failed" : "stopped", waits ? (error || "Plumie didn't get an answer from Claude.") : "");
+    },
   });
-  return sent;
+  if (!sent) fail("failed", "Plumie can't reach Claude right now.");
+  else renderCard();
 }
-/* The dock's line when Claude needs you without a card: a red state whose request isn't here, or a turn that
+/* the send whose request went (on its way, or Claude stopped first): its card stays */
+function heldOf(s) {
+  for (const v of sends.values()) {
+    if (v.sid !== s.id || requestsOf(s).some(r => r.id === v.ask.id)) continue;
+    if (v.state === "failed") v.state = "stopped";
+    return v;
+  }
+  return null;
+}
+
+/* ---------- the card's HTML ---------- */
+const btn = (id, label, { primary = false, disabled = false, quiet = false, title = "" } = {}) =>
+  `<button class="btn sm${primary ? " primary" : ""}${quiet ? " quiet" : ""}" type="button" id="${id}"${disabled ? " disabled" : ""}${title ? ` title="${esc(title)}"` : ""}>${label}</button>`;
+function headHTML(s, { plain = null, why }) {
+  const all = requestsOf(s).length;
+  return `<div class="nd-head${plain ? " plain" : ""}"><b>${plain ? `${ind("stopped")} ${plain}` : `${ind("pause")} Needs you`}</b><span class="why">${why}</span>${all > 1 && !plain ? `<span class="prog">1 of ${all} asks</span>` : ""}</div>`;
+}
+const whyOf = (s, a) => `${esc(whoOf(s, a.request))} ${a.kind === "permission" ? "asks for permission" : a.kind === "plan" ? "wrote a plan and waits for your approval" : `asks ${nQs(a.qs.length)}`}${a.ext ? " in another app" : ""}, for ${age(a.request.since)}`;
+/* an option row: a round mark picks one, a square mark picks any (P4.3) */
+function optRow(q, l, d, oi, on, ro) {
+  const tag = ro ? "div" : "button";
+  return `<${tag} class="o${on ? " on" : ""}${ro ? " ro" : ""}"${ro ? "" : ` type="button" data-oi="${oi}"`}><span class="${q.multi ? "box" : "radio"}"></span><span class="l">${esc(labelOf(l))}${REC.test(l) ? `<span class="rc-t">Recommended</span>` : ""}</span><span class="d">${esc(d)}</span></${tag}>`;
+}
+/* one question not on screen: a plain line with its answer or "Not answered" (no button: Back and Next move) */
+function lineHTML(st, q, qi) {
+  const ok = answered(st, qi), note = (st.notes[qi] || "").trim();
+  return `<div class="acc" data-line="${qi}"><span class="am${ok ? " ok" : ""}">${ok ? "✓" : "○"}</span><span class="hd">${esc(q.header || `Question ${qi + 1}`)}</span>${ok
+    ? `<span class="ans">${esc(answerOf(st, qi))}${note ? `<span class="nt"> (note: ${esc(note)})</span>` : ""}</span>` : `<span class="miss">Not answered</span>`}</div>`;
+}
+function questionHTML(st, a, q, qi, ro) {
+  const n = a.qs.length, picks = ro ? [] : st.picks[qi] || [], otherOn = !ro && !!st.other[qi];
+  const rows = q.opts.map(([l, d], oi) => optRow(q, l, d, oi, picks.includes(l), ro)).join("");
+  const other = ro ? "" : `<div class="o other${otherOn ? " on" : ""}" data-other role="button"><span class="pen"></span><span class="l">Something else…</span><span class="d">${otherOn
+    ? `<input class="field" id="qa-own" value="${esc(st.own[qi] || "")}" placeholder="Type your answer" aria-label="Something else…" autocomplete="off" spellcheck="false">` : ""}</span></div>`;
+  /* "Add a note" (P4.3): one quiet button under the options once something is picked; its field opens there */
+  const noteShown = st.noteOpen[qi] || (st.notes[qi] || "").trim();
+  const note = ro || !(picks.length || otherOn) ? "" : `<div class="note-row">${noteShown
+    ? `<label class="fl" for="qa-note">Note for Claude</label><input class="field" id="qa-note" value="${esc(st.notes[qi] || "")}" autocomplete="off" spellcheck="false">`
+    : btn("qa-add-note", "Add a note", { quiet: true })}</div>`;
+  return `<div class="acc-open${n > 1 ? "" : " solo"}">${n > 1 ? `<div class="acc"><span class="am cur">●</span><span class="hd">${esc(q.header || `Question ${qi + 1}`)}</span></div>` : ""}<div class="acc-b"><div class="qt md">${md(q.q || "")}${q.multi ? ` <span class="hint">Pick any.</span>` : ""}</div><div class="opts">${rows}${other}</div>${note}</div></div>`;
+}
+const errHTML = (title, why, buttons) => `<div class="nd-err" role="alert">${ind("failed")}<b>${title}</b>${why ? `<span class="why">${esc(why)}</span>` : ""}<span class="fb">${buttons}</span></div>`;
+const roFoot = () => `<div class="nd-foot ro"><span class="ext-note">Claude asked this in another app. Answer it there.</span></div>`;
+const sendingHTML = () => `<span class="sending">${ind("work")} Sending…</span>`;
+function questionsHTML(s, a, st, snd) {
+  const n = a.qs.length; if (st.qi >= n) st.qi = Math.max(0, n - 1);
+  const stopped = snd?.state === "stopped";
+  /* another app's questions: every one open, read-only; after Claude stopped: every answer as a line */
+  const body = a.ext ? a.qs.map((q, qi) => questionHTML(st, a, q, qi, true)).join("")
+    : a.qs.map((q, qi) => qi === st.qi && !stopped ? questionHTML(st, a, q, qi, false) : lineHTML(st, q, qi)).join("");
+  const open = a.qs.filter((q, qi) => !answered(st, qi)).map(q => q.header || q.q), all = !open.length;
+  const left = n > 1 ? `<span class="left"><span>Question ${st.qi + 1} of ${n}</span><span>${all ? "All answered" : `Still to answer: <b>${esc(open.join(", "))}</b>`}</span></span>` : "";
+  const sending = snd?.state === "sending";
+  const moves = n > 1 ? btn("qa-back", "Back", { disabled: st.qi === 0 || sending }) + btn("qa-next", "Next", { disabled: st.qi === n - 1 || sending }) : "";
+  const fb = sending ? moves + sendingHTML() : snd?.state === "failed" ? moves : moves + btn("qa-send", n > 1 ? "Send answers" : "Send answer", { primary: all, disabled: !all });
+  return { body: `<div class="qbody">${body}</div>`, foot: a.ext ? roFoot() : stopped ? "" : `<div class="nd-foot">${left}<span class="fb">${fb}</span></div>` };
+}
+function permissionHTML(s, a, st, snd) {
+  const p = a.perm, deny = st.field === "deny";
+  const det = st.details
+    ? `${btn("qa-details", "Hide details", { quiet: true })}<div class="details"><code class="cmd">${p.ps ? `<span class="ps">$ </span>` : ""}${esc(a.cmd)}</code>
+      <div class="kv"><span class="k">Folder:</span> ${esc(p.folder)}</div>
+      <div class="kv"><span class="k">“Allow for this chat” remembers:</span> ${p.canChat ? `${esc(p.remembers)}. Closing this chat forgets it.` : "nothing; Claude can't keep this step for the chat, so it asks each time."}</div>
+      ${p.why ? `<div class="kv"><span class="k">Why Claude asks:</span> ${esc(p.why)}</div>` : ""}</div>`
+    : btn("qa-details", "Details", { quiet: true });
+  const reason = deny ? `<label class="fl" for="qa-reason">Why, or what Claude should do instead (you can leave this empty)</label><input class="field" id="qa-reason" value="${esc(st.text)}" autocomplete="off" spellcheck="false">` : "";
+  const body = `<div class="qbody perm"><p class="lead">${esc(whoOf(s, a.request))} wants to ${esc(p.wants)}.</p>${p.reason ? `<p class="why2"><span class="who">Claude's reason:</span> ${esc(p.reason)}</p>` : ""}<div class="disc-row${st.details ? " open" : ""}">${det}</div>${reason}</div>`;
+  const fb = snd?.state === "sending" ? sendingHTML() : snd ? ""
+    : deny ? btn("qa-back", "Back") + btn("qa-deny-send", "Don't allow")
+    : btn("qa-once", "Allow once") + btn("qa-chat", "Allow for this chat", p.canChat ? {} : { disabled: true, title: "Claude can't keep this step for the chat; it asks each time" }) + btn("qa-deny", "Don't allow");
+  return { body, foot: snd?.state === "stopped" ? "" : `<div class="nd-foot"><span class="fb">${fb}</span></div>` };
+}
+function planHTML(s, a, st, snd) {
+  const changes = st.field === "changes" && !a.ext;
+  const field = changes ? `<label class="fl" for="qa-change">What should Claude change?</label><textarea class="field" id="qa-change" rows="2" spellcheck="false">${esc(st.text)}</textarea>` : "";
+  const body = `<div class="qbody plan"><div class="plan-h">Claude's plan<span class="plan-more"></span></div><div class="plan-wrap"><div class="plan-box md" tabindex="0" aria-label="Claude's plan">${md(a.plan || "")}</div><div class="track" aria-hidden="true"><div class="thumb"></div></div></div>${field}</div>`;
+  const fb = snd?.state === "sending" ? sendingHTML() : snd ? ""
+    : changes ? btn("qa-back", "Back") + btn("qa-changes-send", "Send changes", { primary: !!st.text.trim(), disabled: !st.text.trim() })
+    : btn("qa-changes", "Ask for changes") + btn("qa-approve", "Approve");
+  return { body, foot: a.ext ? roFoot() : snd?.state === "stopped" ? "" : `<div class="nd-foot"><span class="fb">${fb}</span></div>` };
+}
+export function qaHTML(s, a, snd = null) { // exported for the escape test
+  const st = a.ext ? BLANK() : stOf(s, a);
+  const { body, foot } = a.kind === "permission" ? permissionHTML(s, a, st, snd) : a.kind === "plan" ? planHTML(s, a, st, snd) : questionsHTML(s, a, st, snd);
+  const many = !a.kind && a.qs.length > 1, words = many ? "answers" : "answer";
+  const err = snd?.state === "failed" ? errHTML(`Your ${words} ${many ? "weren't" : "wasn't"} sent.`, snd.why, btn("qa-copy", "Copy what happened") + btn("qa-again", "Send again", { primary: true }))
+    : snd?.state === "stopped" ? errHTML(`Claude stopped before your ${words} arrived.`, "", btn("qa-close", "Close") + (answersText(st, a, snd.answer) ? btn("qa-put", `Put ${words} in the message box`) : "")) : "";
+  const head = snd?.state === "stopped" ? headHTML(s, { plain: "Not sent", why: "Claude stopped" }) : headHTML(s, { why: whyOf(s, a) });
+  return `<div class="qa-card ask ${a.kind || "questions"}${a.ext ? " ro" : ""}" aria-label="${a.ext ? "Claude's ask, in another app" : "Claude's ask"}">${head}${body}${err}${foot}</div>`;
+}
+
+/* ---------- the dock: the card, or the status line when Claude needs you without one ----------
+   The dock's line when Claude needs you without a card: a red state whose request isn't here, or a turn that
    failed with a sentence. Signed out has none: its line is in the log, at the message that wasn't answered
    (trouble.js, P1.3; the typed credential refresh is left out of Plumie). Working and your turn have no status
    line (R5.5). A command of yours waiting for input is no state of the session's (R8.2, 2026-12-01): its row, its
@@ -177,64 +270,167 @@ function statusLine(s) {
 /* The dock above the composer: the card for the oldest pending request, or the status line when Claude
    needs you without one, else the rules line or card (rules.js). Redrawn only when its HTML changed, so a
    half-typed answer stays. */
-/* A card never takes the keyboard from the message box (P4.2): its text fields are its only typing. */
-let lastCard = null;
+/* A card's fields across a redraw: the caret and the focus come back on the field with the same id. */
+function keepFields(dock) {
+  const was = [...dock.querySelectorAll(".qa-card .field")].map(el => ({ id: el.id, focus: document.activeElement === el, a: el.selectionStart, b: el.selectionEnd }));
+  return () => { for (const w of was) { const el = document.getElementById(w.id); if (!el) continue;
+    if (w.focus) { el.focus({ preventScroll: true }); el.setSelectionRange(w.a, w.b); } } };
+}
+/* A card never takes the keyboard from the message box (P4.2): a field gets the focus only when a click opened it,
+   or when it had it before a reload (once per page load). */
+let lastCard = null, focusNext = null;
+const refocused = new Set();
 /* the view's frame was rebuilt (transcript.js renderConv): its dock has no card yet */
 export function resetCard() { lastCard = null; }
 onRulesChange(() => renderCard());
 export function renderCard() {
   const s = cur(); if (!s || !mounted) return;
-  const A = view && (agentById(s, view) || bgById(s, view)); // a subagent, shell or monitor view shows no card
-  const pa = !A && pendingAsk(s), ea = !A && !pa && extAsk(s);
-  const html = pa ? qaHTML(s, pa) : ea ? extHTML(s, ea) : !A && !signedOut(s) && (s.state.light === "red" || (s.state.status === "failed" && s.state.detail?.error)) ? statusLine(s)
+  const A = view && (agentById(s, view) || bgById(s, view)); // a helper, shell or monitor view shows no card
+  const held = !A ? heldOf(s) : null;
+  const pa = !A && (held ? held.ask : pendingAsk(s)), ea = !A && !pa && extAsk(s);
+  const snd = pa ? held || sends.get(askKey(s, pa)) || null : null;
+  if (snd) qstate[askKey(s, pa)] ||= snd.st; // a held card keeps its picks after ui-state let its request go
+  const html = pa ? qaHTML(s, pa, snd) : ea ? qaHTML(s, ea) : !A && !signedOut(s) && (s.state.light === "red" || (s.state.status === "failed" && s.state.detail?.error)) ? statusLine(s)
     : !A ? rulesCardHTML(s) || rulesLineHTML(s) : ""; // the rules line or card (rules.js) only when nothing else is in the dock
-  if (still(html) === lastCard) return;
+  if (still(html) === lastCard && !focusNext) { fit(); return; }
   lastCard = still(html);
   const conv = document.getElementById("conv"), dock = conv.querySelector(".dock-inner"), composer = dock.querySelector(".composer");
+  const scrolled = conv.querySelector(".qa-card .plan-box")?.scrollTop || 0;
+  const kept = keepFields(dock);
   [...dock.children].forEach(el => { if (el !== composer) el.remove(); });
   if (html) composer.insertAdjacentHTML("beforebegin", html);
-  if (!pa) { if (!ea) wireRules(s); return; }
-  const st = qs(s, pa), own = document.getElementById("qa-own"), send = document.getElementById("qa-send");
-  /* the open field's text into the answer (save) or dropped; redraw false when a click goes on to act */
-  const stop = (save, redraw = true) => {
-    if (!own || st.target == null) return;
-    const q = pa.qs[st.target];
-    if (st.noteRow != null) { if (save) { if (own.value.trim()) st.notes[st.target] = own.value.trim(); else delete st.notes[st.target]; } }
-    else if (save && own.value.trim()) { delete st.notes[st.target]; st.own[st.target] = q.otherPrefix ? `${q.otherPrefix}: ${own.value.trim()}` : own.value.trim(); delete st.picks[st.target]; }
-    else if (save && q.otherEmptyOk) { st.own[st.target] = q.otherPrefix || q.otherLabel; delete st.picks[st.target]; }
-    st.target = null; st.noteRow = null;
-    if (redraw) renderCard();
-  };
-  /* each control acts on one click; a press keeps the focus in an open field, and the click saves it first */
-  conv.querySelectorAll(".qa-card button").forEach(b => b.onmousedown = e => { if (!e.target.closest("input")) e.preventDefault(); });
-  conv.querySelectorAll(".acc[data-qi]").forEach(b => b.onclick = () => { stop(true, false); st.qi = +b.dataset.qi; st.oi = 0; renderCard(); });
-  conv.querySelectorAll(".qa-card .o").forEach(b => b.onclick = e => { if (e.target.closest("input")) return; const oi = +b.dataset.oi; if (st.target === st.qi && st.noteRow == null && oi === pa.qs[st.qi].opts.length) return; stop(true, false); st.oi = oi; qaPick(s, pa); renderCard(); });
-  conv.querySelectorAll(".qa-card [data-note]").forEach(b => b.onclick = () => {
-    const q = pa.qs[st.qi], picked = st.picks[st.qi] || [];
-    st.target = st.qi; st.noteRow = Math.max(0, q.opts.findIndex(([l]) => picked.includes(l))); renderCard();
+  kept();
+  watchFit(conv);
+  if (pa || ea) { const nb = conv.querySelector(".qa-card .plan-box"); if (nb) nb.scrollTop = scrolled; }
+  if (pa) wire(s, pa, conv.querySelector(".qa-card.ask"), snd);
+  else if (ea) wireBar(conv.querySelector(".qa-card.ask"));
+  else wireRules(s);
+  fit();
+}
+/* the card takes at most 60% of the chat's height (P4.2); a plan box scrolls inside it, with its bar always drawn */
+let observed = null;
+function watchFit(conv) {
+  if (observed === conv) return;
+  observed = conv; new ResizeObserver(() => fit()).observe(conv);
+}
+function fit() {
+  const conv = document.getElementById("conv"), card = conv?.querySelector(".dock-inner > .qa-card.ask"); if (!card) return;
+  card.style.maxHeight = `${Math.floor(conv.clientHeight * 0.6)}px`;
+  drawBar(card);
+}
+function drawBar(card) {
+  const wrap = card.querySelector(".plan-wrap"), b = wrap?.querySelector(".plan-box"); if (!b) return;
+  const H = b.clientHeight, S = b.scrollHeight, scrolls = S > H + 1;
+  wrap.classList.toggle("scrolls", scrolls);
+  const more = card.querySelector(".plan-more"); if (more) more.textContent = !scrolls ? "" : b.scrollTop + H >= S - 2 ? "End of the plan" : "Scroll for more";
+  if (!scrolls) return;
+  const t = wrap.querySelector(".thumb"), h = Math.max(24, H * H / S);
+  t.style.height = `${h}px`; t.style.top = `${2 + (H - h - 4) * (b.scrollTop / Math.max(1, S - H))}px`;
+}
+/* the plan's scroll bar: the thumb drags and the track pages, as a scroll bar does */
+function wireBar(card) {
+  const wrap = card?.querySelector(".plan-wrap"), b = wrap?.querySelector(".plan-box"); if (!b) return;
+  b.addEventListener("scroll", () => drawBar(card), { passive: true });
+  const t = wrap.querySelector(".thumb"), track = wrap.querySelector(".track");
+  t.addEventListener("pointerdown", e => {
+    e.preventDefault(); e.stopPropagation(); t.setPointerCapture(e.pointerId);
+    const y0 = e.clientY, top0 = b.scrollTop, k = (b.scrollHeight - b.clientHeight) / Math.max(1, b.clientHeight - t.offsetHeight - 4);
+    const move = ev => { b.scrollTop = top0 + (ev.clientY - y0) * k; };
+    t.addEventListener("pointermove", move);
+    t.addEventListener("pointerup", () => t.removeEventListener("pointermove", move), { once: true });
   });
-  /* Send: what the open field holds counts; Deny's reason is optional, so its field open is enough */
-  const ready = () => allAnswered(st, pa) || (own && st.target != null && st.noteRow == null && (pa.qs[st.target].otherEmptyOk || own.value.trim()) && pa.qs.every((q, qi) => qi === st.target || answered(st, qi)));
-  const paint = () => { const on = Boolean(ready()); send.disabled = !on; send.classList.toggle("primary", on); };
-  send.onclick = () => { stop(true, false); if (allAnswered(st, pa) && answerAsk(s, pa)) return; renderCard(); };
-  if (own) {
-    const q0 = pa.qs[st.target]; if (st.noteRow == null && q0.otherPrefix && own.value.startsWith(q0.otherPrefix + ": ")) own.value = own.value.slice(q0.otherPrefix.length + 2); else if (own.value === q0.otherPrefix) own.value = "";
-    const typed = ui.takeTyping(askKey(s, pa)); if (typed != null) own.value = typed; // what it held before a reload (ui-state.js)
-    /* Enter does the button beside it (P4.2): a note is saved; an answer is saved, then sent once every question
-       has one, else the next open question shows. Esc leaves the field without saving. */
-    own.addEventListener("keydown", e => {
-      if (e.key === "Enter") {
-        e.preventDefault(); const note = st.noteRow != null; stop(true, false);
-        if (!note && allAnswered(st, pa) && answerAsk(s, pa)) return;
-        if (!note) nextOpen(s, pa);
-        renderCard();
-      }
-      if (e.key === "Escape") { e.preventDefault(); stop(false); }
+  track.addEventListener("pointerdown", e => { if (e.target !== track) return; e.preventDefault(); b.scrollTop += (e.clientY < t.getBoundingClientRect().top ? -1 : 1) * b.clientHeight * 0.9; });
+}
+/* one click handler per card: rows pick, buttons act; a press on a button keeps the focus where it is */
+function wire(s, a, card, snd) {
+  if (!card) return;
+  const st = stOf(s, a), key = askKey(s, a), q = a.qs[st.qi];
+  const redraw = (focus = null) => { focusNext = focus; renderCard(); };
+  /* while a field is typed in, only the footer follows (Send's state, the questions still open) */
+  const paintFoot = () => { const fresh = document.createElement("div"); fresh.innerHTML = qaHTML(s, a, snd); const nf = fresh.querySelector(".nd-foot"), of = card.querySelector(".nd-foot");
+    if (nf && of) { of.replaceWith(nf); wireFoot(); } lastCard = null; };
+  const sendQuestions = () => { if (allAnswered(st, a)) send(s, a, questionsAnswer(st, a)); };
+  const goNext = () => { if (st.qi < a.qs.length - 1) { st.qi++; redraw(); } };
+  const deny = () => send(s, a, { choice: "deny", text: st.text.trim() });
+  const changes = () => { if (st.text.trim()) send(s, a, { choice: "changes", text: st.text.trim() }); };
+  const close = () => { sends.delete(key); delete qstate[key]; lastCard = null; renderCard(); };
+  const back = () => { st.field = null; st.focus = null; st.text = ""; redraw(); document.getElementById("msg")?.focus({ preventScroll: true }); };
+  const ACTS = {
+    "qa-back": () => { if (st.field) back(); else if (st.qi > 0) { st.qi--; redraw(); } },
+    "qa-next": goNext,
+    "qa-send": sendQuestions,
+    "qa-add-note": () => { st.noteOpen[st.qi] = true; redraw("qa-note"); },
+    "qa-details": () => { st.details = !st.details; redraw(); },
+    "qa-once": () => send(s, a, { choice: "once" }),
+    "qa-chat": () => send(s, a, { choice: "session" }), // "Allow for this chat": kept for this chat only (decision 12)
+    "qa-deny": () => { st.field = "deny"; redraw("qa-reason"); },
+    "qa-deny-send": deny,
+    "qa-approve": () => send(s, a, { choice: "approve" }),
+    "qa-changes": () => { st.field = "changes"; redraw("qa-change"); },
+    "qa-changes-send": changes,
+    "qa-again": () => send(s, a, snd.answer),
+    "qa-copy": () => copyWhatHappened(a, snd),
+    "qa-close": close,
+    "qa-put": () => { putInBox(answersText(st, a, snd.answer)); close(); },
+  };
+  function wireFoot() { card.querySelectorAll(".nd-foot button[id]").forEach(b => { b.onclick = () => ACTS[b.id]?.(); }); }
+  card.addEventListener("mousedown", e => { if (e.target.closest("button, [data-other]") && !e.target.closest("input, textarea")) e.preventDefault(); });
+  card.addEventListener("click", e => {
+    if (e.target.closest("input, textarea")) return;
+    const b = e.target.closest("button[id]");
+    if (b) { if (!b.closest(".nd-foot")) ACTS[b.id]?.(); return; }
+    if (snd || !q) return;
+    const row = e.target.closest(".o[data-oi]");
+    if (row) {
+      const l = q.opts[+row.dataset.oi][0], picks = st.picks[st.qi] || [];
+      if (q.multi) st.picks[st.qi] = picks.includes(l) ? picks.filter(x => x !== l) : [...picks, l];
+      else { st.picks[st.qi] = [l]; st.other[st.qi] = false; }
+      redraw(); return;
+    }
+    /* "Something else…" opens its field in the row at once, focused (P4.3); with the field empty, a second click takes it back */
+    if (e.target.closest("[data-other]")) {
+      if (st.other[st.qi] && (st.own[st.qi] || "").trim()) { document.getElementById("qa-own")?.focus(); return; }
+      st.other[st.qi] = !st.other[st.qi];
+      if (st.other[st.qi] && !q.multi) st.picks[st.qi] = [];
+      redraw(st.other[st.qi] ? "qa-own" : null);
+    }
+  });
+  wireFoot();
+  wireBar(card);
+  /* the fields: what they hold is the answer as typed (no save step); Enter does the button beside it, Esc does Back
+     or leaves the field (P4.2). An Enter the page acts on is preventDefault'ed, else WKWebView hands it to AppKit,
+     which beeps. */
+  const leave = el => { el.blur(); document.getElementById("msg")?.focus({ preventScroll: true }); };
+  const field = (id, onInput, onEnter, onEsc) => {
+    const el = card.querySelector(`#${id}`); if (!el) return;
+    el.addEventListener("input", () => { onInput(el.value); paintFoot(); });
+    el.addEventListener("focus", () => { st.focus = id; });
+    el.addEventListener("blur", () => { if (document.hasFocus() && st.focus === id) st.focus = null; });
+    el.addEventListener("keydown", e => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); onEnter(); }
+      else if (e.key === "Escape") { e.preventDefault(); onEsc(el); }
     });
-    own.addEventListener("input", paint);
-    own.addEventListener("blur", () => { if (st.target != null && own.isConnected) stop(true); });
-    own.addEventListener("click", e => e.stopPropagation());
-    const end = own.value.length; own.focus(); own.setSelectionRange(end, end);
-  }
-  paint();
+  };
+  const enterQ = () => { if (allAnswered(st, a)) sendQuestions(); else goNext(); };
+  field("qa-own", v => { st.own[st.qi] = v; }, enterQ, leave);
+  field("qa-note", v => { st.notes[st.qi] = v; }, enterQ, el => { if ((st.notes[st.qi] || "").trim()) { leave(el); return; } st.noteOpen[st.qi] = false; delete st.notes[st.qi]; st.focus = null; redraw(); document.getElementById("msg")?.focus({ preventScroll: true }); });
+  field("qa-reason", v => { st.text = v; }, deny, back);
+  field("qa-change", v => { st.text = v; }, changes, back);
+  /* the focus a click asked for, or the one this card's field had before a reload */
+  const want = focusNext || (!refocused.has(key) ? st.focus : null);
+  refocused.add(key); focusNext = null;
+  const f = want && card.querySelector(`#${want}`);
+  if (f && document.activeElement !== f) { f.focus({ preventScroll: true }); const end = f.value.length; f.setSelectionRange(end, end); }
+}
+/* "Put answers in the message box" (P4.11): after what the box holds, the box focused */
+function putInBox(text) {
+  const ta = document.getElementById("msg"); if (!ta || !text) return;
+  ta.value = ta.value.trim() ? `${ta.value.replace(/\s+$/, "")}\n${text}` : text;
+  ta.dispatchEvent(new Event("input", { bubbles: true }));
+  ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+/* "Copy what happened" (P7.9): a plain-text note of the failed send, with no chat text */
+function copyWhatHappened(a, snd) {
+  const text = ["Plumie: an answer to Claude wasn't sent", `When: ${new Date(snd?.at || Date.now()).toISOString()}`, `Ask: ${a.kind || "questions"} (${a.request.toolName || "?"})`, `What happened: ${snd?.why || "unknown"}`].join("\n");
+  navigator.clipboard.writeText(text).then(() => toast("Copied"), () => toast("Couldn't copy to the clipboard"));
 }

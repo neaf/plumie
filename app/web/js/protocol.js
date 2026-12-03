@@ -5,7 +5,7 @@
    `ack {id, ok, error}` back, to the page that sent it.
 
    Field types: "str", "num", "bool", "obj", "arr", "any"; a trailing "?" also takes a missing field or null. */
-export const VERSION = 10; // 4 had the openItems frame (tried and reverted, 2026-11-27); 6: terminals (`term`, `termInput`, `termSize`); 7: `menu.aliases`; 8: the rules card (`harness`); 9: memory (`session.mem`, `memory`); 10: new folders and groups (`newFolder`, `first`, `chooseFolder`, `rename`, `moveToGroup`, `removeGroup`, `openFolder`, `pickFolder`/`picked`, `ui.folders`), connections and plain errors (`events`, `claude`, `mcp` servers' `raw` and `fail`), the files Claude made (`session.files`, `fileRead`, `open.reveal`)
+export const VERSION = 10; // 4 had the openItems frame (tried and reverted, 2026-11-27); 6: terminals (`term`, `termInput`, `termSize`); 7: `menu.aliases`; 8: the rules card (`harness`); 9: memory (`session.mem`, `memory`); 10: new folders and groups (`newFolder`, `first`, `chooseFolder`, `rename`, `moveToGroup`, `removeGroup`, `openFolder`, `pickFolder`/`picked`, `ui.folders`), connections and plain errors (`events`, `claude`, `mcp` servers' `raw` and `fail`), the files Claude made (`session.files`, `fileRead`, `open.reveal`), a permission's `session` choice in `answer`
 
 /* page to backend */
 export const PAGE = {

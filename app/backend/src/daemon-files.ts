@@ -3,6 +3,7 @@
 // folder), `daemon.log` rotation and the exit codes. The shell's DaemonFiles.swift is the only
 // other reader.
 import { chmodSync, closeSync, constants, copyFileSync, ftruncateSync, openSync, readFileSync, renameSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { APP } from './identity.ts';
 import { join } from 'node:path';
 import { alive, procStart } from './macos.ts';
 
@@ -121,7 +122,7 @@ const O_EXLOCK = 0x20;
 export class LockedError extends Error {
   pid: number;
   constructor(path: string, pid: number) {
-    super(Number.isNaN(pid) ? `Another Synopia backend holds ${path}` : `Another Synopia backend (pid ${pid}) holds ${path}`);
+    super(Number.isNaN(pid) ? `Another ${APP.name} backend holds ${path}` : `Another ${APP.name} backend (pid ${pid}) holds ${path}`);
     this.pid = pid;
   }
 }

@@ -11,6 +11,7 @@
 //   newSession, chooseFolder and continueSession). These two are the only writes to your folders.
 // Paths come from the page as it shows them (`~/dev/x`, `/tmp/x`); `expand` turns them into absolute ones.
 import fs from 'node:fs';
+import { APP } from './identity.ts';
 import path from 'node:path';
 import { displayPath } from './paths.ts';
 
@@ -145,7 +146,7 @@ export class Folders {
         return { abs };
       }
     } catch { /* below */ }
-    return { error: `Synopia couldn't make a new folder in ${displayPath(parent, this.home)}.` };
+    return { error: `${APP.name} couldn't make a new folder in ${displayPath(parent, this.home)}.` };
   }
 
   // The folder a new or continued session starts in: absolute, and there (made first with `create`). An
@@ -157,7 +158,7 @@ export class Folders {
       try {
         await this.io.mkdir(abs); // mkdir -p: this path and the folders above it that are missing, nothing else
       } catch {
-        return { error: `Synopia couldn't create the folder ${p}.` };
+        return { error: `${APP.name} couldn't create the folder ${p}.` };
       }
     }
     return (await this.isDir(abs)) ? { abs } : { error: `There's no folder ${p}.` };

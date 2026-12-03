@@ -8,6 +8,7 @@
 // and sets the status) marks the session dirty and flushes again after, so the frames of one flush
 // always go in this order: `session`, `agents`, `background`, `items`.
 import os from 'node:os';
+import { APP } from './identity.ts';
 import { transcriptStatus, sessionState, badgeOf, commandOf, backgroundOf, lastWordsMs } from './status.ts';
 import type { BadgeCounts } from './status.ts';
 import type { BadgeCounter, Command, Running, SessionState, Needs, Status, StatusDetail, Thread } from './status.ts';
@@ -333,7 +334,7 @@ export class Publisher {
   async toolOutput(client: Client, sid: string, agent: string | null, toolUseId: string): Promise<boolean> {
     const text = await this.transcripts.resultText(sid, agent, toolUseId);
     if (text === null) {
-      client.send({ t: 'toast', text: "Synopia couldn't read that result again: the transcript file is gone or was rewritten." });
+      client.send({ t: 'toast', text: `${APP.name} couldn't read that result again: the transcript file is gone or was rewritten.` });
       return false;
     }
     client.send({ t: 'toolOutput', sid, agent: agent || null, toolUseId, text });

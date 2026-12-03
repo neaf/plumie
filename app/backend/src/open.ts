@@ -5,6 +5,7 @@
 // revealed in Finder with `open -R`. An allow-list, because a deny-list misses things that run or
 // install (.fileloc, .jar, .webloc, .prefPane, .mobileconfig, …).
 import fs from 'node:fs';
+import { APP } from './identity.ts';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import type { Log } from './log.ts';
@@ -40,7 +41,7 @@ export function planOpen(req: OpenRequest): OpenPlan {
     } catch {
       return { ok: false, error: 'That link is not a valid address.' };
     }
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, error: 'Only http and https links open from Synopia.' };
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, error: `Only http and https links open from ${APP.name}.` };
     return { ok: true, how: 'url', args: [u.href] };
   }
   if (typeof req.path !== 'string' || !req.path) return { ok: false, error: 'Nothing to open.' };

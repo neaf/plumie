@@ -7,6 +7,7 @@
 // `-s format`), one run at a time; the result is kept by the image's hash, 16 MB at most. A GIF is never scaled
 // (it may move), nor anything sips can't read: then the image goes as it is.
 import { execFile } from 'node:child_process';
+import { APP } from './identity.ts';
 import { createHash } from 'node:crypto';
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -25,7 +26,7 @@ const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', '
 export function sipsShrink(bin = '/usr/bin/sips'): Shrink {
   return async (img, h) => {
     const ext = EXT[img.type]; if (!ext) return null;
-    const dir = await mkdtemp(path.join(os.tmpdir(), 'synopia-thumb-'));
+    const dir = await mkdtemp(path.join(os.tmpdir(), `${APP.tempPrefix}thumb-`));
     const jpeg = img.type === 'image/jpeg', src = path.join(dir, `in.${ext}`), out = path.join(dir, jpeg ? 'out.jpg' : 'out.png');
     try {
       await writeFile(src, img.body);

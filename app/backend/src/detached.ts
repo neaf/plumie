@@ -29,6 +29,7 @@
 // - Stop (R9.4): SIGTERM to every member and its children of the last scan, SIGKILL after STOP_KILL_MS to those
 //   whose start is still the same.
 // The owner of the runs; the publisher reads them (`of`) into the session's meta.
+import { APP } from './identity.ts';
 import { alive as isAlive, procsWithEnv, procStart, sameStart, signal as sendSignal, startMs, stdoutOf } from './macos.ts';
 import type { Proc, Stdout } from './macos.ts';
 import { outputSize, readOutput } from './task-output.ts';
@@ -36,7 +37,7 @@ import type { BashCall } from './transcript.ts';
 import type { Term, Terms } from './terms.ts';
 import type { Log } from './log.ts';
 
-export const MARK = 'SYNOPIA_SESSION';
+export const MARK = APP.mark;
 // The scan (2026-11-30, the resource plan, option A): every SCAN_MS while a session's Bash call started or ended
 // in the last BUSY_MS, and at once on each (`bash`), as jobs start from Bash calls; else every SLOW_SCAN_MS.
 export const SCAN_MS = 3000;
@@ -285,7 +286,7 @@ export class Detached {
     if (!r || r.sid !== sid || r.end !== null) return gone;
     const startOf = this.o.startOf ?? ((pid: number) => procStart(pid));
     const starts = await Promise.all(r.members.map((m) => startOf(m.pid)));
-    if (starts.some((s) => s === null)) return { ok: false, error: 'Synopia couldn\'t check that process. Try again in a moment.' };
+    if (starts.some((s) => s === null)) return { ok: false, error: `${APP.name} couldn't check that process. Try again in a moment.` };
     const live = r.members.filter((m, i) => sameStart(starts[i] as string, m.start));
     if (!live.length) return gone;
     const tree = [...new Map(live.flatMap((m) => [{ pid: m.pid, start: m.start }, ...descendants(this.last, m.pid)]).map((k) => [k.pid, k])).values()];

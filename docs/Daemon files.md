@@ -77,6 +77,7 @@ Code: `daemon-files.ts` `EXIT`; `daemon.ts` `startDaemon` (3, 1), `cannotListen`
 ## Starting the daemon from the shell
 
 - `posix_spawn` of the baked-in node path (`config.json` in the app bundle, written by `app/build.sh`) with `--disable-warning=ExperimentalWarning --experimental-strip-types <backend>/src/main.ts`, plus `--state-dir`, `--claude-dir <dir> --sdk-script <dir>/sdk-script.json` or `--exit-idle-ms` from `SYNOPIA_STATE_DIR`, `SYNOPIA_SDK_SCRIPT`, `SYNOPIA_EXIT_IDLE_MS`.
+- The app's identity, `--app <Name>` (see below). Synopia's shell passes none and gets the default.
 - stdin `/dev/null`; stdout `daemon.log` opened `O_WRONLY | O_CREAT | O_APPEND` 0600; stderr dup'd to stdout.
 - Flags `POSIX_SPAWN_SETSID` (its own session, so the app's end never reaches it), `POSIX_SPAWN_CLOEXEC_DEFAULT` (none of the app's descriptors), `POSIX_SPAWN_SETSIGDEF` with every signal but SIGKILL and SIGSTOP, and `POSIX_SPAWN_SETSIGMASK` with an empty mask. The app ignores SIGTERM (it quits through a dispatch source), and ignored signals are inherited, so SETSIGDEF is required for the daemon to honour SIGTERM.
 - While the app runs it reaps the child on a thread, so a zombie never passes for alive.
@@ -84,6 +85,23 @@ Code: `daemon-files.ts` `EXIT`; `daemon.ts` `startDaemon` (3, 1), `cannotListen`
 - A daemon.json whose process runs with the recorded `procStart` but whose ping gets no answer within 2 s is a slow daemon, not a missing one: the shell keeps asking for up to 20 s and starts none (a second daemon would only exit 3). Still silent after that, the error view says it runs but doesn't answer.
 - All HTTP from the shell is async with a timeout (2 s for ping, badge and quit-check, 3 s for stop and restart); one badge poll at a time. A badge poll with no answer from a process that still has the recorded `procStart` is a slow daemon; one whose pid is gone or has another start time is a lost one.
 - Code: `Backend.swift` `spawnDaemon`, `findOrStart`, `probe`, `poll`; `AppDelegate.swift`.
+
+### The app's identity
+
+Two apps run this same backend code: Synopia and Plumie, a fork with its own page and shell. Each shell names its app with `--app <Name>` (a capital letter, then letters and digits; anything else exits 2), and every name the backend gives itself follows from it in `identity.ts`, its one owner. Without the flag the app is Synopia, with exactly the names Synopia always had:
+
+| Name | From `--app Synopia` (the default) |
+|---|---|
+| state folder (when no `--state-dir`) | `~/Library/Application Support/Synopia` |
+| event log (when no `--state-dir`) | `~/Library/Logs/Synopia/backend.log` |
+| session mark in each session process's env (`detached.ts`) | `SYNOPIA_SESSION` |
+| login environment flag, login shell begin marker (`login-env.ts`) | `SYNOPIA_LOGIN_ENV`, `__SYNOPIA_ENV_BEGIN__` |
+| in-process MCP server (`agent-tools.ts`) | `synopia` (`mcp__synopia__start_session`) |
+| temp-file prefix (`thumbs.ts`) | `synopia-` |
+| the rules card's tag and its choice for the app's own rule (`assess.ts`, `store.ts`) | `<synopia>`, `synopia` |
+| the app in user-facing sentences and in stderr lines | `Synopia` |
+
+Not part of it: the `<synopia-moved` transcript tag (`claude-jsonl.ts`), which both apps read in each other's transcripts, and the test and dev tooling's names (`SYNOPIA_TEST_RUN`, `SYNOPIA_TEST_LEDGER`, `SYNOPIA_GOLDEN`, `SYNOPIA_PERF`…). A successor inherits `--app` with the rest of its old daemon's command line. `app/backend/dev/same-backend.sh <other repo>` checks that the two apps' backends are the same.
 
 ## Stop All Work and Restart Backend Now
 

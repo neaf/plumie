@@ -7,6 +7,7 @@
 // never a crash: sessions then run with no plugin, as dev.sh and the page checks do (the menu check
 // passes the test fixture).
 import { readFileSync } from 'node:fs';
+import { APP } from './identity.ts';
 import { readdir, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
@@ -126,7 +127,7 @@ export function holdsRules(claudeMd: string, rules: string): boolean {
 // rules unless `<claude dir>/CLAUDE.md` holds them. `claudeDir` is --claude-dir, so a check never
 // reads your own. `decided`: the lines of the conflicts you decided (assess.ts decidedLines), last,
 // under their own heading, with or without the rules (2026-12-01: a choice holds on every machine).
-export const DECIDED_HEADING = 'Decided for Synopia sessions, where these rules and the user\'s own files disagree:';
+export const DECIDED_HEADING = `Decided for ${APP.name} sessions, where these rules and the user's own files disagree:`;
 export function appendFor(b: Bundle, claudeDir: string, decided: string[] = []): Append {
   let mine = '';
   try {

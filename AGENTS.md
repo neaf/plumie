@@ -11,6 +11,7 @@ Commands (Node 22.13+ on PATH; `(cd app/backend && npm ci)` once):
 - `app/check.sh --page`: must print four pass lines before any change is done. `app/check.sh` alone skips the page checks.
 - While you work, run `app/check.sh` and only the page suites your change touches (`app/web/dev/cdp/run.sh <suite>`). Run the full `--page` once, before the merge; after a rebase, again only when the incoming commits touch the files you changed.
 - `app/web/dev/cdp/run.sh <suite>`: one page check. `app/build.sh`: the app. `app/dev.sh [--script]`: the backend for a browser.
+- `app/backend/dev/same-backend.sh <plumie repo>`: Plumie runs this same backend (`app/backend`, `protocol.js`; its identity is `--app`, `identity.ts`), so a backend change goes to both repos until this prints "same backend".
 
 Rules for every change:
 - Page checks run on chrome-headless-shell only. Never launch Google Chrome.app, Chrome for Testing or `build/Synopia.app` from a check, and use no macOS permissions (osascript, UI scripting, screencapture). Kill any browser you start.

@@ -11,12 +11,13 @@
 // The wording and the result text live here too, so the transcript (transcript.ts) and the card
 // (cards.ts) read them from one place.
 import { z } from 'zod';
+import { APP } from './identity.ts';
 import { toolServer as sdkToolServer } from './sdk.ts';
 import type { ToolDef, ToolResult } from './sdk.ts';
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
 import { limit, MAX_TITLE } from './writer.ts';
 
-export const SERVER = 'synopia';
+export const SERVER = APP.mcpServer;
 const VERSION = '1';
 export const fullName = (tool: string): string => `mcp__${SERVER}__${tool}`;
 
@@ -82,7 +83,7 @@ export function startedFrom(result: string): string | null {
 const startSession: Tool = {
   name: 'start_session',
   description: 'Start a new Claude Code session in this session\'s folder, with `prompt` as its first message. '
-    + 'Synopia shows it right under this session in the sidebar; this session goes on. The user approves each call. '
+    + `${APP.name} shows it right under this session in the sidebar; this session goes on. The user approves each call. `
     + 'Use it to hand work over to a fresh session (for example after writing a handoff file the prompt names).',
   input: {
     prompt: z.string().describe('The new session\'s first message'),
@@ -101,7 +102,7 @@ const startSession: Tool = {
     const prompt = str(input.prompt);
     if (!prompt.trim()) return refuse('The prompt is empty: give the new session its first message.');
     const caller = host.caller(callerId);
-    if (!caller) return refuse('This session isn\'t one Synopia runs, so it can\'t start a session.');
+    if (!caller) return refuse(`This session isn't one ${APP.name} runs, so it can't start a session.`);
     if (caller.gone()) return refuse(`The folder ${host.tilde(caller.cwd)} no longer exists.`);
     const title = titleOf(input);
     const r = host.newSession(caller.cwd, prompt, givenTitle(input));
@@ -145,7 +146,7 @@ export function defs(host: Host, caller: () => string): ToolDef[] {
       try {
         return await t.run(args, caller(), host);
       } catch (e) {
-        return refuse(`Synopia couldn't do it: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
+        return refuse(`${APP.name} couldn't do it: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
       }
     },
   }));

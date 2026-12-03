@@ -83,6 +83,8 @@ Rules the design keeps:
 | `file-refs.ts` | Paths named in replies (R5.9, 2026-11-25): `resolvePaths` against the session's folder and home, one stat each (there or not, file or folder; protected folders skipped as in `folders.ts`); the viewer's image of a file it answered for that session (`/api/image` ref `file:<abs>`: image name and bytes, 20 MB at most). Opening goes through `preview` and `open`. |
 | `thumbs.ts` | The log's thumbnails (R5.12b, 2026-11-30): `/api/image` with `thumb=1` (`server.ts` passes it, `main.ts` wraps every image source), an image taller than 240 px scaled to that height by macOS `sips` (`--resampleHeight`, `-s format`; the sips adapter), one run at a time, kept by the image's hash within 16 MB; a GIF, a small image or a failed run goes as it is. |
 | `login-env.ts` | Login shell environment merge once at start, allow-list, fallback PATH. |
+| `identity.ts` | The app's identity, the one owner of every name the backend gives itself (state and log folders, env names, session mark, MCP server, temp prefix, the app's name in sentences), from `--app <Name>`, read from argv when it loads; default Synopia (docs/Daemon files.md "The app's identity"). |
+| `events.ts`, `made-files.ts` | Ported from Plumie, generic (2026-12-03): the last 60 events and the versions for an `events` frame; the files a session's steps made, with read marks, for the `session` frame's `files`. Synopia's page ignores both. |
 | `paths.ts` | Display paths (`~`, `/tmp`) with left boundaries; also the absolute path used as cache key (display strings are never keys); `isDir`. |
 | `log.ts` | `backend.log` event lines with quoted, capped values. |
 
@@ -181,7 +183,7 @@ Shell test: `app/shell/test/DaemonFilesTest.swift` decodes the goldens in `app/s
 
 ## Interfaces
 
-### WebSocket protocol (`app/web/js/protocol.js` is the source, `VERSION` 9; 4 had the open-items frame, reverted; 7 added `menu.aliases`; 8 the rules card's `harness` frames; 9 memory, 2026-11-30: `session.mem` and `memory`)
+### WebSocket protocol (`app/web/js/protocol.js` is the source, `VERSION` 10; 4 had the open-items frame, reverted; 7 added `menu.aliases`; 8 the rules card's `harness` frames; 9 memory, 2026-11-30: `session.mem` and `memory`; 10 Plumie's phase 2, ported 2026-12-03 (its comment there lists the additions), which Synopia's page ignores)
 
 - Transport: `/ws`, `auth` first within 10 s, 32 MB cap, close 4001 on auth failure, 1009 on oversize.
 - `hello` carries `v` (protocol version) and `code` (daemon code hash). A page of another version shows "Updating…", sends nothing and waits; it reloads once for a newer daemon.
@@ -275,7 +277,7 @@ Written atomically (temp file, then rename), 0600, at most once per second, only
 
 ### CLI flags and env
 
-`--claude-dir`, `--state-dir`, `--port`, `--no-parent`, `--sdk-script <file>` (dev and checks: the scripted SDK over `--claude-dir`), `--dry-run` (`open` and a take-over's signal log and act on nothing), `--after <pid>` (set by the daemon this one replaces), `--harness <dir>` (the agent-harness plugin folder, from `config.json`; a successor inherits it; `dev.sh` and the page checks pass none, except the `menu` check, which passes the invented `test/fixtures/harness/`). Test-only: `--idle-ms`, `--exit-idle-ms`, `--update-read-ms`, `--successor-ms`. Accepted for the one update from a `rearch-base` daemon: `--fake` (the scripted SDK with no script) and `--dry-open` (as `--dry-run`). An unknown flag exits 2.
+`--claude-dir`, `--state-dir`, `--port`, `--no-parent`, `--sdk-script <file>` (dev and checks: the scripted SDK over `--claude-dir`), `--dry-run` (`open` and a take-over's signal log and act on nothing), `--after <pid>` (set by the daemon this one replaces), `--harness <dir>` (the agent-harness plugin folder, from `config.json`; a successor inherits it; `dev.sh` and the page checks pass none, except the `menu` check, which passes the invented `test/fixtures/harness/`). `--app <Name>` (the app's identity, `identity.ts`, default Synopia; docs/Daemon files.md "The app's identity"). `--badge <list>` (what the Dock badge counts: `needs`, `review`, `ready`; default `needs,review`). Test-only: `--idle-ms`, `--exit-idle-ms`, `--update-read-ms`, `--successor-ms`. Accepted for the one update from a `rearch-base` daemon: `--fake` (the scripted SDK with no script) and `--dry-open` (as `--dry-run`). An unknown flag exits 2.
 
 Env read by the shell: `SYNOPIA_STATE_DIR`, `SYNOPIA_SDK_SCRIPT` (a fixture tree: `--claude-dir <tree> --sdk-script <tree>/sdk-script.json`), `SYNOPIA_EXIT_IDLE_MS`, `SYNOPIA_SNAPSHOT`, `SYNOPIA_DEBUG_DRAG`.
 

@@ -4,6 +4,7 @@
 // this is the only module that reads them, and it fails safe. See docs/Claude Code terminals.md.
 // Process facts come from macos.ts, all async.
 import fs from 'node:fs';
+import { APP } from './identity.ts';
 import path from 'node:path';
 import type { Log, LogFields } from './log.ts';
 import { nullLog } from './log.ts';
@@ -346,7 +347,7 @@ export const realEnd: EndDeps = {
 // The note left in the terminal's tab (R3.2): when, and how to go back.
 export function takeoverNote(sid: string, at: Date): string {
   const hh = String(at.getHours()).padStart(2, '0'), mm = String(at.getMinutes()).padStart(2, '0');
-  return `Synopia took over this session at ${hh}:${mm}. To continue here instead: claude --resume ${sid}\n`;
+  return `${APP.name} took over this session at ${hh}:${mm}. To continue here instead: claude --resume ${sid}\n`;
 }
 
 // The CLI's controlling terminal as a device, or '' (none, or not one we'd write to).

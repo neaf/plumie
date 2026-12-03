@@ -9,6 +9,7 @@
 // Every message to the process goes through `input`. Messages sent while a card waits are held
 // behind it (cards.ts) and go once the last card is answered, or back to the box when the turn ends.
 import { randomUUID } from 'node:crypto';
+import { APP } from './identity.ts';
 import type { SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { SessionProcess, imageError, imagesIn, pluginErrorsOf, userContent } from './sdk.ts';
 import type { Content, Cron, Image, InterruptResult, McpControl, MenuSource, Plugin, PluginError, Returned, Sdk, StartOptions } from './sdk.ts';
@@ -90,7 +91,7 @@ export type SendResult = { ok: true; sid: string } | { ok: false; error: string 
 export type NowRoute = { kind: 'send' | 'now' | 'interrupt' } | { kind: 'background' | 'wait'; ids: string[] } | { kind: 'none'; error: string };
 export const NOTHING_QUEUED = 'Nothing is queued any more.';
 export function nowRoute(o: { driven: boolean; working: boolean; cards: number; queued: number; draft: boolean; fg: { ready: string[]; early: string[] } }): NowRoute {
-  if (!o.driven) return { kind: 'none', error: 'Synopia isn\'t running this session\'s turn.' };
+  if (!o.driven) return { kind: 'none', error: `${APP.name} isn't running this session's turn.` };
   if (o.cards) return { kind: 'none', error: 'Claude is waiting for your answer above. Answer it first.' };
   if (!o.working) return o.draft ? { kind: 'send' } : { kind: 'none', error: NOTHING_QUEUED };
   if (!o.queued) return o.draft ? { kind: 'now' } : { kind: 'none', error: NOTHING_QUEUED };
@@ -568,12 +569,12 @@ export class Session {
       this.d.publisher.changed(this.id);
       return { ok: true, sid: this.id };
     }
-    if (!this.d.sdk.rename) return { ok: false, error: 'Synopia can\'t rename sessions here.' };
+    if (!this.d.sdk.rename) return { ok: false, error: `${APP.name} can't rename sessions here.` };
     try {
       await this.d.sdk.rename(this.id, t, this.cwd ? { dir: this.cwd } : undefined);
     } catch {
       this.d.log('session.renameFailed', { sid: this.id });
-      return { ok: false, error: 'Synopia couldn\'t rename this session.' };
+      return { ok: false, error: `${APP.name} couldn't rename this session.` };
     }
     return { ok: true, sid: this.id };
   }
@@ -922,7 +923,7 @@ export class Session {
       this.interrupting = false;
       this.status.interruptFailed(); // the next turn's result is its own, not "stopped"
       this.d.log('session.interruptFailed', { sid: this.id });
-      this.toast(`Synopia couldn't interrupt Claude: ${String((e as Error)?.message ?? e).slice(0, 200)}`, by);
+      this.toast(`${APP.name} couldn't interrupt Claude: ${String((e as Error)?.message ?? e).slice(0, 200)}`, by);
       return;
     }
     this.interrupting = false;
@@ -957,7 +958,7 @@ export class Session {
       if ((choice.effort ?? null) !== was.effort || model !== was.model) await proc.setEffort(choice.effort ?? null);
     } catch (e) {
       this.d.log('session.setModelFailed', { sid: this.id });
-      return { ok: false, error: `Synopia stored the model, but Claude didn't take it now: ${String((e as Error)?.message ?? e).slice(0, 200)}. It applies when the session starts again.` };
+      return { ok: false, error: `${APP.name} stored the model, but Claude didn't take it now: ${String((e as Error)?.message ?? e).slice(0, 200)}. It applies when the session starts again.` };
     }
     return { ok: true, sid: this.id };
   }
@@ -985,11 +986,11 @@ export class Session {
   async stopTask(toolUseId: string): Promise<SendResult> {
     const proc = this.proc, b = this.d.transcripts.get(this.id)?.getBackground(toolUseId);
     if (!b || (b.status !== 'running' && !b.leftover)) return { ok: false, error: 'That shell or monitor isn\'t running.' };
-    if (!proc || proc.done || !b.taskId) return { ok: false, error: 'Synopia can\'t stop it: no process of Synopia\'s runs this session.' };
+    if (!proc || proc.done || !b.taskId) return { ok: false, error: `${APP.name} can't stop it: no process of ${APP.name}'s runs this session.` };
     try {
       await proc.stopTask(b.taskId);
     } catch (e) {
-      return { ok: false, error: `Synopia couldn't stop it: ${String((e as Error)?.message ?? e).slice(0, 200)}` };
+      return { ok: false, error: `${APP.name} couldn't stop it: ${String((e as Error)?.message ?? e).slice(0, 200)}` };
     }
     this.d.log('session.stopTask', { sid: this.id });
     return { ok: true, sid: this.id };
@@ -1026,7 +1027,7 @@ export class Session {
     } catch {
       this.status.interruptFailed();
       this.d.log('session.sendNowFailed', { sid: this.id, route: r.kind });
-      return { ok: false, error: r.kind === 'background' ? 'Nothing could go to the background: background tasks are turned off for this session (CLAUDE_CODE_DISABLE_BACKGROUND_TASKS).' : 'Synopia couldn\'t change Claude\'s turn. Your messages stay queued.' };
+      return { ok: false, error: r.kind === 'background' ? 'Nothing could go to the background: background tasks are turned off for this session (CLAUDE_CODE_DISABLE_BACKGROUND_TASKS).' : `${APP.name} couldn't change Claude's turn. Your messages stay queued.` };
     }
     return has ? this.send(draft!.text, draft!.images, draft!.uuid, by, r.kind === 'now') : { ok: true, sid: this.id };
   }
@@ -1053,7 +1054,7 @@ export class Session {
   // Your message stays in the box (the page keeps it) until the take-over is done. A newer one
   // replaces it while it waits.
   private queueTakeover(m: Prompt): SendResult {
-    if (this.state === 'takingOver') return { ok: false, error: 'Synopia is already taking it back from the terminal.' };
+    if (this.state === 'takingOver') return { ok: false, error: `${APP.name} is already taking it back from the terminal.` };
     this.takeover = { ...m, inBox: true };
     this.status.setTakeover('waiting');
     this.d.log('takeover.queued', { sid: this.id, pid: this.terminal?.pid ?? null });
@@ -1108,7 +1109,7 @@ export class Session {
         this.state = 'yielded';
         this.status.setTakeover(null);
         this.d.log('takeover.noExit', { sid: this.id, pid: fresh.pid });
-        this.toast(`The terminal's Claude Code (pid ${fresh.pid}) didn't exit, so Synopia left it running. Your message is still in the box.`, waitingBy);
+        this.toast(`The terminal's Claude Code (pid ${fresh.pid}) didn't exit, so ${APP.name} left it running. Your message is still in the box.`, waitingBy);
         return;
       }
     }

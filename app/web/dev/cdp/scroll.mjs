@@ -9,7 +9,7 @@
 //   (a) at the bottom, or mid-way, then away on Y while X grows: back on X, the last block you saw is where it was
 //       on screen (mid-way: the same anchor), and the line is in the gap under the last block you saw, above the
 //       first you didn't, with that item's time; nothing moves when it comes or goes; it stays while you scroll
-//       and after G; back from Y with nothing new it is gone; a quick flick through Y and back sees nothing;
+//       and after scrolling to the end; back from Y with nothing new it is gone; a quick flick through Y and back sees nothing;
 //   (b) the same in X's subagent view (a shell view is a terminal since 2026-11-27, term.js, with its own scrollback:
 //       no line inside its output, and it opens at its end);
 //   (c) the window hidden while the shown view grows: nothing moves, no line, and when it is visible again you are
@@ -116,6 +116,8 @@ const posOf = (key) => ev(`(() => { const l = document.getElementById('log'), el
 const atBottom = () => ev(`(() => { const l = document.getElementById('log'); return l.scrollHeight - l.scrollTop - l.clientHeight < 40; })()`);
 const below = () => ev(`(() => { const l = document.getElementById('log'); return Math.round(l.scrollHeight - l.scrollTop - l.clientHeight); })()`);
 const toBottom = async () => { await ev(`(() => { const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; })()`); await sleep(150); };
+// to the end as a person scrolls there (the G key is gone): to the bottom, again if the log grew under it
+const toEnd = async () => { for (let k = 0; k < 3 && !(k && await atBottom()); k++) await toBottom(); };
 const restored = (key) => `__plumie.mounted() === '${key}' && !__plumie.restoring() && document.querySelectorAll('#log .log-inner > [data-key]').length > 1`;
 const goTo = async (sid) => { await ev(`document.querySelector('#groups .row[data-id="${sid}"]').click()`); return wait(`__plumie.current() === '${sid}' && ` + restored(`${sid}|`)); }; // a session opens on its main conversation
 const openView = async (sel, key) => { await ev(`document.querySelector(${JSON.stringify(sel)}).click()`); return wait(restored(key)); };
@@ -146,7 +148,7 @@ const noMove = () => ev(`(() => { const l = document.getElementById('log');
   const gone = !l.querySelector('.new-at, .nl-at'), b = snap();
   __plumie.render('log');
   return { same: a === b && b === snap(), gone, back: !!l.querySelector('.new-at, .nl-at') }; })()`);
-// the view's last block: everything above the furthest item you saw counts as seen, so after G that is it
+// the view's last block: everything above the furthest item you saw counts as seen, so at the end that is it
 const lastKey = () => ev(`[...document.querySelectorAll('#log .log-inner > [data-key]')].map(e => e.dataset.key).filter(k => !${NOT_ANCHOR}.test(k)).pop()`);
 const report = [];
 
@@ -205,8 +207,8 @@ async function stays(name, d) {
   check(`${name}: nothing moves when the line comes or goes`, m.same && m.gone && m.back, m);
   await ev(`document.getElementById('log').scrollTop = 0`); await sleep(SEE);
   check(`${name}: it stays when you scroll up`, same(await divider()), await divider());
-  await K.G(); await sleep(SEE);
-  check(`${name}: G goes to the end, and the line stays`, await atBottom() && same(await divider()), `${await below()} px below, ${JSON.stringify(await divider())}`);
+  await toEnd(); await sleep(SEE);
+  check(`${name}: scrolled to the end, the line stays`, await atBottom() && same(await divider()), `${await below()} px below, ${JSON.stringify(await divider())}`);
 }
 
 // (a) at the bottom: the line above the first new item
@@ -234,7 +236,7 @@ check('a, mid-way: X shows, quickly', await goTo(X));
 await sleep(200);
 const d2 = await divider();
 check('a, mid-way: a flick through sees nothing, so the line is back in the same place', d2?.key === d?.key, d2);
-await K.G(); await sleep(SEE);
+await toEnd(); await sleep(SEE);
 
 // (b) the subagent view
 r = await away('b, subagent', 'agent', 5, `.rail .card[data-agent="${AGENT}"]`, `${X}|${AGENT}`, toBottom);
@@ -244,7 +246,7 @@ await ev(`document.querySelector('#conv [data-back]').click()`);
 check('back in the main conversation', await wait(restored(`${X}|`)));
 
 // (c) the window hidden while the shown view grows
-await K.G(); await sleep(SEE);
+await toEnd(); await sleep(SEE);
 const seenC = await lastSeen(), lastC = await lastKey();
 // the window in the background: chrome-headless-shell keeps a tab visible under another one in front (tried,
 // 2026-11-25), so the document's visibilityState stands in, with its visibilitychange event, as WKWebView sends them
@@ -267,7 +269,7 @@ if (d) await stays('c', d);
 // (e) what you wrote is never new (2026-11-27): a prompt of yours while away, then Claude's reply; the line goes
 // under your prompt, and with only your prompt there is no line
 {
-  await K.G(); await sleep(SEE);
+  await toEnd(); await sleep(SEE);
   const stamp = (s) => s.replace(/"timestamp":"[^"]*"/, `"timestamp":"${now()}"`);
   check('e: Y shows', await goTo(Y));
   const tagE = `grown ${++n}`;
@@ -275,7 +277,7 @@ if (d) await stays('c', d);
   check('e: the backend has your prompt', await backendHas('main', tagE));
   check('e: X shows again', await goTo(X)); await sleep(200);
   check('e: only your prompt came: no line', (await divider()) === null, await divider());
-  await K.G(); await sleep(SEE);
+  await toEnd(); await sleep(SEE);
   check('e: Y shows', await goTo(Y));
   fs.appendFileSync(xFile, stamp(R.you(X, `x-e${n}-u2`, 0, `${tagE}, your next question`)) + stamp(R.said(X, `x-e${n}-a`, 0, `${tagE}, Claude's answer`)));
   check('e: the backend has the answer', await backendHas('main', `${tagE}, Claude's answer`));
@@ -300,7 +302,7 @@ async function reloadCase(name, whereTo, count, viewSel, viewKey) {
   check(`${name}: reloaded on it`, await c.load(url0));
   const again = await divider();
   check(`${name}: after a reload the line is where it was`, !!dd && again?.n === 1 && again.label === dd.label && (dd.shell ? again.at === dd.at : again.key === dd.key), again);
-  await K.G(); await sleep(SEE);
+  await toEnd(); await sleep(SEE);
 }
 await reloadCase('d, main', 'main', 6, null, `${X}|`);
 

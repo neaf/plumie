@@ -64,11 +64,11 @@ function failThumb(b) {
 }
 
 /* ---------- the viewer ----------
-   Opens fit to the window, never scaled up. A click on the image, z or 0 switch between fit and 100%
-   (one image pixel to one CSS pixel, as the thumbnails and the browser count it); the clicked point
-   stays under the pointer. At 100% a larger image pans by dragging, scrolling and the arrow keys.
-   ← → (at fit) and j k (always) step through the row the thumbnail is in, stopping at its ends.
-   Esc or a click outside the image closes it. */
+   Opens fit to the window, never scaled up. A click on the image or its "Actual size" / "Fit to window"
+   button switches between fit and 100% (one image pixel to one CSS pixel, as the thumbnails and the browser
+   count it); a clicked point stays under the pointer. At 100% a larger image pans by dragging, scrolling and
+   the arrow keys. Previous and Next (← → at fit) step through the row the thumbnail is in, stopping at its
+   ends. Close, Esc or a click outside the image closes it. */
 export let viewer = null; // { srcs, froms, i, el, full, back }
 function openViewer(thumb) {
   const row = [...thumb.closest(".thumbs").querySelectorAll(".thumb[data-full-src]")];
@@ -103,7 +103,8 @@ function drawFoot() {
   const zoom = full || vZoomable();
   el.classList.toggle("zoomable", zoom);
   el.querySelector(".v-foot").innerHTML = `<span class="v-where">${n > 1 ? `<span class="v-n">${i + 1} of ${n}</span>` : ""}${from ? `<span class="v-from${from.startsWith("/") || from.startsWith("~") ? " mono" : ""}" title="${esc(from)}">${esc(from)}</span>` : ""}</span>
-    <span class="hint">${n > 1 ? `<span>${full ? "" : `<kbd>←</kbd> <kbd>→</kbd> or `}<kbd>j</kbd> <kbd>k</kbd> other images</span>` : ""}${full ? `<span>drag or <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> pan</span>` : ""}${zoom ? `<span><kbd>z</kbd> ${full ? "fit to window" : "actual size"}</span>` : ""}<span><kbd>Esc</kbd> close</span></span>`;
+    <span class="hint">${full ? `<span>drag or <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> pan</span>` : ""}</span>
+    <span class="v-btns">${n > 1 ? `<button class="btn quiet" type="button" data-v="prev"${i === 0 ? " disabled" : ""} title="Previous image${full ? "" : " (←)"}">Previous</button><button class="btn quiet" type="button" data-v="next"${i === n - 1 ? " disabled" : ""} title="Next image${full ? "" : " (→)"}">Next</button>` : ""}${zoom ? `<button class="btn quiet" type="button" data-v="zoom">${full ? "Fit to window" : "Actual size"}</button>` : ""}<button class="btn" type="button" data-v="close" title="Close (Esc)">Close</button></span>`;
 }
 /* fit <-> 100%; at (x, y) in the window the image point there stays there (the image's centre otherwise) */
 function zoomViewer(x, y) {
@@ -153,6 +154,8 @@ document.addEventListener("click", e => {
   if (viewer) {
     e.stopPropagation();
     if (dragged) { dragged = false; return; }
+    const b = e.target.closest(".viewer [data-v]"); // the footer's Previous, Next, zoom and Close
+    if (b) { if (!b.disabled) ({ prev: () => stepViewer(-1), next: () => stepViewer(1), zoom: () => zoomViewer(), close: closeViewer })[b.dataset.v](); return; }
     if (e.target.closest(".viewer .v-stage img") || (viewer.full && e.target.closest(".viewer .v-stage"))) zoomViewer(e.clientX, e.clientY);
     else if (!e.target.closest(".viewer .v-foot")) closeViewer();
     return;
@@ -161,7 +164,7 @@ document.addEventListener("click", e => {
   if (!t) return;
   e.preventDefault(); e.stopPropagation(); openViewer(t);
 }, true);
-/* while it shows, the viewer has every key (keys.js: the layer under the preview): nothing reaches the modes,
+/* while it shows, the viewer has every key (keys.js: the layer under the preview): nothing reaches
    the cards, the message box or the session keys */
 const PAN = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 export function viewerKey(e) {
@@ -172,10 +175,7 @@ export function viewerKey(e) {
     const st = vStage(), [dx, dy] = PAN[e.key], f = e.shiftKey ? 0.9 : 0.1;
     st.scrollLeft += dx * f * st.clientWidth; st.scrollTop += dy * f * st.clientHeight;
   }
-  else if (e.key === "ArrowLeft" || e.key === "k") stepViewer(-1);
-  else if (e.key === "ArrowRight" || e.key === "j") stepViewer(1);
-  else if (e.key === "z" || e.key === "0") {
-    const at = viewer.at, r = vImg() && vImg().getBoundingClientRect(); // under the pointer if it's on the image
-    at && r && at[0] >= r.left && at[0] <= r.right && at[1] >= r.top && at[1] <= r.bottom ? zoomViewer(at[0], at[1]) : zoomViewer();
-  }
+  else if (e.key === "ArrowLeft") stepViewer(-1);
+  else if (e.key === "ArrowRight") stepViewer(1);
+  else if ((e.key === "Enter" || e.key === " ") && e.target.closest?.(".viewer [data-v]")) e.target.click(); // a focused button
 }

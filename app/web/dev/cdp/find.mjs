@@ -1,13 +1,14 @@
 // Find in the transcript (R5.12e, R9.9) on a generated long transcript, invented data only, never committed.
 // usage: node find.mjs make <claude-dir>   writes the transcript and its subagent (run.sh does this first)
 //        node find.mjs <url> <state-dir> <claude-dir>
-// Checks: ⌘F opens the bar in normal and insert mode; the count; Enter, Shift+Enter, ⌘G and Shift+⌘G move;
-// a match in an earlier page the page hadn't loaded is found and shown; one inside a collapsed group opens it;
-// Esc closes the bar and keeps the place; a subagent's view searches its own transcript. With PLUMIE_PERF=1 (run.sh
+// Checks: ⌘F opens the bar with nothing focused and from the box, the header's Find button too; the count; Enter,
+// Shift+Enter, ⌘G, Shift+⌘G and the bar's Next and Previous move, greyed with "No matches"; a match in an earlier
+// page the page hadn't loaded is found and shown; one inside a collapsed group opens it; Esc and the Close button
+// close the bar and keep the place, the box focused again; a subagent's view searches its own transcript. With PLUMIE_PERF=1 (run.sh
 // perf) also no main-thread task over 200 ms and the main thread's summed work under a budget (a Chrome trace).
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, keyTable, shot, spySent } from './helpers.mjs';
+import { records, keyTable, shot, spySent, clickOn } from './helpers.mjs';
 
 const SID = 'f1f1f1f1-0000-4000-8000-0000000000f1', AID = 'f2f2f2f2', N = 1200, CWD = '/tmp/plumie-find';
 const ts = (s) => new Date(Date.UTC(2026, 10, 20, 9, 0, 0) + s * 7000).toISOString();
@@ -62,6 +63,8 @@ const cur = () => ev(`(() => { const h = CSS.highlights.get('tf-cur'); if (!h ||
   const el = r.startContainer.parentElement; return { text: r.toString(), seen: rr.top >= lr.top && rr.bottom <= lr.bottom && rr.height > 0, top: Math.round(rr.top - lr.top),
     block: el.closest('.log-inner > [data-key]')?.dataset.key || null }; })()`);
 const marks = () => ev(`CSS.highlights.get('tf-find')?.size ?? 0`);
+// the bar's buttons as "Previous,Next-,Close" (a "-" when greyed: aria-disabled, so a press on one keeps the field's focus)
+const STEPS = `[...document.querySelectorAll('#tf-find .pv-btns button')].map(b => b.textContent + (b.getAttribute('aria-disabled') === 'true' ? '-' : '')).join()`;
 // the perf mode (PLUMIE_PERF=1, run.sh perf, never under --page): a Chrome trace of the main thread over the main
 // conversation's finds, CPU throttling off; no task over 200 ms (a hang the user feels), the summed work under a
 // budget about twice what it measured alone at a load average of 16 (3.6 s; docs/Page checks.md, "Performance budgets")
@@ -73,10 +76,11 @@ await ev('document.fonts.ready.then(() => true)');
 const sent = await spySent(c);
 const tracing = PERF ? await c.trace() : null;
 
-// ⌘F in normal mode: the bar, its field focused
-check('normal mode to start', (await ev('__plumie.mode()')) === 'normal');
+// ⌘F with nothing focused: the bar, its field focused
+await ev(`document.activeElement?.blur()`);
+check('nothing focused to start', (await ev('__plumie.focused()')) === null, await ev('__plumie.focused()'));
 await K.cmdF();
-check('⌘F in normal mode opens the find bar, its field focused', await until(`__plumie.find().shown && document.activeElement?.id === 'tf-q'`));
+check('⌘F with nothing focused opens the find bar, its field focused', await until(`__plumie.find().shown && __plumie.focused() === 'tf-q'`));
 check('the bar sits under the header, over the log', await ev(`(() => { const b = document.getElementById('tf-find'); return b.previousElementSibling.matches('.c-head') && b.nextElementSibling.id === 'log'; })()`));
 // from the top of what is loaded, the first match below it is the step in the collapsed group
 await ev(`document.getElementById('log').scrollTop = 0`);
@@ -99,6 +103,13 @@ await shot(c, path.join(stateDir, `find-${THEME}.png`));
 fs.copyFileSync(path.join(stateDir, `find-${THEME}.png`), `/tmp/plumie-find/find-${THEME}.png`);
 await enter(true);
 check('Shift+Enter: the one before, 2 of 4', await countIs('2 of 4'));
+check('the bar has Previous, Next and Close, the steps enabled', (await ev(STEPS)) === 'Previous,Next,Close', await ev(STEPS));
+await clickOn(c, '#tf-find [data-find-step="1"]');
+check('the Next button steps like Enter: 3 of 4, the field keeps the focus', (await countIs('3 of 4')) && (await ev('__plumie.focused()')) === 'tf-q');
+m = await cur();
+check('and shows it, in the reply', m?.seen && m.block === `m${N - 3}:0`, JSON.stringify(m));
+await clickOn(c, '#tf-find [data-find-step="-1"]');
+check('the Previous button steps like Shift+Enter: 2 of 4', (await countIs('2 of 4')) && (await ev('__plumie.focused()')) === 'tf-q');
 
 // the first match is in the first page, not loaded: Shift+Enter loads earlier pages until it is there
 await enter(true);
@@ -119,22 +130,40 @@ const before = await ev(`document.getElementById('log').scrollTop`), anchor = aw
 await K.esc();
 check('Esc closes the bar, its marks gone', await until(`!__plumie.find().shown && !document.getElementById('tf-find') && !CSS.highlights.get('tf-cur')`));
 await sleep(300);
-check('the view stays where the match put it', (await ev(`document.getElementById('log').scrollTop`)) === before && (await ev('JSON.stringify(__plumie.anchor())')) === anchor && (await ev('__plumie.mode()')) === 'normal');
+check('the view stays where the match put it', (await ev(`document.getElementById('log').scrollTop`)) === before && (await ev('JSON.stringify(__plumie.anchor())')) === anchor);
+check('the bar had the focus: the box has it back', (await ev('__plumie.focused()')) === 'msg', await ev('__plumie.focused()'));
 
-// No matches; then from insert mode
-await K.cmdF();
-await until(`document.activeElement?.id === 'tf-q'`);
-await ev(`(() => { const q = document.getElementById('tf-q'); q.value = ''; q.dispatchEvent(new Event('input')); })()`);
+// the header's Find button; No matches greys the steps; the Close button
+check('the header has a Find button', (await ev(`document.querySelector('#conv .c-head [data-find]')?.textContent`)) === 'Find');
+await clickOn(c, '#conv .c-head [data-find]');
+check('the Find button opens the bar, its field focused', await until(`__plumie.find().shown && __plumie.focused() === 'tf-q'`));
 await type('no such animal');
 check('"No matches"', await countIs('No matches'));
-await K.esc();
-await K.i();
-check('insert mode', await until(`__plumie.mode() === 'insert' && document.activeElement?.id === 'msg'`));
+check('with no matches Previous and Next are disabled', (await ev(STEPS)) === 'Previous-,Next-,Close', await ev(STEPS));
+await clickOn(c, '#tf-find [data-find-step="1"]'); await sleep(100);
+check('a disabled Next does nothing, the field keeps the focus', (await F()).count === 'No matches' && (await F()).shown && (await ev('__plumie.focused()')) === 'tf-q', await ev('__plumie.focused()'));
+await ev(`document.getElementById('tf-q').focus()`); // so the next check reads the Close button alone
+await clickOn(c, '#tf-find [data-find-close]');
+check('the Close button closes the bar, the box has the focus back', await until(`!__plumie.find().shown && !document.getElementById('tf-find') && __plumie.focused() === 'msg'`));
+await clickOn(c, '#conv .c-head [data-find]');
+await until(`__plumie.focused() === 'tf-q'`);
+await type('quokka');
+await countIs('2 of 4');
+await clickOn(c, '#tf-find [data-find-step="1"]');
+await countIs('3 of 4'); await sleep(300);
+const before2 = await ev(`document.getElementById('log').scrollTop`), anchor2 = await ev('JSON.stringify(__plumie.anchor())');
+await clickOn(c, '#tf-find [data-find-close]');
+const closed = await until(`!__plumie.find().shown && !CSS.highlights.get('tf-cur')`);
+await sleep(300);
+check('Close keeps the place like Esc: marks gone, the view where the match put it', closed && (await ev(`document.getElementById('log').scrollTop`)) === before2 && (await ev('JSON.stringify(__plumie.anchor())')) === anchor2,
+  JSON.stringify([before2, await ev(`document.getElementById('log').scrollTop`)]));
+
+// from the box
+check('the box is focused', (await ev('__plumie.focused()')) === 'msg');
 await K.cmdF();
-check('⌘F in insert mode opens the bar too', await until(`__plumie.find().shown && document.activeElement?.id === 'tf-q'`));
+check('⌘F from the box opens the bar too', await until(`__plumie.find().shown && __plumie.focused() === 'tf-q'`));
 await K.esc();
-check('Esc from it goes back to the message box', await until(`!__plumie.find().shown && __plumie.mode() === 'insert' && document.activeElement?.id === 'msg'`));
-await K.esc();
+check('Esc from it goes back to the message box', await until(`!__plumie.find().shown && __plumie.focused() === 'msg'`));
 
 if (tracing) {
   const t = await tracing();

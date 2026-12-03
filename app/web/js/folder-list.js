@@ -11,7 +11,6 @@ import { cur, store } from "./state.js";
 import { request, act } from "./connection.js";
 import { esc, ago } from "./format.js";
 import { rank, marked } from "./fuzzy.js";
-import { setMode } from "./mode.js";
 import { want } from "./open-list.js";
 
 const CHECK_MS = 300; // a typed path's one check, once typing stops
@@ -65,7 +64,7 @@ export function showFolderList({ sid = null, fixed = false, filter = null } = {}
   fl.el.hidden = false;
   const inp = filterEl(); inp.value = fl.filter;
   askFolders();
-  setMode("normal"); inp.focus();
+  inp.focus();
   if (isPath(fl.filter)) typedCheckLater();
 }
 /* the list a reload had open (ui-state.js) */
@@ -222,18 +221,22 @@ function move(step) {
 /* its keys while it has them (keys.js); the rest type into the filter */
 export function folderListKey(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) { if (e.metaKey && e.shiftKey && /^Bracket(Left|Right)$/.test(e.code)) e.preventDefault(); return; }
-  const empty = !fl.filter;
   if (e.key === "Escape") { if (fl.fixed) filterEl().blur(); else hideFolderList(); }
   else if (e.key === "Enter") pick();
   else if (e.key === "Tab") tab();
-  else if (e.key === "ArrowDown" || (e.key === "j" && empty)) move(1);
-  else if (e.key === "ArrowUp" || (e.key === "k" && empty)) move(-1);
+  else if (e.key === "ArrowDown") move(1);
+  else if (e.key === "ArrowUp") move(-1);
   else return;
   e.preventDefault(); e.stopPropagation();
 }
-/* n in normal mode and the footer's New session: the list, or back into the fixed one's filter */
+/* typing with the fixed list up and its filter left (keys.js): the filter takes the focus and the key */
+export function focusFixedFilter() {
+  if (!folderListShown() || !fl.fixed) return false;
+  filterEl().focus(); return true;
+}
+/* the footer's New session: the list, or back into the fixed one's filter */
 export function openNewSession() {
-  if (folderListShown() && fl.fixed && !fl.sid) { setMode("normal"); filterEl().focus(); return; }
+  if (folderListShown() && fl.fixed && !fl.sid) { filterEl().focus(); return; }
   showFolderList();
 }
 document.getElementById("new").onclick = () => openNewSession();

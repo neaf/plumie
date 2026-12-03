@@ -45,9 +45,20 @@ export function keyTable(key) {
 // The page's test API (window.__plumie, js/test-api.js): state getters, a spy on sent frames, injection.
 // page(c).cur() is a copy of the shown session; inside a page expression write `__plumie.cur()`.
 export const page = (c) => ({
-  current: () => c.ev('__plumie.current()'), view: () => c.ev('__plumie.view()'), mode: () => c.ev('__plumie.mode()'),
+  current: () => c.ev('__plumie.current()'), view: () => c.ev('__plumie.view()'), focused: () => c.ev('__plumie.focused()'),
   mounted: () => c.ev('__plumie.mounted()'), cur: () => c.ev('__plumie.cur()'), data: () => c.ev('__plumie.data()'),
 });
+// A real click (a mouse press and release through CDP) at the middle of the first element matching `sel`, scrolled
+// into view first: the page's mousedown handlers run as for a person's click. False when no element matches.
+export async function clickOn(c, sel) {
+  const r = await c.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' });
+    const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+  if (!r) return false;
+  await c.mouse('mousePressed', r.x, r.y); await c.mouse('mouseReleased', r.x, r.y);
+  return true;
+}
+// The message box's row of buttons shown (window.__plumie.buttons()): "actions,stop,send" and so on
+export const boxButtons = (c) => c.ev(`__plumie.buttons().map(b => b.k).join(',')`);
 // Starts recording what the page sends (from now on, the earlier record dropped); returns sent(...types),
 // the frames of those types (all with none) sent since.
 export async function spySent(c) {

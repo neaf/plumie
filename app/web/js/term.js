@@ -82,12 +82,8 @@ export function mountTerm(box, { id, writable = false, eol = false, onKeys = () 
   term.open(box);
   shown = { id, box, term, fit, writable, ro: !writable, eol, onKeys, onSize, size: "" };
   if (writable && term.textarea) { term.textarea.id = "term-in"; term.textarea.setAttribute("aria-label", "Input to the command"); }
-  /* Esc leaves insert mode (the blur; keys.js follows the focus); the program gets an Esc from normal mode instead */
-  term.attachCustomKeyEventHandler(e => {
-    if (e.key !== "Escape" || e.metaKey || e.ctrlKey || e.altKey) return true;
-    if (e.type === "keydown") { e.preventDefault(); term.blur(); }
-    return false;
-  });
+  /* while it has the focus every key goes to the program, Esc too, as in a terminal; a click elsewhere takes the
+     focus away (there are no keyboard modes, keys.js) */
   term.onData(d => { if (shown?.term === term && shown.writable) shown.onKeys(d); });
   const s = streams.get(id);
   if (shown.ro) term.write("\x1b[?25l");
@@ -114,10 +110,6 @@ export const termOn = () => (shown && shown.box.isConnected ? shown : null);
 export function focusTerm() { const t = termOn(); if (!t || !t.writable) return false; t.term.focus(); return true; }
 export function blurTerm() { termOn()?.term.blur(); }
 export function sendKeys(d) { const t = termOn(); if (!t || !t.writable) return false; t.onKeys(d); return true; }
-/* j/k, g/G in normal mode: its scrollback */
-export function scrollTerm(n) { termOn()?.term.scrollLines(n); }
-export function termTop() { const t = termOn(); if (!t) return false; const at = t.term.buffer.active.viewportY === 0; t.term.scrollToTop(); return at; }
-export function termEnd() { termOn()?.term.scrollToBottom(); }
 
 /* the lines it shows, scrollback and screen, as text (the find bar, the test API) */
 export function termLines() {

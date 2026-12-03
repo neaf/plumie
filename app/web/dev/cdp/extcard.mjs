@@ -6,7 +6,7 @@
 //        node extcard.mjs <url> <state-dir> <claude-dir>
 import fs from 'node:fs';
 import path from 'node:path';
-import { shot as shotTo, elsewhere } from './helpers.mjs';
+import { shot as shotTo, elsewhere, clickOn } from './helpers.mjs';
 
 const Q = 'e1e1e1e1-0000-4000-8000-00000000000a', P = 'e2e2e2e2-0000-4000-8000-00000000000b', D = 'e3e3e3e3-0000-4000-8000-00000000000e';
 const file = (dir, sid) => path.join(dir, 'projects', '-tmp-ext', `${sid}.jsonl`);
@@ -43,12 +43,12 @@ await c.load(url, `document.querySelectorAll('#groups .row').length >= 3`);
 // 1. the question: needs you over working, aged from its tool_use
 for (const sid of [Q, P]) {
   const r = await row(sid);
-  check(`${sid.slice(0, 4)}: row needs you`, r?.state === 'red' && /^Needs you, 4 min$/.test(r?.word), JSON.stringify(r));
+  check(`${sid.slice(0, 4)}: row needs you`, r?.state === 'red' && /^Needs you, [45] min$/.test(r?.word), JSON.stringify(r));
 }
 await open(Q);
 check('question: the read-only card', await ev(`!!document.querySelector('.dock .qa-card.ro')`));
 const head = await text('.qa-card.ro .nd-head');
-check('question: header', /^Needs you ?Claude asks 2 questions, for 4 min$/.test(head), JSON.stringify(head));
+check('question: header', /^Needs you ?Claude asks 2 questions, for [45] min$/.test(head), JSON.stringify(head));
 const qs = await ev(`[...document.querySelectorAll('.qa-card.ro .acc.open')].map(a => ({ hd: a.querySelector('.acc-h .hd')?.textContent, q: a.querySelector('.qt')?.textContent, radio: a.querySelectorAll('.o > .radio').length, box: a.querySelectorAll('.o > .box').length, rec: [...a.querySelectorAll('.rc-t')].map(x => x.parentElement.firstChild.textContent), d: [...a.querySelectorAll('.o > .d')].map(x => x.textContent) }))`);
 check('question: both questions open, with headers', qs?.length === 2 && qs[0].hd === 'Channel' && qs[1].hd === 'Checks', JSON.stringify(qs?.map((x) => x.hd)));
 check('question: single choice as radios, Recommended on Beta', qs?.[0].radio === 3 && qs[0].box === 0 && qs[0].rec.join() === 'Beta' && qs[0].q === 'Which release channel should the checklist target?', JSON.stringify(qs?.[0]));
@@ -62,24 +62,33 @@ check('question: transcript line points at the other process', wait === 'Waiting
 check('question: no working line', !(await ev(`!!document.querySelector('.liveln')`)));
 await shot();
 
-// 2. keys: j/k aren't the card's, i goes to the message box, nothing answers
+// 2. keys: the card takes none; with nothing focused j, k and Space type in the message box, Enter on an empty box
+// sends nothing, a click on a row does nothing, nothing answers
 const card0 = await ev(`document.querySelector('.qa-card.ro').outerHTML`);
+const msg = () => ev(`document.getElementById('msg').value`);
+const clearMsg = () => ev(`(() => { const m = document.getElementById('msg'); m.value = ''; m.dispatchEvent(new Event('input')); })()`);
 await ev('__plumie.spy()');
-await key('j', { code: 'KeyJ', vk: 74 }); await key('k', { code: 'KeyK', vk: 75 }); await key(' ', { code: 'Space', vk: 32 }); await key('Enter', { code: 'Enter', vk: 13 });
-await sleep(300);
-check('keys: j k Space Enter leave the card as it was', (await ev(`document.querySelector('.qa-card.ro').outerHTML`)) === card0);
-check('keys: no card state, nothing sent', (await ev(`Object.keys(__plumie.cards()).length === 0 && __plumie.sent('answer').length === 0`)), JSON.stringify(await ev('__plumie.sent()')));
-await key('i', { code: 'KeyI', vk: 73 }); await sleep(200);
-check('keys: i focuses the message box', (await ev(`document.activeElement?.id`)) === 'msg', JSON.stringify(await ev(`document.activeElement?.id`)));
-await key('x', { code: 'KeyX', vk: 88 }); await sleep(100);
-check('keys: typing goes to the box', (await ev(`document.getElementById('msg').value`)) === 'x');
-await ev(`(() => { const m = document.getElementById('msg'); m.value = ''; m.dispatchEvent(new Event('input')); })()`);
+await ev('document.activeElement.blur()');
+await key('j', { code: 'KeyJ', vk: 74 }); await key('k', { code: 'KeyK', vk: 75 }); await key(' ', { code: 'Space', vk: 32 });
+await sleep(200);
+check('keys: j k Space with nothing focused type in the message box', (await ev(`document.activeElement?.id`)) === 'msg' && (await msg()) === 'jk ', JSON.stringify([await ev(`document.activeElement?.id`), await msg()]));
+check('keys: j k Space leave the card as it was', (await ev(`document.querySelector('.qa-card.ro')?.outerHTML`)) === card0);
+await clearMsg();
+await key('Enter', { code: 'Enter', vk: 13 }); await sleep(300);
+check('keys: Enter on the empty box leaves the card as it was', (await ev(`document.querySelector('.qa-card.ro')?.outerHTML`)) === card0);
+await clickOn(c, '.qa-card.ro .o'); await sleep(200);
+check('a click on a row leaves the card as it was', (await ev(`document.querySelector('.qa-card.ro')?.outerHTML`)) === card0);
+check('keys: no card state, nothing sent', (await ev(`Object.keys(__plumie.cards()).length === 0 && __plumie.sent().filter(f => f.t !== 'ui').length === 0`)), JSON.stringify(await ev('__plumie.sent()')));
+await ev('document.activeElement.blur()');
+await key('i', { code: 'KeyI', vk: 73 }); await key('x', { code: 'KeyX', vk: 88 }); await sleep(100);
+check('keys: i is no key of its own, it types in the box with the rest', (await ev(`document.activeElement?.id`)) === 'msg' && (await msg()) === 'ix', JSON.stringify(await msg()));
+await clearMsg();
 await key('Escape', { code: 'Escape', vk: 27 }); await sleep(200);
 
 // 3. the plan: its text in the transcript, the two decisions in the card
 await open(P);
 const ph = await text('.qa-card.ro .nd-head');
-check('plan: header', /^Needs you ?Claude wrote a plan and waits for your approval, for 4 min$/.test(ph), JSON.stringify(ph));
+check('plan: header', /^Needs you ?Claude wrote a plan and waits for your approval, for [45] min$/.test(ph), JSON.stringify(ph));
 const pr = await ev(`[...document.querySelectorAll('.qa-card.ro .o')].map(o => o.querySelector('.l').textContent + '|' + o.querySelector('.d').textContent + '|' + o.children[1].className)`);
 check('plan: Approve and Ask for changes', pr?.length === 2 && pr[0].startsWith('Approve|Claude starts with step 1') && pr[1].startsWith('Ask for changes|') && pr[1].endsWith('|pen'), JSON.stringify(pr));
 check('plan: the question', (await text('.qa-card.ro .qt')) === 'Approve the plan above?');

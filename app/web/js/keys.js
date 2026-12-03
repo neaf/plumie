@@ -1,23 +1,23 @@
-/* Keys (requirements R9): the page's one keyboard dispatcher. What is on top takes the keys, and nothing under
-   it sees them: the file preview, then the image viewer, the Open list, the MCP panel, a sidebar drag; with none of them up,
-   the session keys below. Text fields keep their own editing keys on the field itself (the message box and
-   its menu, composer.js; a card's field, card.js; a group's name, sidebar.js; the Open list's filter types):
-   the session keys leave a focused field alone, except ⌘⇧[ ] and the box's Esc (composer.js). */
-import { current, cur, view, select, selectView, agentById, bgById } from "./state.js";
-import { mode, setMode, paintMode } from "./mode.js";
+/* Keys (Plumie P3, "Standard Mac keys"): the page's one keyboard dispatcher. There are no keyboard modes and no
+   single-letter keys: every action is a button, and these standard Mac keys do what a button does, as extras.
+   What is on top takes the keys, and nothing under it sees them: the file preview, then the image viewer, the
+   Open list, the MCP panel, the folder list, a sidebar drag; with none of them up, the session keys below.
+   Typing always goes to the message box unless another field has focus (a card's field, the find bar, a
+   group's name, a run's terminal). Esc closes the nearest open thing first (a card's field, the Actions or
+   version list, the find bar, a question in the box, the rules card) and only then stops Claude. */
+import { current, cur, select } from "./state.js";
 import { KEYS, renderSide } from "./sidebar.js";
 import { drag, dragKey } from "./dnd.js";
-import { renderConv, loadEarlier, toEnd } from "./transcript.js";
-import { promptKey, askInterrupt, askBackground, askClose, askNow } from "./composer.js";
-import { qaKeys } from "./card.js";
-import { rulesKeys } from "./rules.js";
-import { openListShown, openListKey, showOpenList } from "./open-list.js";
-import { folderListKeys, folderListKey, openNewSession, showFolderList } from "./folder-list.js";
+import { renderConv } from "./transcript.js";
+import { escapeBox, stopClaude, closeChat, focusBox } from "./composer.js";
+import { closeRules, rulesOpen } from "./rules.js";
+import { openListShown, openListKey } from "./open-list.js";
+import { folderListKeys, folderListKey, showFolderList, focusFixedFilter } from "./folder-list.js";
 import { previewShown, previewKey } from "./preview.js";
 import { viewer, viewerKey } from "./images.js";
 import { mcpShown, mcpKey } from "./mcp-panel.js";
-import { focusRunInput, termKey } from "./bg-view.js";
-import { findKey } from "./find.js";
+import { focusTerm } from "./term.js";
+import { findKey, findShown, closeFind } from "./find.js";
 
 /* top first: while one is shown it has every key */
 const LAYERS = [
@@ -28,7 +28,7 @@ const LAYERS = [
   { shown: folderListKeys, key: folderListKey },
   { shown: () => !!drag?.started, key: dragKey },
 ];
-const inField = t => /INPUT|TEXTAREA|SELECT/.test(t.tagName);
+const inField = t => /INPUT|TEXTAREA|SELECT/.test(t.tagName) || !!t.isContentEditable;
 
 /* the window in the capture phase: before any element's own listener, so a layer's keys never reach the
    field under it */
@@ -37,75 +37,48 @@ window.addEventListener("keydown", e => {
   if (top) top.key(e); else sessionKey(e);
 }, true);
 
-/* mode follows the focus: the message box or a card's field is insert, leaving the box is normal */
-document.addEventListener("focusin", e => { if ((e.target.id === "msg" || e.target.id === "qa-own" || e.target.id === "term-in") && mode !== "insert") setMode("insert", false); });
-document.addEventListener("focusout", e => { if ((e.target.id === "msg" || e.target.id === "term-in") && mode !== "normal") setMode("normal", false); });
-
-/* the whole page, the sidebar and the conversation shown */
-export function renderAll() { renderSide(); renderConv(); paintMode(); if (mode === "insert") (document.getElementById("qa-own") || document.getElementById("msg"))?.focus(); }
+/* the whole page, the sidebar and the conversation shown; the box takes the focus when nothing else has it */
+export function renderAll() {
+  renderSide(); renderConv();
+  const a = document.activeElement;
+  if (!a || a === document.body || !a.isConnected) focusBox();
+}
 
 function sessionKey(e) {
-  /* ⌘F finds in the transcript, in insert mode too; with its bar up, ⌘G and its field's Enter and Esc (find.js, R9.9) */
+  /* ⌘F finds in the transcript; with its bar up, ⌘G and its field's Enter and Esc (find.js, P3.10) */
   if (findKey(e)) return;
-  /* ⌘⇧[ and ⌘⇧] move to the previous or next session, like tabs in iTerm, in insert mode too */
+  /* ⌘⇧[ and ⌘⇧] move to the previous or next session, like tabs in Safari */
   if (e.metaKey && e.shiftKey && (e.code === "BracketLeft" || e.code === "BracketRight")) { e.preventDefault(); stepSession(e.code === "BracketRight" ? 1 : -1); return; }
-  /* a run's terminal in insert mode has every key but ⌘'s, Ctrl+J/K too, as a terminal does (bg-view.js, 2026-11-27) */
-  if (e.target.id === "term-in" && !e.metaKey) return;
-  /* Ctrl+J / Ctrl+K: the next or previous session, in insert mode too (it takes Ctrl+K from a text field) */
-  if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === "j" || e.key === "k")) { e.preventDefault(); stepSession(e.key === "j" ? 1 : -1); return; }
-  if (e.metaKey || e.ctrlKey || e.altKey || inField(e.target)) return;
-  if (e.target.closest && e.target.closest("button") && e.key === " ") e.preventDefault();
-  /* Esc, Esc interrupts a running turn; b, b sends its foreground steps to the background; x, x closes the
-     session; f, f sends the queued messages now; under the prompt any other key dismisses it, and another
-     prompt's first key replaces it (composer.js) */
-  if (promptKey(e)) return;
-  if (termKey(e)) return; // a shell view's terminal in normal mode: Esc goes to the program, j/k/g/G scroll it
-  if (rulesKeys(e)) return; // the rules card while it is open: its Esc closes it (rules.js)
-  if ((e.key === "Escape" && askInterrupt()) || (e.key === "b" && askBackground()) || (e.key === "x" && askClose()) || (e.key === "f" && askNow())) { e.preventDefault(); return; }
-  if (qaKeys(e)) return;
-  const log = document.getElementById("log"), gone = Boolean(cur()?.gone);
-  if (gone && /^[ia/]$/.test(e.key)) { e.preventDefault(); return; } // its folder is gone: no field to type in (R3.11)
-  if (!document.getElementById("msg") && /^[ia]$/.test(e.key) && focusRunInput()) { e.preventDefault(); return; } // a run's shell view: its terminal takes the keys (2026-11-27)
-  if (!document.getElementById("msg") && /^[ia/!]$/.test(e.key)) { e.preventDefault(); return; } // a view with no box (R5.12): normal mode stays
-  switch (e.key) {
-    case "n": e.preventDefault(); openNewSession(); break; // New session (R9.7)
-    case "o": e.preventDefault(); showOpenList(); break; // Open session (R9.7)
-    case "Enter": if (gone) { e.preventDefault(); showFolderList({ sid: cur().id }); } break; // Continue in a folder (R3.11)
-    case "J": e.preventDefault(); stepView(1); break; // the next or previous conversation inside the session
-    case "K": e.preventDefault(); stepView(-1); break;
-    case "j": e.preventDefault(); log?.scrollBy({ top: 60 }); break;
-    case "k": e.preventDefault(); log?.scrollBy({ top: -60 }); break;
-    case "g": e.preventDefault(); if (log) { if (log.scrollTop <= 0) loadEarlier(); else log.scrollTop = 0; } break; // at the top: earlier items
-    case "G": e.preventDefault(); toEnd(); break;
-    case "i": case "a": e.preventDefault(); setMode("insert"); break;
-    case "/": { // insert with the command menu open; a half-typed message stays as it is
-      e.preventDefault(); setMode("insert"); const ta = document.getElementById("msg");
-      if (ta && !ta.value && !ta.dataset.bash) { ta.value = "/"; ta.dispatchEvent(new Event("input")); } // no slash menu in bash mode
-      break; }
-    // normal mode types nothing: a letter that does nothing now (b with nothing to send, x with no session)
-    // is still taken, since one left to WKWebView makes AppKit beep
-    default: if (e.key.length === 1) e.preventDefault();
-  }
+  /* ⌘W: Close chat, as the header's button (P3.15) */
+  if (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && e.key.toLowerCase() === "w") { e.preventDefault(); closeChat(); return; }
+  /* a run's terminal has every key but ⌘'s, Esc too, as a terminal does (bg-view.js) */
+  if (e.target.id === "term-in") return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "Escape") { escape(e); return; }
+  /* a field types its own keys; a focused button takes its Space and Enter */
+  if (inField(e.target)) return;
+  if (e.target.closest?.("button, [role=button], a[href], summary") && (e.key === " " || e.key === "Enter")) return;
+  /* its folder is gone: no field to type in, and Enter picks a folder to continue in (R3.11) */
+  if (cur()?.gone) { if (e.key === "Enter") { e.preventDefault(); showFolderList({ sid: cur().id }); } return; }
+  if (e.key.length !== 1) return;
+  /* a printable key: the message box takes the focus and the key types there; a run's shell view types to its
+     terminal when it takes input; a view with neither takes the key, since one left to WKWebView makes AppKit beep */
+  if (focusBox() || focusTerm() || focusFixedFilter()) return;
+  e.preventDefault();
 }
 
-/* Ctrl+J/K and ⌘⇧[ ]: the next or previous shown session, in sidebar order (KEYS, from renderSide); from
-   insert mode the next session's box takes the focus (the render blurs the old one) */
+/* Esc: the nearest open thing first. A field that owns its Esc (a card's text field, the find field, a group's
+   name, the credentials field) keeps it; then the Actions or version list, a question in the box or a
+   take-back from the terminal (composer.js), the find bar, the rules card, and only then Claude's turn. */
+function escape(e) {
+  const t = e.target;
+  if (inField(t) && t.id !== "msg" && !t.closest?.(".slash")) return;
+  if (escapeBox() || (findShown() && (closeFind(), true)) || (rulesOpen() && (closeRules(), true)) || stopClaude()) e.preventDefault();
+}
+
+/* ⌘⇧[ ]: the next or previous shown session, in sidebar order (KEYS, from renderSide) */
 function stepSession(step) {
   if (!KEYS.length) return;
-  const i = KEYS.indexOf(current), was = mode;
+  const i = KEYS.indexOf(current);
   select(i < 0 ? KEYS[step > 0 ? 0 : KEYS.length - 1] : KEYS[(i + step + KEYS.length) % KEYS.length]); renderAll();
-  if (was === "insert" && mode !== "insert" && document.getElementById("msg")) setMode("insert");
-}
-/* J/K: Main conversation, then the subagents, forks, shells and monitors as the background panel shows
-   them, top to bottom (each opens in the pane, R7.2); past the last one it wraps to Main conversation */
-function stepView(step) {
-  const s = cur(); if (!s) return;
-  const ids = [...new Set([...document.querySelectorAll(".rail [data-agent], .rail [data-bg]")].map(el => el.dataset.agent || el.dataset.bg))].filter(id => agentById(s, id) || bgById(s, id));
-  const order = [null, ...ids];
-  const i = order.indexOf(view || null);
-  /* a view with no row in the panel (a `!` run under 3 s opened from its row, Claude's foreground Bash opened from
-     the live line) steps back to Main conversation either way, as its header's crumb does (2026-11-26) */
-  if (i < 0) { selectView(null); renderConv(); return; }
-  if (order.length < 2) return;
-  selectView(order[(i + step + order.length) % order.length]); renderConv();
 }

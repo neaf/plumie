@@ -1,5 +1,6 @@
-/* Find in the transcript (requirements R5.12e, R9.9): ⌘F opens a find bar over the view shown, in normal and
-   insert mode, drawn as the file preview's find box (preview.js) and marking matches as it does. The backend
+/* Find in the transcript (requirements R5.12e, R9.9, Plumie P3.10): the header's Find or ⌘F opens a find bar over
+   the view shown, with Previous, Next and Close, drawn as the file preview's find box (preview.js) and marking
+   matches as it does. The backend
    searches the whole view (find.ts: `find {sid, view, q}` answered by `found`), so a match in items the page
    hasn't loaded counts too. Enter or ⌘G goes to the next match, Shift the previous; Esc closes the bar and
    the view stays where the match put it. Going to a match loads earlier pages (ui-state.js jumpTo; a shell's
@@ -12,7 +13,6 @@ import { findIn } from "./preview.js";
 import { jumpTo } from "./ui-state.js";
 import { shownBg, loadEarlierOutput } from "./bg-view.js";
 import { termOn, termFind, termFindClear } from "./term.js";
-import { mode, setMode } from "./mode.js";
 
 const DEBOUNCE = 150, GAP = 48; // ms after the last key; a match scrolled to sits this far under the log's top
 const HL = typeof CSS !== "undefined" && CSS.highlights && typeof Highlight === "function";
@@ -28,20 +28,33 @@ export function openFind() {
   if (!shown() || f.key !== mounted) {
     reset();
     const head = document.querySelector("#conv .thread > .c-head"); if (!head) return;
-    f.insert = mode === "insert"; f.key = mounted;
-    head.insertAdjacentHTML("afterend", `<div class="composer pv-find tf-find" id="tf-find" role="search"><span class="g">⌘F</span><input id="tf-q" autocomplete="off" spellcheck="false" placeholder="${shownBg() ? "Find in this output" : "Find in this transcript"}" aria-label="Find in the transcript"><span class="pv-count" id="tf-count"></span></div>`);
+    f.key = mounted;
+    head.insertAdjacentHTML("afterend", `<div class="composer pv-find tf-find" id="tf-find" role="search"><span class="g">⌘F</span><input id="tf-q" autocomplete="off" spellcheck="false" placeholder="${shownBg() ? "Find in this output" : "Find in this transcript"}" aria-label="Find in the transcript"><span class="pv-count" id="tf-count"></span>${FIND_BTNS}</div>`);
     f.el = document.getElementById("tf-find");
     const q = document.getElementById("tf-q");
-    q.addEventListener("input", () => { clearTimeout(f.timer); f.timer = setTimeout(search, DEBOUNCE); });
+    q.addEventListener("input", () => { clearTimeout(f.timer); f.timer = setTimeout(search, DEBOUNCE); paintButtons(); });
+    f.el.addEventListener("mousedown", e => { if (e.target.closest("button")) e.preventDefault(); }); // the field keeps the focus
+    f.el.addEventListener("click", e => { const b = e.target.closest("[data-find-step], [data-find-close]"); if (!b || b.getAttribute("aria-disabled") === "true") return; if (b.dataset.findStep) stepFind(+b.dataset.findStep); else closeFind(); });
     watchLog();
+    paintButtons();
   }
   const q = document.getElementById("tf-q"); q.focus(); q.select();
 }
-/* Esc: the bar goes, the view stays at the match; insert mode comes back to the box it came from */
+/* the bar's buttons (P3.10): Previous and Next beside the count, greyed with nothing to go to; Close */
+export const FIND_BTNS = `<span class="pv-btns"><button class="btn quiet" type="button" data-find-step="-1" title="Previous match (⇧⌘G)">Previous</button><button class="btn quiet" type="button" data-find-step="1" title="Next match (Enter, ⌘G)">Next</button><button class="btn quiet" type="button" data-find-close title="Close (Esc)">Close</button></span>`;
+function paintButtons() {
+  if (!f.el) return;
+  const none = !f.hits.length && !f.timer;
+  /* greyed by aria-disabled, not `disabled`: a disabled button gets no mousedown, so a press on it would take the
+     focus out of the field */
+  f.el.querySelectorAll("[data-find-step]").forEach(b => { b.setAttribute("aria-disabled", String(none)); });
+}
+export const findShown = () => shown();
+/* Close and Esc: the bar goes, the view stays at the match; the box has the focus again when the bar had it */
 export function closeFind() {
-  const was = f.insert && shown();
+  const had = shown() && f.el.contains(document.activeElement);
   reset();
-  if (was) setMode("insert");
+  if (had) document.getElementById("msg")?.focus();
 }
 function reset() {
   clearTimeout(f.timer); f.timer = null;
@@ -50,7 +63,7 @@ function reset() {
   if (HL) { CSS.highlights.delete("tf-find"); CSS.highlights.delete("tf-cur"); }
   logWatch?.disconnect(); logWatch = null;
 }
-const count = t => { if (f.el) f.el.querySelector(".pv-count").textContent = t; };
+const count = t => { if (f.el) f.el.querySelector(".pv-count").textContent = t; paintButtons(); };
 
 /* ---------- asking the backend ---------- */
 function search() {

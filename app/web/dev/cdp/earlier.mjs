@@ -1,10 +1,12 @@
 // Loading earlier items (R5.12a) on a generated long transcript, never committed.
 // usage: node earlier.mjs make <claude-dir>   writes the transcript (run.sh does this first)
 //        node earlier.mjs <url> <state-dir> <claude-dir>
-// Checks: the link's text, the place kept on screen, items in order with no duplicates, `g` at the
-// top, the end of history with no link, a live append after loading, a subagent view, a reset.
+// Checks: the link's text, the place kept on screen, items in order with no duplicates, nothing loaded by
+// scrolling to the top, its button there, the end of history with no link, a live append after loading, a
+// subagent view, a reset.
 import fs from 'node:fs';
 import path from 'node:path';
+import { clickOn } from './helpers.mjs';
 
 const SID = 'e0e0e0e0-0000-4000-8000-0000000000e0', AID = 'e1e1e1e1', MAIN = 600, SUB = 250;
 const line = (o) => JSON.stringify(o) + '\n';
@@ -69,13 +71,13 @@ check('the place on screen is kept', same(before, await where(before.key)), JSON
 check('320 items in order, no duplicates', inOrder(await ids(), 'm', 280, 600) && await noDupKeys());
 check('the link: "Show 160 earlier (280 more)"', (await link()) === 'Show 160 earlier (280 more)', await link());
 
-// g goes to the top; g at the top loads the next page, keeping the place.
-await key('g', { code: 'KeyG', vk: 71 });
-check('g: to the top, nothing sent', (await ev(`document.getElementById('log').scrollTop`)) === 0 && (await ev(`__plumie.sent('earlier').length`)) === 1);
+// Scrolled to the top nothing loads by itself; the "Show 160 earlier" button there loads the next page, keeping the place.
+await ev(`document.getElementById('log').scrollTop = 0`); await sleep(300);
+check('scrolled to the top, nothing sent', (await ev(`document.getElementById('log').scrollTop`)) === 0 && (await ev(`__plumie.sent('earlier').length`)) === 1);
 before = await place();
-await key('g', { code: 'KeyG', vk: 71 });
-check('g at the top: 160 more', await until(`__plumie.cur().items.length === 480`) && inOrder(await ids(), 'm', 120, 600));
-check('g at the top: the place on screen is kept', same(before, await where(before.key)), JSON.stringify([before, await where(before.key)]));
+await clickOn(c, '#log .earlier [data-earlier]');
+check('the button at the top: 160 more', await until(`__plumie.cur().items.length === 480`) && inOrder(await ids(), 'm', 120, 600));
+check('the button at the top: the place on screen is kept', same(before, await where(before.key)), JSON.stringify([before, await where(before.key)]));
 check('the last page reads "Show 120 earlier"', (await link()) === 'Show 120 earlier', await link());
 await ev(`document.querySelector('#log .earlier button').click()`);
 check('the whole history: 600 in order, no link', await until(`__plumie.cur().items.length === 600`) && inOrder(await ids(), 'm', 0, 600) && (await link()) === null && await noDupKeys());

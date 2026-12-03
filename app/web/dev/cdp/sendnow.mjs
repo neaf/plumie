@@ -1,18 +1,18 @@
-// f, f (R9.8): send the queued messages now, on a made-up fixture with the scripted SDK.
+// Send now (R9.8, P3.5): the queued messages' heading sends them now, on a made-up fixture with the scripted SDK.
 // usage: node sendnow.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node sendnow.mjs <url> <state-dir> <claude-dir>
-// Checks: with nothing queued and no draft f does nothing, silently; with two queued, the first f marks both
-// queued bands (selection tint, 1px blue ring) and turns the box into the prompt; another key keeps them queued
-// and sends nothing; Esc and f replace each other's prompt; with a draft, f, f sends one `sendNow` with it and
-// the box empties; the backend's route (a foreground Bash: backgroundTasks) takes the queue in, and the bands
-// land, and the Bash stays a step whose shell runs on in the background with its card, not struck through; insert mode types f; a
-// session Plumie doesn't drive asks nothing. The interrupt route (2026-11-26, Claude only writing): the live
-// line stays as a still record, struck through and greyed, "set aside for your messages", the reply it cut
-// short greyed above it, and the queued message lands below it. Writes sendnow-asking-<theme>.png and
-// sendnow-aside-<theme>.png.
+// Checks: with nothing queued there is no heading and no Send now, and f just types; one queued: "Claude reads this
+// next" with Send now, two: "these next"; a card waiting takes Send now away (it comes first) and its going brings
+// it back; typing keeps them queued and sends nothing, the bands at half strength; Send now doesn't take the focus
+// from the box; with a draft one click sends one `sendNow` with it and the box empties; the backend's route (a
+// foreground Bash: backgroundTasks) takes the queue in, and the bands land, and the Bash stays a step whose shell
+// runs on in the background with its card, not struck through; a session Plumie doesn't drive has no Send now.
+// The interrupt route (2026-11-26, Claude only writing): the live line stays as a still record, struck through
+// and greyed, "set aside for your messages", the reply it cut short greyed above it, and the queued message lands
+// below it. Writes sendnow-asking-<theme>.png (the queue under its heading) and sendnow-aside-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, keyTable, spySent, writeScript, running, shot } from './helpers.mjs';
+import { records, keyTable, spySent, writeScript, running, shot, clickOn } from './helpers.mjs';
 
 const A = 'f0f0f0f0-0000-4000-8000-0000000000a1'; // driven: Plumie's process runs its turn, a foreground Bash
 const B = 'f0f0f0f0-0000-4000-8000-0000000000b2'; // not driven: its turn runs in another process
@@ -50,57 +50,52 @@ await ev('document.fonts.ready.then(() => true)');
 const sentOf = await spySent(c);
 const K = keyTable(key);
 const sent = () => sentOf('sendNow');
-const asking = () => ev(`(() => { const p = document.querySelector('.composer.asking .int-ask'); return p && getComputedStyle(p).display !== 'none' ? p.textContent : null; })()`);
 const Q = '#log .qpin > .prompt.qc';
-const marked = () => ev(`document.getElementById('log').classList.contains('now-asking') ? [...document.querySelectorAll('${Q}')].filter(e => /inset/.test(getComputedStyle(e).boxShadow)).map(e => e.textContent.trim()) : []`);
+const HEAD = '#log .qpin > .q-head';
+const head = () => ev(`document.querySelector('${HEAD} > span')?.textContent ?? null`);
+const NOW = `${HEAD} [data-send-now]`;
+const nowBtn = () => ev(`(b => b && getComputedStyle(b).display !== 'none' ? b.textContent : null)(document.querySelector('${NOW}'))`);
 const box = () => ev('document.getElementById("msg").value');
-const mode = () => ev('document.body.dataset.mode');
+const focused = () => ev('__plumie.focused()');
+const clear = () => ev(`(() => { const t = document.getElementById('msg'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
 const sendText = (t) => ev(`(() => { const ta = document.getElementById('msg'); ta.value = ${JSON.stringify(t)}; ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
-const PROMPT = 'Send all now? f again. Any other key to keep them queued.';
 
-check('starts in normal mode, nothing queued, nothing asked', (await mode()) === 'normal' && (await asking()) === null && (await ev(`document.querySelectorAll('${Q}').length`)) === 0);
-await K.f();
-check('nothing queued and no draft: f asks nothing, sends nothing, types nothing', (await asking()) === null && (await sent()).length === 0 && (await box()) === '' && (await mode()) === 'normal');
+check('no keyboard modes; nothing queued: no heading, no Send now', (await ev('"mode" in document.body.dataset')) === false && (await ev(`document.querySelectorAll('${Q}').length`)) === 0 && (await head()) === null && (await nowBtn()) === null);
+await ev('document.activeElement?.blur()');
+await K.f(); await K.f();
+check('f, f with nothing focused just types in the box and sends nothing', (await box()) === 'ff' && (await focused()) === 'msg' && (await sent()).length === 0, JSON.stringify([await box(), await focused()]));
+await clear();
 
-await sendText(FIRST); await sendText(SECOND);
+await sendText(FIRST);
+check('one queued: "Claude reads this next" with Send now', await c.until(`document.querySelectorAll('${Q}').length === 1`) && (await head()) === 'Claude reads this next' && (await nowBtn()) === 'Send now', JSON.stringify([await head(), await nowBtn()]));
+await sendText(SECOND);
 await ev('document.activeElement?.blur()');
 check('two queued bands show', await c.until(`document.querySelectorAll('${Q}').length === 2`), String(await ev(`document.querySelectorAll('${Q}').length`)));
-
-await K.f();
-check('first f: the prompt in the message box', (await asking()) === PROMPT, await asking());
-const m = await marked();
-check('first f: both queued bands are marked', m.length === 2 && m[0] === FIRST && m[1] === SECOND, JSON.stringify(m));
-const look = await ev(`(() => { const e = document.querySelector('${Q}'), cs = getComputedStyle(e); return { bg: cs.backgroundColor, sh: cs.boxShadow, op: cs.opacity, anim: e.getAnimations().length }; })()`);
-const dark = theme === 'dark';
-check('the mark: selection tint and a 1px blue ring, no animation', look.bg === (dark ? 'rgb(31, 59, 92)' : 'rgb(221, 244, 255)') && (dark ? /rgb\(68, 147, 248\) 0px 0px 0px 1px inset/ : /rgb\(84, 174, 255\) 0px 0px 0px 1px inset/).test(look.sh) && look.anim === 0, JSON.stringify(look));
+check('two queued: "Claude reads these next", still one Send now', (await head()) === 'Claude reads these next' && (await ev(`document.querySelectorAll('#log [data-send-now]').length`)) === 1, await head());
+check('the heading sits first in the queue, above the bands', await ev(`document.querySelector('#log .qpin').firstElementChild.matches('.q-head')`));
 await shot(c, path.join(stateDir, `sendnow-asking-${theme}.png`));
 
+// a card waiting comes first: no Send now while it shows; its going brings it back
+const req = { id: 'req-sn1', kind: 'permission', toolName: 'Bash', toolUseId: 'toolu_nbuild', since: Date.now(), input: { command: 'npm run build' }, cwd: '/tmp/plumie-sendnow' };
+await ev(`__plumie.inject({ t: 'pending', sid: '${A}', request: ${JSON.stringify(req)} })`);
+check('a card waiting: the heading stays, Send now goes', await c.until(`!document.querySelector('${NOW}')`) && (await head()) === 'Claude reads these next', JSON.stringify([await head(), await nowBtn()]));
+await ev(`__plumie.inject({ t: 'pending', sid: '${A}', cleared: 'req-sn1' })`);
+check('the card gone: Send now is back', await c.until(`!!document.querySelector('${NOW}')`), JSON.stringify([await head(), await nowBtn()]));
+
+// typing keeps them queued
+await ev('document.activeElement?.blur()');
 await K.l();
-check('another key: the prompt and the marks go, nothing sent, the bands still wait at half strength', (await asking()) === null && (await marked()).length === 0 && (await sent()).length === 0
-  && (await ev(`[...document.querySelectorAll('${Q}')].every(e => getComputedStyle(e).opacity === '0.5')`)) && (await mode()) === 'normal' && (await box()) === '');
+check('a key: it types in the box, nothing sent, the bands still wait at half strength', (await sent()).length === 0 && (await box()) === 'l'
+  && (await ev(`[...document.querySelectorAll('${Q}')].every(e => getComputedStyle(e).opacity === '0.5')`)), JSON.stringify([await box(), (await sent()).length]));
+await clear();
 
-// one prompt at a time
-await K.f(); await K.esc();
-check('Esc under it only cancels it (2026-11-27), the marks go', (await asking()) === null && (await marked()).length === 0);
-await K.esc();
-check('a second Esc asks "Interrupt?"', /^Interrupt\?/.test(await asking() || ''));
-await K.f();
-check('f under "Interrupt?": this prompt replaces it', (await asking()) === PROMPT && (await marked()).length === 2);
-await K.b();
-check('b under it: "Send to background?" replaces it, nothing sent', /^Send to background\?/.test(await asking() || '') && (await marked()).length === 0 && (await sent()).length === 0);
-await K.j();
-
-// insert mode: f types
-await K.i(); await K.f();
-check('insert mode: f types', (await box()) === 'f' && (await asking()) === null);
-await ev(`(() => { const ta = document.getElementById('msg'); ta.value = ${JSON.stringify(DRAFT)}; ta.dispatchEvent(new Event('input')); })()`);
-await K.esc();
-check('back in normal mode with the draft in the box', (await mode()) === 'normal' && (await box()) === DRAFT);
-
-await K.f(); await K.f();
+// with a draft in the box, one click
+await ev(`(() => { const ta = document.getElementById('msg'); ta.focus(); ta.value = ${JSON.stringify(DRAFT)}; ta.dispatchEvent(new Event('input')); })()`);
+check('the draft in the box, the box focused', (await box()) === DRAFT && (await focused()) === 'msg');
+await clickOn(c, NOW);
 const s1 = await sent();
-check('f, f: one sendNow with the draft', s1.length === 1 && s1[0].sid === A && s1[0].draft?.text === DRAFT && Array.isArray(s1[0].draft.images) && /^[0-9a-f-]{36}$/.test(s1[0].draft.uuid || ''), JSON.stringify(s1));
-check('f, f: the prompt goes, the box empties', (await asking()) === null && (await marked()).length === 0 && (await box()) === '', JSON.stringify([await asking(), await marked(), await box()]));
+check('Send now: one sendNow with the draft', s1.length === 1 && s1[0].sid === A && s1[0].draft?.text === DRAFT && Array.isArray(s1[0].draft.images) && /^[0-9a-f-]{36}$/.test(s1[0].draft.uuid || ''), JSON.stringify(s1));
+check('Send now: the box empties and keeps the focus, nothing asked', (await box()) === '' && (await focused()) === 'msg' && !(await ev('!!document.querySelector(".composer.asking")')), JSON.stringify([await box(), await focused()]));
 const acked = await c.until(`__plumie.received('ack').some(a => a.id === ${JSON.stringify(s1[0]?.id ?? '')} && a.ok === true)`);
 check('the backend did it: acked, no toast', acked && (await ev(`__plumie.received('toast').length`)) === 0, JSON.stringify(await ev(`__plumie.received('ack', 'toast')`)));
 check('the queued messages land as your prompts', await c.until(`(s => [${JSON.stringify(FIRST)}, ${JSON.stringify(SECOND)}].every(t => s.items.some(i => i.k === 'you' && i.text === t)))(__plumie.cur())`));
@@ -119,10 +114,10 @@ await ev(`document.querySelector('.row[data-id="${C}"]').click()`); await ev('do
 await c.until(`__plumie.current() === '${C}' && !!__plumie.mounted() && __plumie.cur().state.driven === true && __plumie.cur().state.status === 'busy' && !!document.querySelector('#log .liveln.rule')`);
 await c.until(`(document.querySelector('#log')?.textContent || '').includes(${JSON.stringify(CUT)})`);
 await sendText(LATER); await ev('document.activeElement?.blur()');
-await c.until(`document.querySelectorAll('${Q}').length === 1`);
-await K.f(); await K.f();
+await c.until(`document.querySelectorAll('${Q}').length === 1 && !!document.querySelector('${NOW}')`);
+await clickOn(c, NOW);
 const s2 = await sent();
-check('interrupt route: f, f sends one sendNow, no draft', s2.length === 2 && s2[1].sid === C && !s2[1].draft, JSON.stringify(s2));
+check('interrupt route: Send now sends one sendNow, no draft', s2.length === 2 && s2[1].sid === C && !s2[1].draft, JSON.stringify(s2));
 check('interrupt route: the queued message lands as your prompt', await c.until(`__plumie.cur().items.some(i => i.k === 'you' && i.text === ${JSON.stringify(LATER)})`));
 check('interrupt route: the live line stays as a set-aside record', await c.until(`!!document.querySelector('#log .asideln')`));
 const aside = await ev(`(() => { const e = document.querySelector('#log .asideln'), st = e.querySelector('s'), all = [...document.querySelectorAll('#log > .log-inner > *')];
@@ -135,11 +130,11 @@ check('interrupt route: still (no animation) and greyed, not the live line\'s ru
 check('interrupt route: the cut reply greyed above it, your message below it', aside.reply !== null && aside.order[0] < aside.order[1] && aside.order[1] < aside.order[2], JSON.stringify(aside.order));
 await shot(c, path.join(stateDir, `sendnow-aside-${theme}.png`));
 
-// a session Plumie doesn't drive: f asks nothing
+// a session Plumie doesn't drive: no Send now anywhere, and f types
 await ev(`document.querySelector('.row[data-id="${B}"]').click()`); await ev('document.activeElement.blur()');
 await c.until(`__plumie.current() === '${B}' && __plumie.cur().state.driven === false`);
 await ev(`(() => { const ta = document.getElementById('msg'); if (ta) { ta.value = 'draft'; ta.dispatchEvent(new Event('input')); ta.blur(); } })()`);
 await K.f();
-check('not driven: f asks nothing and sends nothing', (await asking()) === null && (await sent()).length === 2);
+check('not driven: no Send now, f types, nothing sent', !(await ev(`!!document.querySelector('[data-send-now]')`)) && (await box()) === 'draftf' && (await sent()).length === 2, JSON.stringify([await box(), (await sent()).length]));
 await sleep(50);
 c.print(); c.close();

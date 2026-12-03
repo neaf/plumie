@@ -9,6 +9,8 @@ import { nowish } from "./state.js";
 import { esc, markAt, live, took } from "./format.js";
 import { ind } from "./marks.js";
 import { linkText } from "./md.js";
+import { act } from "./connection.js";
+import { toast } from "./toast.js";
 
 const TAIL = 3; // the lines a row shows
 
@@ -17,6 +19,19 @@ export function bgState(b) {
   if (b.status && b.status !== "running") return b.status === "completed" ? "done" : b.status;
   if (b.kind === "monitor" && b.timeout && !b.persistent && new Date(b.start).getTime() + b.timeout < nowish) return "timed out";
   return "running";
+}
+
+/* Stop (its shell view's row and its card in the panel): a run that can be stopped now, your `!` command, the
+   refresh, a detached process (SIGTERM, then SIGKILL, 2026-11-30), or Claude's background shell or monitor in a
+   session Plumie drives that no terminal holds. A subagent's leftover shell or monitor (ended, no process, the CLI
+   still lists it, 2026-12-01) stops too: the stop closes the CLI's bookkeeping. Claude's foreground step is the
+   turn, never stopped on its own. */
+export const canStop = (s, b) => Boolean(s && b) && !b.step && (bgState(b) === "running" || Boolean(b.leftover))
+  && Boolean(b.own || b.creds || b.detached || (s.state.driven && !s.state.detail?.terminal));
+export function stopRun(s, b) {
+  if (!canStop(s, b)) return;
+  act(b.own ? { t: "bangStop", sid: s.id, bg: b.toolUseId } : b.detached ? { t: "detachedStop", sid: s.id, bg: b.toolUseId } : b.creds ? { t: "credsCancel", sid: s.id } : { t: "stopTask", sid: s.id, bg: b.toolUseId },
+    { done: (ok, error) => { if (!ok && error) toast(error); } });
 }
 
 /* the sign for who started a run, before a card's or Past line's name: your `!` in bash pink, Plumie's lock,

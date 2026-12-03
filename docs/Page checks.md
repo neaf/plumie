@@ -129,7 +129,7 @@ Two `run.sh all` at once pass, but `tween` and `motion` sample animation frames,
 - Since 2026-11-27 a shell view's output is drawn by xterm.js (term.js), not as text in the DOM: read it with `__synopia.term().lines`, not `.bg-run .out`. Its DOM renderer puts each row in a `.xterm-rows` span with its colour as a computed style, which is how `bang` checks the palette.
 - A key to the program: focus it with `i` (`term().focused`), then `c.key()` or `Input.insertText`; it goes out as `termInput`, which `spy()`/`sent('termInput')` show. Ctrl-C is `c.key('c', { code: 'KeyC', vk: 67, ctrl: true })`. Enter goes as `"\r"`.
 - A resize: `Emulation.setDeviceMetricsOverride` shrinks the page; the terminal refits and the pty gets SIGWINCH (`bang` reads `stty size` from a WINCH trap). Clear the override after.
-- `bang` covers the terminal: a `read` prompt gets typed keys and Backspace, Esc to normal mode then Esc to the program as ESC (a raw one-byte read), Ctrl-C interrupts, resizing changes `stty size`, red drawn in the light and dark palettes (the theme switch). `creds` types into the refresh's terminal; `rail` reads Claude's shells and monitors there, and g/G on its scrollback.
+- `bang` covers the terminal: a `read` prompt gets typed keys and Backspace, Esc in the focused terminal reaches the program as ESC (a raw one-byte read; there are no keyboard modes), Ctrl-C interrupts, resizing changes `stty size`, red drawn in the light and dark palettes (the theme switch). `creds` types into the refresh's terminal; `rail` reads Claude's shells and monitors there, the wheel and "Show earlier output" on its scrollback.
 
 ### Memory over a long run
 

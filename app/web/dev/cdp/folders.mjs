@@ -1,15 +1,15 @@
 // New session and Open session in any folder (R3.3, R3.11-R3.14, R9.7), on a made-up fixture with the scripted SDK.
 // usage: node folders.mjs make <claude-dir>   writes the fixture and its state (run.sh does this first)
 //        node folders.mjs <url> <state-dir> <claude-dir>
-// Checks: n opens the folder list with the folder on screen selected; the rows on screen get one gone check, a gone
-// folder is dimmed and skipped; the matcher filters and marks; a typed path reads its folder once on Tab and typing
-// filters what that read gave; Enter starts there; a missing path offers the create row and Enter makes it; o opens
-// the Open list with its totals, searching all; a gone folder's session opens read-only with the gone line, and Enter
-// continues it in a folder as a fork; the / menu and the model picker use the matcher; with no open session the
-// folder list is the main area and stays. Writes folders-*.png.
+// Checks: New session opens the folder list with the folder on screen selected; the rows on screen get one gone check, a
+// gone folder is dimmed and skipped; the matcher filters and marks; a typed path reads its folder once on Tab and typing
+// filters what that read gave; Enter starts there; a missing path offers the create row and Enter makes it; Open
+// session opens the Open list with its totals, searching all; a gone folder's session opens read-only with the gone
+// line, and its button or Enter continues it in a folder as a fork; the Actions list uses the matcher; with no open
+// session the folder list is the main area and stays, a typed letter going to its filter. Writes folders-*.png.
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, keyTable, spySent, serverSend, shot as shotTo } from './helpers.mjs';
+import { records, keyTable, spySent, serverSend, clickOn, shot as shotTo } from './helpers.mjs';
 
 const ROOT = '/tmp/plumie-folders';
 const DEV = `${ROOT}/dev`;
@@ -69,9 +69,12 @@ const shot = (name) => shotTo(c, `${state}/folders-${name}.png`);
 const clear = (id) => ev(`(() => { const i = document.getElementById('${id}'); i.value = ''; i.dispatchEvent(new Event('input')); })()`);
 const rowsText = () => ev(`[...document.querySelectorAll('#fl-list .fl-it')].map(r => r.textContent.replace(/\\s+/g, ' ').trim())`);
 
-// ---------- n: the folder list, the folder on screen selected ----------
+// ---------- New session: the folder list, the folder on screen selected ----------
 await K.n();
-check('n opens the folder list, titled New session', await c.until(`__plumie.folderList().shown && __plumie.folderList().known >= 4 && document.getElementById('fl-title').textContent === 'New session'`));
+check('n with nothing focused types in the box, no folder list', (await ev(`document.getElementById('msg').value`)) === 'n' && (await ev('__plumie.focused()')) === 'msg' && !(await fl()).shown);
+await ev(`(() => { const t = document.getElementById('msg'); t.value = ''; t.dispatchEvent(new Event('input')); t.blur(); })()`);
+await clickOn(c, '#new');
+check('New session opens the folder list, titled New session', await c.until(`__plumie.folderList().shown && __plumie.folderList().known >= 4 && document.getElementById('fl-title').textContent === 'New session'`));
 let f = await fl();
 check('the folder of the session on screen is selected', f.rows[f.sel]?.path === `${DEV}/demo-app`, JSON.stringify(f));
 check('the known folders, newest first, home last', JSON.stringify(f.rows.map((r) => r.path)) === JSON.stringify([`${DEV}/demo-app`, `${DEV}/notes`, `${DEV}/demo-app.billing`, '~']), JSON.stringify(f.rows.map((r) => r.path)));
@@ -94,7 +97,7 @@ await K.esc();
 check('Esc closes it', !(await fl()).shown);
 
 // ---------- a path: Tab reads that one folder, typing filters what it gave ----------
-await K.n();
+await clickOn(c, '#new');
 await c.until(`__plumie.folderList().shown`);
 await type(`${DEV}/`);
 await K.tab();
@@ -106,11 +109,11 @@ check('typing filters that read, with no new one', await c.until(`__plumie.folde
 await shot('path');
 await K.enter();
 check('Enter sends newSession in that folder', await c.until(`__plumie.sent('newSession').length === 1`) && (await sent('newSession'))[0].cwd === `${DEV}/blog` && !(await sent('newSession'))[0].create, JSON.stringify(await sent('newSession')));
-check('the new session shows, in that folder, the box in insert mode', await c.until(`__plumie.cur()?.id.startsWith('new-') && __plumie.cur().cwd === '${DEV}/blog' && __plumie.mode() === 'insert'`), JSON.stringify(await ev('[__plumie.cur()?.cwd, __plumie.mode()]')));
+check('the new session shows, in that folder, the box focused', await c.until(`__plumie.cur()?.id.startsWith('new-') && __plumie.cur().cwd === '${DEV}/blog' && __plumie.focused() === 'msg'`), JSON.stringify(await ev('[__plumie.cur()?.cwd, __plumie.focused()]')));
 await K.esc();
 
 // ---------- a path that doesn't exist: the create row ----------
-await K.n();
+await clickOn(c, '#new');
 await c.until(`__plumie.folderList().shown`);
 await clear('fl-filter');
 await type(`${DEV}/new-app`);
@@ -122,9 +125,10 @@ await K.enter();
 check('Enter sends newSession with create, and the folder is made', await c.until(`__plumie.sent('newSession').some(m => m.create === true)`) && await c.until(`__plumie.cur()?.cwd === '${DEV}/new-app'`) && fs.statSync(`${DEV}/new-app`).isDirectory());
 await K.esc();
 
-// ---------- o: the Open list, its totals, searching all ----------
-await K.o();
-check('o opens the Open list with its totals', await c.until(`__plumie.openList().shown && __plumie.openList().totals?.total === 3`)
+// ---------- Open session: the Open list, its totals, searching all ----------
+await ev('document.activeElement.blur()');
+await clickOn(c, '#open');
+check('Open session opens the Open list with its totals', await c.until(`__plumie.openList().shown && __plumie.openList().totals?.total === 3`)
   && (await ev(`document.getElementById('ol-meta').textContent`)) === '3 past sessions in 3 folders, newest first.', await ev(`document.getElementById('ol-meta').textContent`));
 check('ages past 60 days read in months', await c.until(`[...document.querySelectorAll('#ol-list .ol-it .a')].some(a => a.textContent === '9 mo ago')`), JSON.stringify(await ev(`[...document.querySelectorAll('#ol-list .a')].map(a => a.textContent)`)));
 check('the gone folder\'s row says "Folder gone", its folder struck through', await c.until(`[...document.querySelectorAll('#ol-list .ol-it')].some(r => r.querySelector('.term')?.textContent === 'Folder gone' && r.querySelector('.f.gone'))`));
@@ -139,15 +143,22 @@ check('billing finds the gone folder\'s session', await c.until(`document.queryS
 await K.enter();
 check('opening the gone folder\'s session: read-only, the gone line instead of the field', await c.until(`__plumie.cur()?.id === '${BILL}' && __plumie.cur().gone === true && !!document.querySelector('.composer.gone')`)
   && (await ev(`getComputedStyle(document.getElementById('msg')).display`)) === 'none'
-  && (await ev(`document.querySelector('.gone-line').textContent`)) === 'This folder no longer exists. Enter picks a folder to continue in.'
-  && (await ev(`document.querySelector('.c-meta .gone')?.textContent`)) === 'folder gone');
+  && (await ev(`document.querySelector('.gone-line').textContent`)) === 'This folder no longer exists. Continue in a folder'
+  && (await ev(`document.querySelector('.c-meta .gone')?.textContent`)) === 'folder gone', await ev(`document.querySelector('.gone-line')?.textContent`));
+await ev('document.activeElement.blur()');
 await K.i();
-check('i does nothing there: still normal mode', (await ev('__plumie.mode()')) === 'normal');
+check('a letter does nothing there: no field takes it, no list opens', (await ev('__plumie.focused()')) !== 'msg' && !(await fl()).shown && (await ev(`document.getElementById('msg').value`)) === '', JSON.stringify(await ev('[__plumie.focused(), document.getElementById("msg").value]')));
 await shot('gone');
 
-// ---------- Enter: continue in a folder, as a fork ----------
+// ---------- its button or Enter: continue in a folder, as a fork ----------
+await clickOn(c, '.gone-line [data-gone]');
+check('the line\'s Continue in a folder button opens the folder list for it', await c.until(`__plumie.folderList().shown && __plumie.folderList().sid === '${BILL}'`)
+  && (await ev(`document.getElementById('fl-title').textContent`)) === 'Continue in a folder');
+await K.esc();
+check('Esc closes it, the session still read-only', !(await fl()).shown && (await ev('__plumie.cur().gone')) === true);
+await ev('document.activeElement.blur()');
 await K.enter();
-check('Enter opens "Continue in a folder", filtered on the repo name', await c.until(`__plumie.folderList().shown && __plumie.folderList().sid === '${BILL}' && __plumie.folderList().filter === 'demo-app'`)
+check('Enter with nothing focused opens "Continue in a folder", filtered on the repo name', await c.until(`__plumie.folderList().shown && __plumie.folderList().sid === '${BILL}' && __plumie.folderList().filter === 'demo-app'`)
   && (await ev(`document.getElementById('fl-title').textContent`)) === 'Continue in a folder');
 await c.until(`__plumie.folderList().rows.some(r => r.gone)`);
 f = await fl();
@@ -160,16 +171,16 @@ check('the fork takes its place: a new id, the new folder, not gone', await c.un
 check('the transcript keeps its history and marks the move', await c.until(`[...document.querySelectorAll('#log .retitle.moved')].some(e => e.textContent === 'Continued in ${DEV}/demo-app') && document.querySelector('#log').textContent.includes('three steps now')`));
 await shot('continued');
 
-// ---------- the / menu and the model picker use the matcher ----------
-await K.i();
-await type('/cmp');
-check('the / menu matches fuzzily, marked', await c.until(`(() => { const it = document.querySelector('#slash:not([hidden]) .it'); return !!it && it.querySelector('.n').textContent.startsWith('/compact'); })()`)
+// ---------- the Actions list uses the matcher; the model picker lists every model ----------
+await clickOn(c, '.dock .c-row [data-box="actions"]');
+await c.until(`__plumie.focused() === 'act-q'`);
+await type('cmp');
+check('the Actions list matches fuzzily, marked', await c.until(`(() => { const it = document.querySelector('#slash:not([hidden]) .it'); return !!it && it.querySelector('.n').textContent.startsWith('compact'); })()`)
   && (await ev(`[...document.querySelector('#slash .it').querySelectorAll('b.m')].map(b => b.textContent).join('')`)) === 'cmp', await ev(`document.getElementById('slash').textContent`));
-await ev(`(() => { const t = document.getElementById('msg'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
-await ev(`document.getElementById('model-label').click()`);
+await K.esc();
+await clickOn(c, '#model-label');
 await c.until(`!document.getElementById('slash').hidden`);
-await type('lrg');
-check('the model picker filters by what follows /model', await c.until(`document.querySelectorAll('#slash .it').length === 1 && document.querySelector('#slash .it .n').textContent.includes('Fixture Large')`), await ev(`document.getElementById('slash').textContent`));
+check('the model picker lists every model', await c.until(`document.querySelectorAll('#slash .it').length === 3 && document.querySelector('#slash').textContent.includes('Fixture Large')`), await ev(`document.getElementById('slash').textContent`));
 await K.esc(); await K.esc();
 
 // ---------- no open session: the folder list is the main area ----------
@@ -179,7 +190,10 @@ check('with no open session the folder list shows, fixed', await c.until(`__plum
 await K.esc();
 check('Esc leaves its filter; the list stays', (await fl()).shown && (await ev(`document.activeElement?.id !== 'fl-filter'`)));
 await K.n();
-check('n goes back into it', await c.until(`document.activeElement?.id === 'fl-filter'`));
+check('a typed letter goes back into its filter and types there', await c.until(`document.activeElement?.id === 'fl-filter'`) && (await ev(`document.getElementById('fl-filter').value`)) === 'n', await ev(`document.getElementById('fl-filter').value`));
+await clear('fl-filter'); await ev('document.activeElement.blur()');
+await clickOn(c, '#new');
+check('New session goes back into it too', await c.until(`document.activeElement?.id === 'fl-filter'`) && (await fl()).shown);
 await shot('none');
 await sleep(50);
 c.print(); c.close();

@@ -5,15 +5,17 @@
 // exit seconds after it: nothing of it ever shows. A fourth, `sleep 1` in the foreground, ends within its call and never
 // shows. Each `nohup` job shows once, 30 s after its call (the minimum life), as a card in the Main conversation tree
 // named by its call's description, with "detached" and a moving mark, and a sidebar sub-line; the file one's view is a
-// read-only terminal with the file's lines, growing; the /dev/null one's says so. x, x asks "Stop this process?" and
-// stops it: it moves to Past as "detached, stopped", alone there. After a backend restart (run.sh, phase after-restart)
-// the other is found again with the same id, and is stopped there. The check kills what it started, whatever happened.
+// read-only terminal with the file's lines, growing; the /dev/null one's says so. Each card has a Stop (P3.9). In the
+// file one's view x, x only types (it stops nothing) and the row under it has one Stop, "Stop this process", which
+// stops it at once with no question: it moves to Past as "detached, stopped", alone there, its Stop gone. After a
+// backend restart (run.sh, phase after-restart) the other is found again with the same id, with its card's Stop, and
+// that Stop stops it without opening it. The check kills what it started, whatever happened.
 // usage: node detached.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node detached.mjs <url> <state-dir> <claude-dir> [after-restart]; writes detached-*.png
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { records, writeScript, keyTable, shot as shotTo } from './helpers.mjs';
+import { records, writeScript, keyTable, shot as shotTo, clickOn, boxButtons } from './helpers.mjs';
 
 const S = 'd7d7d7d7-0000-4000-8000-0000000000d1';
 const CWD = '/tmp/plumie-detached';
@@ -107,6 +109,9 @@ async function before() {
     cs.length === 2 && cs.every((x) => /^detached, started \d/.test(x.m) && /\d/.test(x.d) && x.moving) && cs.some((x) => x.n.includes(M_NAME)) && cs.some((x) => x.n.includes(Q_NAME)), JSON.stringify(cs));
   check('the Main conversation card counts them as running in the background', await ev(`document.querySelector('.rail .main-row .m').textContent === '2 running in the background'`));
   check('the sidebar row has a sub-line each, marked as detached', await ev(`document.querySelectorAll('.row[data-id="${S}"] .r-agent[title="Detached process"]').length`) === 2);
+  const stops = () => ev(`[...document.querySelectorAll('.rail .now .kid button.kstop[data-stop-bg^="detached:"]')].map(b => b.dataset.stopBg + ':' + b.textContent + ':' + !!b.closest('.kid').querySelector(':scope > .card.has-stop')).sort()`);
+  check('each card has its Stop, always drawn, the card marked has-stop', JSON.stringify(await stops()) === JSON.stringify([m.id, q.id].map((id) => `${id}:Stop:true`).sort())
+    && (await ev(`[...document.querySelectorAll('.rail .now button.kstop')].every(b => getComputedStyle(b).display !== 'none' && getComputedStyle(b).visibility !== 'hidden')`)), JSON.stringify(await stops()));
   await shot('detached-tree.png');
 
   // the file one's view: a read-only terminal with the file's lines, growing while it runs
@@ -120,17 +125,24 @@ async function before() {
   check('the header says what it is and where its output goes', await ev(`/Detached process, started/.test(document.querySelector('.c-now').textContent) && /isn't told when it ends/.test(document.querySelector('.c-meta').textContent) && /detached-measure\\.log/.test(document.querySelector('.c-meta').textContent)`));
   await shot('detached-view.png');
 
-  // x, x stops it
-  await k.x();
-  check('x in its view asks "Stop this process?"', await c.until(`/^Stop this process\\?/.test(document.querySelector('.composer.asking .int-ask')?.textContent || '')`, 2000), await ev(`document.querySelector('.int-ask')?.textContent || ''`));
-  await k.x();
-  check('x again stops it: it ends', await c.until(`(__plumie.cur().detached || []).find(r => r.id === '${m.id}')?.end > 0`, 10000));
+  // x, x only types: nothing asked, nothing stopped
+  await ev('document.activeElement?.blur()');
+  await k.x(); await k.x();
+  await new Promise((r) => setTimeout(r, 300));
+  check('x, x in its view asks nothing and stops nothing', !(await ev(`!!document.querySelector('.composer.asking')`)) && !((await runs()).find((r) => r.id === m.id)?.end > 0) && alive(m.pid));
+  // the row under the view: one Stop, which stops it at once
+  check('its view\'s row: Stop alone, "Stop this process"', (await boxButtons(c)) === 'stop' && (await ev(`document.querySelector('.dock .c-row [data-box="stop"]').title`)) === 'Stop this process',
+    JSON.stringify([await boxButtons(c), await ev(`document.querySelector('.dock .c-row [data-box="stop"]')?.title`)]));
+  await clickOn(c, '.dock .c-row [data-box="stop"]');
+  check('Stop: no question, it ends', !(await ev(`!!document.querySelector('.composer.asking')`)) && await c.until(`(__plumie.cur().detached || []).find(r => r.id === '${m.id}')?.end > 0`, 10000));
   check('the process is gone', !alive(m.pid));
+  check('stopped, the row has no Stop left', await c.until(`!document.querySelector('.dock .c-row [data-box="stop"]:not([hidden])')`, 3000), await boxButtons(c));
   check('the view says it stopped', await c.until(`/^Stopped after/.test(document.querySelector('#log .bg-end')?.textContent || '')`, 3000), await ev(`document.querySelector('#log .bg-end')?.textContent || ''`));
   await ev(`document.querySelector('[data-back]').click()`);
   check('it moved to Past as "detached, stopped"', await c.until(`[...document.querySelectorAll('.rail .past .pr[data-bg="${m.id}"]')].some(x => /detached, stopped/.test(x.textContent))`, 5000));
   check('Past holds no other detached run: the test run\'s helpers never reach it', await ev(`document.querySelectorAll('.rail .past .pr[data-bg^="detached:"]').length`) === 1);
   check('the other one still runs, alone in the tree', await c.until(`document.querySelectorAll('.rail .now .card[data-bg^="detached:"]').length === 1`, 5000));
+  check('Past has no Stop; the one still running keeps its own', await ev(`!document.querySelector('.rail .past button.kstop') && document.querySelectorAll('.rail .now button.kstop[data-stop-bg^="detached:"]').length === 1 && !!document.querySelector('.rail .now button.kstop[data-stop-bg="${q.id}"]')`));
 
   // the /dev/null one's view says so
   await ev(`document.querySelector('.rail .card[data-bg="${q.id}"]').click()`);
@@ -144,11 +156,12 @@ async function after() {
   const qid = fs.readFileSync(qf, 'utf8');
   check('after a backend restart the running one is found again, with the same id', await c.until(`(__plumie.cur().detached || []).some(r => r.id === '${qid}' && r.end === null)`, 15000), JSON.stringify(await runs()));
   check('and its card is back in the tree', await c.until(`!!document.querySelector('.rail .now .card[data-bg="${qid}"]')`, 3000));
-  await ev(`document.querySelector('.rail .card[data-bg="${qid}"]').click()`);
-  await c.until(`__plumie.view() === '${qid}'`, 3000);
-  await k.x();
-  await c.until(`/^Stop this process\\?/.test(document.querySelector('.composer.asking .int-ask')?.textContent || '')`, 2000);
-  await k.x();
-  check('stopped there: it ends', await c.until(`(__plumie.cur().detached || []).find(r => r.id === '${qid}')?.end > 0`, 10000));
+  // its card's Stop, from Main conversation: it stops without opening the view
+  const STOP = `.rail .now button.kstop[data-stop-bg="${qid}"]`;
+  check('its card has its Stop again', await c.until(`!!document.querySelector('${STOP}') && !!document.querySelector('${STOP}').closest('.kid').querySelector(':scope > .card.has-stop')`, 3000));
+  await clickOn(c, STOP);
+  check('the card\'s Stop stops it there: it ends', await c.until(`(__plumie.cur().detached || []).find(r => r.id === '${qid}')?.end > 0`, 10000));
+  check('no question, and its view did not open', !(await ev(`!!document.querySelector('.composer.asking')`)) && (await ev('__plumie.view()')) === null, await ev('__plumie.view()'));
   check('the process is gone', !alive(Number(qid.split(':')[1])));
+  check('its card left the tree with its Stop', await c.until(`!document.querySelector('${STOP}')`, 5000));
 }

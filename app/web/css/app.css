@@ -175,9 +175,6 @@ details.step > summary::-webkit-details-marker { display: none; }
    text. When Claude takes one, only the mark and the ink change; nothing changes size */
 .prompt.qc > .md { color: var(--ink-3); }
 .prompt.qc { opacity: .5; } /* not taken yet: the whole band, its fill, edge and clock, at half strength (2026-11-25) */
-/* under "Send all now?" (f, R9.8) the bands that will go carry b, b's mark: the selection tint and a 1px blue ring,
-   inside the band since it runs edge to edge, at full strength while asked */
-.log.now-asking .prompt.qc { opacity: 1; background: #DDF4FF; box-shadow: inset 0 0 0 1px #54AEFF; }
 /* the queued clock sits where the ❯ would: centred on its cell and on its ink, --dot-lift above the line's middle (below) */
 .prompt > .g { position: relative; }
 .prompt > .g > .ind { position: absolute; font-size: 10px; left: calc(.6ch - .5em); top: calc(var(--log-font) * var(--log-lh) / 2 - var(--dot-lift) - .5em); }
@@ -186,8 +183,12 @@ details.step > summary::-webkit-details-marker { display: none; }
    log's bottom padding moves into the block */
 .log { container-type: size; }
 .log:has(> .log-inner > .qpin), .thread:has(.dock-inner > :not(.composer)) > .log { padding-bottom: 0; }
-.qpin { display: flow-root; margin: -7.5px -16px 0; padding: 7.5px 16px 12.5px; }
-.qpin > .prompt:first-child { margin-top: 0; }
+.qpin { display: flow-root; margin: -7.5px -16px 0; padding: 7.5px 16px 12.5px; position: relative; }
+.qpin > .prompt:first-child, .qpin > .q-head + .prompt { margin-top: 0; }
+/* its heading with Send now (P3.5) takes no height: it sits over the first band's right end, which keeps clear of
+   it, so when the last message lands and the heading goes with it nothing else moves */
+.qpin > .q-head { position: absolute; top: 7.5px; right: 16px; z-index: 1; padding: 0; }
+.qpin > .q-head + .prompt { padding-right: 30ch; }
 /* "New since 2:14 PM" (R5.12d, prototype/unread-storyboard.html C): a 1px line in the gap above the first item you
    hadn't seen; it takes no space. In a shell's or monitor's output, a zero-height block between two lines. */
 .log-inner > .new-at { position: relative; }
@@ -220,7 +221,7 @@ details.step > summary::-webkit-details-marker { display: none; }
 /* the box's place while a run takes keys: the terminal's mode, in the message box's style (R9.2) */
 .composer.term-mode { cursor: pointer; }
 .tm-say { grid-column: 2; grid-row: 1; margin: 0; min-height: 3lh; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--ink-2); }
-body[data-mode="normal"] .tm-i, body[data-mode="insert"] .tm-n, .composer.asking .tm-say { display: none; }
+.composer.asking .tm-say { display: none; }
 /* ---------- a run (runs.js, R5.13, R7.1, 2026-11-26; prototype/shell-storyboard.html): one row for a shell command you
    or Plumie started (Claude's are steps, R5.6). The whole row is the link to its shell view; hover shades it as a
    Past line shades. */
@@ -256,12 +257,13 @@ body[data-mode="normal"] .tm-i, body[data-mode="insert"] .tm-n, .composer.asking
 .md code { color: var(--link); }
 .md pre { margin: 0 0 .85em; padding: 5.5px 9px; background: var(--sub); border: 1px solid var(--line-2); border-radius: 5.5px; white-space: pre-wrap; }
 .md pre code { color: var(--ink); }
-/* a reply's code block: its copy button over the top right corner (R5.10, 2026-12-01), shown on hover, on focus and
-   while it shows the check; it takes no room, so the text never moves. The check is still: no motion, a new shape. */
+/* a reply's code block: its copy button in the top right corner (R5.10, 2026-12-01), always drawn (Plumie P3.7: no
+   control shows only on hover), in a margin the text keeps clear of, so nothing moves. The check is still: no
+   motion, a new shape. */
 .md pre { position: relative; }
+.md pre:has(> .copy) { padding-right: 30px; }
 .md pre > .copy { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; padding: 0; display: grid; place-items: center;
-  background: var(--sub); border: 1px solid var(--line); border-radius: 4px; color: var(--ink-3); cursor: pointer; opacity: 0; }
-.md pre:hover > .copy, .md pre > .copy:focus-visible, .md pre > .copy.done { opacity: 1; }
+  background: var(--sub); border: 1px solid var(--line); border-radius: 4px; color: var(--ink-3); cursor: pointer; }
 .md pre > .copy:hover { color: var(--ink); border-color: var(--faint); }
 .md pre > .copy:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 .md pre > .copy svg { width: 12px; height: 12px; display: block; }
@@ -333,8 +335,9 @@ body[data-mode="normal"] .tm-i, body[data-mode="insert"] .tm-n, .composer.asking
 .dock { flex: none; padding: 0; overflow: visible; }
 .dock-inner { max-width: none; }
 .dock-inner > :not(.composer) { border-top: 1px solid var(--line-2); margin-bottom: 23.5px; } /* then the gap the log's end has, then the box's line */
-/* a subagent, shell or monitor view has no message box (R5.12): the panel ends with the log; the row shows only while a key's prompt asks */
-.dock.nobox:not(:has(.composer.asking)) { display: none; }
+/* a subagent, shell or monitor view has no message box (R5.12): the panel ends with the log; the row shows only
+   while it has a button (a Stop) or the box's question asks */
+.dock.nobox:not(:has(.composer.asking, .composer.has-acts)) { display: none; }
 .status { display: flex; align-items: baseline; gap: 1ch; padding: 6.5px 12.5px; border-bottom: 1px solid var(--line-2); background: var(--sub); }
 .status b { font-weight: 700; }
 .status[data-state="red"] b { color: var(--red); }
@@ -362,9 +365,8 @@ button.thumb:hover img { border-color: var(--faint); }
 button.thumb:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 .thumb.gone { border-color: var(--line-2); color: var(--faint); font: 400 10.5px/1.2 var(--sans); display: grid; place-items: center; text-align: center; overflow: hidden; min-width: 7ch; }
 .thumb-wrap { margin: 0; position: relative; }
-.thumb-wrap .unattach { position: absolute; top: -5.5px; right: -5.5px; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--panel); background: var(--ink-2); color: #fff; font-size: 9px; line-height: 14px; padding: 0; text-align: center; opacity: 0; cursor: pointer; }
-.thumb-wrap:hover .unattach, .thumb-wrap .unattach:focus-visible { opacity: 1; }
-.thumb-wrap .unattach:hover { background: var(--ink); }
+/* a pasted image's Remove: a word under it, always drawn, never a hover cross (Plumie P3.2) */
+.thumb-wrap .unattach { display: block; margin: 2px 0 0; font-family: var(--sans); cursor: pointer; }
 /* a pasted image whose [Image #N] tag was deleted from the text: kept in the row, dimmed with a dashed line, not sent (R5.13) */
 .thumb-wrap.untagged .thumb { opacity: .45; }
 .thumb-wrap.untagged .thumb img { border: 1px dashed var(--ink-3); }
@@ -395,34 +397,35 @@ button.thumb:focus-visible { outline: 2px solid var(--link); outline-offset: 1px
 .slash .it .d { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slash .it[aria-selected="true"] { background: #DDF4FF; }
 .slash .it[aria-selected="true"] .n { color: var(--link); }
-.slash .head { color: var(--ink-3); padding: 2px 10px 3.5px; }
+/* its head: the Actions list's find field (P3.14) or the model picker's title, then Close */
+.slash .head { display: flex; align-items: center; gap: 1ch; color: var(--ink-3); padding: 0 6px 3.5px 10px; margin-bottom: 3.5px; border-bottom: 1px solid var(--line-2); }
+.slash .head .title { flex: 1; }
+.slash .head input { flex: 1; min-width: 0; background: none; border: 0; outline: none; padding: 2px 0; font: inherit; color: var(--ink); }
+.slash .head .btn { font-family: var(--sans); padding: 1px 8px; font-size: 11.5px; }
+.slash .empty { color: var(--ink-3); padding: 2px 10px; }
 /* the model picker's effort row: the levels of the selected model, under its description; the chosen one boxed */
 .slash .eff { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1ch; padding: 1px 0 3px; color: var(--ink-3); }
 .slash .eff-l { margin-right: 1ch; }
 .slash .eff-o { padding: 0 .6ch; border: 1px solid transparent; border-radius: 4px; color: var(--ink-2); }
 .slash .eff-o[aria-checked="true"] { border-color: var(--link); color: var(--link); }
-/* "Interrupt?": the message box asks before Esc, Esc stops the turn; what you typed stays underneath */
+/* "Close this chat?": the message box asks before Close chat stops work; what you typed stays underneath */
 .int-ask { display: none; margin: 0; grid-column: 2; grid-row: 1; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--ink-2); }
-/* in ink, not red: red is kept for needs you (and the failed square), and interrupting is neither */
+/* in ink, not red: red is kept for needs you (and the failed square), and closing is neither */
 .int-ask b { color: var(--ink); font-weight: 700; }
 .composer.asking .int-ask { display: block; align-self: start; } /* on the first line beside ❯, not centred in the three-line box */
 .composer.asking textarea, .composer.asking .attach { visibility: hidden; }
-body[data-mode] .composer.asking > .g { color: var(--ink); }
+.composer.asking > .g { color: var(--ink); }
 /* a terminal holds the session (R3.2): one quiet line where your message would go, gone once you type; under a
    message that takes it back, the take-over's state */
 .term-line, .term-wait { display: none; margin: 0; grid-column: 2; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--ink-3); }
 .term-line { grid-row: 1; align-self: start; pointer-events: none; } /* on the first line, over the empty field */
 .term-wait { grid-row: 3; margin-top: 3.5px; }
 .composer.held:has(textarea:placeholder-shown):not(.asking) .term-line { display: block; }
-.composer.held textarea::placeholder, body[data-mode] .composer.held textarea::placeholder { color: transparent; }
+.composer.held textarea::placeholder { color: transparent; }
 .composer.taking:not(.asking) .term-wait { display: block; }
 .ol-it .n { display: flex; gap: 2ch; }
 .ol-it .n .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ol-it .n .term { flex: none; color: var(--ink-3); }
-/* "Send to background?": the steps b, b would send are marked like a selected row, a 1px blue ring on the
-   selection tint, drawn outside the line (box-shadow) so nothing moves; their own running marks stay as they are */
-.log.bg-asking [data-fg] { background: #DDF4FF; box-shadow: 0 0 0 3px #DDF4FF, 0 0 0 4px #54AEFF; border-radius: 2px; }
-.log.bg-asking .wgrid [data-fg] { box-shadow: 0 0 0 2px #DDF4FF, 0 0 0 3px #54AEFF; }
 /* a block a jump landed on (the "To review" card goes to its report, R7.1): the same mark, held, then faded out
    (transcript.js markJump); a highlight, not a running mark */
 .log .jump-mark { background: #DDF4FF; box-shadow: 0 0 0 3px #DDF4FF, 0 0 0 4px #54AEFF; border-radius: 2px; }
@@ -475,11 +478,10 @@ body[data-mode] .composer.asking > .g { color: var(--ink); }
 .mcp-it.st-needs-auth .st, .mcp-it.st-failed .st { color: var(--red); }
 .mcp-it.st-disabled .st, .mcp-it.st-disabled .n, .mcp-it .f { color: var(--ink-3); }
 .mcp-it.st-busy .st { color: var(--ink); }
+/* each server's actions: buttons on every row, always drawn (Plumie: no control shows only on hover) */
 .mcp-it .acts { display: flex; gap: 0 1ch; justify-content: flex-end; color: var(--ink-3); }
-.mcp-it .act { padding: 0 .6ch; border: 1px solid transparent; border-radius: 4px; }
+.mcp-it .act { font: inherit; padding: 0 .8ch; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; color: var(--ink-2); cursor: pointer; }
 .mcp-it .act:hover { color: var(--link); }
-.mcp-it:not([aria-selected="true"]) .acts { visibility: hidden; }
-.mcp-it:hover .acts { visibility: visible; }
 .mcp-it[aria-selected="true"] { background: #DDF4FF; }
 .mcp-it[aria-selected="true"] .n { color: var(--link); }
 .mcp-it[aria-selected="true"] .act { color: var(--ink-2); }
@@ -487,8 +489,8 @@ body[data-mode] .composer.asking > .g { color: var(--ink); }
 .mcp-it:hover:not([aria-selected="true"]) { background: var(--sub); }
 .mcp-err { color: var(--red); }
 /* its folder is gone (R3.11): one line instead of the field */
-.gone-line { display: none; margin: 0; grid-column: 2; grid-row: 1; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--ink-3); cursor: pointer; }
-.gone-line b { color: var(--ink); font-weight: 400; }
+.gone-line { display: none; margin: 0; grid-column: 2; grid-row: 1; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--ink-3); }
+.gone-line .btn { margin-left: 1ch; font-family: var(--sans); padding: 2px 9px; font-size: 11.5px; }
 .composer.gone .gone-line { display: block; }
 .composer.gone textarea, .composer.gone .attach { display: none; }
 .c-meta .gone { color: var(--ink-2); }
@@ -572,7 +574,7 @@ body[data-mode] .composer.asking > .g { color: var(--ink); }
 
 .status[data-state="red"] { background: #FFEBE9; border-bottom-color: #FFCECB; }
 
-.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 
 /* drag and drop in the sidebar */
 .row { position: relative; }
@@ -739,8 +741,6 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .log-inner > .liveln.rule > :not(.g) { position: relative; }
 /* the break is the words' own box (summary, .lh), as wide as they are and never wider than the column: one line (.oneln) */
 .log-inner > .liveln.rule summary, .log-inner > .liveln.rule > div > .lh { display: block; width: fit-content; max-width: 100%; box-sizing: border-box; background: var(--rule-bg); padding-right: 1ch; }
-.log.bg-asking .liveln.rule[data-fg] { --rule-bg: #DDF4FF; }
-
 .log { overflow-x: hidden; }
 
 /* marks in the transcript gutter sit where the ● glyph sits: centred on the first character cell and on the ●'s ink,
@@ -861,18 +861,60 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .main-row[aria-current="true"] { border-color: var(--ink); }
 .main-row:hover { filter: brightness(.98); }
 
-/* modes */
+/* the box's grid */
 .composer { grid-template-columns: 2ch minmax(0, 1fr); }
 .composer > textarea { grid-column: 2; grid-row: 1; }
 .composer > .g { grid-column: 1; grid-row: 1; align-self: start; } /* on the first line, as in the CLI */
 .composer > .slash { grid-column: 1 / -1; }
-/* the mode (R9.2), one indicator: in normal mode the box's text and ❯ at half strength, its line at full; a card
-   above it, or a line you must read (Interrupt?, Send to background?, Close this session?, a gone folder, a
-   take-over's state), keeps it at full strength. In insert mode the box is the band your message becomes: the
-   band's fill and blue left edge (bash mode's pink), in the place it will land */
-body[data-mode="normal"] .dock:not(:has(.dock-inner > :not(.composer), .composer.asking, .composer.gone, .composer.taking)) .composer > :not(.slash) { opacity: .5; }
-body[data-mode="insert"] .dock .composer { background: var(--band); border-left-color: var(--link); }
-body[data-mode="insert"] .dock .composer.bash { border-left-color: var(--bash); }
+/* the message box (composer.js): a picked action above the text, then the text beside ❯, the pasted images, the
+   take-over's state, and the row of buttons last (Plumie P3.1) */
+.composer.msgbox > .picked { grid-column: 2; grid-row: 1; }
+.composer.msgbox > .g, .composer.msgbox > textarea, .composer.msgbox > .int-ask, .composer.msgbox > .term-line, .composer.msgbox > .gone-line { grid-row: 2; }
+.composer.msgbox > .attach { grid-row: 3; }
+.composer.msgbox > .term-wait { grid-row: 4; }
+.composer.msgbox > .c-row { grid-row: 5; }
+/* no keyboard modes: the box always takes typing, at full strength; while it has the focus it is the band your
+   message becomes, the band's fill and blue left edge (bash mode's pink), in the place it will land. A run's `!`
+   band has the same while its terminal has the keys. */
+.dock .composer.msgbox:focus-within { background: var(--band); border-left-color: var(--link); }
+.dock .composer.msgbox.bash:focus-within, .thread:has(#term-in:focus) .dock .composer.term-mode { background: var(--band); border-left-color: var(--bash); }
+
+/* ---------- the box's row of buttons (Plumie P3.1, P3.3): Actions on the left; Send to background, Stop and Send
+   on the right. Words on buttons, drawn with the pointer anywhere; Send green only when there is something to send */
+.composer > .c-row { grid-column: 2; display: flex; gap: 5.5px; align-items: center; margin-top: 5.5px; font-family: var(--sans); cursor: default; }
+.composer > .c-row .grow { flex: 1; }
+.composer > .c-row .btn[hidden] { display: none; }
+.composer > .c-row .btn.primary:disabled { background: var(--panel); border-color: var(--line); color: var(--ink-2); }
+.composer.noinput > .c-row { margin-top: 0; }
+.composer.asking > .c-row, .composer.asking > .picked { visibility: hidden; }
+.composer.gone > .c-row, .composer.gone > .picked { display: none; }
+/* a view with no box shows its row when it has a button (a run's Stop) */
+.dock.nobox:has(.composer.has-acts) { display: block; }
+/* a picked action: a piece above your words, with Remove (P3.14), raised like a button by its hard edges */
+.picked:empty { display: none; }
+.picked { margin: 0 0 5.5px; font-family: var(--sans); }
+.chip { display: inline-flex; align-items: baseline; gap: 6px; border: 1px solid var(--line); border-radius: 5.5px; background: var(--raise, var(--panel)); box-shadow: var(--bevel, none); padding: 2.5px 8px; font-size: 11.5px; color: var(--ink); }
+.chip .k { color: var(--ink-3); }
+.chip b { font-family: var(--mono); font-weight: 400; font-size: 12px; color: var(--link); }
+/* the box's one question (Close chat that would stop work): Close and Cancel after its words */
+.int-ask .ask-acts { display: inline-flex; gap: 5.5px; margin-left: 1ch; font-family: var(--sans); vertical-align: baseline; }
+/* the waiting messages' heading with Send now (P3.5) */
+.q-head { display: flex; align-items: center; gap: 10px; padding: 0 0 4px 2ch; font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+.q-head .btn { padding: 2px 9px; font-size: 11.5px; }
+/* Stop on a run's card in the panel: over the card's right end, beside its time, which moves left to make room */
+.kid > .kstop { position: absolute; right: 16px; top: calc(5.5px + 22.5px); transform: translateY(-50%); padding: 2px 8px; font-size: 11px; }
+.kid > .card.has-stop { padding-right: 66px; }
+/* the find bars' Previous, Next and Close (P3.10) and the image viewer's buttons */
+.pv-btns, .v-btns { display: inline-flex; gap: 2px; align-items: center; font-family: var(--sans); }
+.pv-btns .btn, .v-btns .btn { padding: 2px 8px; font-size: 11.5px; }
+.viewer .v-btns { flex: none; }
+/* a question's "Add a note" under its options (P4.3) */
+.qa-notes { padding: 3px 0 0 4.5ch; font-family: var(--sans); font-size: 11.5px; }
+.qa-notes .qnote { display: inline; margin: 0 1ch 0 0; }
+.nd-foot .btn + .btn { margin-left: 0; }
+/* the MCP panel's Close, at the head's right */
+.mcp-head { position: relative; }
+.mcp-head .mcp-close { position: absolute; top: 9px; right: 9px; }
 
 /* ---------- Claude's questions card ---------- */
 :root { --sel: #DDF4FF; }
@@ -1109,7 +1151,7 @@ body { background: none; image-rendering: auto; }
 /* ---------- pill buttons ---------- */
 .btn { border-radius: 999px; padding: 4.5px 13px; box-shadow: var(--pill-shadow); }
 .btn.quiet { box-shadow: none; }
-.btn:disabled { box-shadow: none; }
+.btn:disabled, .btn[aria-disabled="true"] { box-shadow: none; }
 .rv-done { padding: 3px 10px; }
 /* on the frame: a pale slate pill; Open session stays quiet beside it */
 .side-foot .btn { background: #E8EEF5; border-color: #E8EEF5; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(16, 28, 44, .14), 0 1px 0 rgba(6, 12, 20, .45); }

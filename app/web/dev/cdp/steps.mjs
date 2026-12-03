@@ -16,16 +16,17 @@
 // its expanded step. The gutter marks (2026-11-26): a dot and a spinner alike, the default cursor, not selectable, not
 // copied, a click doing nothing, and on hover a small tip with the row's time ("20 Nov, …" for an earlier day). A running foreground Bash
 // of a driven session (the SDK's tool_progress: 42 s): its own line is a step, folded, that expands in place to its
-// command, the moving shell mark and "Running, 42s" ticking, and "Output shows when it finishes · b, b sends it to the
-// background to watch it" (2026-11-27); no card in the panel; the live line names it and
-// opens its shell view ("Shell in Claude's turn", how to see more), from which K and J go back (it has no card); its
+// command, the moving shell mark and "Running, 42s" ticking, and "Output shows when it finishes" (the Send to background
+// hint only for a foreground step, which this one isn't) (2026-11-27, P3); no card in the panel; the live line names it and opens its shell
+// view ("Shell in Claude's turn", how to see more), from which its crumb goes back (it has no card and no panel,
+// and K and J switch nothing); its
 // result lands in the open shell view, and the open step turns into the finished view. A session Plumie doesn't drive:
 // the command and "Running", no note. A folded step line has the same height, pitch and colour for "1 Bash command",
 // "2 Bash commands" and "57 Bash commands, …, 2 failed 1 running", in light and dark (2026-11-27). Writes steps.png and steps-running.png (and, with PLUMIE_SHOTS,
 // fold-bash-<theme>.png, bg-card-<theme>.png, crumb-<theme>.png, step-<theme>.png, one-line-<width>-<theme>.png and mark-time-<theme>.png there).
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, fresh, shot, running, outPanel, elsewhere } from './helpers.mjs';
+import { records, fresh, shot, running, outPanel, elsewhere, clickOn } from './helpers.mjs';
 import { connect, sleep } from './cdp.mjs';
 
 const S = 'b7b7b7b7-0000-4000-8000-0000000000c1'; // driven, its Bash runs
@@ -238,10 +239,12 @@ await ev(`${OWN}.querySelector('summary').click()`);
 const timer = () => ev(`${OWN}?.querySelector('.step-out .res.running')?.textContent ?? ''`);
 check('a click expands it in place, no view opens', await until(`${OWN}.open && __plumie.view() === null`, 2000));
 const t1 = await timer();
-// past 3 s it is the command the session runs (R5.6, 2026-11-27): the moving shell mark on its state line, and the b, b hint
-check('expanded: its command at once, the shell mark and "Running, 42s" from the SDK\'s elapsed time, "Output shows when it finishes · b, b …"', /^Running, ((4|5)\ds|1m \d\ds)$/.test(t1)
+// past 3 s it is the command the session runs (R5.6, 2026-11-27): the moving shell mark on its state line, and the
+// note; it names Send to background only for a step the backend marks foreground (`fg`, which this fixture's step
+// isn't: no task_started), since only then is the button there (background.mjs and queued.mjs cover the hint with it)
+check('expanded: its command at once, the shell mark and "Running, 42s" from the SDK\'s elapsed time, "Output shows when it finishes", no hint of a button not shown', /^Running, ((4|5)\ds|1m \d\ds)$/.test(t1)
   && (await ev(`!!${OWN}.querySelector('.step-out .res.running.rst .ind .bounce')`))
-  && (await ev(`${OWN}.querySelector('.step-out .res.note')?.textContent`)) === 'Output shows when it finishes · b, b sends it to the background to watch it'
+  && (await ev(`${OWN}.querySelector('.step-out .res.note')?.textContent`)) === 'Output shows when it finishes' && !(await ev(`!!document.querySelector('.dock [data-box="bg"]:not([hidden])')`))
   && (await ev(`${OWN}.querySelector('.step-out .cmd').textContent`)) === CMD, t1);
 await sleep(2100);
 const t2 = await timer();
@@ -253,21 +256,30 @@ await sleep(100);
 await shot(c, path.join(stateDir, 'steps-running.png'));
 await ev(`${LIVE}.click()`);
 check('a click on the live line opens its shell view', await until(`__plumie.view() === 'toolu_live1'`, 3000));
-// a view with no card in the panel: K and J go back to Main conversation
-await c.key('K', { shift: true, code: 'KeyK', vk: 75 });
-check('K from a view with no card goes back to Main conversation', await until(`__plumie.view() === null`, 3000), await ev('__plumie.view()'));
+// a view with no card in the panel: its crumb and the panel's Main conversation go back; K and J only type, and
+// with no box in this view they move nothing
+await until(`!!document.querySelector('.c-head [data-back]')`, 3000);
+await ev('document.activeElement.blur()');
+await c.key('K', { shift: true, code: 'KeyK', vk: 75 }); await c.key('J', { shift: true, code: 'KeyJ', vk: 74 });
+await sleep(150);
+check('K and J in a view with no card switch nothing: still its shell view', (await ev('__plumie.view()')) === 'toolu_live1', await ev('__plumie.view()'));
+await clickOn(c, '.c-head [data-back]');
+check('its crumb, from a view with no card, goes back to Main conversation', await until(`__plumie.view() === null`, 3000), await ev('__plumie.view()'));
 await until(`!!${LIVE}`, 3000);
 await ev(`${LIVE}.click()`);
 await until(`__plumie.view() === 'toolu_live1'`, 3000);
-await c.key('J', { shift: true, code: 'KeyJ', vk: 74 });
-check('J from it too', await until(`__plumie.view() === null`, 3000), await ev('__plumie.view()'));
+// no background work: no panel, so no Main conversation row; the crumb is the one way back, again
+check('no panel for it: nothing runs in the background', await ev(`!document.querySelector('.rail .main-row')`));
+await until(`!!document.querySelector('.c-head [data-back]')`, 3000);
+await clickOn(c, '.c-head [data-back]');
+check('its crumb goes back again', await until(`__plumie.view() === null`, 3000), await ev('__plumie.view()'));
 await until(`!!${LIVE}`, 3000);
 await ev(`${LIVE}.click()`);
 await until(`__plumie.view() === 'toolu_live1'`, 3000);
 // the view switches at once, but its log is built from the backend's reply to its `view` request, which comes later
 // under load: wait for the whole view, not for the switch
 const RV = `({ head: document.querySelector('.c-head')?.textContent.replace(/\\s+/g, ' ') || '', note: document.querySelector('#log .bg-run .res.note')?.textContent, cmd: document.querySelector('#log .bg-run .cmd')?.textContent, live: document.querySelector('#log .liveln')?.textContent.trim() })`;
-const rvOk = `(rv => /Running, .*\\. Shell in Claude's turn, started/.test(rv.head) && /Claude waits for it/.test(rv.head) && /^Output shows when it finishes\\. b, b sends it to the background/.test(rv.note || '') && /npm test/.test(rv.cmd || '') && /^Running/.test(rv.live || ''))(${RV})`;
+const rvOk = `(rv => /Running, .*\\. Shell in Claude's turn, started/.test(rv.head) && /Claude waits for it/.test(rv.head) && rv.note === 'Output shows when it finishes.' && /npm test/.test(rv.cmd || '') && /^Running/.test(rv.live || ''))(${RV})`;
 check('its view: "Shell in Claude\'s turn", what it can show and how to see more, Running', await until(rvOk, 8000), JSON.stringify(await ev(RV)));
 // the result lands while its view is open
 fs.appendFileSync(fileOf(claude, S), rec(S, { timestamp: fresh(60), type: 'user', uuid: 's-r1', toolUseResult: { stdout: 'built 3 modules\n12 passing', stderr: '', interrupted: false },

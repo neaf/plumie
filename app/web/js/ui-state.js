@@ -14,7 +14,6 @@ import { store, current, view, cur, requestsOf, select, mounted, agentById, bgBy
 import { send, TOKEN } from "./connection.js";
 import { pv, previewShown, restorePreview } from "./preview.js";
 import { viewer, showViewer, imageUrl } from "./images.js";
-import { mode, setMode } from "./mode.js";
 import { themePref, themeSet } from "./theme-switch.js";
 import { openList, openListShown, restoreOpenList } from "./open-list.js";
 import { fl, folderListShown, restoreFolderList } from "./folder-list.js";
@@ -26,7 +25,7 @@ const drafts = new Map(); // sid -> { text, cursor, atts } for the sessions not 
 const stored = new Set(); // pasted image ids the backend has as files
 let sentTop = {}, sentSess = {}; // what the backend has, as JSON per field
 let uiLoaded = false, timer = null, firstChange = 0, restoring = null, typing = null, afterFirst = null, lastShown = null;
-const TOP = ["current", "view", "mode", "openList", "folderList", "preview", "viewer", "theme"];
+const TOP = ["current", "view", "openList", "folderList", "preview", "viewer", "theme"];
 const sess = sid => (uiS[sid] ||= { scroll: {}, earlier: {}, diffs: new Set(), folds: new Set() });
 const viewKey = () => view || "";
 /* the steps opened by a click, "<sid>|<view>|<item id>" (transcript.js): a redraw and a reload keep them */
@@ -54,7 +53,6 @@ export function applyHello(u) {
   if (!u || typeof u !== "object") return;
   const has = sid => typeof sid === "string" && store.sessions.has(sid);
   if (!location.hash && has(u.current)) select(u.current, u.view);
-  if (u.mode === "insert" || u.mode === "normal") setMode(u.mode, false);
   for (const [sid, x] of Object.entries(u.sessions || {})) {
     if (!has(sid) || !x) continue;
     const s = sess(sid);
@@ -421,7 +419,7 @@ export function changed() {
 function top() {
   const code = document.getElementById("pv-code"), find = document.getElementById("pv-find");
   return {
-    current, view: view || null, mode, theme: themePref(),
+    current, view: view || null, theme: themePref(),
     openList: openListShown() ? { filter: openList.filter } : null,
     folderList: folderListShown() && !fl.fixed ? { filter: fl.filter, sid: fl.sid } : null,
     preview: previewShown() && pv.path ? { path: pv.path, scroll: Math.round(code.scrollTop), find: find && !find.hidden ? document.getElementById("pv-q").value : "" } : null,

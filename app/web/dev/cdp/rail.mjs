@@ -2,7 +2,8 @@
 // subagent's own shells and monitors one level deeper, guides on every mark, the corner on each last child,
 // opening a subagent moving nothing, Past naming the subagent, and none of them on the main side. Then a shell
 // or monitor opened in the pane as a subagent is (R7.2): its header, its whole output, live, earlier output,
-// J/K, back to Main conversation, kept over a reload. Then "To review" cards (R7.1) on a made-up session: a click or
+// the wheel and Show earlier output, letters and J/K doing nothing, every row opened by a click, back to Main
+// conversation, kept over a reload, a Stop on each running shell's and monitor's card and its view's row (none on a subagent). Then "To review" cards (R7.1) on a made-up session: a click or
 // Enter goes to the subagent's report in Main conversation (earlier pages loaded, near the top, marked, kept over a
 // reload), "Mark reviewed" only marks, no report falls back to the subagent's view. Then a session cleared with /clear
 // (the SDK's conversation_reset): its cards from before it stay, one is marked and stays hidden over a reload, and a
@@ -11,7 +12,7 @@
 //        node rail.mjs make <claude-dir> <tasks-dir>: the shells' made-up output files, named in the copied transcripts
 import fs from 'node:fs';
 import path from 'node:path';
-import { shot as shotTo, spySent, outPanel, elsewhere } from './helpers.mjs';
+import { shot as shotTo, spySent, outPanel, elsewhere, clickOn, boxButtons } from './helpers.mjs';
 import { connect, sleep } from './cdp.mjs';
 const RV = '77777777-0000-4000-8000-000000000007';
 // a background subagent waiting on its own background work (docs/Claude Code transcripts.md, made up)
@@ -161,6 +162,16 @@ check("every guide runs under its parent's mark and its tick meets the card", t.
 check('the last child of each level ends in a corner, the others in a tick', t.every((x) => x.corner), JSON.stringify(t));
 check('the main card counts its direct children', (await ev(`document.querySelector('.main-row .m').textContent`)) === '2 running in the background');
 await shot('rail-tree');
+// a running shell or monitor Plumie can stop has its Stop beside its card, always drawn (P3.15); a subagent has none
+const stops = () => ev(`[...document.querySelectorAll('.rail .kid > button.kstop[data-stop-bg]')].map(b => {
+  const card = b.parentElement.querySelector(':scope > .card'), s = getComputedStyle(b);
+  return { bg: b.dataset.stopBg, card: card?.dataset.bg || card?.dataset.agent || '', has: !!card?.classList.contains('has-stop'), text: b.textContent, shown: s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity === 1 && b.getBoundingClientRect().width > 0 };
+})`);
+{
+  const st = await stops();
+  check('every running shell and monitor has a Stop beside its card, drawn without a hover, its card marked has-stop', JSON.stringify(st.map((x) => x.bg).sort()) === JSON.stringify(['toolu_bmon1', 'toolu_bsh1', 'toolu_rsh']) && st.every((x) => x.card === x.bg && x.has && x.text === 'Stop' && x.shown), JSON.stringify(st));
+  check('a subagent card has no Stop', await ev(`!document.querySelector('.rail .kid > .card[data-agent] ~ .kstop, .rail .card[data-agent].has-stop')`));
+}
 // a click on the subagent card opens its transcript and expands nothing: the panel doesn't move
 const before = await tree();
 await ev(`document.querySelector('.rail .card[data-agent="bbbb0001"]').click()`);
@@ -227,9 +238,15 @@ await ev(`document.querySelector('[data-back-main]').click()`);
 await sleep(300);
 const hMain = await head();
 const near = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 0.5);
+// the header's buttons differ by view (Close chat only in the main one), so they are held to one line, not one count
+const oneLine = (a, b) => a.length > 0 && b.length > 0 && [...a, ...b].every((v) => Math.abs(v - a[0]) <= 0.5);
 check('the header has the same height and line tops in the main and the subagent view (within 0.5 px)',
-  Math.abs(hMain.h - hSub.h) <= 0.5 && near(hMain.tops, hSub.tops) && near(hMain.hs, hSub.hs) && near(hMain.bases, hSub.bases) && near(hMain.acts, hSub.acts), JSON.stringify({ hMain, hSub }));
-check("the main conversation's header has the model button only", (await ev(`[...document.querySelectorAll('.c-head .c-acts button')].map((b) => b.id).join()`)) === 'model-label');
+  Math.abs(hMain.h - hSub.h) <= 0.5 && near(hMain.tops, hSub.tops) && near(hMain.hs, hSub.hs) && near(hMain.bases, hSub.bases) && oneLine(hMain.acts, hSub.acts), JSON.stringify({ hMain, hSub }));
+const acts = () => ev(`[...document.querySelectorAll('.c-head .c-acts button')].map((b) => b.id || (b.hasAttribute('data-find') ? 'find' : b.hasAttribute('data-close-chat') ? 'close-chat' : '?') + ':' + b.textContent).join()`);
+check("the main conversation's header has Find, the model button and Close chat", /^find:Find,model-label,close-chat:Close chat$/.test(await acts()), await acts());
+await ev(`document.querySelector('.rail .card[data-agent="bbbb0001"]').click()`); await sleep(300);
+check("a subagent's header has Find and the model button, no Close chat", /^find:Find,model-label$/.test(await acts()), await acts());
+await ev(`document.querySelector('[data-back-main]').click()`); await sleep(300);
 // the sidebar's sub-lines are the panel's Main conversation tree, item for item (R4.2, 2026-11-27, the user: "Render
 // exactly what we have inside the right panel"): the same keys, names and depths in the same order, no count line
 const sideTree = () => ev(`(() => { const r = document.querySelector('#groups .row[aria-current="true"]');
@@ -274,7 +291,7 @@ check('the terminal draws its colours: the bold HTTP is bold, read-only (no keys
 { const p = await outPanel(c, "#log .term-box"); check("a shell view: the command, then its output in the output panel", !!p && p.ok, JSON.stringify(p)); }
 const hShell = await head();
 check('the header has the same height and line tops as the main and the subagent view (within 0.5 px)',
-  Math.abs(hShell.h - hSub.h) <= 0.5 && near(hShell.tops, hSub.tops) && near(hShell.hs, hSub.hs) && near(hShell.bases, hSub.bases) && near(hShell.acts, hSub.acts), JSON.stringify({ hShell, hSub }));
+  Math.abs(hShell.h - hSub.h) <= 0.5 && near(hShell.tops, hSub.tops) && near(hShell.hs, hSub.hs) && near(hShell.bases, hSub.bases) && oneLine(hShell.acts, hSub.acts), JSON.stringify({ hShell, hSub }));
 fs.appendFileSync(path.join(tasks, 'bmain1.output'), ' \x1b[1mHTTP\x1b[0m  13:05:00 ::1 GET /thumbs 200\n');
 check('while it runs, what it prints appends live', await c.until(`${TERM}.includes('GET /thumbs 200')`, 5000));
 await shot('rail-shell-running');
@@ -296,15 +313,26 @@ v = await view();
 const lines0 = v.out.split('\n').filter(Boolean);
 check('a long output shows its last part with a link to earlier output', /^Show earlier output$/.test(v.earlier) && lines0.length < 6000 && lines0.at(-1) === 'copied icons/icon-6000.svg -> out/icon-6000.svg' && /^copied /.test(lines0[0]), JSON.stringify({ earlier: v.earlier, n: lines0.length, first: lines0[0] }));
 const markLine = lines0[0];
-// g scrolls the terminal to its top; g there loads the earlier output, and the line you read stays at the top
-await c.key('g', { code: 'KeyG', vk: 71 });
-check('g goes to the top of the terminal', await c.until(`__plumie.term()?.atTop === true && __plumie.term().top === ${JSON.stringify(markLine)}`, 2000), JSON.stringify(await ev(`__plumie.term()?.top`)));
-await c.key('g', { code: 'KeyG', vk: 71 });
+// the scroll wheel scrolls the terminal to its top; Show earlier output there loads the earlier output, and the line
+// you read stays at the top (g and G are gone with the keyboard modes: a letter does nothing in a shell view)
+const wheel = async (dy, done) => {
+  const p = await ev(`(b => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 }))(document.querySelector('#log .term-box').getBoundingClientRect())`);
+  // the terminal's scroll settles after the events (its DOM scroll catches up): done only when it holds 300 ms on
+  for (let round = 0; round < 20; round++) {
+    for (let i = 0; i < 100 && !(await ev(done)); i++) await c.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p.x, y: p.y, deltaX: 0, deltaY: dy });
+    await sleep(300);
+    if (await ev(done)) return true;
+  }
+  return false;
+};
+await c.key('g', { code: 'KeyG', vk: 71 }); await sleep(200);
+check('g does nothing in a shell view: the terminal stays at its end', await ev(`__plumie.term()?.atEnd === true`), JSON.stringify(await ev(`__plumie.term()?.top`)));
+check('the scroll wheel goes to the top of the terminal', await wheel(-20000, `__plumie.term()?.atTop === true && __plumie.term().top === ${JSON.stringify(markLine)}`), JSON.stringify(await ev(`__plumie.term()?.top`)));
+await clickOn(c, '#log [data-earlier]');
 await c.until(`!${TERM}.startsWith(${JSON.stringify(markLine)})`, 5000);
 await sleep(200);
-check('g at the top loads earlier output and keeps what you read in place', JSON.stringify(await ev(`[__plumie.term().top, __plumie.term().atTop]`)) === JSON.stringify([markLine, false]), JSON.stringify(await ev(`[__plumie.term().top, __plumie.term().atTop]`)));
-await c.key('G', { shift: true, code: 'KeyG', vk: 71 });
-check('G goes to its end', await c.until(`__plumie.term()?.atEnd === true`, 2000));
+check('Show earlier output at the top loads earlier output and keeps what you read in place', JSON.stringify(await ev(`[__plumie.term().top, __plumie.term().atTop]`)) === JSON.stringify([markLine, false]), JSON.stringify(await ev(`[__plumie.term().top, __plumie.term().atTop]`)));
+check('the scroll wheel goes back to its end', await wheel(20000, `__plumie.term()?.atEnd === true`));
 for (let i = 0; i < 4 && (await view()).earlier; i++) { await ev(`document.querySelector('#log [data-earlier]').click()`); await sleep(400); }
 v = await view();
 const all = v.out.split('\n').filter(Boolean);
@@ -313,32 +341,39 @@ check('earlier output loads down to the first line, each line once', !v.earlier 
 // ---------- R5.12: only Main conversation has the message box ----------
 await ev(`document.querySelector('[data-back-main]').click()`); await sleep(300);
 await ev(`(() => { const t = document.getElementById('msg'); t.value = 'a main draft'; t.dispatchEvent(new Event('input')); })()`);
-const noBox = () => ev(`!document.getElementById('msg') && !document.querySelector('.dock textarea, .dock .slash') && getComputedStyle(document.querySelector('.dock')).display === 'none'
-  && !document.querySelector('.qpin') && Math.abs(document.getElementById('log').getBoundingClientRect().bottom - (document.querySelector('.thread').getBoundingClientRect().bottom - 1)) < 0.5`);
+// no message box: with no button for the view's row the dock is gone and the one panel ends with the log; a running
+// shell Plumie can stop keeps the box's row with its Stop alone, no field in it (P3.15)
+const noBox = () => ev(`!document.getElementById('msg') && !document.querySelector('.dock textarea, .dock .slash') && !document.querySelector('.qpin') && (__plumie.buttons().length
+  ? getComputedStyle(document.querySelector('.dock')).display !== 'none' && !!document.querySelector('.dock .composer.has-acts') && !document.querySelector('.dock .composer input, .dock .composer [contenteditable]')
+  : getComputedStyle(document.querySelector('.dock')).display === 'none' && Math.abs(document.getElementById('log').getBoundingClientRect().bottom - (document.querySelector('.thread').getBoundingClientRect().bottom - 1)) < 0.5)`);
 const typeKeys = async () => { await c.key('i', { code: 'KeyI', vk: 73 }); await sleep(100); await c.key('/', { code: 'Slash', vk: 191 }); await sleep(100); await c.key('a', { code: 'KeyA', vk: 65 }); await sleep(150); };
-for (const [label, q] of [['a subagent view', '.rail .card[data-agent="bbbb0001"]'], ['a shell view', '.rail .card[data-bg="toolu_rsh"]']]) {
+for (const [label, q, row] of [['a subagent view', '.rail .card[data-agent="bbbb0001"]', ''], ['a shell view', '.rail .card[data-bg="toolu_rsh"]', 'stop']]) {
   await open(q);
-  check(`${label} has no message box, no line: the one panel ends with the log`, await noBox());
+  check(`${label} has no message box${row ? ': the row with its Stop only' : ', no line: the one panel ends with the log'}`, await noBox() && (await boxButtons(c)) === row, await boxButtons(c));
   if (process.env.PLUMIE_SHOTS) { fs.mkdirSync(process.env.PLUMIE_SHOTS, { recursive: true }); await shotTo(c, path.join(process.env.PLUMIE_SHOTS, `${label.split(' ')[1]}-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`)); }
   await typeKeys();
-  check(`i, / and a do nothing in ${label}: normal mode, still no box`, (await ev('__plumie.mode()')) === 'normal' && await noBox() && !(await ev('document.getElementById("slash")')));
+  check(`i, / and a do nothing in ${label}: no field takes them, still no box`, (await ev('__plumie.focused()')) === null && await noBox() && !(await ev('document.getElementById("slash")')), JSON.stringify(await ev('__plumie.focused()')));
 }
-// a running shell's view (2026-11-27): Esc stops nothing there; x asks to stop it, on the dock line, and another key takes it away
+// a running shell's view (2026-11-27): Esc stops nothing there and x asks nothing (no keyboard modes)
 await c.key('Escape', { code: 'Escape', vk: 27 }); await sleep(200);
 const escAsked = await ev(`!!document.querySelector('.dock .composer.asking')`);
 await c.key('x', { code: 'KeyX', vk: 88 }); await sleep(200);
-const asked = await ev(`/^Stop this shell\\?/.test(document.querySelector('.dock .composer.asking .int-ask')?.textContent || '') && getComputedStyle(document.querySelector('.dock')).display !== 'none'`);
-await c.key('q', { code: 'KeyQ', vk: 81 }); await sleep(200);
-check('Esc asks nothing in a shell view; x asks "Stop this shell?" on the dock line, and another key takes it away', !escAsked && asked && await noBox());
+const asked = await ev(`!!document.querySelector('.dock .composer.asking')`);
+check('Esc and x ask nothing in a shell view, the view stays', !escAsked && !asked && (await ev('__plumie.view()')) === 'toolu_rsh' && await noBox(), JSON.stringify({ escAsked, asked, buttons: await boxButtons(c) }));
 const lastRow = await ev(`[...document.querySelectorAll('.rail [data-agent], .rail [data-bg]')].map((e) => e.dataset.agent || e.dataset.bg).at(-1)`);
 await open(`.rail [data-agent="${lastRow}"], .rail [data-bg="${lastRow}"]`);
 await c.key('J', { shift: true, code: 'KeyJ', vk: 74 }); await sleep(300);
-check('J from the last row is Main conversation, with the box and its draft', (await ev('__plumie.view()')) === null && (await ev(`document.getElementById('msg')?.value`)) === 'a main draft' && (await ev('__plumie.mode()')) === 'normal');
-// J/K: Main conversation, then the panel's rows top to bottom, shells and monitors included
+await c.key('K', { shift: true, code: 'KeyK', vk: 75 }); await sleep(300);
+check('J and K do nothing: the view stays on the last row', (await ev('__plumie.view()')) === lastRow, JSON.stringify(await ev('__plumie.view()')));
+await ev(`document.querySelector('[data-back-main]').click()`); await sleep(300);
+check('Main conversation keeps the box and its draft', (await ev('__plumie.view()')) === null && (await ev(`document.getElementById('msg')?.value`)) === 'a main draft');
+// a click on each of the panel's rows top to bottom opens its view, shells and monitors included
 const rows = await ev(`[...new Set([...document.querySelectorAll('.rail [data-agent], .rail [data-bg]')].map((e) => e.dataset.agent || e.dataset.bg))]`);
 const seen = [];
-for (let i = 0; i <= rows.length; i++) { await c.key('J', { shift: true, code: 'KeyJ', vk: 74 }); await sleep(200); seen.push(await ev('__plumie.view()')); }
-check('J steps through Main conversation and every row, shells and monitors included, then wraps', JSON.stringify(seen) === JSON.stringify([...rows, null]) && rows.includes('toolu_rsh') && rows.includes('toolu_bmon1'), JSON.stringify([rows, seen]));
+for (const id of rows) { await open(`.rail [data-agent="${id}"], .rail [data-bg="${id}"]`); seen.push(await ev('__plumie.view()')); }
+await ev(`document.querySelector('[data-back-main]').click()`); await sleep(300);
+seen.push(await ev('__plumie.view()'));
+check('a click opens every row, shells and monitors included, and Main conversation comes back', JSON.stringify(seen) === JSON.stringify([...rows, null]) && rows.includes('toolu_rsh') && rows.includes('toolu_bmon1'), JSON.stringify([rows, seen]));
 // back to Main conversation from a shell view, by the header's link
 await open('.rail .card[data-bg="toolu_rsh"]');
 await ev(`document.querySelector('.c-head [data-back]').click()`); await sleep(300);
@@ -353,6 +388,20 @@ v = await view();
 check('after a reload the shell view is back, with its output and no box', v.view === 'toolu_rsh' && v.title === 'Serve the demo' && JSON.stringify(v.cur) === '["toolu_rsh"]' && await noBox(), JSON.stringify(v));
 await ev(`document.querySelector('[data-back-main]').click()`); await sleep(300);
 check("Main conversation's draft is back after the reload", (await ev(`document.getElementById('msg')?.value`)) === 'a main draft');
+// ---------- P3.15: Stop on a running shell's card, and on the row of a monitor's view ----------
+{
+  const stopSent = await spySent(c);
+  await clickOn(c, '.rail .kstop[data-stop-bg="toolu_rsh"]');
+  check("a click on a shell card's Stop sends stopTask for it and opens nothing", await c.until(`__plumie.sent('stopTask').length === 1`, 2000)
+    && JSON.stringify((await stopSent('stopTask')).map((m) => m.bg)) === '["toolu_rsh"]' && (await ev('__plumie.view()')) === null, JSON.stringify([await stopSent('stopTask'), await ev('__plumie.view()')]));
+  // the fixture's shells come from its transcript, not from the scripted process, so the backend can't stop them
+  // (scripted-sdk.ts stopTask knows its own tasks only): what is checked is what the page sends
+  await open('.rail .card[data-bg="toolu_bmon1"]');
+  check("a running monitor's view has the row's Stop, titled for it", (await boxButtons(c)) === 'stop' && (await ev(`document.querySelector('.dock [data-box="stop"]').title`)) === 'Stop this monitor', JSON.stringify(await ev('__plumie.buttons()')));
+  await clickOn(c, '.dock [data-box="stop"]');
+  check('its Stop sends stopTask for the monitor, the view stays', await c.until(`__plumie.sent('stopTask').length === 2`, 2000) && (await stopSent('stopTask')).at(-1)?.bg === 'toolu_bmon1' && (await ev('__plumie.view()')) === 'toolu_bmon1', JSON.stringify(await stopSent('stopTask')));
+  await ev(`document.querySelector('[data-back-main]').click()`); await sleep(300);
+}
 // ---------- R7.1: a "To review" card goes to its subagent's report in Main conversation ----------
 let sent = null;
 const settled = `!__plumie.restoring() && __plumie.acting() === 0`;

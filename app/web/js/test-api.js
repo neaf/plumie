@@ -72,6 +72,7 @@ export function installTestApi({ inject, render }) {
     pastChats: () => ({ shown: pastChatsShown(), filter: openList.filter, totals: openList.totals, rows: openList.rows.map(r => ({ id: r.id, title: r.title })) }), // Past chats (P8.3)
     /* Connections (P6): the list shown and for which chat, and that chat's last frame (servers, error, note) */
     mcp: () => { const f = mcpOf(mp.sid); return { shown: mcpShown(), sid: mp.sid, servers: copy(f?.servers || []), error: f?.error ?? null, note: f?.note ?? null }; },
+    mcpFrame: sid => copy(mcpOf(sid)), // a chat's last `mcp` frame, whole (a check injects a changed copy)
     /* plain errors (trouble.js): Claude Code found, and the connection lines seen broken ("<sid>|<step id>") */
     trouble: () => ({ claude: trouble.claude, broken: [...trouble.broken.keys()] }),
     rules: () => ({ ...copy({ ...rc, merged: undefined }), frame: copy(state.harnessOf(state.cur())) }), // the rules card (rules.js) and the folder's frame

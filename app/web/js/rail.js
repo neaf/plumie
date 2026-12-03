@@ -2,22 +2,22 @@
    subagents, shells and monitors as a tree, To review, and Past. Rebuilt whole on each render; its cards
    tween in and out (tween.js). Every row opens its item in the pane: a subagent or fork its transcript, a
    shell or monitor its output (bg-view.js). Claude's background shells and monitors have their card from their
-   start; its foreground Bash, the turn's own step, has none (R7.1, 2026-11-26, the user's decision). Your runs and
-   the refresh (runs.js): a card once it is due (3 s, or waiting for input), with who started it by its sign; one
+   start; its foreground Bash, the turn's own step, has none (R7.1, 2026-11-26, the user's decision). Your runs
+   (runs.js): a card once it is due (3 s, or waiting for input), with who started it by its sign; one
    over sooner gets no card and no Past line. Your run waiting for input (`input`) is quiet: the still shell mark,
-   "shell, waiting for input" (R8.2, 2026-12-01); the refresh waiting for input (`waits`) is red, the pause mark,
-   "shell, waits for input". A detached process Claude left running (state.js detachedBg,
-   2026-11-30) is a shell card from when it is found, "detached" for its kind word, "detached, ended" in Past. */
+   "waiting for input" (R8.2, 2026-12-01). A detached process Claude left running (state.js detachedBg,
+   2026-11-30) is a command card from when it is found. */
 import { store, cur, view, mounted, nowish, agentsOf, agentById, agentName, bgById, bgAll, agentMs, isClaudeBg } from "./state.js";
 import { bgState, cardDue, whoHTML, canStop } from "./runs.js";
 import { esc, live, took, hhmm, cronWords } from "./format.js";
 import { ind, kind, KG, kindKey, bgMarkKey, sessionMark } from "./marks.js";
 import { lineTweens, graceScan, inGrace } from "./tween.js";
+import { rowState } from "./row-state.js";
 
-export const bgOf = bgAll; // Claude's shells and monitors and foreground Bash steps, your `!` runs, the refresh (state.js); the steps get no card
+export const bgOf = bgAll; // Claude's shells and monitors and foreground Bash steps, your `!` runs (state.js); the steps get no card
 export { bgState };
-const whoOf = b => b.own ? "you" : b.creds ? "plumie" : "claude";
-/* a run with a card now or once (its Past line): Claude's background work always, yours and the refresh once due
+const whoOf = b => b.own ? "you" : "claude";
+/* a run with a card now or once (its Past line): Claude's background work always, yours once due
    (runs.ts cardAt), never Claude's foreground Bash */
 const timed = b => !isClaudeBg(b) && !b.step && b.cardAt !== null && b.cardAt !== undefined;
 const carded = b => isClaudeBg(b) || timed(b);
@@ -47,7 +47,7 @@ const KIND_ORDER = { fork: 0, sub: 1, shell: 2, mon: 3 };
 function itemsOf(s) {
   const all = [
     ...agentsOf(s).map(a => ({ key: a.id, agent: a, name: agentName(a), kind: a.fork ? "fork" : (a.type || "subagent"), start: a.start, end: a.finished ? a.end : null, running: !a.finished, waiting: !!a.waiting, failed: false, st: a.stopped ? "stopped" : "done", ms: agentMs(a) })),
-    ...bgOf(s).filter(carded).map(b => { const st = bgState(b); return { key: b.toolUseId, bg: b, name: b.own || b.creds ? b.command : b.description || b.command, kind: b.kind, start: b.start,
+    ...bgOf(s).filter(carded).map(b => { const st = bgState(b); return { key: b.toolUseId, bg: b, name: b.own ? b.command : b.description || b.command, kind: b.kind, start: b.start,
       end: st === "running" ? null : (b.end || new Date(new Date(b.start).getTime() + (b.timeout || 0)).toISOString()), running: st === "running", failed: st === "failed", st, ms: bgMs(b),
       who: whoOf(b), waits: st === "running" && !!b.waiting && !b.own, input: st === "running" && !!b.waiting && !!b.own, due: due(b), detached: !!b.detached }; })
   ];
@@ -60,8 +60,9 @@ function itemsOf(s) {
   const crons = cronsOf(s).map(c => ({ key: "cron:" + c.id, cron: c, name: String(c.prompt || "").split("\n")[0], when: cronWords(c.schedule, c.recurring !== false), running: false, shown: true, kids: [] }));
   return { tree: [...running.filter(x => !parentOf(x)), ...crons], past };
 }
-/* the word after a card's name: its kind, "detached" for a process Claude left running past its Bash call (2026-11-30) */
-const kindWord = x => x.detached ? "detached" : KG[kindKey(x)][0];
+/* the word after a card's name: its kind, "command left running" for a process Claude left running past its Bash
+   call (2026-11-30) */
+const kindWord = x => x.detached ? "command left running" : KG[kindKey(x)][0];
 /* the Main conversation tree of a session (the sidebar's sub-lines, R4.2) */
 export const mainTree = s => itemsOf(s).tree;
 /* a scheduled task's line: the clock, its prompt's first line, "scheduled" and its schedule in words. No timer and
@@ -82,19 +83,19 @@ export function railHTML(s, A, B = null) { // exported for the escape test
   if (!hasBackground(s)) return "";
   scanGrace();
   const { tree: now, past } = itemsOf(s);
-  const nameOfAgent = id => (a => a ? agentName(a) : "a subagent")(agentsOf(s).find(a => a.id === id));
+  const nameOfAgent = id => (a => a ? agentName(a) : "a helper")(agentsOf(s).find(a => a.id === id));
   const attrs = x => x.agent ? `data-agent="${esc(x.agent.id)}" aria-current="${!!(A && A.id === x.agent.id)}"` : `data-bg="${esc(x.key)}" aria-current="${!!(B && B.toolUseId === x.key)}"`;
   return `<aside class="rail panel" aria-label="Background work" data-sid="${esc(s.id)}">
     <div class="now">
-      <button class="main-row" data-back-main data-state="${s.state.light}" aria-current="${!A && !B}">${sessionMark(s)}<b>Main conversation</b><span class="m">${(n => n ? `${n} running in the background` : "Nothing running in the background")(now.filter(x => x.running && (!x.bg || isClaudeBg(x.bg))).length)}</span><span class="w">${esc(s.state.light === "red" ? "Needs you" : s.state.word + (s.state.detail?.queued ? `, ${s.state.detail.queued} queued` : ""))}</span></button>
-      ${(function kids(xs) { return xs.length ? `<div class="kids">${xs.map(x => { if (x.cron) return cronHTML(x); const ks = x.kids, stop = stopHTML(s, x); return `<div class="kid${ks.length ? " parent" : ""}" data-line="${esc(x.key)}"><i class="tg"></i><button class="card kc-${kindKey(x)}${x.running ? "" : " ended"}${x.waiting ? " waiting" : ""}${x.waits ? " waits" : ""}${x.input ? " input" : ""}${stop ? " has-stop" : ""}" ${attrs(x)}>${x.waits ? ind("pause") : x.waiting || x.input ? ind("s_" + kindKey(x)) : x.running ? ind(bgMarkKey(x)) : `<span class="pm">${ind(bgMarkKey(x))}${ind("s_" + kindKey(x))}</span>`}<span class="n">${whoHTML(x.who)}${esc(x.name)}</span><span class="m"><span class="kw">${esc(kindWord(x))}</span>, ${x.waits ? "waits for input" : x.input ? "waiting for input" : `started ${x.who === "you" ? "by you " : x.who === "plumie" ? "by Plumie " : ""}${hhmm(x.start)}`}${x.waiting ? ", waiting on its background work" : ""}${x.agent && x.agent.noReport ? ", ended without a report" : ""}</span><span class="d">${x.running ? live(x.start, x.ms) : took(x.ms)}</span></button>${stop}${kids(ks)}</div>`; }).join("")}</div>` : ""; })(now)}
+      <button class="main-row" data-back-main data-state="${s.state.light}" aria-current="${!A && !B}">${sessionMark(s)}<b>This chat</b><span class="m">${(n => n ? `${n} running in the background` : "Nothing running in the background")(now.filter(x => x.running && (!x.bg || isClaudeBg(x.bg))).length)}</span><span class="w">${esc((rowState(s).word || "New chat") + (s.state.detail?.queued ? `, ${s.state.detail.queued} waiting` : ""))}</span></button>
+      ${(function kids(xs) { return xs.length ? `<div class="kids">${xs.map(x => { if (x.cron) return cronHTML(x); const ks = x.kids, stop = stopHTML(s, x); return `<div class="kid${ks.length ? " parent" : ""}" data-line="${esc(x.key)}"><i class="tg"></i><button class="card kc-${kindKey(x)}${x.running ? "" : " ended"}${x.waiting ? " waiting" : ""}${x.waits ? " waits" : ""}${x.input ? " input" : ""}${stop ? " has-stop" : ""}" ${attrs(x)}>${x.waits ? ind("pause") : x.waiting || x.input ? ind("s_" + kindKey(x)) : x.running ? ind(bgMarkKey(x)) : `<span class="pm">${ind(bgMarkKey(x))}${ind("s_" + kindKey(x))}</span>`}<span class="n">${whoHTML(x.who)}${esc(x.name)}</span><span class="m"><span class="kw">${esc(kindWord(x))}</span>, ${x.waits ? "waits for input" : x.input ? "waiting for input" : `started ${x.who === "you" ? "by you " : ""}${hhmm(x.start)}`}${x.waiting ? ", waiting on its background work" : ""}${x.agent && x.agent.noReport ? ", ended without a report" : ""}</span><span class="d">${x.running ? live(x.start, x.ms) : took(x.ms)}</span></button>${stop}${kids(ks)}</div>`; }).join("")}</div>` : ""; })(now)}
     </div>
-    ${(rv => rv.length ? `<div class="review"><h3>To review <span class="cnt">${rv.length}</span></h3>
+    ${(rv => rv.length ? `<div class="review"><h3>Reports to read <span class="cnt">${rv.length}</span></h3>
       ${rv.map(x => `<div class="rv"><button class="rv-open" ${attrs(x)}>${ind("review")}<span class="n">${esc(x.name.replace(/^for review:\s*/i, ""))}</span><span class="m">${kind(kindKey(x))} finished ${hhmm(x.end)}</span></button>
-        <button class="btn quiet rv-done" data-reviewed="${esc(x.agent.id)}">Mark reviewed</button></div>`).join("")}</div>` : "")(past.filter(x => bgMarkKey(x) === "review"))}
+        <button class="btn quiet rv-done" data-reviewed="${esc(x.agent.id)}">Done reading</button></div>`).join("")}</div>` : "")(past.filter(x => bgMarkKey(x) === "review"))}
     <div class="past" id="past">
       ${past.length ? `<h3>Past <span class="cnt">${past.length}</span></h3>` : ""}
-      ${pastShown(past.filter(x => bgMarkKey(x) !== "review"), A, B).map(x => `<button class="pr ${x.failed ? "failed" : ""}" ${attrs(x)}><span class="pm">${ind(bgMarkKey(x))}${ind("s_" + kindKey(x))}</span><span class="n">${whoHTML(x.who)}${esc(x.name)}${x.st === "timed out" ? ` <span class="k">timed out</span>` : x.detached ? ` <span class="k">detached, ${x.st === "killed" ? "stopped" : "ended"}</span>` : x.failed ? ` <span class="k">failed</span>` : x.bg && x.bg.leftover ? ` <span class="k">left over</span>` : x.agent && x.agent.noReport ? ` <span class="k">ended without a report</span>` : ""}${x.bg && x.bg.agentId ? ` <span class="in">in ${esc(nameOfAgent(x.bg.agentId))}</span>` : ""}</span><span class="d">${took(x.ms)}</span></button>`).join("")}
+      ${pastShown(past.filter(x => bgMarkKey(x) !== "review"), A, B).map(x => `<button class="pr ${x.failed ? "failed" : ""}" ${attrs(x)}><span class="pm">${ind(bgMarkKey(x))}${ind("s_" + kindKey(x))}</span><span class="n">${whoHTML(x.who)}${esc(x.name)}${x.st === "timed out" ? ` <span class="k">timed out</span>` : x.detached ? ` <span class="k">left running, ${x.st === "killed" ? "stopped" : "ended"}</span>` : x.failed ? ` <span class="k">failed</span>` : x.bg && x.bg.leftover ? ` <span class="k">left over</span>` : x.agent && x.agent.noReport ? ` <span class="k">ended without a report</span>` : ""}${x.bg && x.bg.agentId ? ` <span class="in">in ${esc(nameOfAgent(x.bg.agentId))}</span>` : ""}</span><span class="d">${took(x.ms)}</span></button>`).join("")}
     </div>
   </aside>`;
 }
@@ -113,14 +114,44 @@ const railTw = lineTweens({
   },
 });
 
+/* The chat's background line (Plumie P3.9, the chat storyboard's scenario 4): one line between the log and the box,
+   while something runs or a scheduled task is set up, "2 helpers working, 1 command running, 1 scheduled task", with
+   each kind's mark (the running ones move, the task's clock is still). Its "Hide" puts the panel above away and
+   "Show" brings it back, for every chat until the page reloads; the panel holds the list (each item opens its steps
+   or output, with Stop on a command), what ended, and the reports to read. It replaces the sidebar's sub-lines. */
+let railOff = false;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+export function bgLineHTML(s) {
+  const all = [], walk = xs => xs.forEach(x => { all.push(x); walk(x.kids || []); });
+  walk(itemsOf(s).tree);
+  const helpers = all.filter(x => x.agent && x.running).length, cmds = all.filter(x => x.bg && x.running).length, tasks = all.filter(x => x.cron).length;
+  if (!helpers && !cmds && !tasks) return "";
+  const words = [...(helpers ? [`${plural(helpers, "helper", "helpers")} working`] : []), ...(cmds ? [`${plural(cmds, "command", "commands")} running`] : []), ...(tasks ? [plural(tasks, "scheduled task", "scheduled tasks")] : [])];
+  const marks = `${helpers ? ind("k_sub") : ""}${cmds ? ind("k_shell") : ""}${tasks ? ind("s_cron") : ""}`;
+  return `<div class="bgline" role="status"><span class="marks" aria-hidden="true">${marks}</span><span class="txt">${esc(words.join(", "))}</span>`
+    + `<button class="btn sm quiet" type="button" data-bgline aria-expanded="${!railOff}" title="${railOff ? "Show the list of what runs in the background" : "Hide the list of what runs in the background"}">${railOff ? "Show" : "Hide"}</button></div>`;
+}
+function renderBgLine(s) {
+  const slot = document.getElementById("bgline"); if (!slot) return;
+  const html = view ? "" : bgLineHTML(s);
+  if (slot.dataset.html === html) return; // the same line keeps its marks moving
+  /* the line coming or going changes the log's height: a log at its end stays there */
+  const log = document.getElementById("log"), atEnd = !!log && log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  slot.innerHTML = html; slot.dataset.html = html;
+  if (log && atEnd) log.scrollTop = log.scrollHeight;
+}
+document.addEventListener("click", e => { if (!e.target.closest?.("[data-bgline]")) return; railOff = !railOff; renderRail(); });
+
 export function renderRail() {
   const s = cur(), conv = document.getElementById("conv"); if (!s || !mounted) return;
+  renderBgLine(s);
   const A = view && agentById(s, view), B = view && !A ? bgById(s, view) : null;
-  const old = conv.querySelector(".rail"), html = railHTML(s, A, B), before = old ? railTw.snap(old) : new Map();
+  const shown = hasBackground(s) && !(railOff && !view);
+  const old = conv.querySelector(".rail"), html = shown ? railHTML(s, A, B) : "", before = old ? railTw.snap(old) : new Map();
   /* the panel coming or going changes the log's width: a log at its end stays there (a run's card comes 3 s in) */
   const log = document.getElementById("log"), was = conv.classList.contains("no-rail"), atEnd = !!log && log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   if (old && html) old.outerHTML = html; else if (old) old.remove(); else if (html) conv.insertAdjacentHTML("beforeend", html);
-  conv.classList.toggle("no-rail", !hasBackground(s));
+  conv.classList.toggle("no-rail", !shown);
   if (log && atEnd && was !== conv.classList.contains("no-rail")) log.scrollTop = log.scrollHeight;
   const rail = conv.querySelector(".rail"); if (rail) railTw.run(rail, before); // its children tween in and out
 }

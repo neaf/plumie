@@ -7,11 +7,11 @@
    - A plan: rendered in the card, scrolling inside it with a scroll bar always drawn (P4.5).
    - Another app's ask: read-only (P4.6). A send that fails keeps every pick (P4.10, P4.11). */
 import { view, cur, mounted, agentById, bgById, requestsOf } from "./state.js";
+import { copyWhatHappened, HINT } from "./diag-copy.js";
 import { act } from "./connection.js";
 import { esc, age, still } from "./format.js";
 import { md } from "./md.js";
 import { ind } from "./marks.js";
-import { toast } from "./toast.js";
 import * as ui from "./ui-state.js";
 import { signedOut } from "./trouble.js";
 import { rulesCardHTML, rulesLineHTML, wireRules, onRulesChange } from "./rules.js";
@@ -250,7 +250,7 @@ export function qaHTML(s, a, snd = null) { // exported for the escape test
   const st = a.ext ? BLANK() : stOf(s, a);
   const { body, foot } = a.kind === "permission" ? permissionHTML(s, a, st, snd) : a.kind === "plan" ? planHTML(s, a, st, snd) : questionsHTML(s, a, st, snd);
   const many = !a.kind && a.qs.length > 1, words = many ? "answers" : "answer";
-  const err = snd?.state === "failed" ? errHTML(`Your ${words} ${many ? "weren't" : "wasn't"} sent.`, snd.why, btn("qa-copy", "Copy what happened") + btn("qa-again", "Send again", { primary: true }))
+  const err = snd?.state === "failed" ? errHTML(`Your ${words} ${many ? "weren't" : "wasn't"} sent.`, snd.why, btn("qa-copy", "Copy what happened", { title: HINT }) + btn("qa-again", "Send again", { primary: true }))
     : snd?.state === "stopped" ? errHTML(`Claude stopped before your ${words} arrived.`, "", btn("qa-close", "Close") + (answersText(st, a, snd.answer) ? btn("qa-put", `Put ${words} in the message box`) : "")) : "";
   const head = snd?.state === "stopped" ? headHTML(s, { plain: "Not sent", why: "Claude stopped" }) : headHTML(s, { why: whyOf(s, a) });
   return `<div class="qa-card ask ${a.kind || "questions"}${a.ext ? " ro" : ""}" aria-label="${a.ext ? "Claude's ask, in another app" : "Claude's ask"}">${head}${body}${err}${foot}</div>`;
@@ -369,7 +369,7 @@ function wire(s, a, card, snd) {
     "qa-changes": () => { st.field = "changes"; redraw("qa-change"); },
     "qa-changes-send": changes,
     "qa-again": () => send(s, a, snd.answer),
-    "qa-copy": () => copyWhatHappened(a, snd),
+    "qa-copy": () => copyFailed(s, a, snd),
     "qa-close": close,
     "qa-put": () => { putInBox(answersText(st, a, snd.answer)); close(); },
   };
@@ -429,8 +429,10 @@ function putInBox(text) {
   ta.dispatchEvent(new Event("input", { bubbles: true }));
   ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length);
 }
-/* "Copy what happened" (P7.9): a plain-text note of the failed send, with no chat text */
-function copyWhatHappened(a, snd) {
-  const text = ["Plumie: an answer to Claude wasn't sent", `When: ${new Date(snd?.at || Date.now()).toISOString()}`, `Ask: ${a.kind || "questions"} (${a.request.toolName || "?"})`, `What happened: ${snd?.why || "unknown"}`].join("\n");
-  navigator.clipboard.writeText(text).then(() => toast("Copied"), () => toast("Couldn't copy to the clipboard"));
+/* "Copy what happened" (P7.9): the shared log (diag-copy.js) with the failed send as its last line, by the ask's
+   kind only, no chat text; the backend's reason as its raw line */
+const ASK_WORD = { permission: "a permission", plan: "a plan" };
+function copyFailed(s, a, snd) {
+  const what = `answer to ${ASK_WORD[a.kind] || "a question"} from Claude not sent`;
+  copyWhatHappened(document.getElementById("qa-copy"), [{ at: snd?.at || Date.now(), folder: folderName(s.cwd), what, raw: snd?.why || "" }]);
 }

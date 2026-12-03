@@ -17,13 +17,10 @@ export let mounted = null;
 export function setMounted(key) { mounted = key || null; }
 /* the 1 s ticker's time (main.js), so every live time in one render agrees */
 export let nowish = Date.now();
-/* The machine's one credential refresh (creds.ts, R8.2, 2026-11-26; one for the machine since 2026-12-03): the
-   backend owns it, this is its last `creds` frame, whole, naming the sessions it is for. creds-line.js draws it. */
-let creds = null;
-export function applyCreds(m) { creds = m.phase === "idle" || !m.sids.length ? null : m; }
-export const credsOf = sid => creds && creds.sids.includes(sid) ? creds : null;
-export const credsAll = () => creds ? [{ ...creds, sids: [...creds.sids] }] : [];
 export function tick(now) { nowish = now; }
+/* sid -> the names of the connections a chat's failed step waits on a sign-in for: trouble.js, which draws that
+   line, is its one writer; the sidebar's row reads it ("Needs you, sign-in", P8.2) */
+export const signInFor = new Map();
 /* memory pressure (resources.ts, 2026-11-30): the last `memory` frame; mem-line.js draws it */
 export const memory = { low: false, total: 0, sid: null, bytes: null };
 export function applyMemory(m) { Object.assign(memory, { low: m.low, total: m.total, sid: m.sid ?? null, bytes: m.bytes ?? null }); }
@@ -33,8 +30,9 @@ const syncData = () => { data = [...store.sessions.values()]; };
 export const agentsOf = s => s?.agents || [];
 export const agentById = (s, id) => agentsOf(s).find(a => a.id === id);
 /* a subagent's name: its description, else its prompt's first line, else its type, so a line or card always has
-   one (2026-12-02; until then a subagent with no description showed a mark and no name) */
-export const agentName = a => a?.description || a?.prompt || (a?.fork ? "fork" : a?.type) || "subagent";
+   one (2026-12-02; until then a subagent with no description showed a mark and no name). A "For review: " prefix,
+   a developer convention Plumie doesn't ship (Plumie decision 4), is left out. */
+export const agentName = a => String(a?.description || a?.prompt || (a?.fork ? "" : a?.type) || "a helper").replace(/^for review:\s*/i, "") || "a helper";
 /* A session's `!` runs (session.ts bangs, R5.13 and R7.1, 2026-11-26) as background shells of the panel, marked
    `own` (you started it): the backend owns them, this is only their shape for the panel and the shell view. */
 const ownMemo = new WeakMap();
@@ -57,12 +55,6 @@ export function stepBg(s) {
       end: t.state === "running" ? null : t.out?.at || t.ts, status: t.state === "running" ? "running" : t.state === "failed" ? "failed" : t.state === "stopped" ? "stopped" : "completed", summary: "" });
   return out;
 }
-/* the folder's credential refresh while it runs (creds.ts, 2026-11-26), as a run Plumie started, marked `creds` */
-export function credsBg(s) {
-  const f = s && credsOf(s.id); if (!f || f.phase !== "running" || !f.at) return [];
-  return [{ toolUseId: `creds:${f.root}`, creds: f.root, kind: "shell", description: "Refresh credentials", command: f.command || "", timeout: 0, persistent: false,
-    start: new Date(f.at).toISOString(), end: null, status: "running", summary: "", cardAt: f.cardAt ?? null, waiting: !!f.waiting, quiet: !!f.quiet }];
-}
 /* The processes Claude left running past its Bash calls (detached.ts, R7.1, 2026-11-30, the user: "could we still
    somehow monitor/show it as background shell or monitor?"), as shells of the panel marked `detached`. Its exit
    code is never known: an end is "ended", or "killed" when you stopped it. One run per Bash call, named as a background
@@ -76,12 +68,12 @@ export function detachedBg(s) {
     summary: "", pid: r.pid, out: r.out, path: r.path })));
   return out;
 }
-/* Claude's own background work (not a step of its turn, nor yours or Plumie's): what "N running in the background"
+/* Claude's own background work (not a step of its turn, nor yours): what "N running in the background"
    counts, its detached processes too */
-export const isClaudeBg = b => !b.own && !b.step && !b.creds;
+export const isClaudeBg = b => !b.own && !b.step;
 /* a session's runs for the panel and the shell view: Claude's background shells and monitors, its detached processes,
-   its foreground Bash steps (the shell view only), your `!` runs, then the credential refresh */
-export const bgAll = s => [...(s?.background || []), ...detachedBg(s), ...stepBg(s), ...ownBg(s), ...credsBg(s)];
+   its foreground Bash steps (the shell view only), then your `!` runs */
+export const bgAll = s => [...(s?.background || []), ...detachedBg(s), ...stepBg(s), ...ownBg(s)];
 /* a session's background shell or monitor, by its tool use id (a `!` run by its id) */
 export const bgById = (s, id) => bgAll(s).find(b => b.toolUseId === id);
 /* what a view id names in the session: a subagent or a shell or monitor */

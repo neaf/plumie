@@ -1,7 +1,7 @@
 /* Keys (Plumie P3, "Standard Mac keys"): the page's one keyboard dispatcher. There are no keyboard modes and no
    single-letter keys: every action is a button, and these standard Mac keys do what a button does, as extras.
    What is on top takes the keys, and nothing under it sees them: the file preview, then the image viewer, Past
-   chats, the MCP panel, a sidebar drag; with none of them up, the chat keys below.
+   chats, Help, the Connections panel, a sidebar drag; with none of them up, the chat keys below.
    Typing always goes to the message box unless another field has focus (a card's field, the find bar, a
    group's name, the chat's name, a run's terminal). Esc closes the nearest open thing first (a card's field, the
    Actions or version list, the find bar, a question in the box, the folder list, the group list or Rename, a
@@ -13,6 +13,7 @@ import { renderConv } from "./transcript.js";
 import { escapeBox, stopClaude, closeChat, focusBox } from "./composer.js";
 import { closeRules, rulesOpen } from "./rules.js";
 import { pastChatsShown, pastChatsKey } from "./past-chats.js";
+import { helpShown, helpKey } from "./help.js";
 import { hideFolderList } from "./folder-list.js";
 import { escapeHead } from "./chat-head.js";
 import { newChat } from "./new-chat.js";
@@ -27,6 +28,7 @@ const LAYERS = [
   { shown: previewShown, key: previewKey },
   { shown: () => !!viewer, key: viewerKey },
   { shown: pastChatsShown, key: pastChatsKey },
+  { shown: helpShown, key: helpKey },
   { shown: mcpShown, key: mcpKey },
   { shown: () => !!drag?.started, key: dragKey },
 ];

@@ -21,23 +21,21 @@ export function bgState(b) {
   return "running";
 }
 
-/* Stop (its shell view's row and its card in the panel): a run that can be stopped now, your `!` command, the
-   refresh, a detached process (SIGTERM, then SIGKILL, 2026-11-30), or Claude's background shell or monitor in a
+/* Stop (its shell view's row and its card in the panel): a run that can be stopped now, your `!` command, a
+   detached process (SIGTERM, then SIGKILL, 2026-11-30), or Claude's background shell or monitor in a
    session Plumie drives that no terminal holds. A subagent's leftover shell or monitor (ended, no process, the CLI
    still lists it, 2026-12-01) stops too: the stop closes the CLI's bookkeeping. Claude's foreground step is the
    turn, never stopped on its own. */
 export const canStop = (s, b) => Boolean(s && b) && !b.step && (bgState(b) === "running" || Boolean(b.leftover))
-  && Boolean(b.own || b.creds || b.detached || (s.state.driven && !s.state.detail?.terminal));
+  && Boolean(b.own || b.detached || (s.state.driven && !s.state.detail?.terminal));
 export function stopRun(s, b) {
   if (!canStop(s, b)) return;
-  act(b.own ? { t: "bangStop", sid: s.id, bg: b.toolUseId } : b.detached ? { t: "detachedStop", sid: s.id, bg: b.toolUseId } : b.creds ? { t: "credsCancel", sid: s.id } : { t: "stopTask", sid: s.id, bg: b.toolUseId },
+  act(b.own ? { t: "bangStop", sid: s.id, bg: b.toolUseId } : b.detached ? { t: "detachedStop", sid: s.id, bg: b.toolUseId } : { t: "stopTask", sid: s.id, bg: b.toolUseId },
     { done: (ok, error) => { if (!ok && error) toast(error); } });
 }
 
-/* the sign for who started a run, before a card's or Past line's name: your `!` in bash pink, Plumie's lock,
-   nothing for Claude's */
-export const whoHTML = who => who === "you" ? `<span class="who" aria-label="started by you">!</span>`
-  : who === "plumie" ? `<span class="who lock" aria-label="started by Plumie">${ind("creds")}</span>` : "";
+/* the sign for who started a run, before a card's or Past line's name: your `!` in bash pink, nothing for Claude's */
+export const whoHTML = who => who === "you" ? `<span class="who" aria-label="started by you">!</span>` : "";
 
 /* a run's card is due (runs.ts cardAt, the backend's): 3 s after its start, or once it waited for input */
 export const cardDue = b => b.cardAt !== null && b.cardAt !== undefined && b.cardAt <= nowish;

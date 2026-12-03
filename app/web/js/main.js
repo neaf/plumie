@@ -144,7 +144,7 @@ function onMessage(m) {
     case "toolOutput": transcript.applyToolOutput(m); break;
     case "found": applyFound(m); break; // ⌘F's matches (find.js)
     case "recent": applyRecent(m); break;
-    case "mcp": applyMcp(m); if (isCurrent(m.sid)) render("log"); break; // the list (mcp-panel.js) and the chat's connection lines (trouble.js)
+    case "mcp": applyMcp(m); if (isCurrent(m.sid)) render("log", "side"); break; // the list (mcp-panel.js), the chat's connection lines (trouble.js), then its row's word
     /* plain errors (P1.2, P7.9): Claude Code there or not, and "Copy what happened"'s text */
     case "claude": applyClaude(m); break;
     case "events": applyEvents(m); break; // what "Copy what happened" words (diag-copy.js)

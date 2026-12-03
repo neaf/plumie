@@ -6,7 +6,7 @@
    anchor: an item block's key and the pixels into it; at the end (within 40 px of it) the last block on screen,
    so what came while you were away is below it (R5.12d), under a line, "New since 2:14 PM", above the first
    item you hadn't seen (`seen`, `newAt`: watchSeen, placeNew, drawNew).
-   Per session: the scroll and the loaded-earlier range per view, open steps, open diffs and folds, the
+   Per session: the scroll and the loaded-earlier range per view, open steps and folds, the
    draft (text, cursor, pasted images, stored by the backend as files), the half-answered card per
    request. Nothing is shared live between pages: the last one to
    write wins. */
@@ -20,13 +20,13 @@ import { fl, folderListShown, restoreFolderList, setAdded } from "./folder-list.
 import { esc, hhmm } from "./format.js";
 import { outEnds, lineAt } from "./bg-view.js";
 
-const uiS = {}; // sid -> { scroll: {view: anchor}, earlier: {view: oldest item id}, diffs: Set, folds: Set }
+const uiS = {}; // sid -> { scroll: {view: anchor}, earlier: {view: oldest item id}, folds: Set }
 const drafts = new Map(); // sid -> { text, cursor, atts } for the sessions not on screen
 const stored = new Set(); // pasted image ids the backend has as files
 let sentTop = {}, sentSess = {}; // what the backend has, as JSON per field
 let uiLoaded = false, timer = null, firstChange = 0, restoring = null, afterFirst = null, lastShown = null;
 const TOP = ["current", "view", "openList", "folderList", "preview", "viewer", "theme", "folders"];
-const sess = sid => (uiS[sid] ||= { scroll: {}, earlier: {}, diffs: new Set(), folds: new Set() });
+const sess = sid => (uiS[sid] ||= { scroll: {}, earlier: {}, folds: new Set() });
 const viewKey = () => view || "";
 /* the steps opened by a click, "<sid>|<view>|<item id>" (transcript.js): a redraw and a reload keep them */
 export const openSteps = new Set();
@@ -59,7 +59,7 @@ export function applyHello(u) {
     const s = sess(sid);
     sentSess[sid] = Object.fromEntries(Object.keys(x).map(k => [k, "?"])); // the backend has these: the next patch sets or clears them
     s.scroll = { ...(x.scroll || {}) }; s.earlier = { ...(x.earlier || {}) };
-    s.diffs = new Set(x.diffs || []); s.folds = new Set(x.folds || []);
+    s.folds = new Set(x.folds || []);
     for (const k of x.steps || []) openSteps.add(`${sid}|${k}`);
     const ids = new Set(requestsOf({ id: sid }).map(r => r.id));
     for (const [rid, st] of Object.entries(x.cards || {})) {
@@ -364,17 +364,12 @@ export function output(m) {
   if (!m.reset) return;
   restored();
 }
-/* after each renderLog: the diffs and folds that were open are open */
+/* after each renderLog: the folds that were open are open */
 export function afterLog() {
   drawNew(); // the line above what you hadn't seen, on a block a render replaced too
   const s = cur(); if (!s) return;
   const u = uiS[s.id]; if (!u) return;
   const pre = viewKey() + "|";
-  for (const k of u.diffs) {
-    if (!k.startsWith(pre)) continue;
-    const d = document.getElementById(k.slice(pre.length));
-    if (d && d.matches("#log .diff") && d.hidden) { d.hidden = false; document.querySelector(`[aria-controls="${CSS.escape(d.id)}"]`)?.setAttribute("aria-expanded", "true"); }
-  }
   if (!u.folds.size) return;
   const blocks = new Map([...document.querySelectorAll("#log .log-inner > [data-key]")].map(el => [el.dataset.key, el]));
   for (const k of u.folds) {
@@ -396,13 +391,6 @@ document.addEventListener("toggle", e => {
   if (d.open) sess(current).folds.add(k); else sess(current).folds.delete(k);
   changed();
 }, true);
-/* after the view's own click handler has shown or hidden the diff */
-document.addEventListener("click", e => {
-  const t = e.target.closest && e.target.closest("#log .frow .fc"); if (!t || !current) return;
-  const d = document.getElementById(t.getAttribute("aria-controls")); if (!d) return;
-  const k = `${viewKey()}|${d.id}`;
-  if (d.hidden) sess(current).diffs.delete(k); else sess(current).diffs.add(k);
-});
 for (const ev of ["input", "click", "keyup", "focusin", "focusout", "toggle"]) document.addEventListener(ev, () => changed(), true);
 document.addEventListener("selectionchange", () => { if (document.activeElement?.id === "msg") changed(); });
 
@@ -441,7 +429,7 @@ function sessionNow(sid, fresh) {
   return {
     scroll: or(u?.scroll, !u || !Object.keys(u.scroll).length),
     earlier: or(u?.earlier, !u || !Object.keys(u.earlier).length),
-    steps: or(steps, !steps.length), diffs: or(u && [...u.diffs], !u?.diffs.size), folds: or(u && [...u.folds], !u?.folds.size),
+    steps: or(steps, !steps.length), folds: or(u && [...u.folds], !u?.folds.size),
     draft: d && (d.text || images.length) ? { text: d.text, cursor: d.cursor, images } : null,
     cards: or(mine, !Object.keys(mine).length),
   };

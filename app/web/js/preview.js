@@ -85,10 +85,11 @@ export function showPreview(m) {
   if (!pv.el) pvBuild();
   const want = pv.want; pv.want = null;
   pv.path = m.path; pv.line = 0; pv.back = want.back;
-  document.getElementById("pv-path").innerHTML = `<bdi>${esc(m.display || m.path)}</bdi>`; // rtl: a long path loses its start, not its name
-  document.getElementById("pv-path").title = m.path;
+  /* the file's name, then "Text, 47 lines, in <folder>" (Plumie P5.3, the files storyboard): the page never shows a path */
+  const parts = String(m.path).split("/").filter(Boolean), name = parts.at(-1) || m.path, folder = parts.at(-2) || "";
+  document.getElementById("pv-path").innerHTML = `<bdi>${esc(name)}</bdi>`;
   const n = Number(m.lines) || 0, count = `${n.toLocaleString()} line${n === 1 ? "" : "s"}`;
-  document.getElementById("pv-meta").textContent = `${m.lang || "Plain text"}, ${m.truncated ? `the first ${count} of a ${pvSize(m.size)} file` : count}, read-only`;
+  document.getElementById("pv-meta").textContent = `Text, ${m.truncated ? `the first ${count} of a ${pvSize(m.size)} file` : count}${folder ? `, in ${folder}` : ""}`;
   /* m.html is escaped by the backend; its only markup is <span style="color:…"> */
   const rows = String(m.html ?? "").split("\n").slice(0, n || 1);
   const box = document.getElementById("pv-lines");

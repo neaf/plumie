@@ -29,7 +29,7 @@ export function openFind() {
     reset();
     const head = document.querySelector("#conv .thread > .c-head"); if (!head) return;
     f.key = mounted;
-    head.insertAdjacentHTML("afterend", `<div class="composer pv-find tf-find" id="tf-find" role="search"><span class="g">⌘F</span><input id="tf-q" autocomplete="off" spellcheck="false" placeholder="${shownBg() ? "Find in this output" : "Find in this transcript"}" aria-label="Find in the transcript"><span class="pv-count" id="tf-count"></span>${FIND_BTNS}</div>`);
+    head.insertAdjacentHTML("afterend", `<div class="composer pv-find tf-find" id="tf-find" role="search"><span class="g">⌘F</span><input id="tf-q" autocomplete="off" spellcheck="false" placeholder="${shownBg() ? "Find in this output" : "Find in this chat"}" aria-label="Find in the chat"><span class="pv-count" id="tf-count"></span>${FIND_BTNS}</div>`);
     f.el = document.getElementById("tf-find");
     const q = document.getElementById("tf-q");
     q.addEventListener("input", () => { clearTimeout(f.timer); f.timer = setTimeout(search, DEBOUNCE); paintButtons(); });

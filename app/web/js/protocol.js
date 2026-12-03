@@ -5,7 +5,7 @@
    `ack {id, ok, error}` back, to the page that sent it.
 
    Field types: "str", "num", "bool", "obj", "arr", "any"; a trailing "?" also takes a missing field or null. */
-export const VERSION = 9; // 4 had the openItems frame (tried and reverted, 2026-11-27); 6: terminals (`term`, `termInput`, `termSize`); 7: `menu.aliases`; 8: the rules card (`harness`); 9: memory (`session.mem`, `memory`)
+export const VERSION = 10; // 4 had the openItems frame (tried and reverted, 2026-11-27); 6: terminals (`term`, `termInput`, `termSize`); 7: `menu.aliases`; 8: the rules card (`harness`); 9: memory (`session.mem`, `memory`); 10: the files Claude made (`session.files`, `fileRead`, `open.reveal`)
 
 /* page to backend */
 export const PAGE = {
@@ -28,7 +28,8 @@ export const PAGE = {
   completeFolder: { path: "str" },
   checkFolders: { paths: "arr", chosen: "bool?" },
   preview: { path: "str", theme: "str?" },
-  open: { path: "str?", url: "str?" },
+  /* reveal: the file selected in its Finder folder, whatever it is */
+  open: { path: "str?", url: "str?", reveal: "bool?" },
   /* inline-code paths in a reply (R5.9, path-links.js): resolved against the session's folder and home, answered by `pathState` */
   resolvePaths: { sid: "str", paths: "arr" },
   /* /mcp (R5.15): the session's MCP servers, read now; answered by `mcp` */
@@ -51,6 +52,8 @@ export const PAGE = {
   cancelTakeover: { id: "str?", sid: "str" },
   setModel: { id: "str?", sid: "str", model: "str", effort: "str?" },
   reviewed: { id: "str?", agentId: "str" },
+  /* a file Claude made was opened or marked read on the page (made-files.ts): no longer in `session.files.ready` */
+  fileRead: { id: "str?", sid: "str", path: "str" },
   /* the sidebar's layout, which the backend owns (layout.ts): a session moves before or after another, or last
      into a group ("others" is Not in a group); a new group of a session not in a group and the one dropped on it;
      a new group of one session alone, before the group `before` or last (a drop in the gap between groups);
@@ -88,7 +91,7 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024;
 
 /* the page's frames that are actions: the router acks each one that has an id */
-export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "reviewed", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "credsSave", "credsCancel", "bangStop", "stopTask", "detachedStop", "harness"]);
+export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "reviewed", "fileRead", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "credsSave", "credsCancel", "bangStop", "stopTask", "detachedStop", "harness"]);
 
 /* backend to page */
 export const SERVER = {
@@ -106,6 +109,9 @@ export const SERVER = {
     detached: "arr?",
     /* its processes' memory in bytes, rounded as shown (resources.ts, 2026-11-30); null with no process */
     mem: "num?",
+    /* the files Claude made (made-files.ts): {ready: [path], gone: [path]}, absolute paths; ready
+       are the created ones not opened yet, gone the ones not where Claude left them */
+    files: "obj?",
   },
   /* memory pressure (resources.ts, 2026-11-30), to every page: `low` while under it, what the sessions use in all
      (bytes), and under it the largest session and its bytes */

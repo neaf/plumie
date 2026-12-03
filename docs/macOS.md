@@ -152,6 +152,7 @@ Its process group stays the shell's (2026-12-01): the CLI starts each Bash call'
 - Files and URLs open through `execFile('/usr/bin/open', …)`, never a shell. Paths must be absolute and exist; URLs must be http or https.
 - An allow-list of extensions (`OPEN_EXT`: documents, media, source code), on a regular file without an execute bit, checked by its own name and its real path's, opens with the default app. Everything else, folders and bundles too, is revealed with `open -R`.
 - Why an allow-list: `.py` opens in the Python Launcher, which runs it; `.fileloc`, `.jar`, `.webloc`, `.mobileconfig` and `.prefPane` can run or install something. Shell and AppleScript files and names without an extension are left out too.
+- "Show in Finder" (Plumie P5.2) is `open -R <path>` for any file, the request's `reveal`. The office and image kinds Claude makes for people who aren't developers (`.docx`, `.xlsx`, `.pptx`, `.pages`, `.numbers`, `.key`, `.rtf`, `.heic` and their kin, no macro-enabled ones) open with their app.
 - Code: `open.ts` 1-20. Test: `open.test.ts` 42-62.
 
 ## Scaling images: `/usr/bin/sips`

@@ -48,6 +48,20 @@ test('reviewed: stored once; the next hello shows the deliverable reviewed and t
   assert.equal(hello.reviewed, undefined, 'the page gets the marks only as the subagents\' review flag');
 });
 
+test('fileRead: nothing to clear for an unknown session or file; open with reveal goes to Finder (made-files.ts, open.ts)', async () => {
+  const p = await connectPage(d.info);
+  p.send({ t: 'fileRead', id: 'f1', sid: 'no-such-session', path: '/tmp/x.html' });
+  assert.deepEqual(await p.next('ack', (m) => m.id === 'f1'), { t: 'ack', id: 'f1', ok: true });
+  p.send({ t: 'fileRead', id: 'f2', sid: S1, path: '/tmp/not-made-here.html' });
+  assert.equal((await p.next('ack', (m) => m.id === 'f2')).ok, true, 'a file the session didn\'t make: nothing to clear');
+  const txt = join(d.stateDir, 'flyer.txt'), reveals = () => d.log().split(' open how=reveal dry=true').length;
+  writeFileSync(txt, 'made-up\n');
+  const was = reveals();
+  p.send({ t: 'open', path: txt, reveal: true }); // a text file opens in its app; reveal selects it in Finder instead
+  await p.close();
+  await waitFor(() => reveals() > was, 5000, 'the reveal');
+});
+
 test('layout: intents change the layout every page gets, and the next hello has it; a refused one is acked with why', async () => {
   const p = await connectPage(d.info), q = await connectPage(d.info);
   assert.deepEqual(p.hello.layout, { groups: [], others: [S1, S2, S3, S4, S5] }, 'every open session has a place');

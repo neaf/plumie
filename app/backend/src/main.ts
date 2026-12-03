@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openLog } from './log.ts';
 import { openStore, ReviewedMarks } from './store.ts';
+import { MadeFiles } from './made-files.ts';
 import { startServer } from './server.ts';
 import { Transcripts } from './transcripts.ts';
 import { Publisher } from './publisher.ts';
@@ -30,7 +31,7 @@ import { Router } from './router.ts';
 import { loadLoginEnv } from './login-env.ts';
 import { Writer } from './writer.ts';
 import { Menus } from './menu.ts';
-import { BadgeCounter, quitSummary } from './status.ts';
+import { BadgeCounter, quitSummary, parseBadge } from './status.ts';
 import { startDaemon } from './daemon.ts';
 import { EXIT } from './daemon-files.ts';
 import { draftImage } from './ui-state.ts';
@@ -57,6 +58,7 @@ const OPTIONS = {
   'dry-run': { type: 'boolean', default: false }, // `open` and a take-over's signal log and act on nothing (checks)
   after: { type: 'string' }, // set by the daemon this one replaces: wait for its pid to go first
   harness: { type: 'string' }, // the agent-harness plugin folder (bundle.ts), from the app's config.json; dev and checks pass none
+  badge: { type: 'string' }, // what the Dock badge counts, a list of needs, review, ready (status.ts parseBadge); default needs,review
   // The flags of the daemons before the scripted SDK. A successor gets its old daemon's command
   // line, so the one update from such a daemon (a check's, never the app's) must start:
   // --fake is the scripted SDK with no script, --dry-open is --dry-run.
@@ -81,6 +83,11 @@ const stateDir = expand(flags['state-dir'] ?? '~/Library/Application Support/Plu
 const port = flags.port === undefined ? 0 : Number(flags.port);
 if (!Number.isInteger(port) || port < 0 || port > 65535) {
   process.stderr.write(`Plumie backend: bad --port ${flags.port}\n`);
+  process.exit(EXIT.badArgs);
+}
+const badgeCounts = flags.badge === undefined ? undefined : parseBadge(flags.badge);
+if (badgeCounts === null) {
+  process.stderr.write(`Plumie backend: bad --badge ${flags.badge}\n`);
   process.exit(EXIT.badArgs);
 }
 // A test-only duration flag: a positive number of ms, else the default.
@@ -156,6 +163,8 @@ const transcripts = new Transcripts({
   answerOf: (toolUseId) => store.state.answers[toolUseId],
   planOf: (toolUseId) => store.state.plans[toolUseId],
 });
+// The files Claude made (made-files.ts): which a page opened is kept with the reviewed marks.
+const madeFiles = new MadeFiles({ home, isRead: (k) => marks.has(k), markRead: (k) => marks.mark(k), changed: (sid) => publisher.changed(sid) });
 // The terminals of the runs Plumie holds a pty for (terms.ts): your `!` commands and the credential refresh.
 const terms = new Terms();
 const publisher = new Publisher({
@@ -169,6 +178,8 @@ const publisher = new Publisher({
   layout: () => sessions.layout.get(),
   detached: (sid) => detached.of(sid),
   mem: (sid) => resources.memOf(sid),
+  files: (sid, items, cwd) => madeFiles.files(sid, items, cwd),
+  badgeCounts,
 });
 // bat for the file preview, found once (plain text without it)
 const bat = loadBat({ log });
@@ -268,7 +279,7 @@ const mcp = new Mcp({ runner: scripted?.mcpRunner ?? cliRunner, probe: (cwd) => 
 // Page frames (router.ts): checked, one module acts, actions acked.
 const fileRefs = new FileRefs({ home });
 const thumbs = new Thumbs();
-const router = new Router({ sessions, transcripts, publisher, menus, mcp, creds, terms, detached, store, marks, bat, home, log, dryRun, fileRefs, assessor: assessor ?? undefined, resources });
+const router = new Router({ sessions, transcripts, publisher, menus, mcp, creds, terms, detached, store, marks, bat, home, log, dryRun, fileRefs, assessor: assessor ?? undefined, resources, madeFiles });
 
 try {
   server = await startServer({

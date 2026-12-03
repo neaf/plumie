@@ -18,10 +18,13 @@ export const OPEN_EXT = new Set([
   'ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs', 'css', 'scss', 'less', 'swift', 'go', 'rs', 'c', 'h', 'cc', 'cpp', 'hpp',
   'm', 'mm', 'java', 'kt', 'kts', 'scala', 'rb', 'php', 'lua', 'sql', 'graphql', 'proto', 'yaml', 'yml', 'toml', 'ini', 'xml',
   'diff', 'patch', 'tex', 'rst', 'vue', 'svelte',
+  // office documents and more image kinds; macro-enabled kinds stay out
+  'heic', 'tif', 'tiff', 'bmp', 'rtf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'pages', 'numbers', 'key', 'epub',
 ].map((e) => '.' + e));
 const opensAsDocument = (p: string) => OPEN_EXT.has(path.extname(p.replace(/\/+$/, '')).toLowerCase());
 
-export type OpenRequest = { path?: unknown; url?: unknown };
+// reveal: the file selected in its Finder folder, whatever it is (a page's "Show in Finder")
+export type OpenRequest = { path?: unknown; url?: unknown; reveal?: boolean };
 export type OpenPlan =
   | { ok: true; how: 'open' | 'reveal' | 'url'; args: string[] }
   | { ok: false; error: string };
@@ -51,7 +54,7 @@ export function planOpen(req: OpenRequest): OpenPlan {
     return { ok: false, error: `Can't open ${p}: it no longer exists.` };
   }
   // a link named notes.txt that points at a .fileloc opens the .fileloc: both names must be documents
-  const doc = st.isFile() && (st.mode & 0o111) === 0 && opensAsDocument(p) && opensAsDocument(real);
+  const doc = !req.reveal && st.isFile() && (st.mode & 0o111) === 0 && opensAsDocument(p) && opensAsDocument(real);
   return doc ? { ok: true, how: 'open', args: [p] } : { ok: true, how: 'reveal', args: ['-R', p] };
 }
 

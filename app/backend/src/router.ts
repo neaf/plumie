@@ -19,6 +19,7 @@ import type { Bat } from './preview.ts';
 import { previewFile, themeOf } from './preview.ts';
 import { openTarget } from './open.ts';
 import type { FileRefs } from './file-refs.ts';
+import type { MadeFiles } from './made-files.ts';
 import { patchUi } from './ui-state.ts';
 import { displayPath } from './paths.ts';
 import type { Mcp, Action as McpAction, McpTarget } from './mcp.ts';
@@ -61,6 +62,7 @@ export type RouterOptions = {
   pickFolder?: () => { path?: string; error?: string };
   events?: () => object; // the recent events and the versions, as one `events` frame (events.ts)
   claude?: () => object; // whether Claude Code is there now, as one `claude` frame (main.ts)
+  madeFiles?: Pick<MadeFiles, 'recheck' | 'read'>; // the files Claude made: looked at again on view, read on `fileRead`
 };
 
 type Msg = { t: string; [k: string]: unknown };
@@ -170,6 +172,7 @@ export class Router {
         const sid = sessions.resolve(m.sid as string);
         void publisher.view(client, sid, agent(m), str(m.from), str(m.bg));
         if (!agent(m) && !str(m.bg)) sessions.get(sid)?.checkFolder(); // the session you chose: its folder gone or not (R3.11)
+        if (!agent(m) && !str(m.bg) && transcripts.has(sid)) this.o.madeFiles?.recheck(sid, transcripts.get(sid)!.items, transcripts.cwdOf(sid)); // its files moved or put back (made-files.ts)
         const folder = publisher.meta(sid)?.cwd, s = sessions.get(sid);
         if (s) this.o.resources?.viewed(sid); // the session in view: normal priority, the longer idle end
         if (folder && s) void menus.viewed(client, folder, s.cwd, s.menuSource());
@@ -221,11 +224,17 @@ export class Router {
         if (!this.o.fileRefs) return;
         return this.o.fileRefs.resolve(sid, cwd, m.paths as unknown[]).then((states) => publisher.reply(client, { t: 'pathState', sid: m.sid as string, states }));
       },
-      open: (client, m) => { openTarget({ path: m.path, url: m.url }, { dryRun: this.o.dryRun, log, onError: toastTo(client) }); },
+      open: (client, m) => { openTarget({ path: m.path, url: m.url, reveal: m.reveal === true }, { dryRun: this.o.dryRun, log, onError: toastTo(client) }); },
       // the session's folder itself in Finder (`open` of a folder shows it in the one above)
       openFolder: (client, m) => this.act(m.sid, (s) => {
         if (s.cwd) openTarget({ path: s.cwd, folder: true }, { dryRun: this.o.dryRun, log, onError: toastTo(client) });
       }),
+      // a page opened a file Claude made, or marked it read: it is no longer ready (made-files.ts); a session no
+      // longer open has nothing to clear
+      fileRead: (_client, m) => {
+        const sid = sessions.resolve(m.sid as string), t = transcripts.get(sid);
+        if (t && this.o.madeFiles?.read(t.items, m.path as string)) publisher.changed(sid);
+      },
       // /mcp (R5.15): the session's MCP servers, as one `mcp` frame (mcp.ts)
       mcp: (_client, m) => this.act(m.sid, (s) => { void this.o.mcp?.list(mcpTarget(s)); }),
       // what a client shows when something is wrong: the recent events (events.ts), Claude Code there or not

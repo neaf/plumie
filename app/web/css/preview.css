@@ -25,6 +25,16 @@
 .pl.chg .no { box-shadow: inset 2px 0 0 #2DA44E; }
 .pl.cut .no { background-image: linear-gradient(#CF222E, #CF222E); background-size: 6px 2px; background-position: 0 0; background-repeat: no-repeat; }
 
+/* a file Claude changed (Plumie P5.3): the note under the header, with the two marks as a key, and Details, the
+   line-by-line comparison in the file's place */
+.pv-note { margin: 0; padding: 6px 14.5px; border-bottom: 1px solid var(--line-2); background: var(--raise); box-shadow: inset 0 -1px 0 var(--lo); font-size: 12px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.pv-note[hidden], .pv-diff[hidden], .pv-code[hidden] { display: none; }
+.pv-k { display: inline-flex; gap: 5px; align-items: center; color: var(--ink-3); font-size: 11.5px; }
+.sw-a { display: inline-block; width: 2px; height: 12px; background: #2DA44E; }
+.sw-r { display: inline-block; width: 6px; height: 2px; background: #CF222E; }
+.pv-diff { flex: 1; min-height: 0; overflow: auto; padding: 8px 14.5px; font-family: var(--mono); font-size: 12px; line-height: 1.45; font-variant-ligatures: none; }
+.pv-diff .diff { margin: 0; }
+
 /* the transcript's find bar (find.js, R5.12e): the same find box, under the header, over the log; matches marked
    as here, the current one in the selection tint with the 1px blue line of a jump (.jump-mark), so it differs by shape too */
 .thread > .tf-find { flex: none; border-top: 0; cursor: default; }

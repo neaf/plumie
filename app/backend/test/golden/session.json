@@ -22,6 +22,7 @@
     "stopped": false,
     "needsYou": null,
     "review": 0,
+    "ready": 0,
     "driven": true
   },
   "ask": null,
@@ -33,5 +34,9 @@
   "gone": false,
   "crons": [],
   "detached": [],
-  "mem": null
+  "mem": null,
+  "files": {
+    "ready": [],
+    "gone": []
+  }
 }

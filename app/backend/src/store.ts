@@ -28,8 +28,9 @@ export type Decision = { choice: Choice; text?: string; ours: string; theirs: st
 export type HarnessState = { assessed: Record<string, Assessed>; decisions: Record<string, Decision> };
 export const CHOICES: readonly Choice[] = ['plumie', 'mine', 'merged'];
 
-// The subagents marked reviewed (R10.2), newest last: the oldest go past this many.
-export const REVIEWED_MAX = 1000;
+// The subagents marked reviewed (R10.2) and the files Claude made that a page opened or marked read
+// (`file:<item id>|<path>`, made-files.ts), newest last: the oldest go past this many.
+export const REVIEWED_MAX = 4000;
 // The answer labels and answered plans kept, newest last: the oldest go past these.
 // They label tool items of open or reopened sessions; a plan can be long.
 export const ANSWERS_MAX = 2000;

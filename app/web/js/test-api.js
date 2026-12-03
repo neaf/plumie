@@ -21,6 +21,7 @@ import { trouble } from "./trouble.js";
 import { rc } from "./rules.js";
 import { findState } from "./find.js";
 import { termState } from "./term.js";
+import { copied } from "./made-files.js";
 
 const copy = x => x === undefined || x === null ? null : structuredClone(x);
 const of = (list, types) => copy(types.length ? list.filter(m => types.includes(m.t)) : list);
@@ -64,7 +65,8 @@ export function installTestApi({ inject, render }) {
     prompt: () => prompt(), // the box's question shown: "close" (Close chat that would stop work) | null
     card: sid => { const s = state.store.sessions.get(sid ?? state.current), a = s && pendingAsk(s); return a ? copy(qstate[askKey(s, a)]) : null; },
     cards: () => copy(qstate), // every card's state, by "<sid>:<request id>"
-    preview: () => ({ shown: previewShown(), path: pv.path }),
+    preview: () => ({ shown: previewShown(), path: pv.path, changed: pv.change?.count ?? null }),
+    copiedFile: () => copied.path, // the file the last Copy file put on the pasteboard (made-files.js)
     find: () => findState(),
     term: () => termState(), // a shell view's terminal (term.js): {id, writable, cols, rows, focused, lines}, or null
     pastChats: () => ({ shown: pastChatsShown(), filter: openList.filter, totals: openList.totals, rows: openList.rows.map(r => ({ id: r.id, title: r.title })) }), // Past chats (P8.3)

@@ -56,12 +56,28 @@ test("FR-NEED-09: a question left without a request after Plumie's process ended
   assert.match(text(out), /Not answered \(Plumie quit\)/);
 });
 
-test("files changed group by repo and align their counts", () => {
-  const p = (file, add, del) => ({ file, abs: file.replace("~", "/Users/fixture"), add, del, hunks: [{ o: 1, n: 1, lines: ["+x"] }] });
-  const html = filesHTML([p("~/dev/app/src/a.ts", 3, 1), p("~/dev/app/b.ts", 1, 0), p("~/dev/lib/c.ts", 0, 2)], "k");
-  assert.deepEqual([...html.matchAll(/<div class="root">([^<]*)<\/div>/g)].map(m => m[1]), ["~/dev/app", "~/dev/lib"]);
-  assert.match(html, /<details class="fold"><summary><span class="name">Files changed<\/span> <span class="dim">3 files<\/span> <span class="hint">\(click to expand\)<\/span><\/summary>/); // folded (R5.9, 2026-11-27)
-  assert.match(html, /<span class="add">\+3<\/span> <span class="del">−1<\/span>/);
+test("the files Claude made: a heading, a line per file with its kind, where it is outside the chat's folder, and its buttons (Plumie P5.2)", () => {
+  const p = (file, add, del, created = false) => ({ file, abs: file.replace("~", "/Users/fixture"), add, del, created, hunks: [{ o: 1, n: 1, lines: ["+x"] }] });
+  const chat = { ...s, cwd: "~/Plumie/2026-12-01 09.40", files: { ready: ["/Users/fixture/Plumie/2026-12-01 09.40/flyer.html"], gone: ["/Users/fixture/Desktop/old.pdf"] } };
+  const html = filesHTML([p("~/Plumie/2026-12-01 09.40/flyer.html", 3, 0, true), p("~/Plumie/2026-12-01 09.40/notes/list.txt", 1, 4), p("~/Desktop/old.pdf", 0, 2)], "k", 0, null, chat);
+  assert.match(html, /<span class="name">3 files<\/span> <span class="dim">1 new, 2 changed<\/span>/);
+  assert.ok(!html.includes("<details"), "not folded: every Open is on screen");
+  const lines = [...html.matchAll(/<span class="fn">([^<]*)<\/span>(?:<span class="[^"]*">([^<]*)<\/span>)?/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(lines, [["flyer.html", "Page, new"], ["notes/list.txt", "Text, changed"], ["old.pdf", "Moved or deleted"]]);
+  assert.match(html, /flyer\.html<\/span><span class="dim fk">Page, new<\/span><span class="rdy">Ready for you<\/span>/);
+  assert.equal((html.match(/data-fx="open"/g) || []).length, 2, "a gone file has no buttons");
+  assert.equal((html.match(/data-fx="read"/g) || []).length, 1, "Done reading only on the file Ready for you");
+  assert.match(html, /data-changed="4"/, "a changed file says how many lines changed");
+  const out = filesHTML([p("~/Desktop/v.txt", 1, 0, true)], "k2", 0, null, chat);
+  assert.match(out, /Text, new, in Desktop/);
+});
+
+test("over 5 files the first 5 show, then Show N more (Plumie decision 24)", () => {
+  const ps = Array.from({ length: 40 }, (_, i) => ({ file: `~/w/p${i}.jpg`, abs: `/Users/fixture/w/p${i}.jpg`, add: 1, del: 0, created: true, hunks: [] }));
+  const html = filesHTML(ps, "k", 0, null, { ...s, cwd: "~/w" });
+  assert.equal((html.match(/<div class="fx[^"]*" data-file="[^"]*"(?: data-changed="\d+")?>/g) || []).length, 5);
+  assert.equal((html.match(/ hidden>/g) || []).length, 35);
+  assert.match(html, />Show 35 more</);
 });
 
 test("R5.9: edits in a sibling worktree show in Files changed while the turn runs and after it ends; a diff from the input has no line numbers", () => {
@@ -72,10 +88,10 @@ test("R5.9: edits in a sibling worktree show in Files changed while the turn run
     { id: "t2", k: "tool", ts: "2026-11-20T14:24:03.000Z", name: "Bash", verb: "Ran", obj: "Test it", state: "running" },
   ];
   for (const busy of [true, false]) {
-    const out = itemsHTML(items, busy, s);
+    const out = itemsHTML(items, busy, { ...s, cwd: "~/dev/demo" });
     const files = out.find(([k]) => k === "files:t1");
     assert.ok(files, `busy ${busy}: a Files changed block`);
-    assert.match(files[1], /<div class="root">~\/dev\/demo\.other<\/div>/);
+    assert.match(files[1], /<span class="fn">a\.ts<\/span><span class="dim fk">Text, changed, in src<\/span>/);
     assert.equal([...files[1].matchAll(/<span class="no">([^<]*)<\/span>/g)].map(m => m[1]).join(""), "");
   }
 });

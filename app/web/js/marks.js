@@ -29,6 +29,8 @@ export const MARKS = {
   /* an MCP server turned off (R5.15): a grey ring with a bar across, still */
   mcp_off: ['', '<svg class="k" viewBox="0 0 12 12" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.6" stroke="var(--ink-3)" stroke-width="1.4"/><line x1="3.4" y1="6" x2="8.6" y2="6" stroke="var(--ink-3)" stroke-width="1.6" stroke-linecap="round"/></svg>'],
   review: ['', '<i class="badge"></i><i class="badge-chk"></i>'],
+  /* a file Claude made that was moved or deleted (Plumie P5.7): a grey dashed square, still */
+  gone: ['', '<svg class="k" viewBox="0 0 12 12" aria-hidden="true"><rect x="2.6" y="2.6" width="6.8" height="6.8" rx="1" fill="none" stroke="var(--ink-3)" stroke-width="1.3" stroke-dasharray="2.1 1.3"/></svg>'],
   /* kinds, running: a subagent's dot in orbit, a fork's two dots parting, a shell's >_ with the underscore
      stretching, a monitor's radar hand sweeping */
   k_sub: ['', SVG + '<circle cx="6" cy="6" r="4.4" stroke="var(--mk-7CC48F)" stroke-width="1.6"/></svg>' + MOVE("rot", "--mark-period") + '<circle cx="6" cy="1.6" r="1.8" fill="var(--mk-1A7F37)"/></svg>'],

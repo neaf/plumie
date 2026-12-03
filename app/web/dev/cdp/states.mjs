@@ -1,7 +1,7 @@
 // The session states of R8.2 that status.ts wires (queued, compacting, retrying, sign-in expired,
 // no updates, waiting on background work as the scripted writer answers, your turn before it does, running a command), on the states fixture's SDK script, and your turn after a
 // step auto mode blocked (2026-11-27: needs you comes only from the SDK): the sidebar's word and mark per row, the
-// transcript's last line, the sign-in expired status line (creds.mjs has the refresh), and the sidebar's sub-lines nested
+// transcript's last line, the signed-out line in the chat (creds.mjs has the rest, P1.3), and the sidebar's sub-lines nested
 // as the panel's tree (R4.2, 2026-11-27). Writes states-<n>.png in the state folder.
 // usage: run.sh states (or node states.mjs <url> <state-dir>)
 import { connect, sleep } from './cdp.mjs';
@@ -70,8 +70,8 @@ for (const [p, state, word, mark, line] of want) {
       check(`${p}: the live line and the Main conversation card take the shell mark, "Running" in the shell colour`, cmd.cls && cmd.bounce && cmd.word === 'rgb(11, 122, 130)' && cmd.card === 'Running a command' && cmd.cardMark, JSON.stringify(cmd));
     }
   } else {
-    const st = await ev(`document.querySelector('.dock .status')?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`);
-    check(`${p}: sign-in expired status line above the box`, st.startsWith('Needs you, sign-in expired') && st.includes('Run to refresh credentials:') && !(await ev(`!!document.querySelector('.liveln')`)), JSON.stringify(st));
+    const st = await ev(`document.querySelector('#log .eline[data-trouble="signedout"] .msg')?.textContent.trim() ?? ''`);
+    check(`${p}: signed out: its line in the chat, no dock line, no live line`, st === "You're signed out of Claude, so this message wasn't answered." && !(await ev(`!!document.querySelector('.dock .status') || !!document.querySelector('.liveln')`)), JSON.stringify(st));
   }
   const shot = await c.cdp('Page.captureScreenshot', { format: 'png' });
   writeFileSync(`${stateDir}/states-${++n}.png`, Buffer.from(shot.result.data, 'base64'));

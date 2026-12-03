@@ -1,6 +1,6 @@
 // The exact UI state comes back after a page reload and after a backend restart (R3.9), on the fixture tree.
 // usage: node restore.mjs <url> <state-dir> <claude-dir>
-// Sets up: session 1 scrolled mid-way with a tool group and a step open, a diff open, a draft with its
+// Sets up: session 1 scrolled mid-way with a tool group and a step open, a draft with its
 // cursor and a pasted image; session 2's card half answered by clicks; session 4's subagent view on screen with
 // the file preview open, scrolled, with a find query (its header's Find). Then: a reload, a backend restart (stop,
 // start on the same state folder) with the card's "Something else…" field open and typed in, a second restart
@@ -50,7 +50,6 @@ const png = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFTE
 const paste = () => ev(`(() => { const b = Uint8Array.from(atob('${png}'), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([b], 'a.png', { type: 'image/png' }));
   document.getElementById('msg').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); })()`);
 const stepOpen = (name) => ev(`(() => { const d = [...document.querySelectorAll('#log details.step')].find(d => d.querySelector('summary').textContent.includes(${JSON.stringify(name)})); return !!d && d.open; })()`);
-const diffOpen = () => ev(`(() => { const d = document.querySelector('#log .diff'); return !!d && !d.hidden && document.querySelector('#log .frow .fc').getAttribute('aria-expanded') === 'true'; })()`);
 const foldOpen = () => ev(`!!document.querySelector('#log details.fold') && document.querySelector('#log details.fold').open`);
 const card = () => ev(`JSON.stringify((({ typing, ...x }) => x)(__plumie.cards()['${S2}:req-question-1'] || {}))`);
 
@@ -60,7 +59,6 @@ check('session 1 shows', await goTo(S1));
 await ev(`document.querySelector('#log details.fold').open = true`);
 await sleep(100);
 await ev(`[...document.querySelectorAll('#log details.step')].find(d => d.querySelector('summary').textContent.includes('Grep(TODO)')).querySelector('summary').click()`);
-await ev(`document.querySelector('#log .frow .fc').click()`);
 await sleep(200);
 await ev(`(() => { const l = document.getElementById('log'); l.scrollTop = Math.round((l.scrollHeight - l.clientHeight) / 2); })()`);
 await sleep(200);
@@ -110,7 +108,6 @@ async function checkSession1(tag, firstLoad) {
   check(`${tag}: its bytes are back for sending`, await wait(`/^data:image\\/png;base64,/.test(__plumie.attachments()[0].data || '')`));
   check(`${tag}: the step is open`, await stepOpen('Grep(TODO)'));
   check(`${tag}: the tool group is unfolded`, await foldOpen());
-  check(`${tag}: the diff is open`, await diffOpen());
 }
 async function checkCard(tag) {
   check(`${tag}: session 2 shows its card`, await goTo(S2) && await wait(`!!document.querySelector('.qa-card')`));

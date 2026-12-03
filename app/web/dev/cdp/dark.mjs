@@ -89,8 +89,8 @@ const sids = await ev(`[...document.querySelectorAll('#groups .row')].map(r => r
 for (const sid of sids) {
   await ev(`document.querySelector('#groups .row[data-id="${sid}"]').click()`);
   await sleep(700);
-  // every diff open, so its rows and gutters are sampled
-  await ev(`document.querySelectorAll('#log .frow .fc[aria-expanded="false"]').forEach(b => b.click())`);
+  // every file line's diff (the preview's Details, made-files.js) drawn, so its rows and gutters are sampled
+  await ev(`document.querySelectorAll('#log .fx .diff[hidden]').forEach(d => { d.hidden = false; })`);
   await sleep(150);
   sampled += await sample(sid.slice(0, 8));
   await shot(sid.slice(0, 8));
@@ -124,9 +124,9 @@ check('no element keeps a light background in dark mode', !failed.length, failed
 /* the preview asks bat's dark theme (the page's half: the request carries the theme) */
 await ev(`document.querySelector('#groups .row[data-id^="11111111"]').click()`); await sleep(700); // the session with files changed
 const sent = await ev(`(() => { __plumie.spy();
-  const a = document.querySelector('#log a.fp[data-path], #log [data-path]');
-  if (!a) return 'no link';
-  a.click();
+  // a link to a text file (any a[data-path] asks for the preview, transcript.js): the fixture's own files aren't on this Mac
+  const a = document.createElement('a'); a.href = '#'; a.dataset.path = '/Users/fixture/dev/demo/notes.md'; document.getElementById('log').append(a);
+  a.click(); a.remove();
   return __plumie.sent('preview')[0] || 'none'; })()`);
 check('a preview request carries the dark theme', sent && sent.theme === 'dark', JSON.stringify(sent));
 

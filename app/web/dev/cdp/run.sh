@@ -12,6 +12,7 @@
 #   app/web/dev/cdp/run.sh earlier loading earlier items, on a long transcript generated into the temp state: nothing loads at the top by itself, its Show N earlier button keeps the place
 #   app/web/dev/cdp/run.sh csp     the page under its CSP, the H1 payload, an injected handler blocked
 #   app/web/dev/cdp/run.sh files   files changed with a Bash command's edits (R5.9), with a shot
+#   app/web/dev/cdp/run.sh made    the files Claude made under each reply (Plumie P5.2 to P5.7) on a generated chat with real files, with --dry-run: the lines and their buttons, Ready for you and its count, Open by kind, a changed file's preview and Details, Show N more, a gone file and one put back, with shots
 #   app/web/dev/cdp/run.sh steps   Claude's Bash steps, foreground and background, and its Monitor folded into one line and expanded in place, no run row; the background shell's and monitor's cards opening the shell view with its crumb, a Past line for one over at once; a running Bash expanded in place, no card, its live line opening its shell view, its crumb back (K and J switch nothing), its result landing in the open view, other steps expanded with show all and a live update, a single step folded, every step line one line at a wide and a narrow window, the gutter marks (no selection, no click, the row's time on hover) (R5.6, R7.1, R7.2), with shots
 #   app/web/dev/cdp/run.sh preview the file preview (R5.9) on a generated session pointing at a repo file, a binary and HTML, with --dry-run: arrows, Home and End, letters taken, the header Find and ⌘F, the find bar's Previous, Next and Close
 #   app/web/dev/cdp/run.sh tween   sidebar sub-lines: height then fade, fade then height, no jump, guides aligned, instant with reduced motion (R8.1, R4.3)
@@ -50,7 +51,7 @@ set -uo pipefail
 # never a Plumie session's mark on a check's processes: run from inside one, they'd show as its detached runs
 unset PLUMIE_SESSION
 here="$(cd "$(dirname "$0")" && pwd)"
-SUITES=(dnd gap grouporder keys menu states earlier csp files steps preview tween images rail motion extcard restore background dark close titles queued bang viewswitch folders tables copy scroll stream agenttools sendnow mcp creds find harness schedule detached resources memory)
+SUITES=(dnd gap grouporder keys menu states earlier csp files made steps preview tween images rail motion extcard restore background dark close titles queued bang viewswitch folders tables copy scroll stream agenttools sendnow mcp creds find harness schedule detached resources memory)
 name="${1:-}"
 
 # Each run's time limit in seconds: past it the run stops its check and its teardown runs, and it fails with
@@ -152,7 +153,7 @@ limit="${PLUMIE_CDP_LIMIT:-$(limitOf "$name")}"
 
 if [ "$name" = viewswitch ]; then fix="$state/claude"; node "$here/earlier.mjs" make "$fix" || exit 1; fi
 if [ "$name" = earlier ] || [ "$name" = images ] || [ "$name" = background ] || [ "$name" = close ] || [ "$name" = titles ] || [ "$name" = queued ] || [ "$name" = bang ] || [ "$name" = folders ] || [ "$name" = scroll ] || [ "$name" = stream ] || [ "$name" = agenttools ] || [ "$name" = sendnow ] || [ "$name" = mcp ] || [ "$name" = creds ] || [ "$name" = find ] || [ "$name" = harness ] || [ "$name" = schedule ] || [ "$name" = detached ] || [ "$name" = memory ]; then fix="$state/claude"; node "$here/$name.mjs" make "$fix" || exit 1; fi
-dry=(); if [ "$name" = preview ]; then fix="$state/claude"; dry=(--dry-run); node "$here/preview.mjs" make "$fix" || exit 1; fi
+dry=(); if [ "$name" = preview ] || [ "$name" = made ]; then fix="$state/claude"; dry=(--dry-run); node "$here/$name.mjs" make "$fix" || exit 1; fi
 # the menu check runs with the invented harness plugin (FR-HAR-03): its skill's row, and a typed bare name sent as it
 [ "$name" = menu ] && dry=(--harness "$(cd "$here/../../../backend/test/fixtures/harness" && pwd)")
 # the harness check's bundle: the invented fixture with rules of its own, written by its make beside the tree
@@ -179,7 +180,7 @@ runCheck "$here/$name.mjs" "$(cat "$state/url")" "$state" "$fix"; code=$?
 case $name in
   menu) echo "picker shot: $state/menu-picker.png" ;; earlier) echo "link shot: $state/earlier-link.png" ;;
   states) echo "shots: $state/states-*.png" ;; files) echo "shot: $state/files-changed.png" ;; steps) echo "shots: $state/steps*.png" ;;
-  gap|grouporder|extcard|preview|images|rail|background|dark|close|titles|queued|bang|folders|tables|copy|scroll|agenttools|sendnow|mcp|creds|find|harness|schedule|detached|resources) echo "shots: $state/$name-*.png" ;;
+  gap|grouporder|extcard|preview|made|images|rail|background|dark|close|titles|queued|bang|folders|tables|copy|scroll|agenttools|sendnow|mcp|creds|find|harness|schedule|detached|resources) echo "shots: $state/$name-*.png" ;;
 esac
 if [ "$name" = dnd ]; then stop; start; runCheck "$here/dnd.mjs" "$(cat "$state/url")" "$state" after-restart || code=1; fi
 # the detached check's second phase, always: the job left running is found again after the restart, and it kills what it started

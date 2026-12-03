@@ -1,13 +1,13 @@
-// The file preview (R5.9) on a generated session whose Files changed point at a real repo file, a binary
+// The file preview (R5.9) on a generated session whose file lines (Plumie P5.2) point at a real repo file, a binary
 // and an HTML file, never committed. The backend runs with --dry-run, so `open` only logs its branch.
 // usage: node preview.mjs make <claude-dir>   writes the session and the files (run.sh does this first)
 //        node preview.mjs <url> <state-dir> <claude-dir>
-// Checks: the overlay, bat's colours, aligned line numbers, the diff's first changed line, the arrows, Home and End,
-// a letter taken and doing nothing, find with the Find button and Cmd+F, Enter and Shift+Enter, the find bar's
-// Previous, Next and Close, Esc first, a click outside, typing in the box after it, Open in app,
-// a binary and an HTML file falling back to `open`, and Alt-click on HTML showing its source. Paths in a reply (inline code,
-// 2026-11-25): ⌘ held shows the link look only on those that are there; ⌘-click opens a text file in the
-// preview, an image in the viewer and a folder through `open`; a plain click does nothing.
+// Checks: the overlay, bat's colours, aligned line numbers, the changed lines marked and the view at the first change,
+// the arrows, Home and End, a letter taken and doing nothing, find with the Find button and Cmd+F, Enter and
+// Shift+Enter, the find bar's Previous, Next and Close, Esc first, a click outside, typing in the box after it, Open in
+// app, a binary and an HTML file falling back to `open`, Alt-click on HTML doing nothing more (P5.3). Paths in a reply
+// (inline code, 2026-11-25; P5.4): the link look on those that are there and only those, a plain click opens a text
+// file in the preview, an image in its usual app and a folder through `open`.
 import fs from 'node:fs';
 import path from 'node:path';
 import { shot, keyTable, png, clickOn } from './helpers.mjs';
@@ -59,7 +59,7 @@ const logText = () => fs.readFileSync(path.join(stateDir, 'backend.log'), 'utf8'
 const K = keyTable(key);
 const type = async (s) => { for (const ch of s) await c.cdp('Input.insertText', { text: ch }); };
 const shown = () => ev(`__plumie.preview().shown`);
-const row = (p) => `[...document.querySelectorAll('.frow .fp')].find(a => a.dataset.path === ${JSON.stringify(p)})`;
+const row = (p) => `document.querySelector('#log .fx[data-file="${p}"] [data-fx="open"]')`; // the file line's Open (made-files.js)
 const clickAt = async (sel, opts = {}) => {
   const r = await ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + Math.min(20, b.width / 2), y: b.top + b.height / 2 }; })()`);
   const mod = opts.alt ? 1 : 0;
@@ -67,8 +67,7 @@ const clickAt = async (sel, opts = {}) => {
   await c.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', buttons: 0, clickCount: 1, modifiers: mod });
 };
 
-check('the session shows its files changed', await until(`document.querySelectorAll('.frow .fp').length === 3`), await ev(`document.querySelectorAll('.frow .fp').length`));
-await ev(`document.querySelectorAll('.ln.files details.fold:not([open])').forEach(d => d.querySelector('summary').click())`); // folded by default (R5.9)
+check('the session shows its file lines', await until(`document.querySelectorAll('#log .fx[data-file] [data-fx="open"]').length === 3`), await ev(`document.querySelectorAll('#log .fx[data-file]').length`));
 await clickAt(row(SRC));
 check('a source file opens the preview', await until(`__plumie.preview().shown`));
 check('it asked for a preview, not open', await ev(`__plumie.sent().some(m => m.t === 'preview') && !__plumie.sent().some(m => m.t === 'open')`));
@@ -83,7 +82,8 @@ check('highlighted with several bat theme colours', Array.isArray(colours) && co
 check('mono 12px, no wrap', await ev(`(() => { const s = getComputedStyle(document.querySelector('#pv-lines .tx')); return s.fontSize === '12px' && /JetBrains/.test(s.fontFamily) && getComputedStyle(document.querySelector('#pv-lines .pl')).whiteSpace === 'pre'; })()`));
 check('line numbers aligned: one gutter width, right-aligned', await ev(`(() => { const n = [...document.querySelectorAll('#pv-lines .no')]; const w = new Set(n.map(x => Math.round(x.getBoundingClientRect().right))); return w.size === 1 && getComputedStyle(n[0]).textAlign === 'right'; })()`));
 check('a long line scrolls sideways', await ev(`(() => { const c = document.getElementById('pv-code'); return c.scrollWidth > c.clientWidth; })()`));
-check('opens at the top, changes marked in the gutter only', await ev(`document.getElementById('pv-code').scrollTop === 0 && !!document.querySelector('#pv-lines .pl.chg, #pv-lines .pl.cut') && getComputedStyle(document.querySelector('#pv-lines .pl.chg, #pv-lines .pl.cut')).backgroundColor === 'rgba(0, 0, 0, 0)'`));
+check('changes marked in the gutter only', await ev(`!!document.querySelector('#pv-lines .pl.chg, #pv-lines .pl.cut') && getComputedStyle(document.querySelector('#pv-lines .pl.chg, #pv-lines .pl.cut')).backgroundColor === 'rgba(0, 0, 0, 0)'`));
+check('a changed file opens at its first change, with the note (P5.3)', await ev(`(() => { const c = document.getElementById('pv-code'), r = document.querySelector('#pv-lines .pl.chg').getBoundingClientRect(), b = c.getBoundingClientRect(); return r.top >= b.top && r.bottom <= b.bottom && document.getElementById('pv-said').textContent === 'Claude changed 1 line in this file.'; })()`), await ev(`document.getElementById('pv-said').textContent`));
 check('escaped: no element but spans in the code', await ev(`document.querySelectorAll('#pv-lines .tx *:not(span)').length === 0`));
 await shot(c, path.join(stateDir, 'preview-open.png'));
 
@@ -153,66 +153,47 @@ check('Open in app sends open', await ev(`__plumie.sent().some(m => m.t === 'ope
 await c.mouse('mousePressed', 140, 400); await c.mouse('mouseReleased', 140, 400);
 check('a click outside closes it', !(await shown()));
 
-// a binary falls back to `open` (revealed, with the dry run); HTML opens in the browser, Alt-click shows its source
+// a binary falls back to `open` (revealed, with the dry run); HTML opens in the browser, Alt-click too (no hidden way, P5.3)
 await ev(`__plumie.spy()`); // what is sent from here on
 const logLen = logText().length;
 await clickAt(row(bin)); await sleep(600);
 check('a binary: no preview, the backend opens it', !(await shown()) && / preview\.open/.test(logText().slice(logLen)) && / open how=reveal dry=true/.test(logText().slice(logLen)));
 await clickAt(row(html)); await sleep(400);
 check('HTML: sent as open, no preview', !(await shown()) && (await ev(`__plumie.sent().some(m => m.t === 'open' && m.path === ${JSON.stringify(html)})`)) && !(await ev(`__plumie.sent().some(m => m.t === 'preview' && m.path === ${JSON.stringify(html)})`)));
-await clickAt(row(html), { alt: true });
-check('HTML with Alt: its source in the preview', await until(`__plumie.preview().shown && /^HTML, 2 lines/.test(document.getElementById('pv-meta').textContent)`));
-check('HTML source is shown as text', (await ev(`document.querySelector('#pv-lines .pl:nth-child(2) .tx').textContent`)) === '<p class="x">Report &amp; notes</p>');
-await K.esc();
+await ev(`__plumie.spy()`);
+await clickAt(row(html), { alt: true }); await sleep(400);
+check('HTML with Alt: the same, no source view', !(await shown()) && !(await ev(`__plumie.sent().some(m => m.t === 'preview')`)));
 
-// paths in the reply: resolved once, the link look only with ⌘ held and only on those that are there
+// paths in the reply (P5.4): resolved once, a link on those that are there and only those, opened by a plain click
 const code = (t) => `[...document.querySelectorAll('#log .md code')].find(e => e.textContent === ${JSON.stringify(t)})`;
 const look = (t) => ev(`(() => { const s = getComputedStyle(${code(t)}); return s.textDecorationLine + '|' + s.cursor; })()`);
 const OK = [REL, X.notes, X.img, X.folder];
 const okAll = `${JSON.stringify(OK)}.every(t => [...document.querySelectorAll('#log .md code.path-ok')].some(e => e.textContent === t))`;
 check('paths: the ones there resolve, the missing one and a command do not', (await until(okAll)) && !(await ev(`${code(MISSING)}.classList.contains('path-ok') || !!${code('npm test')}.dataset.pc`)));
-const cmdKey = async (down) => c.cdp('Input.dispatchKeyEvent', { type: down ? 'rawKeyDown' : 'keyUp', key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91, modifiers: down ? 4 : 0 });
-const hover = async (t, mod) => {
-  const r = await ev(`(() => { const e = ${code(t)}; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
-  await c.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y, modifiers: mod }); return r;
-};
-const plain = await look(REL);
-check('without ⌘: plain code', !plain.startsWith('underline') && plain.endsWith('|auto'), plain);
-await cmdKey(true); await hover(REL, 4);
 const looks = {}; for (const t of [...OK, MISSING]) looks[t] = await look(t);
-check('⌘ held: the link look on each path that is there', OK.every(t => looks[t] === 'underline|pointer'), JSON.stringify(looks));
-check('⌘ held: the missing one stays plain', looks[MISSING] !== 'underline|pointer', looks[MISSING]);
-check('⌘ held: the link colour', await ev(`getComputedStyle(${code(REL)}).color === getComputedStyle(${code(REL)}).textDecorationColor`));
-await shot(c, path.join(stateDir, 'preview-paths-cmd.png'));
-await cmdKey(false); await hover(REL, 0);
-check('⌘ let go: plain again', (await look(REL)) === plain);
-await ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Meta', metaKey: true })); window.dispatchEvent(new Event('blur'))`);
-check('a blur clears ⌘', (await look(REL)) === plain);
+check('the link look on each path that is there, with no key held', OK.every(t => looks[t] === 'underline|pointer'), JSON.stringify(looks));
+check('the missing one stays plain', looks[MISSING] !== 'underline|pointer', looks[MISSING]);
+check('the link colour', await ev(`getComputedStyle(${code(REL)}).color === getComputedStyle(${code(REL)}).textDecorationColor`));
+await shot(c, path.join(stateDir, 'preview-paths.png'));
 
-const clickCode = async (t, mod) => {
-  const r = await hover(t, mod);
-  await c.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', buttons: 1, clickCount: 1, modifiers: mod });
-  await c.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', buttons: 0, clickCount: 1, modifiers: mod });
+const clickCode = async (t) => {
+  const r = await ev(`(() => { const e = ${code(t)}; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+  await c.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', buttons: 1, clickCount: 1 });
+  await c.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', buttons: 0, clickCount: 1 });
 };
 await ev('__plumie.spy()');
-await clickCode(X.notes, 0); await sleep(400);
-check('a plain click does nothing', !(await shown()) && (await ev(`__plumie.sent('preview', 'open').length === 0 && !document.querySelector('.viewer')`)));
-await clickCode(X.notes, 4);
-check('⌘-click on a text file opens the preview', await until(`__plumie.preview().shown && __plumie.preview().path === ${JSON.stringify(X.notes)}`));
+await clickCode(X.notes);
+check('a click on a text file opens the preview', await until(`__plumie.preview().shown && __plumie.preview().path === ${JSON.stringify(X.notes)}`));
 await K.esc();
-await clickCode(REL, 4);
-check('⌘-click on a relative path previews it under the session folder', await until(`__plumie.preview().shown && __plumie.preview().path === ${JSON.stringify(path.join(REPO, REL))}`));
+await clickCode(REL);
+check('a click on a relative path previews it under the session folder', await until(`__plumie.preview().shown && __plumie.preview().path === ${JSON.stringify(path.join(REPO, REL))}`));
 await K.esc();
-await clickCode(X.img, 4);
-check('⌘-click on an image opens the viewer with it', await until(`(() => { const i = document.querySelector('.viewer .v-stage img'); return !!i && i.complete && i.naturalWidth === 40; })()`));
-await shot(c, path.join(stateDir, 'preview-paths-viewer.png'));
-await K.esc();
-check('Esc closes the viewer', await until(`!document.querySelector('.viewer')`));
 await ev('__plumie.spy()');
-await clickCode(X.folder, 4);
-check('⌘-click on a folder sends open', await until(`__plumie.sent('open').some(m => m.path === ${JSON.stringify(X.folder)})`) && !(await shown()));
-await clickCode(MISSING, 4); await sleep(300);
-check('⌘-click on the missing one does nothing', (await ev(`__plumie.sent('open', 'preview').length`)) === 1 && !(await shown()));
-await cmdKey(false);
+await clickCode(X.img);
+check('a click on an image opens it in its usual app (open), not inside Plumie', await until(`__plumie.sent('open').some(m => m.path === ${JSON.stringify(X.img)})`) && !(await ev(`!!document.querySelector('.viewer')`)));
+await clickCode(X.folder);
+check('a click on a folder sends open', await until(`__plumie.sent('open').some(m => m.path === ${JSON.stringify(X.folder)})`) && !(await shown()));
+await clickCode(MISSING); await sleep(300);
+check('a click on the missing one does nothing', (await ev(`__plumie.sent('open', 'preview').length`)) === 2 && !(await shown()));
 c.print();
 c.close();

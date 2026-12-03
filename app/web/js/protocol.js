@@ -5,7 +5,7 @@
    `ack {id, ok, error}` back, to the page that sent it.
 
    Field types: "str", "num", "bool", "obj", "arr", "any"; a trailing "?" also takes a missing field or null. */
-export const VERSION = 10; // 4 had the openItems frame (tried and reverted, 2026-11-27); 6: terminals (`term`, `termInput`, `termSize`); 7: `menu.aliases`; 8: the rules card (`harness`); 9: memory (`session.mem`, `memory`); 10: new folders and groups (`newFolder`, `first`, `chooseFolder`, `rename`, `moveToGroup`, `removeGroup`, `openFolder`, `pickFolder`/`picked`, `ui.folders`)
+export const VERSION = 10; // 4 had the openItems frame (tried and reverted, 2026-11-27); 6: terminals (`term`, `termInput`, `termSize`); 7: `menu.aliases`; 8: the rules card (`harness`); 9: memory (`session.mem`, `memory`); 10: new folders and groups (`newFolder`, `first`, `chooseFolder`, `rename`, `moveToGroup`, `removeGroup`, `openFolder`, `pickFolder`/`picked`, `ui.folders`), connections and plain errors (`events`, `claude`, `mcp` servers' `raw` and `fail`)
 
 /* page to backend */
 export const PAGE = {
@@ -38,6 +38,10 @@ export const PAGE = {
   resolvePaths: { sid: "str", paths: "arr" },
   /* /mcp (R5.15): the session's MCP servers, read now; answered by `mcp` */
   mcp: { sid: "str" },
+  /* the recent events and the versions, for a diagnostic text, answered by `events` (events.ts); whether Claude Code is
+     there now, answered by `claude` */
+  events: {},
+  claude: {},
   /* state the page holds: the last one wins; sent again whole on a reconnect */
   ui: { patch: "obj" },
   /* actions: each with an id, acked */
@@ -168,9 +172,15 @@ export const SERVER = {
   /* messages that didn't go, back in the box: their texts, and the pasted images they carried ({mediaType, data, n?}) */
   restore: { sid: "str", texts: "arr", images: "arr?" },
   update: { pending: "bool" },
-  /* /mcp (R5.15), to every page, whole: the session's servers ({name, status, kind, scope, signIn, reconnect, busy}),
+  /* /mcp (R5.15), to every page, whole: the session's servers ({name, status, kind, scope, signIn, reconnect, busy,
+     raw: a failed one's scrubbed status error, fail: the row's last action's error as {action, kind, why, minutes?}}),
      the last action's error (one sentence), a note instead of the list (a terminal holds it), and `reading` while asked */
   mcp: { sid: "str", servers: "arr", error: "str?", note: "str?", reading: "bool?" },
+  /* to the page that asked: the versions (app: the backend's, claude, os; null when not known) and the recent events
+     [{at, folder (its name), kind: mcp {name, status?, action?, fail?, raw} | signedout {raw} | claude {found}}] (events.ts) */
+  events: { app: "str", claude: "any", os: "any", events: "arr" },
+  /* whether Claude Code is there: after hello, and to the page that asked again */
+  claude: { found: "bool" },
   /* the credential refresh of a folder (creds.ts, 2026-11-26), to every page, whole: the sessions whose sign-in
      expired there, `phase` (ask: no command saved; running; failed; idle: nothing to show), the command saved
      (or the guess to confirm), the running command's output so far (16 KB at most), the last failure's sentence */

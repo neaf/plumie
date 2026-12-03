@@ -1,46 +1,66 @@
-// /mcp (R5.15) and terminal-only commands (R5.16), on a made-up fixture with the scripted SDK (its MCP servers
-// and its pretend `claude mcp login|logout`, dev/scripted-sdk.ts). Checks: /mcp typed in the box opens the MCP
-// panel instead of sending, and so does the mcp row of the Actions list; each server's status word and mark
-// (Connected, Needs sign-in, Failed, Connecting, Disabled), a moving mark only while connecting; every row's actions
-// are buttons drawn with no hover or selection, and a click on one runs it; Sign in shows "Waiting for
-// the browser…" with a moving mark and one action, Cancel; Cancel ends it with no error, back to Needs sign-in; a
-// second Sign in ends Connected; Sign out gives Needs sign-in; Reconnect; Disable and Enable;
-// a failed sign-in's one sentence in the panel; ↑↓, ← →, Enter, Esc, Close (j k h l do nothing: no keyboard
-// modes); a session a terminal holds says to use
-// /mcp there; /unknowncmd is not sent, the box keeps it, a toast says it works only in a terminal; a command in
-// the session's list is still sent. Writes mcp-*.png (also to /tmp/plumie-mcp/shots/).
+// Connections (Plumie P6, P7.2, decisions 21-23; FR-BOX-05) and terminal-only commands (R5.16), on a made-up fixture
+// with the scripted SDK (its MCP servers, a step that makes one fail mid-turn, and its pretend `claude mcp
+// login|logout`, dev/scripted-sdk.ts). Checks: "Connections" in the chat header opens the list over the chat under
+// the header, pressed, with no mark, and Close (or Esc) brings the chat back with its draft; each row's word and
+// mark shape (Connected, Connecting, Needs sign-in, Not working, Off), only the buttons its state allows, all drawn
+// with no hover; "Shared by this folder"; Details shows a failed one's raw error; Sign in waits for the browser with
+// Cancel only, Cancel leaves no error, a second Sign in ends Connected with "Signed in" that fades; Sign out;
+// Reconnect; Turn off and Turn on; a failed sign-in's one sentence on its row with Copy what happened; no "MCP" in
+// the list; "How to add a connection" opens the official page; /mcp typed is not sent and the Actions list has no
+// mcp row; /unknowncmd works only in a terminal. A connection that fails during a turn: a line at the step naming it
+// with Reconnect, Open Connections and Copy what happened, no Try again; Copy what happened copies the plain text
+// (versions, the hint, the connection's state and raw error, the step's names; no chat text, no path); Open
+// Connections opens the list; Reconnect turns it "<name> works again", which stays. A chat Terminal holds: its
+// note and no buttons. Writes mcp-*.png (also to /tmp/plumie-mcp/shots/).
 // usage: node mcp.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node mcp.mjs <url> <state-dir> <claude-dir>
 import fs from 'node:fs';
 import path from 'node:path';
 import { records, terminal, keyTable, spySent, clickOn, shot as shotTo } from './helpers.mjs';
 
-const CWD = '/tmp/plumie-mcp-check';
+const CWD = '/tmp/plumie-mcp-check/Garden party';
 const D = 'c5c5c5c5-0000-4000-8000-0000000000d1'; // driven: its process runs
+const M = 'c5c5c5c5-0000-4000-8000-0000000000d2'; // driven: its next turn loses the calendar
 const T = 'c5c5c5c5-0000-4000-8000-0000000000e2'; // a terminal's Claude Code holds it
+const ASK = 'Find a free Saturday afternoon in June for the garden party.';
+const RAW = 'connection closed (code -32000)';
 const { you, said } = records(CWD);
 
 if (process.argv[2] === 'make') {
   const claude = process.argv[3];
   const dir = path.join(claude, 'projects', CWD.replace(/[^A-Za-z0-9]/g, '-'));
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, `${D}.jsonl`), you(D, 'd-u1', 0, 'Pull the frames from the design file.') + said(D, 'd-a1', 1, 'The Figma server needs you to sign in first.'));
+  fs.writeFileSync(path.join(dir, `${D}.jsonl`), you(D, 'd-u1', 0, 'Pull the frames from the design file.') + said(D, 'd-a1', 1, 'The docs connection needs you to sign in first.'));
+  fs.writeFileSync(path.join(dir, `${M}.jsonl`), you(M, 'm-u1', 0, 'Who said yes to the party?') + said(M, 'm-a1', 1, 'Ana, Bo and Mira.'));
   fs.writeFileSync(path.join(dir, `${T}.jsonl`), you(T, 't-u1', 0, 'Tidy the notes.') + said(T, 't-a1', 1, 'Tidied.'));
-  const onSend = [{ after: 200, message: { type: 'result', subtype: 'success', is_error: false, result: '', num_turns: 1 } }, { message: { type: 'system', subtype: 'session_state_changed', state: 'idle' } }];
+  const idle = [{ after: 200, message: { type: 'result', subtype: 'success', is_error: false, result: '', num_turns: 1 } }, { message: { type: 'system', subtype: 'session_state_changed', state: 'idle' } }];
+  // Claude looks in the calendar; it stops answering; the step fails; Claude answers without it
+  const calendarFails = [
+    { message: { type: 'system', subtype: 'session_state_changed', state: 'running' } },
+    { after: 300, append: [{ type: 'assistant', message: { id: 'msg-m2', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_cal1', name: 'mcp__calendar__list_events', input: { month: 'June' } }] } }] },
+    { after: 400, mcp: { name: 'calendar', status: 'failed', error: RAW } },
+    { append: [{ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_cal1', is_error: true, content: `MCP error -32000: ${RAW}` }] } }] },
+    { after: 300, append: [{ type: 'assistant', message: { id: 'msg-m3', role: 'assistant', content: [{ type: 'text', text: 'I couldn\'t read your calendar this time. From the guest list: Ana, Bo and Mira said yes.' }] } }] },
+    ...idle,
+  ];
   fs.writeFileSync(path.join(claude, 'sdk-script.json'), JSON.stringify({
     about: 'mcp.mjs: made up',
-    menu: { commands: [{ name: 'compact', description: 'Clear the history but keep a summary', argumentHint: '' }, { name: 'review', description: 'Review a pull request', argumentHint: '' }], models: [] },
+    menu: { commands: [{ name: 'compact', description: 'Clear the history but keep a summary', argumentHint: '' }, { name: 'mcp', description: 'Manage MCP servers', argumentHint: '' }], models: [] },
     mcp: {
       loginMs: 2500, pendingMs: 2500, failLogin: ['wiki'],
       servers: [
-        { name: 'figma', status: 'needs-auth', kind: 'http', scope: 'user' },
+        { name: 'calendar', status: 'connected', kind: 'http', scope: 'user' },
+        { name: 'docs', status: 'needs-auth', kind: 'http', scope: 'user' },
         { name: 'portal', status: 'connected', kind: 'http', scope: 'project' },
-        { name: 'localdb', status: 'failed', kind: 'stdio', scope: 'local' },
+        { name: 'localdb', status: 'failed', kind: 'stdio', scope: 'local', error: RAW },
         { name: 'search', status: 'pending', kind: 'sse', scope: 'user' },
         { name: 'wiki', status: 'disabled', kind: 'http', scope: 'user' },
       ],
     },
-    sessions: { [D]: { start: true, state: { status: 'idle', ago: 58000 }, onSend } },
+    sessions: {
+      [D]: { start: true, state: { status: 'idle', ago: 58000 }, onSend: idle },
+      [M]: { start: true, state: { status: 'idle', ago: 50000 }, onSend: calendarFails },
+    },
   }));
   terminal(claude, 90007, T, CWD);
   fs.mkdirSync(CWD, { recursive: true });
@@ -61,139 +81,144 @@ await c.load(`${url}#${D.slice(0, 8)}`, `__plumie.current() === '${D}' && !!__pl
 const type = (t) => c.cdp('Input.insertText', { text: t });
 const boxValue = () => ev(`document.getElementById('msg').value`);
 const panel = () => ev('__plumie.mcp()');
-const row = (name) => ev(`(() => { const r = document.querySelector('#mcp-rows .mcp-it[data-name="${name}"]'); if (!r) return null;
-  return { word: r.querySelector('.st .w').textContent, moving: !!r.querySelector('.st .rot'), svg: r.querySelector('.st .ind').innerHTML.slice(0, 300), lock: !!r.querySelector('.st .lock'), acts: [...r.querySelectorAll('.act')].map(a => a.textContent), pressed: r.querySelector('.act[aria-pressed="true"]')?.textContent ?? null, selected: r.getAttribute('aria-selected') === 'true' }; })()`);
-const wordIs = (name, w, ms = 6000) => until(`document.querySelector('#mcp-rows .mcp-it[data-name="${name}"] .st .w')?.textContent === ${JSON.stringify(w)}`, ms);
-const selectRow = async (name) => {
-  for (let i = 0; i < 8; i++) { if ((await row(name))?.selected) return true; await K.down(); }
-  return false;
-};
-// a real click on a server's action button
-const clickAct = (name, act) => clickOn(c, `#mcp-rows .mcp-it[data-name="${name}"] .act[data-act="${act}"]`);
-const choose = async (label) => {
-  for (let i = 0; i < 4; i++) await K.left();
-  for (let i = 0; i < 5; i++) { const r = await row((await panel()).servers[(await panel()).sel].name); if (r.pressed === label) return true; await K.right(); }
-  return false;
-};
+const row = (name) => ev(`(() => { const r = document.querySelector('#mcp-rows .cr[data-name="${name}"]'); if (!r) return null;
+  return { word: r.querySelector('.wd').textContent, moving: !!r.querySelector('.g .rot'), svg: r.querySelector('.g').innerHTML.slice(0, 400), lock: !!r.querySelector('.g .lock'),
+    acts: [...r.querySelectorAll('.bt .btn')].map(a => a.textContent), subs: [...r.querySelectorAll('.sub')].map(s => s.textContent), err: [...r.querySelectorAll('.sub.err')].map(s => s.textContent).join(''), raw: r.querySelector('.raw')?.textContent ?? null }; })()`);
+const wordIs = (name, w, ms = 6000) => until(`document.querySelector('#mcp-rows .cr[data-name="${name}"] .wd')?.textContent === ${JSON.stringify(w)}`, ms);
+const clickAct = (name, act) => clickOn(c, `#mcp-rows .cr[data-name="${name}"] .btn[data-act="${act}"]`);
+const BTN = '.c-head [data-connections]';
 
-// 1. /mcp typed and sent: the panel, no message; a typed / opens no menu
+// 1. the header's button opens the list over the chat, under the header; Close brings the chat back, draft kept
 await ev(`document.getElementById('msg').focus()`);
+await type('a draft of mine');
+check('the header has "Connections", with no mark or count', await ev(`(() => { const b = document.querySelector('${BTN}'); return !!b && b.tagName === 'BUTTON' && b.textContent === 'Connections' && !b.querySelector('.ind, svg, .badge') && b.getAttribute('aria-pressed') === 'false'; })()`), await ev(`document.querySelector('.c-head .c-acts')?.innerHTML`));
 const sent = await spySent(c);
-await type('/mcp');
-check('/mcp typed: no menu opens, the text stays in the box', !(await ev(`document.getElementById('slash') && !document.getElementById('slash').hidden`)) && (await boxValue()) === '/mcp', JSON.stringify(await boxValue()));
-await K.enter();
-check('/mcp typed: the panel opens', await until(`__plumie.mcp().shown === true`), JSON.stringify(await panel()));
-check('/mcp typed: nothing is sent, the box empties', (await sent('send')).length === 0 && (await boxValue()) === '', JSON.stringify({ sent: await sent('send'), box: await boxValue() }));
-check('the panel lists the servers, Plumie\'s own too', await until(`__plumie.mcp().servers.map(s => s.name).join() === 'figma,localdb,plumie,portal,search,wiki'`), JSON.stringify((await panel()).servers.map((s) => s.name)));
+check('a click opens the list', await clickOn(c, BTN) && await until(`__plumie.mcp().shown === true`), JSON.stringify(await panel()));
+check('it lies over the chat under the header, which stays; the button reads pressed', await ev(`(() => { const l = document.getElementById('mcp-list').getBoundingClientRect(), h = document.querySelector('.c-head').getBoundingClientRect(), g = document.getElementById('log').getBoundingClientRect(), d = document.querySelector('.dock').getBoundingClientRect();
+  return Math.abs(l.top - h.bottom) <= 1.5 && l.left <= g.left + 1 && l.right >= g.right - 1 && l.bottom >= d.bottom - 1 && document.querySelector('${BTN}').getAttribute('aria-pressed') === 'true'; })()`), await ev(`JSON.stringify([document.getElementById('mcp-list').getBoundingClientRect(), document.querySelector('.c-head').getBoundingClientRect()])`));
+check('its head: "Connections", "for this chat", Close', /^Connections\s*for this chat\s*Close$/.test(await ev(`document.querySelector('#mcp-list .cn-head').textContent.trim()`)), await ev(`document.querySelector('#mcp-list .cn-head').textContent`));
+check('the list has every connection, Plumie\'s own too', await until(`__plumie.mcp().servers.map(s => s.name).join() === 'calendar,docs,localdb,plumie,portal,search,wiki'`), JSON.stringify((await panel()).servers.map((s) => s.name)));
+await wordIs('localdb', 'Not working');
 
-// 2. statuses: words, marks, shapes
-const fig = await row('figma'), por = await row('portal'), db = await row('localdb'), srch = await row('search'), wk = await row('wiki');
-check('Needs sign-in: the lock mark, still', fig.word === 'Needs sign-in' && fig.lock && !fig.moving, JSON.stringify(fig));
-check('Connected: a still ring', por.word === 'Connected' && !por.moving, JSON.stringify(por));
-check('Failed: a square', db.word === 'Failed' && /rect/.test(db.svg) && !db.moving, JSON.stringify(db));
-check('Connecting: the moving mark', srch.word === 'Connecting' && srch.moving, JSON.stringify(srch));
-check('Disabled: a still ring with a bar', wk.word === 'Disabled' && /circle/.test(wk.svg) && !wk.moving, JSON.stringify(wk));
-check('the actions of a remote server', JSON.stringify(fig.acts) === JSON.stringify(['Sign in', 'Sign out', 'Reconnect', 'Disable']), JSON.stringify(fig.acts));
-check('a local command has no sign-in', JSON.stringify(db.acts) === JSON.stringify(['Reconnect', 'Disable']), JSON.stringify(db.acts));
-check('a disabled server: Sign out and Enable', JSON.stringify(wk.acts) === JSON.stringify(['Sign out', 'Enable']), JSON.stringify(wk.acts));
-check('Plumie\'s own server: only Disable', JSON.stringify((await row('plumie')).acts) === JSON.stringify(['Disable']), JSON.stringify(await row('plumie')));
+// 2. words, shapes and the buttons each state allows
+const fig = await row('docs'), por = await row('portal'), db = await row('localdb'), srch = await row('search'), wk = await row('wiki'), cal = await row('calendar');
+check('Needs sign-in: the lock, still; Sign in and Turn off; its sentence', fig.word === 'Needs sign-in' && fig.lock && !fig.moving && JSON.stringify(fig.acts) === '["Sign in","Turn off"]' && fig.subs.includes('Sign in through your browser to use it.'), JSON.stringify(fig));
+check('Connected: a still ring; Sign out, Reconnect, Turn off', cal.word === 'Connected' && /circle/.test(cal.svg) && !cal.moving && JSON.stringify(cal.acts) === '["Sign out","Reconnect","Turn off"]', JSON.stringify(cal));
+check('a folder\'s shared connection: "Shared by this folder"', por.word === 'Connected' && por.subs[0] === 'Shared by this folder', JSON.stringify(por));
+check('Not working: a square; Reconnect, Details, Turn off; one plain sentence', db.word === 'Not working' && /rect/.test(db.svg) && !db.moving && JSON.stringify(db.acts) === '["Reconnect","Details","Turn off"]' && db.err === 'localdb stopped answering.' && db.raw === null, JSON.stringify(db));
+check('Connecting: the turning mark; only Turn off', srch.word === 'Connecting' && srch.moving && JSON.stringify(srch.acts) === '["Turn off"]', JSON.stringify(srch));
+check('Off: a ring with a bar, still; only Turn on', wk.word === 'Off' && /circle/.test(wk.svg) && !wk.moving && JSON.stringify(wk.acts) === '["Turn on"]', JSON.stringify(wk));
+check('Plumie\'s own connection: only Turn off', JSON.stringify((await row('plumie')).acts) === '["Turn off"]', JSON.stringify(await row('plumie')));
+check('the shapes differ: ring, arc, lock, square, barred ring', new Set([cal.svg, srch.svg, fig.svg, db.svg, wk.svg]).size === 5);
+check('Details shows the raw error, Hide details hides it', await clickAct('localdb', 'details') && await until(`document.querySelector('#mcp-rows .cr[data-name="localdb"] .raw')?.textContent === ${JSON.stringify(RAW)}`, 2000)
+  && await clickAct('localdb', 'details') && await until(`!document.querySelector('#mcp-rows .cr[data-name="localdb"] .raw')`, 2000), JSON.stringify(await row('localdb')));
+const drawn = await ev(`[...document.querySelectorAll('#mcp-rows .cr')].map(r => [...r.querySelectorAll('.bt .btn')].every(a => { const s = getComputedStyle(a), b = a.getBoundingClientRect(); return a.tagName === 'BUTTON' && s.visibility === 'visible' && s.opacity === '1' && s.display !== 'none' && b.width > 0 && b.height > 0; }))`);
+check('every row\'s buttons are drawn, with no hover', drawn.length === 7 && drawn.every(Boolean), JSON.stringify(drawn));
+check('the list never says MCP or server', !/\bMCP\b|\bserver/i.test(await ev(`document.getElementById('mcp-list').innerText`)), await ev(`document.getElementById('mcp-list').innerText`));
 check('Connecting turns Connected by itself', await wordIs('search', 'Connected', 8000), JSON.stringify(await row('search')));
-check('no moving mark is left once nothing connects', (await ev(`document.querySelectorAll('#mcp-rows .rot').length`)) === 0);
-check('the first row is selected, its first action boxed: Sign in for figma', fig.selected && fig.pressed === 'Sign in', JSON.stringify(fig));
-const drawn = await ev(`[...document.querySelectorAll('#mcp-rows .mcp-it')].map(r => ({ n: r.dataset.name, sel: r.getAttribute('aria-selected') === 'true', hover: r.matches(':hover'),
-  acts: [...r.querySelectorAll('.act')].map(a => { const s = getComputedStyle(a), b = a.getBoundingClientRect(); return a.tagName === 'BUTTON' && s.visibility === 'visible' && s.opacity === '1' && s.display !== 'none' && b.width > 0 && b.height > 0; }) }))`);
-check('every row\'s actions are buttons drawn with no hover or selection', drawn.length === 6 && drawn.filter((r) => !r.sel && !r.hover).length >= 5 && drawn.every((r) => r.acts.length > 0 && r.acts.every(Boolean)), JSON.stringify(drawn));
-check('the panel has Close', await ev(`document.getElementById('mcp-close')?.tagName === 'BUTTON' && document.getElementById('mcp-close').textContent === 'Close'`));
-await K.j(); await K.k(); await K.l(); await K.h();
-check('j k h l do nothing in the panel: figma selected, Sign in boxed, the box empty', (await row('figma')).selected && (await row('figma')).pressed === 'Sign in' && (await panel()).shown && (await boxValue()) === '', JSON.stringify([await row('figma'), await boxValue()]));
-await shot('needs-sign-in');
+await shot('list');
 
-// 3. Sign in: waiting for the browser, then Connected
-await K.enter();
-check('Sign in: Waiting for the browser…, a moving mark', await wordIs('figma', 'Waiting for the browser…', 3000) && (await row('figma')).moving, JSON.stringify(await row('figma')));
-check('while it waits the row has one action, Cancel, boxed', JSON.stringify((await row('figma')).acts) === '["Cancel"]' && (await row('figma')).pressed === 'Cancel', JSON.stringify(await row('figma')));
+// 3. Sign in: waiting for the browser with Cancel only; Cancel leaves no error; again: Connected, "Signed in" fades
+check('a click on Sign in', await clickAct('docs', 'login'));
+check('Sign in: "Waiting for the browser…", the turning mark, only Cancel', await wordIs('docs', 'Waiting for the browser…', 3000) && (await row('docs')).moving && JSON.stringify((await row('docs')).acts) === '["Cancel"]' && (await row('docs')).subs.includes('Finish signing in in your browser.'), JSON.stringify(await row('docs')));
 await shot('waiting');
-check('← → keep Cancel while it waits', await (async () => { await K.right(); await K.left(); return (await row('figma')).pressed === 'Cancel'; })(), JSON.stringify(await row('figma')));
-await K.enter();
-check('Cancel: back to Needs sign-in, still mark', await wordIs('figma', 'Needs sign-in', 2000) && !(await row('figma')).moving, JSON.stringify(await row('figma')));
-check('Cancel: no error in the panel', (await panel()).error === null && await ev(`document.getElementById('mcp-err').hidden`), String((await panel()).error));
-check('after Cancel, Sign in is boxed again', (await row('figma')).pressed === 'Sign in', JSON.stringify(await row('figma')));
-await K.enter();
-check('Sign in again: waiting', await wordIs('figma', 'Waiting for the browser…', 3000), JSON.stringify(await row('figma')));
-check('the sign-in ends Connected (reconnected, no restart)', await wordIs('figma', 'Connected', 6000), JSON.stringify(await row('figma')));
-check('no error after a good sign-in', (await panel()).error === null, String((await panel()).error));
+await clickAct('docs', 'cancel');
+check('Cancel: Needs sign-in again, with no error', await wordIs('docs', 'Needs sign-in', 3000) && (await row('docs')).err === '' && (await panel()).servers.find((s) => s.name === 'docs').fail === null, JSON.stringify(await row('docs')));
+await clickAct('docs', 'login');
+check('Sign in again: Connected', await wordIs('docs', 'Connected', 7000), JSON.stringify(await row('docs')));
+check('"Signed in" shows on the row, Sign out with it', (await row('docs')).subs.includes('Signed in') && (await row('docs')).acts.includes('Sign out'), JSON.stringify(await row('docs')));
+check('"Signed in" fades', await until(`!document.querySelector('#mcp-rows .cr[data-name="docs"] .sub.okm')`, 6000), JSON.stringify(await row('docs')));
 
-// 4. Sign out: Needs sign-in
-check('figma still selected', (await row('figma')).selected === true);
-check('choose Sign out with → ', await choose('Sign out'), JSON.stringify(await row('figma')));
-await K.enter();
-check('Sign out: Needs sign-in', await wordIs('figma', 'Needs sign-in', 4000), JSON.stringify(await row('figma')));
+// 4. Sign out, Reconnect, Turn off, Turn on
+await clickAct('docs', 'logout');
+check('Sign out: Needs sign-in', await wordIs('docs', 'Needs sign-in', 4000), JSON.stringify(await row('docs')));
+check('Reconnect a connection that isn\'t working: Connected', await clickAct('localdb', 'reconnect') && await wordIs('localdb', 'Connected', 4000), JSON.stringify(await row('localdb')));
+check('Turn off: Off, with Turn on', await clickAct('localdb', 'disable') && await wordIs('localdb', 'Off', 4000) && JSON.stringify((await row('localdb')).acts) === '["Turn on"]', JSON.stringify(await row('localdb')));
+check('Turn on: back', await clickAct('localdb', 'enable') && await until(`!['Off', 'Turning on…'].includes(document.querySelector('#mcp-rows .cr[data-name="localdb"] .wd')?.textContent)`, 4000), JSON.stringify(await row('localdb')));
 
-// 5. Reconnect a failed local server: ↓ reaches it, a click on its Reconnect runs it
-check('↓ moves to localdb', await selectRow('localdb'), JSON.stringify(await panel()));
-check('a failed server: Reconnect is boxed first', (await row('localdb')).pressed === 'Reconnect', JSON.stringify(await row('localdb')));
-await K.up();
-check('↑ moves back to figma', (await row('figma')).selected === true, JSON.stringify(await panel()));
-check('a click on a row\'s Reconnect runs it, with no selection first', await clickAct('localdb', 'reconnect') && await wordIs('localdb', 'Connected', 4000), JSON.stringify(await row('localdb')));
-check('the click selects that row', (await row('localdb')).selected === true, JSON.stringify(await panel()));
-
-// 6. Disable and Enable
-check('choose Disable', await choose('Disable'), JSON.stringify(await row('localdb')));
-await K.enter();
-check('Disable: Disabled', await wordIs('localdb', 'Disabled', 4000), JSON.stringify(await row('localdb')));
-check('Enable is boxed on a disabled server', (await row('localdb')).pressed === 'Enable', JSON.stringify(await row('localdb')));
-await K.enter();
-check('Enable: back', await until(`document.querySelector('#mcp-rows .mcp-it[data-name="localdb"] .st .w')?.textContent !== 'Disabled' && !document.querySelector('#mcp-rows .mcp-it[data-name="localdb"] .st .rot')`, 4000), JSON.stringify(await row('localdb')));
-
-// 7. A sign-in that fails: one sentence in the panel; ↑ moves up
-check('↑ moves back up to figma', await (async () => { for (let i = 0; i < 8; i++) { if ((await row('figma')).selected) return true; await K.up(); } return false; })());
-check('↓ reaches wiki', await selectRow('wiki'));
-check('choose Enable on wiki', await choose('Enable'));
-await K.enter();
+// 5. a sign-in that fails: one sentence on its row, Sign in again and Copy what happened; the other rows unchanged
+await clickAct('wiki', 'enable');
 await wordIs('wiki', 'Needs sign-in', 4000);
-check('wiki: Sign in boxed now', (await row('wiki')).pressed === 'Sign in', JSON.stringify(await row('wiki')));
-check('a click on wiki\'s Sign in', await clickAct('wiki', 'login'));
-check('a failed sign-in: one sentence in the panel', await until(`/^Sign-in to wiki failed: Authentication failed[^.]*\\.$/.test(__plumie.mcp().error || '')`, 5000) && await ev(`!document.getElementById('mcp-err').hidden`), String((await panel()).error));
-check('wiki still needs sign-in', (await row('wiki')).word === 'Needs sign-in');
+await clickAct('wiki', 'login');
+check('a failed sign-in: one sentence on its row', await until(`/^Couldn't sign in to wiki: Authentication failed[^.]*\\.$/.test(document.querySelector('#mcp-rows .cr[data-name="wiki"] .sub.err')?.textContent ?? '')`, 6000), JSON.stringify(await row('wiki')));
+check('…with Sign in, Turn off and Copy what happened, and no error on any other row', JSON.stringify((await row('wiki')).acts) === '["Sign in","Turn off","Copy what happened"]' && (await ev(`document.querySelectorAll('#mcp-rows .sub.err').length`)) === 1, JSON.stringify(await row('wiki')));
+await shot('failed-sign-in');
 
-// 8. Close closes; the Actions list's mcp row opens the panel too; Esc closes
-check('Close closes the panel', await clickOn(c, '#mcp-close') && await until(`__plumie.mcp().shown === false`, 2000), JSON.stringify(await panel()));
-await clickOn(c, '.dock .c-row [data-box="actions"]');
-check('the Actions list lists mcp', await until(`[...document.querySelectorAll('#slash .it .n')].some(n => /^\\/?mcp$/.test(n.textContent.trim()))`, 2000), await ev(`document.getElementById('slash')?.textContent`));
-await type('mcp');
-check('its find field finds mcp first', await until(`/^\\/?mcp$/.test(document.querySelector('#slash [aria-selected="true"] .n')?.textContent.trim() ?? '')`, 2000), await ev(`document.getElementById('slash')?.textContent`));
-const mcpRow = await ev(`[...document.querySelectorAll('#slash .it')].find(i => /^\\/?mcp$/.test(i.querySelector('.n')?.textContent.trim()))?.dataset.i ?? null`);
-await clickOn(c, `#slash .it[data-i="${mcpRow}"]`);
-check('a click on the mcp row opens the panel', await until(`__plumie.mcp().shown === true`), JSON.stringify(await panel()));
-check('from the list: nothing is sent, no piece in the box', (await sent('send')).length === 0 && (await ev('__plumie.action()')) === null && (await boxValue()) === '', JSON.stringify([await sent('send'), await ev('__plumie.action()'), await boxValue()]));
+// 6. the official page; Close and Esc; the button again
+check('"How to add a connection" opens the official page', await clickOn(c, '#mcp-list .cn-foot a') && await until(`__plumie.sent('open').some(m => m.url === 'https://code.claude.com/docs/en/mcp')`, 2000), JSON.stringify(await sent('open')));
+check('Close: the chat is back, its draft kept, the button not pressed', await clickOn(c, '#mcp-close') && await until(`__plumie.mcp().shown === false`, 2000) && (await boxValue()) === 'a draft of mine' && await ev(`document.querySelector('${BTN}').getAttribute('aria-pressed') === 'false'`), JSON.stringify([await panel(), await boxValue()]));
+await clickOn(c, BTN);
+await until(`__plumie.mcp().shown === true`, 2000);
+await K.j();
+check('a letter does nothing while it is open', (await panel()).shown && (await boxValue()) === 'a draft of mine', await boxValue());
 await K.esc();
-check('Esc closes the panel', (await panel()).shown === false);
+check('Esc closes it', (await panel()).shown === false);
+await clickOn(c, BTN); await until(`__plumie.mcp().shown === true`, 2000);
+check('the button again closes it', await clickOn(c, BTN) && await until(`__plumie.mcp().shown === false`, 2000));
 
-// 9. terminal-only commands
+// 7. /mcp is no way in: not listed in Actions, not sent when typed
+await ev(`(() => { const ta = document.getElementById('msg'); ta.value = ''; ta.dispatchEvent(new Event('input')); ta.focus(); })()`);
+await clickOn(c, '.dock .c-row [data-box="actions"]');
+await until(`!document.getElementById('slash').hidden`, 2000);
+check('the Actions list has no mcp row', !(await ev(`[...document.querySelectorAll('#slash .it .n')].some(n => /^\\/?mcp$/.test(n.textContent.trim()))`)) && (await ev(`[...document.querySelectorAll('#slash .it .n')].some(n => /compact/.test(n.textContent))`)), await ev(`document.getElementById('slash')?.textContent`));
+await K.esc();
 await ev(`document.getElementById('msg').focus()`);
-await type('/unknowncmd some args');
+await type('/mcp');
+await K.enter();
+check('/mcp typed: not sent, the list doesn\'t open, a toast points to the button', await until(`/Connections button/.test(document.getElementById('toast').textContent)`, 2000) && (await sent('send')).length === 0 && !(await panel()).shown && (await boxValue()) === '/mcp', JSON.stringify([await ev(`document.getElementById('toast').textContent`), await sent('send')]));
+
+// 8. terminal-only commands (R5.16)
+await ev(`(() => { const ta = document.getElementById('msg'); ta.value = '/unknowncmd some args'; ta.dispatchEvent(new Event('input')); ta.focus(); })()`);
 await K.enter();
 check('/unknowncmd: a toast says it works only in a terminal', await until(`document.getElementById('toast').textContent === '/unknowncmd works only in a terminal'`, 2000), await ev(`document.getElementById('toast').textContent`));
 check('/unknowncmd: not sent, the box keeps the text', (await sent('send')).length === 0 && (await boxValue()) === '/unknowncmd some args', JSON.stringify({ sent: await sent('send'), box: await boxValue() }));
-await ev(`(() => { const ta = document.getElementById('msg'); ta.value = '/Users/fixture/notes.md has the list'; ta.dispatchEvent(new Event('input')); })()`);
-await ev(`document.getElementById('msg').focus()`);
+await ev(`(() => { const ta = document.getElementById('msg'); ta.value = '/Users/fixture/notes.md has the list'; ta.dispatchEvent(new Event('input')); ta.focus(); })()`);
 await K.enter();
 check('a path is a message, not a command', await until(`__plumie.sent('send').length === 1`, 2000), JSON.stringify(await sent('send')));
 await until(`__plumie.cur().state.status !== 'working'`, 4000);
 await ev(`(() => { const ta = document.getElementById('msg'); ta.value = '/compact'; ta.dispatchEvent(new Event('input')); })()`);
-check('a typed command of the session\'s list becomes the action piece', (await ev('__plumie.action()')) === 'compact', JSON.stringify(await ev('__plumie.action()')));
+check('a typed command of the chat\'s list becomes the action piece', (await ev('__plumie.action()')) === 'compact', JSON.stringify(await ev('__plumie.action()')));
 await ev(`document.getElementById('msg').focus()`);
 await K.enter();
-// a picked action goes as `/<name> <your words>` (composer.js boxText), so with no words "/compact "
-check('a command in the session\'s list is still sent', await until(`__plumie.sent('send').length === 2 && __plumie.sent('send')[1].text.trim() === '/compact'`, 2000), JSON.stringify(await sent('send')));
+check('a command in the chat\'s list is still sent', await until(`__plumie.sent('send').length === 2 && __plumie.sent('send')[1].text.trim() === '/compact'`, 2000), JSON.stringify(await sent('send')));
 
-// 10. a session a terminal holds: the panel says to use /mcp there
+// 9. a connection that fails during a turn (P7.2): the line at the step, its fix, Copy what happened, works again
+await ev(`document.querySelector('.row[data-id="${M}"]').click()`);
+await until(`__plumie.current() === '${M}' && !!__plumie.mounted()`, 4000);
+await ev(`(() => { const ta = document.getElementById('msg'); ta.value = ${JSON.stringify(ASK)}; ta.dispatchEvent(new Event('input')); ta.focus(); })()`);
+await K.enter();
+const LINE = '#log .eline[data-trouble="conn"]';
+const line = () => ev(`(() => { const l = document.querySelector('${LINE}'); return l ? { text: l.querySelector('.msg').textContent.replace(/\\s+/g, ' ').trim(), acts: [...l.querySelectorAll('.acts .btn')].map(b => b.textContent), mark: l.querySelector('.g').innerHTML.slice(0, 300), raw: l.querySelector('.raw')?.textContent ?? null } : null; })()`);
+check('the line at the step names the connection', await until(`document.querySelector('${LINE} .msg')?.textContent.replace(/\\s+/g, ' ').trim() === "calendar stopped working, so Claude couldn't look in it."`, 9000), JSON.stringify(await line()));
+check('its buttons: Reconnect, Open Connections, Copy what happened, Details; no Try again', JSON.stringify((await line()).acts) === '["Reconnect","Open Connections","Copy what happened","Details"]', JSON.stringify(await line()));
+check('it sits after the step and before Claude\'s reply', await until(`(() => { const l = document.querySelector('${LINE}'), r = [...document.querySelectorAll('#log .ln.claude')].find(x => /guest list/.test(x.textContent)), st = [...document.querySelectorAll('#log .log-inner > *')].find(x => x.dataset.key?.startsWith('run:') && /calendar/i.test(x.textContent));
+  return !!l && !!r && !!st && !!(st.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(l.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING); })()`, 6000), await ev(`[...document.querySelectorAll('#log .log-inner > *')].map(x => x.dataset.key).join(' ')`));
+await clickOn(c, `${LINE} [data-tr="raw"]`);
+check('its Details: the raw error', await until(`document.querySelector('${LINE} .raw')?.textContent === ${JSON.stringify(RAW)}`, 2000), JSON.stringify(await line()));
+await shot('turn-failed');
+await ev(`(() => { window.__copied = []; navigator.clipboard.write = async items => { for (const it of items) window.__copied.push(await (await it.getType('text/plain')).text()); }; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; return true; })()`);
+await clickOn(c, `${LINE} [data-tr="copy"]`);
+check('Copy what happened: "Copied" next to the button, the line stays', await until(`window.__copied.length === 1 && !!document.querySelector('${LINE} .copied')`, 4000) && !!(await line()), JSON.stringify(await ev('window.__copied')));
+const copied = await ev('window.__copied[0]') || '';
+check('the text: versions, the hint, the connection\'s state with its raw error, the failing step by its names', /^Plumie \S+, Claude Code \S+/.test(copied) && copied.split('\n')[1] === 'Paste this into a Claude chat and ask what went wrong.'
+  && /folder "Garden party": connection calendar not working\n  raw: connection closed \(code -32000\)/.test(copied) && /folder "Garden party": step looked in calendar \(list events\), failed/.test(copied), copied);
+check('…and no chat text and no path', !copied.includes('Saturday') && !copied.includes('guest list') && !copied.includes('/tmp/') && !copied.includes('June'), copied);
+check('"Copied" fades', await until(`!document.querySelector('${LINE} .copied')`, 4000));
+await clickOn(c, `${LINE} [data-tr="open"]`);
+check('Open Connections: the list, calendar Not working', await until(`__plumie.mcp().shown && document.querySelector('#mcp-rows .cr[data-name="calendar"] .wd')?.textContent === 'Not working'`, 4000), JSON.stringify(await row('calendar')));
+await clickOn(c, '#mcp-close');
+await clickOn(c, `${LINE} [data-tr="reconnect"]`);
+check('Reconnect: "calendar works again" with a still check, no buttons', await until(`/^calendar works again \\(reconnected at /.test(document.querySelector('${LINE} .msg')?.textContent.replace(/\\s+/g, ' ').trim() ?? '')`, 6000)
+  && (await line()).acts.length === 0 && !(await line()).mark.includes('rot'), JSON.stringify(await line()));
+await sleep(1500);
+check('the record stays', /^calendar works again/.test((await line())?.text ?? ''), JSON.stringify(await line()));
+await shot('works-again');
+
+// 10. a chat Terminal holds: the note, its rows with no buttons
 await ev(`document.querySelector('.row[data-id="${T}"]').click()`);
 await until(`__plumie.current() === '${T}' && !!__plumie.mounted()`);
-await ev(`document.getElementById('msg').focus()`);
-await type('/mcp');
-await K.enter();
-check('in a terminal\'s session: the panel says to use /mcp there', await until(`__plumie.mcp().shown && /Type \\/mcp in that terminal/.test(document.querySelector('#mcp-rows').textContent)`, 3000), await ev(`document.querySelector('#mcp-rows')?.textContent`));
+await clickOn(c, BTN);
+check('a chat open in Terminal: the note, no buttons', await until(`__plumie.mcp().shown && document.getElementById('mcp-note').textContent === 'This chat is open in Terminal, so its connections are changed there.'`, 3000) && (await ev(`document.querySelectorAll('#mcp-rows .btn').length`)) === 0, await ev(`document.getElementById('mcp-list')?.textContent`));
 await K.esc();
 await sleep(50);
 c.print();

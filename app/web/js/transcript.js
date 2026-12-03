@@ -24,6 +24,7 @@ import { renderDockOwn } from "./folder-list.js";
 import { ensureChat } from "./new-chat.js";
 import { headHTML, keepFields, onHeadChange } from "./chat-head.js";
 import { fitTables, watchTables } from "./table-fit.js";
+import { connLines, signedOutHTML } from "./trouble.js"; // plain errors (P1.3, P7.2): lines in the log
 
 /* ---------- conversation, rendered like the CLI ---------- */
 
@@ -306,7 +307,7 @@ export function itemsHTML(items, sessionBusy, s) {
   const flush = () => {
     if (!run.length) return;
     const agents = run.filter(t => t.name === "Agent" || t.name === "Task"), other = run.filter(t => !(t.name === "Agent" || t.name === "Task"));
-    if (other.length) out.push([`run:${other[0].id}`, toolsHTML(other)]);
+    if (other.length) out.push([`run:${other[0].id}`, toolsHTML(other)], ...(view ? [] : connLines(s, other))); // a connection that failed at a step (P7.2)
     if (agents.length) out.push([`wave:${agents[0].id}`, waveHTML(agents, s)]);
     run = [];
   };
@@ -600,6 +601,7 @@ function logEntries(s, A) {
   if (!A) out.push(...heldHTML(s));
   if (!A && s.stream) out.push(["stream", `<div class="ln claude"><span class="g">●</span><div class="md">${md(s.stream, REPLY)}</div></div>`]);
   if (!A) out.push(...sentHTML(s)); // sent while idle: the new turn's prompt, at once, until its record lands
+  const so = !A && signedOutHTML(s); if (so) out.push(so); // signed out: at the message that wasn't answered (P1.3)
   /* the live line closes the transcript: a message the turn took in from its queue lands above it (R5.5) */
   out.push(["live", liveLine(s, A)]);
   if (!A) out.push(...queuedHTML(s)); // last: the block sticks to the log's bottom

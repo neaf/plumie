@@ -469,25 +469,6 @@ button.thumb:focus-visible { outline: 2px solid var(--link); outline-offset: 1px
 .ol-list b.m, .slash b.m { font-weight: 700; color: var(--link); }
 .ol-list [aria-selected="true"] b.m, .slash [aria-selected="true"] b.m { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
 .fl-it.gone b.m { color: inherit; }
-/* the MCP panel (R5.15): drawn like the Open list; a server, its status (a mark and a word), its kind, its actions.
-   The actions are words like the effort row's: the one Enter does is boxed, on the selected row only. */
-.mcp-it { display: grid; grid-template-columns: minmax(0, 1fr) 27ch 24ch 42ch; gap: 2ch; align-items: baseline; padding: 2px 14.5px; cursor: pointer; }
-.mcp-it > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mcp-it .st { display: flex; align-items: baseline; gap: .8ch; color: var(--ink-2); }
-.mcp-it .st .ind { flex: none; align-self: center; }
-.mcp-it.st-needs-auth .st, .mcp-it.st-failed .st { color: var(--red); }
-.mcp-it.st-disabled .st, .mcp-it.st-disabled .n, .mcp-it .f { color: var(--ink-3); }
-.mcp-it.st-busy .st { color: var(--ink); }
-/* each server's actions: buttons on every row, always drawn (Plumie: no control shows only on hover) */
-.mcp-it .acts { display: flex; gap: 0 1ch; justify-content: flex-end; color: var(--ink-3); }
-.mcp-it .act { font: inherit; padding: 0 .8ch; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; color: var(--ink-2); cursor: pointer; }
-.mcp-it .act:hover { color: var(--link); }
-.mcp-it[aria-selected="true"] { background: #DDF4FF; }
-.mcp-it[aria-selected="true"] .n { color: var(--link); }
-.mcp-it[aria-selected="true"] .act { color: var(--ink-2); }
-.mcp-it .act[aria-pressed="true"] { border-color: var(--link); color: var(--link); }
-.mcp-it:hover:not([aria-selected="true"]) { background: var(--sub); }
-.mcp-err { color: var(--red); }
 /* its folder is gone (R3.11): one line instead of the field */
 .gone-line { display: none; margin: 0; grid-column: 2; grid-row: 1; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--ink-3); }
 .gone-line .btn { margin-left: 1ch; font-family: var(--sans); padding: 2px 9px; font-size: 11.5px; }
@@ -912,9 +893,6 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .qa-notes { padding: 3px 0 0 4.5ch; font-family: var(--sans); font-size: 11.5px; }
 .qa-notes .qnote { display: inline; margin: 0 1ch 0 0; }
 .nd-foot .btn + .btn { margin-left: 0; }
-/* the MCP panel's Close, at the head's right */
-.mcp-head { position: relative; }
-.mcp-head .mcp-close { position: absolute; top: 9px; right: 9px; }
 
 /* ---------- Claude's questions card ---------- */
 :root { --sel: #DDF4FF; }
@@ -1035,22 +1013,6 @@ html.in-app:not(.fullscreen) .side-head { padding-top: 3.5px; }
   .c-head { grid-template-columns: 1fr; }
   .c-acts { grid-row: auto; grid-column: 1; }
 }
-/* the credential refresh line (creds-line.js, R8.2 2026-11-26): the status line, wrapped, with the command on one
-   editable line and Save; while the command runs its output in the shell output panel and one field typed into it */
-.status.creds { flex-wrap: wrap; row-gap: 3.5px; }
-.status.creds > span { white-space: normal; flex: 1 1 40ch; }
-.status.creds[data-state="green"] b { color: var(--green); }
-.status.creds code { color: var(--ink); }
-.creds-line { flex: 1 0 100%; display: flex; align-items: baseline; gap: 1ch; min-width: 0; }
-.creds-line label, .creds-line .g { color: var(--ink-3); white-space: nowrap; }
-.creds-line input { flex: 1 1 auto; min-width: 12ch; max-width: 90ch; font: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; background: var(--panel); color: var(--ink); outline: none; }
-.creds-line input:focus { border-color: #54AEFF; box-shadow: 0 0 0 2px #DDF4FF; }
-.creds-line button { border: 1px solid var(--line); border-radius: 4px; padding: 0 1ch; background: var(--panel); }
-.creds-line button:hover { border-color: var(--faint); }
-/* the refresh's run in its dock line: the status line over a run preview, which opens its shell view */
-.status.creds .runrow { flex: 1 0 100%; margin: 2px 0 0 0; }
-.status.creds .runrow::before { inset: -2px -6px; }
-.status.creds .runrow .cmd { color: var(--ink); }
 
 /* =====================================================================================================
    Restyle (2026-12-02, "I like the restyle"; prototype/app.html, prototype/storyboards/restyle/compare.html):
@@ -1283,3 +1245,56 @@ body { background: none; image-rendering: auto; }
 .pcs .none { color: var(--ink-3); padding: 8px 6px; margin: 0; }
 .pc-note { margin: 0; padding: 5px 14.5px 7px; font-size: 11px; color: var(--ink-3); border-top: 1px solid var(--line-2); }
 .pc-note[hidden] { display: none; }
+
+/* =====================================================================================================
+   Connections and plain errors (Plumie P6, P7; prototype/plumie/connections-storyboard.html). The list lies over
+   the chat under its header (mcp-panel.js sets its top), in the app's sans; each connection a raised row with hard
+   edges (--raise, --bevel), its mark's shape and its word carrying the status. An error line sits in the log at
+   the step or message it is about, in the log's mono with its buttons in the sans, and stays until fixed.
+   ===================================================================================================== */
+.thread { position: relative; }
+.c-acts [data-connections][aria-pressed="true"] { background: var(--raise-2); border-color: var(--ink-3); box-shadow: inset 0 1px 0 var(--lo); }
+.conns { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; flex-direction: column; min-height: 0; background: var(--panel); font-family: var(--sans); border-radius: 0 0 10px 10px; }
+.cn-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 9px 14.5px; border-bottom: 1px solid var(--line-2); }
+.cn-head b { font-size: 14px; }
+.cn-head .for { flex: 1; color: var(--ink-3); font-size: 12px; }
+.cn-note { flex: none; margin: 0; padding: 6px 14.5px; background: var(--sub); border-bottom: 1px solid var(--line-2); font-size: 12px; color: var(--ink-2); }
+.cn-note.err { background: var(--red-bg, #FFEBE9); color: var(--red); }
+.cn-rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 10px 4px; display: grid; gap: 6px; align-content: start; }
+.cn-empty { margin: 4px; color: var(--ink-3); font-size: 12.5px; }
+.cn-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 14.5px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--ink-3); }
+.cn-foot .sp { flex: 1; }
+.lnk { color: var(--link); text-decoration: underline; text-underline-offset: 2.5px; font-size: 12px; }
+.cr { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 6px 10px; background: var(--raise); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--bevel); }
+.cr > .g { display: flex; }
+.cr > .tx { min-width: 0; display: grid; row-gap: 1px; }
+.cr .nl { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr .nm { font-weight: 700; font-size: 12.5px; }
+.cr .wd { font-size: 12px; font-weight: 500; margin-left: 6px; }
+.cr.st-ok .wd { color: var(--green); }
+.cr.st-bad .wd, .cr.st-lock .wd { color: var(--red); }
+.cr.st-off .wd, .cr.st-busy .wd { color: var(--ink-3); }
+.cr .sub { font-size: 11.5px; color: var(--ink-3); }
+.cr .sub.err { color: var(--red); }
+.cr .sub.okm { color: var(--green); transition: opacity .4s linear; }
+.cr .sub.okm.fading { opacity: 0; }
+.cr > .bt { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.raw { margin-top: 6px; padding: 5px 9px; background: var(--sub); border: 1px solid var(--line-2); border-radius: 5.5px; color: var(--ink-3); font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* an error line in the log: its mark in the gutter, the sentence, its buttons in the sans */
+.log-inner > .eline { display: grid; grid-template-columns: 2ch minmax(0, 1fr); margin: 2px 0 10px; }
+.eline .msg b { color: var(--red); font-weight: 700; }
+.eline.ok .msg b { color: var(--ink); }
+.eline .msg .err { color: var(--red); }
+.eline .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-family: var(--sans); }
+.eline .acts a.btn { text-decoration: none; color: var(--ink); }
+.copied { font-family: var(--sans); font-size: 12px; font-weight: 500; color: var(--green); transition: opacity .4s linear; }
+.copied.fading { opacity: 0; }
+/* Claude Code missing: the chat card's whole area */
+.claude-missing { grid-column: 2; grid-row: 1; z-index: 7; display: flex; min-height: 0; padding: 10px 10px 10px 0; background: var(--grain) fixed, var(--frame); }
+.claude-missing > .panel { flex: 1; padding: 28px 28px 32px; font-family: var(--sans); background: var(--panel); }
+.claude-missing h2 { font-size: 15px; margin: 0 0 6px; }
+.claude-missing p { color: var(--ink-2); max-width: 54ch; margin: 0; }
+.claude-missing .acts { display: flex; gap: 8px; margin-top: 12px; }
+.claude-missing a.btn { text-decoration: none; }
+.claude-missing a.btn.primary { color: #fff; }
+@media (prefers-reduced-motion: reduce) { .cr .sub.okm, .copied { transition: none; } }

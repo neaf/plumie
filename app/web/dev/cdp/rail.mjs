@@ -244,8 +244,8 @@ const near = (a, b) => b.length <= a.length && b.every((v, i) => Math.abs(v - a[
 const oneLine = (a, b) => a.length > 0 && b.length > 0 && [...a, ...b].every((v) => Math.abs(v - a[0]) <= 0.5);
 check('the header\'s shared lines have the same tops and baselines in the main and the subagent view (within 0.5 px), the group line last in the main one',
   hMain.tops.length === hSub.tops.length + 1 && near(hMain.tops, hSub.tops) && near(hMain.hs, hSub.hs) && near(hMain.bases, hSub.bases) && oneLine(hMain.acts, hSub.acts), JSON.stringify({ hMain, hSub }));
-const acts = () => ev(`[...document.querySelectorAll('.c-head .c-acts button')].map((b) => b.id || (b.hasAttribute('data-find') ? 'find' : b.hasAttribute('data-close-chat') ? 'close-chat' : b.dataset.h || '?') + ':' + b.textContent).join()`);
-check("the main conversation's header has Rename, the model button, Find and Close chat", /^rename:Rename,model-label,find:Find,close-chat:Close chat$/.test(await acts()), await acts());
+const acts = () => ev(`[...document.querySelectorAll('.c-head .c-acts button')].map((b) => b.id || (b.hasAttribute('data-find') ? 'find' : b.hasAttribute('data-close-chat') ? 'close-chat' : b.hasAttribute('data-connections') ? 'connections' : b.dataset.h || '?') + ':' + b.textContent).join()`);
+check("the main conversation's header has Rename, the model button, Find, Connections and Close chat", /^rename:Rename,model-label,find:Find,connections:Connections,close-chat:Close chat$/.test(await acts()), await acts());
 await ev(`document.querySelector('.rail .card[data-agent="bbbb0001"]').click()`); await sleep(300);
 check("a subagent's header has Find and the model button, no Close chat", /^find:Find,model-label$/.test(await acts()), await acts());
 await ev(`document.querySelector('[data-back-main]').click()`); await sleep(300);
@@ -540,7 +540,7 @@ await shot('rail-noword');
 await ev(`document.querySelector('[data-back]')?.click()`);
 
 // ---------- who started a run, by its sign on the card (R7.1, 2026-11-26) ----------
-// your `!` runs (one running, one waiting for input, one ended) and the folder's credential refresh waiting for input, put in as the backend
+// your `!` runs (one running, one waiting for input, one ended) and the folder's credential refresh (not shown in Plumie), put in as the backend
 // sends them, beside Claude's background shell; the card shows from its cardAt (3 s after the start, or when it waits)
 {
   const now = Date.now(), sid = await ev(`__plumie.current()`);
@@ -563,14 +563,14 @@ await ev(`document.querySelector('[data-back]')?.click()`);
   check('a run under 3 s old has no card yet', cards.soon === null, JSON.stringify(cards.soon));
   check('your ended run: its Past line with the !', !!cards.done && cards.done.past && cards.done.who === '!', JSON.stringify(cards.done));
   check('a run over at once (no cardAt) has no card and no Past line', cards.instant === null, JSON.stringify(cards.instant));
-  check('the credential refresh: the lock, red as it waits for input, "shell, waits for input"', !!cards.creds && cards.creds.who === 'lock' && cards.creds.lockMark && cards.creds.waits && cards.creds.pause && /shell, waits for input/.test(cards.creds.m), JSON.stringify(cards.creds));
+  check('the credential refresh isn\'t shown: Plumie leaves the typed refresh out (R2.3)', cards.creds === null, JSON.stringify(cards.creds));
   check('Claude\'s runs have no sign, on their cards and Past lines', cards.pastClaude.every(x => x === false) && (cards.claude === 'none' || cards.claude.who === false), JSON.stringify(cards));
   check('Main conversation counts only Claude\'s background work, not yours nor Plumie\'s', /^(Nothing|\d) /.test(await ev(`document.querySelector('.rail .main-row .m').textContent`)) && !/[2-9] running/.test(await ev(`document.querySelector('.rail .main-row .m').textContent`)), await ev(`document.querySelector('.rail .main-row .m').textContent`));
   check('the run under 3 s gets its card once due', await c.until(`!!document.querySelector('.rail .now [data-bg="who-soon"] .who')`, 5000));
   await ev(`__plumie.render('side')`);
   const ws = await sideTree(), wl = (k) => ws.side.find((l) => l.key === k);
-  check('the sidebar shows your runs and the refresh as the panel does: "!" and the command, the refresh waiting (its pause mark, no word)', same(ws) && bare(ws) && !!wl('who-run') && wl('who-run').name === '!bin/rspec'
-    && !!wl('creds:/tmp/fixture') && !/waits/.test(wl('creds:/tmp/fixture').text) && !wl('who-instant'), JSON.stringify(ws));
+  check('the sidebar shows your runs as the panel does: "!" and the command; no refresh', same(ws) && bare(ws) && !!wl('who-run') && wl('who-run').name === '!bin/rspec'
+    && !wl('creds:/tmp/fixture') && !wl('who-instant'), JSON.stringify(ws));
   await shot('rail-who');
   if (process.env.PLUMIE_SHOTS) await shotTo(c, path.join(process.env.PLUMIE_SHOTS, `rail-who-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), await ev(`(() => { const r = document.querySelector('.rail').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: Math.min(r.height, 520), scale: 1 }; })()`));
 }

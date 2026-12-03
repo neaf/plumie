@@ -26,7 +26,7 @@ check('a typed / opens nothing (P3.14)', (await box()) === null && (await val())
 await clear();
 await actions(); await sleep(100);
 let names = await box(); if (!Array.isArray(names)) console.log('box:', names);
-check('Actions lists the folder\'s commands and Plumie\'s mcp and rules (R5.15, R5.17)', names && names.length === 10 && names.includes('mcp') && names.includes('rules'), JSON.stringify(names));
+check('Actions lists the folder\'s commands and Plumie\'s rules, no mcp (P6.1: the header\'s Connections is the way in; R5.17)', names && names.length === 9 && !names.includes('mcp') && names.includes('rules'), JSON.stringify(names));
 check('the list has its own find field, focused, and Close', (await ev('document.activeElement.id')) === 'act-q' && await ev(`!!document.querySelector('#slash [data-menu-close]')`));
 check('the bundled harness skill is one row, under its plugin name; its user-invocable: false skill is none (FR-HAR-03)', names && names.includes('harness:greet') && !names.includes('greet') && !names.some((n) => n.includes('kit-common')), JSON.stringify(names));
 check('internal __ commands left out', names && !names.some((n) => n.includes('__')));

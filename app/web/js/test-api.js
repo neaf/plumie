@@ -16,8 +16,8 @@ import { openList, pastChatsShown } from "./past-chats.js";
 import { fl, folderListShown, rows as folderRows } from "./folder-list.js";
 import { renaming, groupListShown } from "./chat-head.js";
 import { rowState } from "./sidebar.js";
-import { mp, mcpShown } from "./mcp-panel.js";
-import { credsAll } from "./creds-line.js";
+import { mp, mcpShown, mcpOf } from "./mcp-panel.js";
+import { trouble } from "./trouble.js";
 import { rc } from "./rules.js";
 import { findState } from "./find.js";
 import { termState } from "./term.js";
@@ -68,8 +68,10 @@ export function installTestApi({ inject, render }) {
     find: () => findState(),
     term: () => termState(), // a shell view's terminal (term.js): {id, writable, cols, rows, focused, lines}, or null
     pastChats: () => ({ shown: pastChatsShown(), filter: openList.filter, totals: openList.totals, rows: openList.rows.map(r => ({ id: r.id, title: r.title })) }), // Past chats (P8.3)
-    mcp: () => ({ shown: mcpShown(), sid: mp.sid, servers: copy(mp.servers), error: mp.error, note: mp.note, sel: mp.sel, action: mp.act }), // the MCP panel (R5.15)
-    creds: () => credsAll(), // the credential refresh frames, one per folder (creds-line.js)
+    /* Connections (P6): the list shown and for which chat, and that chat's last frame (servers, error, note) */
+    mcp: () => { const f = mcpOf(mp.sid); return { shown: mcpShown(), sid: mp.sid, servers: copy(f?.servers || []), error: f?.error ?? null, note: f?.note ?? null }; },
+    /* plain errors (trouble.js): Claude Code found, and the connection lines seen broken ("<sid>|<step id>") */
+    trouble: () => ({ claude: trouble.claude, broken: [...trouble.broken.keys()] }),
     rules: () => ({ ...copy({ ...rc, merged: undefined }), frame: copy(state.harnessOf(state.cur())) }), // the rules card (rules.js) and the folder's frame
     /* where the chat works (folder-list.js, P2.3): the list over the box, its mode ("choose" or "continue") and the added folders */
     folderList: () => ({ shown: folderListShown(), sid: fl.sid, mode: fl.mode, error: fl.error, rows: copy(folderRows()), added: [...fl.added] }),

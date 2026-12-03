@@ -83,7 +83,7 @@ test('findSource: the main conversation, a subagent, a shell, a monitor', async 
     assert.ok(find(await publisher.findSource(AGENTS, null), 'release notes').total > 0);
     assert.equal(find(await publisher.findSource(AGENTS, 'aaaa0002'), 'release notes').total, 0, 'a subagent view: its own sidechain only');
 
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-find-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-find-'));
     const file = path.join(dir, 'out.txt');
     fs.writeFileSync(file, 'serving on 8080\nGET /index 200\nGET /missing 404\n');
     const outs: Record<string, BgOutput> = {

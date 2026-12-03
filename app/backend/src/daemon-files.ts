@@ -1,4 +1,4 @@
-// Synopia's own on-disk daemon contract (docs/Daemon files.md): `daemon.json` (where the running
+// Plumie's own on-disk daemon contract (docs/Daemon files.md): `daemon.json` (where the running
 // daemon listens, and a `handover` while it hands over), `backend.lock` (one daemon per state
 // folder), `daemon.log` rotation and the exit codes. The shell's DaemonFiles.swift is the only
 // other reader.
@@ -121,7 +121,7 @@ const O_EXLOCK = 0x20;
 export class LockedError extends Error {
   pid: number;
   constructor(path: string, pid: number) {
-    super(Number.isNaN(pid) ? `Another Synopia backend holds ${path}` : `Another Synopia backend (pid ${pid}) holds ${path}`);
+    super(Number.isNaN(pid) ? `Another Plumie backend holds ${path}` : `Another Plumie backend (pid ${pid}) holds ${path}`);
     this.pid = pid;
   }
 }

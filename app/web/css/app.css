@@ -222,7 +222,7 @@ details.step > summary::-webkit-details-marker { display: none; }
 .tm-say { grid-column: 2; grid-row: 1; margin: 0; min-height: 3lh; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--ink-2); }
 body[data-mode="normal"] .tm-i, body[data-mode="insert"] .tm-n, .composer.asking .tm-say { display: none; }
 /* ---------- a run (runs.js, R5.13, R7.1, 2026-11-26; prototype/shell-storyboard.html): one row for a shell command you
-   or Synopia started (Claude's are steps, R5.6). The whole row is the link to its shell view; hover shades it as a
+   or Plumie started (Claude's are steps, R5.6). The whole row is the link to its shell view; hover shades it as a
    Past line shades. */
 .runrow { position: relative; isolation: isolate; cursor: pointer; }
 .runrow::before { content: ""; position: absolute; inset: -2px -8px; z-index: -1; border-radius: 5.5px; pointer-events: none; }
@@ -556,7 +556,7 @@ body[data-mode] .composer.asking > .g { color: var(--ink); }
 .card.ended { grid-template-columns: auto minmax(0, 1fr) auto; }
 .card.ended > .pm { grid-row: 1 / 3; align-self: center; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; }
 .card.ended .d { color: var(--ink-3); }
-/* who started a run, as a sign before a card's or Past line's name: your `!` in bash pink, Synopia's lock (R7.1, 2026-11-26) */
+/* who started a run, as a sign before a card's or Past line's name: your `!` in bash pink, Plumie's lock (R7.1, 2026-11-26) */
 .who { font-family: var(--mono); font-weight: 700; color: var(--bash); margin-right: .5ch; }
 .who.lock { color: var(--ink-3); font-size: 10px; vertical-align: -1px; }
 .who .ind { font-size: 10px; }
@@ -933,7 +933,7 @@ button.acc:hover { background: var(--sub); }
 .qbody .cmd .ps { color: var(--ink-3); user-select: none; }
 .qbody .why2 { color: var(--ink-2); margin: 0 0 7px; max-width: 104ch; }
 .qbody .why2 .who { color: var(--ink-3); }
-.qbody .why2.own { color: var(--ink); } /* a call of Synopia's own tool: the line says what it does (R3.15) */
+.qbody .why2.own { color: var(--ink); } /* a call of Plumie's own tool: the line says what it does (R3.15) */
 
 /* ---------- the rules line and the rules card (R3.17, FR-HAR-06; prototype/storyboards/conflict-card-storyboard.html, B) ---------- */
 /* the line: the status line's look, quiet. No mark and no tint: nothing runs and nothing waits on you */
@@ -965,7 +965,7 @@ button.acc:hover { background: var(--sub); }
 .mark-time { position: fixed; z-index: 11; pointer-events: none; background: var(--ink); color: var(--panel); font: 500 11.5px/1.35 var(--sans); padding: 2.5px 6.5px; border-radius: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mark-time[hidden] { display: none; }
 
-/* ---------- the integrated title bar (Synopia.app only) ----------
+/* ---------- the integrated title bar (Plumie.app only) ----------
    The shell sets html.in-app on every load and html.fullscreen in fullscreen.
    The traffic lights sit in the sidebar's top --titlebar, and the shell's
    native drag strip covers just that: the sidebar column's top (270px, kept in

@@ -1,4 +1,4 @@
-// The end of a process tree Synopia started (FR-PRC-01..03, 2026-11-30): a session's Claude Code with its
+// The end of a process tree Plumie started (FR-PRC-01..03, 2026-11-30): a session's Claude Code with its
 // tool calls' shells and everything under them, and the command of a `!` run or a credential refresh in its
 // pty. The CLI starts each Bash tool command as a session leader with its own process group (live run PG-1,
 // docs/Claude Code terminals.md "Process groups of a session's process"), so no one group holds the tree:

@@ -1,3 +1,7 @@
+# Plumie
+
+Plumie: a plain Claude Code client for non-technical users, forked from Synopia. It builds `build/Plumie.app` and keeps its own state, so it runs beside Synopia on the same Mac. The docs below still describe Synopia.
+
 # Synopia
 
 A macOS app for running several Claude Code sessions side by side: one window that shows every open session, says which one needs you, and lets you chat in any of them.

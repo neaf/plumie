@@ -12,13 +12,13 @@ import path from 'node:path';
 import { records, writeScript, shot as shotTo } from './helpers.mjs';
 
 const S = 'c5c5c5c5-0000-4000-8000-0000000000f1';
-const CWD = '/tmp/synopia-schedule';
+const CWD = '/tmp/plumie-schedule';
 const { you, said } = records(CWD);
 const WEEKDAYS = { id: 'a1b2c3d4', schedule: '0 9,14 * * 1-5', recurring: true, prompt: 'Look at the overnight build and say what broke.' };
 const ONCE = { id: 'e5f6a7b8', schedule: '5 15 30 11 *', recurring: false, prompt: 'Push the release branch.' };
 
 if (process.argv[2] === 'make') {
-  const dir = path.join(process.argv[3], 'projects', '-tmp-synopia-schedule');
+  const dir = path.join(process.argv[3], 'projects', '-tmp-plumie-schedule');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${S}.jsonl`), you(S, 's-u1', 0, 'Check the build every weekday morning and afternoon, and push the release branch at 15:05.')
     + said(S, 's-a1', 1, 'Scheduled both.'));
@@ -48,12 +48,12 @@ const [url, stateDir] = process.argv.slice(2);
 const c = await connect();
 const { ev, check } = c;
 const shot = (name) => shotTo(c, path.join(stateDir, name));
-await c.load(`${url}#${S.slice(0, 8)}`, `__synopia.current() === '${S}' && !!__synopia.mounted()`);
+await c.load(`${url}#${S.slice(0, 8)}`, `__plumie.current() === '${S}' && !!__plumie.mounted()`);
 
 const tree = () => ev(`[...document.querySelectorAll('.rail .now .kid .card.sched')].map(x => ({ n: x.querySelector('.n').textContent, m: x.querySelector('.m').textContent, d: x.querySelector('.d').textContent, clock: !!x.querySelector(':scope > .ind svg'), tag: x.tagName }))`);
 const side = () => ev(`[...document.querySelectorAll('.row[data-id="${S}"] .r-agent.kc-cron')].map(x => ({ t: x.textContent.trim(), clock: !!x.querySelector('.ind svg') }))`);
 
-check('the Stop hook\'s two tasks reach the page', await c.until(`(__synopia.cur().crons || []).length === 2`, 10000));
+check('the Stop hook\'s two tasks reach the page', await c.until(`(__plumie.cur().crons || []).length === 2`, 10000));
 await c.until(`document.querySelectorAll('.rail .card.sched').length === 2`, 3000);
 let t = await tree();
 check('one still line per task in the Main conversation tree, with its clock', t.length === 2 && t.every((x) => x.clock && x.tag === 'DIV' && x.d === ''), JSON.stringify(t));
@@ -67,12 +67,12 @@ await shot('schedule-tree.png');
 
 // the one-shot fires: a turn with no message of yours
 const bands = await ev(`document.querySelectorAll('#log .prompt').length`);
-check('the task\'s turn runs: the session works', await c.until(`__synopia.cur().state.status === 'busy' || __synopia.cur().state.status === 'thinking' || __synopia.cur().state.mark === 'work'`, 10000), JSON.stringify(await ev(`__synopia.cur().state`)));
+check('the task\'s turn runs: the session works', await c.until(`__plumie.cur().state.status === 'busy' || __plumie.cur().state.status === 'thinking' || __plumie.cur().state.mark === 'work'`, 10000), JSON.stringify(await ev(`__plumie.cur().state`)));
 check('its prompt shows as the task\'s line, not your band', await c.until(`!!document.querySelector('#log .ln.sched')`, 5000)
   && await ev(`document.querySelector('#log .ln.sched .name').textContent === 'Scheduled task' && document.querySelector('#log .ln.sched .md').textContent.trim() === ${JSON.stringify(ONCE.prompt)} && !!document.querySelector('#log .ln.sched > .g .ind svg')`)
   && await ev(`document.querySelectorAll('#log .prompt').length`) === bands);
 check('Claude\'s reply, then "Worked for" once the turn ends', await c.until(`[...document.querySelectorAll('#log .doneln')].some(d => d.compareDocumentPosition(document.querySelector('#log .ln.sched')) & Node.DOCUMENT_POSITION_PRECEDING) && /Pushed the release branch/.test(document.getElementById('log').textContent)`, 10000));
-check('back to idle after it', await c.until(`!__synopia.cur().state.mark || __synopia.cur().state.mark !== 'work'`, 5000));
+check('back to idle after it', await c.until(`!__plumie.cur().state.mark || __plumie.cur().state.mark !== 'work'`, 5000));
 await c.until(`document.querySelectorAll('.rail .card.sched').length === 1`, 5000);
 t = await tree();
 check('the one-shot that fired leaves the tree', t.length === 1 && t[0].n === WEEKDAYS.prompt, JSON.stringify(t));

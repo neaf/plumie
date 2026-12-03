@@ -57,7 +57,7 @@ export function stepBg(s) {
       end: t.state === "running" ? null : t.out?.at || t.ts, status: t.state === "running" ? "running" : t.state === "failed" ? "failed" : t.state === "stopped" ? "stopped" : "completed", summary: "" });
   return out;
 }
-/* the folder's credential refresh while it runs (creds.ts, 2026-11-26), as a run Synopia started, marked `creds` */
+/* the folder's credential refresh while it runs (creds.ts, 2026-11-26), as a run Plumie started, marked `creds` */
 export function credsBg(s) {
   const f = s && credsOf(s.id); if (!f || f.phase !== "running" || !f.at) return [];
   return [{ toolUseId: `creds:${f.root}`, creds: f.root, kind: "shell", description: "Refresh credentials", command: f.command || "", timeout: 0, persistent: false,
@@ -76,7 +76,7 @@ export function detachedBg(s) {
     summary: "", pid: r.pid, out: r.out, path: r.path })));
   return out;
 }
-/* Claude's own background work (not a step of its turn, nor yours or Synopia's): what "N running in the background"
+/* Claude's own background work (not a step of its turn, nor yours or Plumie's): what "N running in the background"
    counts, its detached processes too */
 export const isClaudeBg = b => !b.own && !b.step && !b.creds;
 /* a session's runs for the panel and the shell view: Claude's background shells and monitors, its detached processes,

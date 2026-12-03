@@ -1,6 +1,6 @@
 // The leak guard: run by app/check.sh after the whole backend suite, it finds no process the suite started
-// still alive. Two ways to know one: the ledger (SYNOPIA_TEST_LEDGER, each process a test owned through
-// test/support/procs.ts, by pid and start), and the run's tag (SYNOPIA_TEST_RUN=<check.sh's pid>, in the
+// still alive. Two ways to know one: the ledger (PLUMIE_TEST_LEDGER, each process a test owned through
+// test/support/procs.ts, by pid and start), and the run's tag (PLUMIE_TEST_RUN=<check.sh's pid>, in the
 // environment of everything the suite started, seen with `ps -E` where it shows environments: not for shells,
 // not inside the Bash tool's sandbox, docs/macOS.md). What it finds it lists, ends (SIGCONT, then SIGKILL:
 // the suite's own) and fails on.
@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import { procCommands, procRows, procsWithEnv, sameStart } from '../../src/macos.ts';
 import { endRows } from '../support/procs.ts';
 
-const run = process.env.SYNOPIA_TEST_RUN, ledger = process.env.SYNOPIA_TEST_LEDGER;
+const run = process.env.PLUMIE_TEST_RUN, ledger = process.env.PLUMIE_TEST_LEDGER;
 
 test('no process the backend suite started is still alive', { skip: !run && !ledger && 'not run by app/check.sh' }, async () => {
   // a daemon a test stopped may take a moment to exit: up to 5 s for the listing to come clean
@@ -37,7 +37,7 @@ async function leftAlive() {
       if (m) left.set(Number(m[1]), m[2]);
     }
   }
-  if (run) for (const p of (await procsWithEnv('SYNOPIA_TEST_RUN')) ?? []) if (p.value === run && !mine.has(p.pid)) left.set(p.pid, p.start);
+  if (run) for (const p of (await procsWithEnv('PLUMIE_TEST_RUN')) ?? []) if (p.value === run && !mine.has(p.pid)) left.set(p.pid, p.start);
   for (const p of mine) left.delete(p);
   const alive = [...left].filter(([pid, start]) => { const r = by.get(pid); return r && !r.stat.startsWith('Z') && sameStart(r.start, start); });
   return { rows, alive };

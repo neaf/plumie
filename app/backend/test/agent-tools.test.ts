@@ -1,4 +1,4 @@
-// Synopia's tools for agents (agent-tools.ts, R3.15): the server every session Synopia runs gets,
+// Plumie's tools for agents (agent-tools.ts, R3.15): the server every session Plumie runs gets,
 // start_session's placement under the caller (layout.ts), its refusals, its card and its step.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,7 +27,7 @@ const NEW2 = '33333333-4444-4555-8666-777777777777';
 const init = (id: string) => ({ type: 'system', subtype: 'init', session_id: id, uuid: 'u-init' });
 
 function setup() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-tools-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-tools-'));
   const claudeDir = path.join(root, 'claude');
   const cwd = path.join(root, 'dev', 'demo');
   fs.mkdirSync(path.join(claudeDir, 'projects'), { recursive: true });
@@ -68,13 +68,13 @@ async function start(t: ReturnType<typeof setup>, from: FakeCall, input: Record<
   return { res, started, text: res.content.map((b) => b.text).join('') };
 }
 
-test('agent tools: every session Synopia runs gets the synopia server; the writer gets none', async () => {
+test('agent tools: every session Plumie runs gets the plumie server; the writer gets none', async () => {
   const t = setup();
   const call = await caller(t);
   const servers = call.options.mcpServers as Record<string, { type: string; name: string; tools?: unknown[] }>;
-  assert.deepEqual(Object.keys(servers), ['synopia']);
-  assert.equal(servers.synopia.type, 'sdk');
-  assert.deepEqual(servers.synopia.tools, [{ name: 'start_session', permission_policy: 'always_ask' }], 'each call asks (live run TL-1)');
+  assert.deepEqual(Object.keys(servers), ['plumie']);
+  assert.equal(servers.plumie.type, 'sdk');
+  assert.deepEqual(servers.plumie.tools, [{ name: 'start_session', permission_policy: 'always_ask' }], 'each call asks (live run TL-1)');
   assert.deepEqual(writerOptions('haiku', '/tmp/w', 'x').mcpServers, {});
   assert.equal(writerOptions('haiku', '/tmp/w', 'x').persistSession, false);
 });
@@ -128,7 +128,7 @@ test('agent tools: placeUnder, pure', () => {
   assert.equal(typeof placeUnder(l, 'a', 'a', 'g2', 'x'), 'string');
 });
 
-test('agent tools: refusals: an empty prompt, a gone folder, a session Synopia no longer runs', async () => {
+test('agent tools: refusals: an empty prompt, a gone folder, a session Plumie no longer runs', async () => {
   const t = setup();
   const call = await caller(t);
   const n = t.q.calls.length;
@@ -143,7 +143,7 @@ test('agent tools: refusals: an empty prompt, a gone folder, a session Synopia n
   t.sessions.close(CALLER);
   const closed = await start(t, call, { prompt: 'Go on' });
   assert.equal(closed.res.isError, true);
-  assert.match(closed.text, /isn't one Synopia runs/);
+  assert.match(closed.text, /isn't one Plumie runs/);
   assert.equal(t.q.calls.length, n, 'no session started');
   assert.equal(t.sessions.layout.get().groups.length, 0);
 });

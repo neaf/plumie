@@ -1,5 +1,5 @@
 /* Folder list (requirements R3.3, R3.11-R3.13): New session asks where. Over the main area, drawn like the Open
-   list. The rows are the folders Synopia knows (the backend's `folders`: where sessions ran), newest first; the
+   list. The rows are the folders Plumie knows (the backend's `folders`: where sessions ran), newest first; the
    folder of the session on screen is selected, so n, Enter starts there. Typing filters them with the one
    matcher (fuzzy.js). Text starting with ~ or / is a path: Tab asks the backend for one read of the folder typed
    so far (`completeFolder`), and typing filters its child folders with no new read; Tab on a row fills its path.
@@ -141,7 +141,7 @@ function draw() {
   fl.sel = Math.max(0, i); fl.selPath = rows[fl.sel]?.path ?? null;
   const note = document.getElementById("fl-note");
   if (!rows.length) {
-    box.innerHTML = `<p class="ol-empty">${fl.failed ? "Synopia couldn't read the folders. Close this and try again."
+    box.innerHTML = `<p class="ol-empty">${fl.failed ? "Plumie couldn't read the folders. Close this and try again."
       : !fl.loaded ? "Reading folders…"
       : fl.comp?.pending && isPath(fl.filter) ? `Reading ${esc(fl.comp.path)}…`
       : fl.comp?.error && isPath(fl.filter) ? esc(fl.comp.error)

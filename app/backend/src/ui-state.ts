@@ -206,7 +206,7 @@ function writeImages(store: Store, sid: string, d: Draft, was: Draft | undefined
       fs.mkdirSync(draftsDir(store, sid), { recursive: true, mode: 0o700 });
       fs.writeFileSync(imageFile(store, sid, im), bytes, { mode: 0o600 });
     } catch {
-      toast?.("Synopia couldn't keep a pasted image with the draft.");
+      toast?.("Plumie couldn't keep a pasted image with the draft.");
       continue;
     }
     total += bytes.length;

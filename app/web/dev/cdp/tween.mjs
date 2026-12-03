@@ -44,7 +44,7 @@ check('setup: a group of two', setup === 'ok', setup);
 // page helpers: change the session as a server message would (the protocol has no message that drops a
 // line, so a session message with the shorter list does), re-render, and sample the row each frame
 await ev(`(() => {
-  const S = () => __synopia.data().find(s => s.id === TWID), put = m => __synopia.inject(m), iso = () => new Date().toISOString();
+  const S = () => __plumie.data().find(s => s.id === TWID), put = m => __plumie.inject(m), iso = () => new Date().toISOString();
   const row = () => [...document.querySelectorAll('#groups .row')].find(r => r.dataset.id === TWID);
   window.TW_PUT = put; window.TW_S = S;
   window.TW_CHANGE = { bgOn: () => put({ t: 'background', sid: TWID, upsert: [{ toolUseId: 'tw-bg', kind: 'shell', status: 'running', start: iso(), description: 'tween check' }] }),
@@ -58,9 +58,9 @@ await ev(`(() => {
   window.TW_GEO = geo;
   window.TW_SAMPLE = (change, key, ms) => new Promise(done => {
     const now = () => document.timeline.currentTime, out = [], t0 = now(), b = geo();
-    TW_CHANGE[change](); __synopia.render('side');
+    TW_CHANGE[change](); __plumie.render('side');
     const at0 = geo(); // in the same task as the change: the timeline hasn't moved, so this is the tween at its start
-    const iv = setInterval(() => __synopia.render('side'), 40); // full re-renders mid-tween must neither restart nor skip it
+    const iv = setInterval(() => __plumie.render('side'), 40); // full re-renders mid-tween must neither restart nor skip it
     const f = () => { const r = row(), ln = r && r.querySelector('.r-main > [data-line="' + key + '"]'), g = geo();
       out.push({ t: now() - t0, ...g, line: !!ln, lh: ln ? ln.getBoundingClientRect().height : 0, op: ln ? +getComputedStyle(ln).opacity : null });
       if (now() - t0 < ms) requestAnimationFrame(f); else { clearInterval(iv); done({ before: b, at0, frames: out, anims: document.getAnimations().filter(a => a.id === 'side-line').length }); } };
@@ -100,7 +100,7 @@ function judge(name, res, coming) {
   check(name + ': tweens finish (no animation left)', res.anims === 0, String(res.anims));
 }
 async function aligned(name) {
-  const a = await ev('TW_SHAPE()'); await ev(`__synopia.resetTweens(); __synopia.render('side')`); const b = await ev('TW_SHAPE()');
+  const a = await ev('TW_SHAPE()'); await ev(`__plumie.resetTweens(); __plumie.render('side')`); const b = await ev('TW_SHAPE()');
   check(name + ': geometry afterwards equals a fresh render (lines, L corners, the guide and its tick, the mark box)', a === b, a + '\n  vs ' + b);
 }
 
@@ -150,8 +150,8 @@ await ev(`(() => { const iso = () => new Date().toISOString();
     agentOn: () => TW_PUT({ t: 'agents', sid: TWID, upsert: [{ id: 'tw-ag', toolUseId: 'tw-ag-t', description: 'grace check', type: 'general-purpose', finished: false, start: iso() }] }),
     agentDone: () => TW_PUT({ t: 'agents', sid: TWID, upsert: [{ id: 'tw-ag', finished: true, end: iso() }] }) };
   window.RW_SAMPLE = (change, key, ms) => new Promise(done => {
-    const now = () => document.timeline.currentTime, out = [], t0 = now(); RW[change](); __synopia.render('rail');
-    const iv = setInterval(() => __synopia.render('rail'), 40);
+    const now = () => document.timeline.currentTime, out = [], t0 = now(); RW[change](); __plumie.render('rail');
+    const iv = setInterval(() => __plumie.render('rail'), 40);
     const f = () => { const k = RW.kid(key);
       if (k) { const b = k.getBoundingClientRect(), tg = k.querySelector(':scope > .tg').getBoundingClientRect(), card = k.querySelector(':scope > .card');
         out.push({ t: now() - t0, h: b.height, op: +getComputedStyle(card).opacity, tgTop: tg.top - b.top, tgBot: tg.bottom - b.bottom, tgOp: +getComputedStyle(k.querySelector(':scope > .tg')).opacity }); }

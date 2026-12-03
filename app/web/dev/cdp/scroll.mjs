@@ -23,11 +23,11 @@ import path from 'node:path';
 import { records, writeScript, keyTable, shot } from './helpers.mjs';
 
 const X = 'e5e5e5e5-0000-4000-8000-0000000000e5', Y = 'e6e6e6e6-0000-4000-8000-0000000000e6';
-const AGENT = 'cccc0001', SHELL = 'toolu_ssh', CWD = '/tmp/synopia-scroll';
+const AGENT = 'cccc0001', SHELL = 'toolu_ssh', CWD = '/tmp/plumie-scroll';
 const R = records(CWD);
 const part = (n, what) => `${what} part ${n}.\n\n${Array.from({ length: 5 }, (_, i) => `- point ${i + 1} of part ${n}, made up to fill a line or two of the log`).join('\n')}`;
 const now = () => new Date().toISOString();
-const projDir = (claudeDir) => path.join(claudeDir, 'projects', '-tmp-synopia-scroll');
+const projDir = (claudeDir) => path.join(claudeDir, 'projects', '-tmp-plumie-scroll');
 const agentFile = (claudeDir) => path.join(projDir(claudeDir), X, 'subagents', `agent-${AGENT}.jsonl`);
 const tasksDir = (claudeDir) => path.join(path.dirname(claudeDir), 'tasks');
 const side = (uuid, o) => R.rec(X, { isSidechain: true, agentId: AGENT, uuid, ...o });
@@ -116,8 +116,8 @@ const posOf = (key) => ev(`(() => { const l = document.getElementById('log'), el
 const atBottom = () => ev(`(() => { const l = document.getElementById('log'); return l.scrollHeight - l.scrollTop - l.clientHeight < 40; })()`);
 const below = () => ev(`(() => { const l = document.getElementById('log'); return Math.round(l.scrollHeight - l.scrollTop - l.clientHeight); })()`);
 const toBottom = async () => { await ev(`(() => { const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; })()`); await sleep(150); };
-const restored = (key) => `__synopia.mounted() === '${key}' && !__synopia.restoring() && document.querySelectorAll('#log .log-inner > [data-key]').length > 1`;
-const goTo = async (sid) => { await ev(`document.querySelector('#groups .row[data-id="${sid}"]').click()`); return wait(`__synopia.current() === '${sid}' && ` + restored(`${sid}|`)); }; // a session opens on its main conversation
+const restored = (key) => `__plumie.mounted() === '${key}' && !__plumie.restoring() && document.querySelectorAll('#log .log-inner > [data-key]').length > 1`;
+const goTo = async (sid) => { await ev(`document.querySelector('#groups .row[data-id="${sid}"]').click()`); return wait(`__plumie.current() === '${sid}' && ` + restored(`${sid}|`)); }; // a session opens on its main conversation
 const openView = async (sel, key) => { await ev(`document.querySelector(${JSON.stringify(sel)}).click()`); return wait(restored(key)); };
 const flush = async () => { await ev(`dispatchEvent(new Event('pagehide'))`); await sleep(300); };
 const SEE = 1300; // an item is seen after 1 s on screen with the window focused: wait a little more
@@ -134,7 +134,7 @@ const divider = () => ev(`(() => { const l = document.getElementById('log'), lt 
   if (m) return { shell: true, n: all.length, label: lab.textContent, at: m.dataset.at, color, height, mid, y: Math.round(m.getBoundingClientRect().top - lt),
     before: (m.previousSibling?.data || '').replace(/\\n$/, '').split('\\n').pop(), after: (m.nextSibling?.data || '').split('\\n')[0] };
   const kids = [...l.querySelector('.log-inner').children], i = kids.indexOf(b), prevEl = kids[i - 1], prev = kids.slice(0, i).filter(e => !NA.test(e.dataset.key || '')).pop();
-  const d = __synopia.cur(), items = [...(d.items || []), ...(d.agents || []).flatMap(a => a.items || [])], it = items.find(x => x.id === b.dataset.key);
+  const d = __plumie.cur(), items = [...(d.items || []), ...(d.agents || []).flatMap(a => a.items || [])], it = items.find(x => x.id === b.dataset.key);
   return { n: all.length, label: lab.textContent, key: b.dataset.key, prev: prev?.dataset.key, color, height, mid, ts: it?.ts || null,
     gap: [Math.round(prevEl.getBoundingClientRect().bottom - lt), Math.round(b.getBoundingClientRect().top - lt)] }; })()`);
 // drawing or taking away the line moves nothing: every block, row and the scroll the same without it, and after it is back
@@ -144,7 +144,7 @@ const noMove = () => ev(`(() => { const l = document.getElementById('log');
   l.querySelectorAll('.nl-at').forEach(m => { const p = m.parentNode; m.remove(); p.normalize(); });
   l.querySelectorAll('.new-at').forEach(e => { e.classList.remove('new-at'); e.querySelector(':scope > .nlab')?.remove(); });
   const gone = !l.querySelector('.new-at, .nl-at'), b = snap();
-  __synopia.render('log');
+  __plumie.render('log');
   return { same: a === b && b === snap(), gone, back: !!l.querySelector('.new-at, .nl-at') }; })()`);
 // the view's last block: everything above the furthest item you saw counts as seen, so after G that is it
 const lastKey = () => ev(`[...document.querySelectorAll('#log .log-inner > [data-key]')].map(e => e.dataset.key).filter(k => !${NOT_ANCHOR}.test(k)).pop()`);
@@ -166,7 +166,7 @@ async function away(name, whereTo, count, viewSel, viewKey, setup) {
   if (viewSel) check(`${name}: the view opens`, await openView(viewSel, viewKey));
   await setup();
   await sleep(SEE);
-  const t0 = Date.now(), seen = await lastSeen(), anc = await ev('JSON.stringify(__synopia.anchor())'), last = await lastKey();
+  const t0 = Date.now(), seen = await lastSeen(), anc = await ev('JSON.stringify(__plumie.anchor())'), last = await lastKey();
   check(`${name}: Y shows`, await goTo(Y));
   const gg = grow(whereTo, count);
   check(`${name}: the backend has the new records`, await backendHas(whereTo, gg.tag));
@@ -224,7 +224,7 @@ check('a: back with nothing new, no line', (await divider()) === null, await div
 r = await away('a, mid-way', 'main', 4, null, null, async () => { await ev(`(() => { const l = document.getElementById('log'); l.scrollTop = Math.round((l.scrollHeight - l.clientHeight) / 2); })()`); });
 check('a, mid-way: X shows again', await goTo(X));
 await sleep(200);
-const ancNow = await ev('JSON.stringify(__synopia.anchor())');
+const ancNow = await ev('JSON.stringify(__plumie.anchor())');
 const ancOk = (() => { const a = JSON.parse(r.anc), b = JSON.parse(ancNow); return !a.bottom && a.id === b.id && Math.abs(a.off - b.off) <= 2; })();
 report.push(`a, mid-way: ${ancOk ? 'kept' : `${ancNow} vs ${r.anc}`}`);
 check('a, mid-way: the same anchor', ancOk, `${ancNow} vs ${r.anc}`);

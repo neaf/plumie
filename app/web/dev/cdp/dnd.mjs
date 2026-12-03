@@ -27,9 +27,9 @@ async function drag(fromP, toSel, f, during) {
   return seen;
 }
 // the drop's intent acked: the backend's layout frame (sent before the ack) is drawn
-const settle = async () => { await sleep(50); if (!(await c.until('__synopia.acting() === 0', 3000))) check('intent acked', false); };
+const settle = async () => { await sleep(50); if (!(await c.until('__plumie.acting() === 0', 3000))) check('intent acked', false); };
 // the sidebar layout as the backend sent it, the open sessions only, by first digit
-const L = () => ev(`(() => { const l = __synopia.layout(), open = new Set(__synopia.data().map(s => s.id)), shown = ids => ids.filter(id => open.has(id)).map(x => x.slice(0, 1));
+const L = () => ev(`(() => { const l = __plumie.layout(), open = new Set(__plumie.data().map(s => s.id)), shown = ids => ids.filter(id => open.has(id)).map(x => x.slice(0, 1));
   return JSON.stringify({ groups: l.groups.map(g => ({ name: g.name, ids: shown(g.ids) })), others: shown(l.others) }); })()`);
 const ORDER = `[...document.querySelectorAll('#groups .row')].map(r => r.dataset.id[0]).join('')`; // the sidebar rows, top to bottom
 const stored = () => { const s = JSON.parse(readFileSync(stateDir + '/state.json', 'utf8')).layout; return JSON.stringify({ groups: s.groups.map(g => ({ name: g.name, ids: g.ids.map(x => x.slice(0, 1)) })), others: s.others.map(x => x.slice(0, 1)) }); };

@@ -134,7 +134,7 @@ test('cards: only allow rules kept for the session are stored as session rules',
 // ---------- the parked requests ----------
 
 function cards() {
-  const store = openStore(fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-cards-')), { minIntervalMs: 0 });
+  const store = openStore(fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-cards-')), { minIntervalMs: 0 });
   const shown: string[] = [], cleared: string[] = [], counts: number[] = [];
   let drained = 0;
   const c = new Cards({

@@ -15,13 +15,13 @@ import { records, writeScript } from './helpers.mjs';
 const S = 'd1d1d1d1-0000-4000-8000-0000000000d1';
 const t0 = Date.now() - 30 * 60_000;
 const ts = (s) => new Date(t0 + s * 1000).toISOString();
-const R = records('/tmp/synopia-titles', ts);
+const R = records('/tmp/plumie-titles', ts);
 const rec = (o) => R.rec(S, o), you = (uuid, s, text) => R.you(S, uuid, s, text), said = (uuid, s, text) => R.said(S, uuid, s, text);
 const done = (s) => rec({ type: 'system', subtype: 'turn_duration', timestamp: ts(s), durationMs: 4000 });
 
 if (process.argv[2] === 'make') {
   const claudeDir = process.argv[3];
-  const dir = path.join(claudeDir, 'projects', '-tmp-synopia-titles');
+  const dir = path.join(claudeDir, 'projects', '-tmp-plumie-titles');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${S}.jsonl`),
     you('u1', 0, 'Draft the demo notes.')
@@ -54,7 +54,7 @@ const here = path.dirname(new URL(import.meta.url).pathname);
 const c = await connect();
 const { ev, check } = c;
 let url = url0;
-const load = () => c.load(`${url}#${S.slice(0, 8)}`, `__synopia.current() === '${S}' && __synopia.cur().items.length > 0 && !!document.querySelector('#log .retitle')`);
+const load = () => c.load(`${url}#${S.slice(0, 8)}`, `__plumie.current() === '${S}' && __plumie.cur().items.length > 0 && !!document.querySelector('#log .retitle')`);
 async function restart() {
   const pid = +fs.readFileSync(path.join(stateDir, 'pid'), 'utf8');
   process.kill(pid, 'SIGTERM');

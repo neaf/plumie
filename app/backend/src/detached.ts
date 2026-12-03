@@ -1,9 +1,9 @@
 // Detached runs (R7.1, R7.2, FR-BG-08, FR-BG-09; 2026-11-30, reworked 2026-12-01): the work one Bash call left
 // running after it returned (`nohup … &`, `setsid`, a double fork), found again on every scan, so it shows in the
-// session's background panel while it runs and survives Synopia's and Claude's restarts. 2026-12-01, the user, on
+// session's background panel while it runs and survives Plumie's and Claude's restarts. 2026-12-01, the user, on
 // seven cards named by a Playwright browser's and node's paths, each living seconds: "Doesn't it show some
 // subprocesses of whatever is run? I don't think all those commands come explicitly from an agent."
-// - Every Claude Code process Synopia starts for a session carries MARK=<session id> in its environment
+// - Every Claude Code process Plumie starts for a session carries MARK=<session id> in its environment
 //   (sdk.ts buildOptions); its children inherit it, and `nohup` and `&` keep it.
 // - Each scan (SCAN_MS while Bash calls run, SLOW_SCAN_MS otherwise, below) lists the user's processes with the mark
 //   (macos.ts procsWithEnv) and finds, for each marked one, its top: the ancestor whose parent is launchd (pid 1),
@@ -23,7 +23,7 @@
 //   (rule 2: while the call or its background shell runs, nothing under it is detached), and only from MIN_LIFE_MS
 //   after the call's end (rule 3), so a test run's helpers that live seconds never show and never reach Past.
 // - A run lasts while any member does (by pid and start); a later top tied to it joins it. Its exit code is never
-//   known (it isn't Synopia's child), so it "ended". After a restart the same call gives the same id.
+//   known (it isn't Plumie's child), so it "ended". After a restart the same call gives the same id.
 // - Its view (R7.2) is a read-only terminal (terms.ts, no pty) with the tail of the file its top member's stdout
 //   goes to (macos.ts stdoutOf), growing each FILE_MS while it runs. /dev/null, a pipe or a terminal is said instead.
 // - Stop (R9.4): SIGTERM to every member and its children of the last scan, SIGKILL after STOP_KILL_MS to those
@@ -36,7 +36,7 @@ import type { BashCall } from './transcript.ts';
 import type { Term, Terms } from './terms.ts';
 import type { Log } from './log.ts';
 
-export const MARK = 'SYNOPIA_SESSION';
+export const MARK = 'PLUMIE_SESSION';
 // The scan (2026-11-30, the resource plan, option A): every SCAN_MS while a session's Bash call started or ended
 // in the last BUSY_MS, and at once on each (`bash`), as jobs start from Bash calls; else every SLOW_SCAN_MS.
 export const SCAN_MS = 3000;
@@ -285,7 +285,7 @@ export class Detached {
     if (!r || r.sid !== sid || r.end !== null) return gone;
     const startOf = this.o.startOf ?? ((pid: number) => procStart(pid));
     const starts = await Promise.all(r.members.map((m) => startOf(m.pid)));
-    if (starts.some((s) => s === null)) return { ok: false, error: 'Synopia couldn\'t check that process. Try again in a moment.' };
+    if (starts.some((s) => s === null)) return { ok: false, error: 'Plumie couldn\'t check that process. Try again in a moment.' };
     const live = r.members.filter((m, i) => sameStart(starts[i] as string, m.start));
     if (!live.length) return gone;
     const tree = [...new Map(live.flatMap((m) => [{ pid: m.pid, start: m.start }, ...descendants(this.last, m.pid)]).map((k) => [k.pid, k])).values()];

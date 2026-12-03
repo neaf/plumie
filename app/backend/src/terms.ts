@@ -1,4 +1,4 @@
-// The terminals of the runs Synopia holds a pseudo-terminal for (R5.13, R7.2, 2026-11-27): your `!`
+// The terminals of the runs Plumie holds a pseudo-terminal for (R5.13, R7.2, 2026-11-27): your `!`
 // commands (bang.ts) and the credential refresh (creds.ts). The one owner of each run's raw stream: the
 // bytes the pty gave, escape sequences and all, as a terminal emulator on the page draws them. The plain
 // text that the transcript, the preview and Claude see is the run's own (pty.ts plainText); this keeps the

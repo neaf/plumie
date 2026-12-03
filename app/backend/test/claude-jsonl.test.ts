@@ -216,14 +216,14 @@ test('subagent meta, and lookups in a record read again', () => {
   assert.equal(cwdOfRecords([{ type: 'x' }, { cwd: '/a' }, { cwd: '/b' }]), '/a');
 });
 
-test('the moved context line (R3.11): Synopia\'s own, read back as "Continued in" with its folder', () => {
+test('the moved context line (R3.11): Plumie\'s own, read back as "Continued in" with its folder', () => {
   const text = movedContext('~/dev/a "b"', '/Users/demo/dev/a "b"', '~/dev/gone');
   assert.match(text, /^<synopia-moved to="~\/dev\/a &quot;b&quot;">This session continues in \/Users\/demo\/dev\/a "b"\. Its folder ~\/dev\/gone no longer exists/);
   assert.deepEqual(bodyOf(text), { kind: 'moved', to: '~/dev/a "b"' });
-  assert.deepEqual(bodyOf('<synopia-other>x</synopia-other>'), { kind: 'system' });
+  assert.deepEqual(bodyOf('<plumie-other>x</plumie-other>'), { kind: 'system' });
 });
 
-test('the resume after a credential refresh (R8.2, 2026-11-26): Synopia\'s fixed text, as a prompt record or a queued one', () => {
+test('the resume after a credential refresh (R8.2, 2026-11-26): Plumie\'s fixed text, as a prompt record or a queued one', () => {
   assert.equal(RESUME_TEXT, 'Continue: the model\'s credentials were refreshed.');
   assert.deepEqual(bodyOf(RESUME_TEXT), { kind: 'resumed' });
   assert.deepEqual(user([{ type: 'text', text: RESUME_TEXT }]).body, { kind: 'resumed' });

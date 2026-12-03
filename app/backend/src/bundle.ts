@@ -105,7 +105,7 @@ export async function load(dir: string, log: Log): Promise<Bundle | null> {
 export type Append = { text: string; rules: boolean; decisions: number };
 
 // The rules name skills and agents by their bare names ("follow the `handoff` skill"), which a
-// Synopia session hides (sdk.ts): this line points the model at the plugin's names. It goes in even
+// Plumie session hides (sdk.ts): this line points the model at the plugin's names. It goes in even
 // when the rules themselves are skipped.
 export function nameLine(b: Bundle): string {
   return `Skills and agents these rules name are the \`${b.name}\` plugin's: \`<name>\` is \`${b.name}:<name>\`.`;
@@ -126,7 +126,7 @@ export function holdsRules(claudeMd: string, rules: string): boolean {
 // rules unless `<claude dir>/CLAUDE.md` holds them. `claudeDir` is --claude-dir, so a check never
 // reads your own. `decided`: the lines of the conflicts you decided (assess.ts decidedLines), last,
 // under their own heading, with or without the rules (2026-12-01: a choice holds on every machine).
-export const DECIDED_HEADING = 'Decided for Synopia sessions, where these rules and the user\'s own files disagree:';
+export const DECIDED_HEADING = 'Decided for Plumie sessions, where these rules and the user\'s own files disagree:';
 export function appendFor(b: Bundle, claudeDir: string, decided: string[] = []): Append {
   let mine = '';
   try {

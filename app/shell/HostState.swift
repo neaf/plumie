@@ -1,6 +1,6 @@
 // What the Mac reports that the backend can't read itself (2026-11-30): the kernel's memory pressure (a dispatch
 // source, which calls on each change of level and has no reading of the current one, so it starts at normal),
-// the thermal state (ProcessInfo), and whether Synopia is the front app. The badge poll carries them to the
+// the thermal state (ProcessInfo), and whether Plumie is the front app. The badge poll carries them to the
 // backend as query items (Backend.swift); resources.ts decides what they mean. No product logic here.
 import Cocoa
 

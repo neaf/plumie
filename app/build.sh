@@ -1,14 +1,14 @@
 #!/bin/bash
-# Builds build/Synopia.app from app/shell with swiftc. The app runs the backend
+# Builds build/Plumie.app from app/shell with swiftc. The app runs the backend
 # from this checkout with the node found now, so rebuild after a Node upgrade.
-# It builds into a temp bundle next to build/Synopia.app, checks it (Info.plist lint,
+# It builds into a temp bundle next to build/Plumie.app, checks it (Info.plist lint,
 # an executable binary, config.json naming a node, a backend and a harness plugin that exist), and only
 # then replaces the old bundle, so a failed build leaves the old app as it was and a
 # running app loses its bundle for no longer than one rename.
 set -euo pipefail
 app="$(cd "$(dirname "$0")" && pwd)"
 root="$(dirname "$app")"
-bundle="$root/build/Synopia.app"
+bundle="$root/build/Plumie.app"
 
 node="$(asdf which node 2>/dev/null || command -v node || true)"
 [ -n "$node" ] || { echo "build: fail (no node found)"; exit 1; }
@@ -40,24 +40,24 @@ else
 fi
 
 mkdir -p "$root/build"
-work="$(mktemp -d "$root/build/.Synopia.XXXXXX")"
+work="$(mktemp -d "$root/build/.Plumie.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-new="$work/Synopia.app"
+new="$work/Plumie.app"
 fail() { echo "build: fail ($1)"; exit 1; }
 
 mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources"
 cp "$app/shell/Info.plist" "$new/Contents/Info.plist"
 plutil -lint -s "$new/Contents/Info.plist" || fail "Info.plist does not lint"
-swiftc -O "$app"/shell/*.swift -o "$new/Contents/MacOS/Synopia" -framework Cocoa -framework WebKit || fail "swiftc"
-[ -x "$new/Contents/MacOS/Synopia" ] || fail "no executable"
+swiftc -O "$app"/shell/*.swift -o "$new/Contents/MacOS/Plumie" -framework Cocoa -framework WebKit || fail "swiftc"
+[ -x "$new/Contents/MacOS/Plumie" ] || fail "no executable"
 
-iconset="$work/Synopia.iconset"
+iconset="$work/Plumie.iconset"
 mkdir -p "$iconset"
 for s in 16 32 128 256 512; do
   sips -z $s $s "$icon" --out "$iconset/icon_${s}x${s}.png" >/dev/null
   sips -z $((s * 2)) $((s * 2)) "$icon" --out "$iconset/icon_${s}x${s}@2x.png" >/dev/null
 done
-iconutil -c icns "$iconset" -o "$new/Contents/Resources/Synopia.icns"
+iconutil -c icns "$iconset" -o "$new/Contents/Resources/Plumie.icns"
 
 if [ -n "$live" ]; then
   harness="$live"
@@ -79,7 +79,7 @@ node="$node" backend="$app/backend/src/main.ts" harness="$harness" "$node" -e \
 [ -n "$live" ] || harness_ok "$new/Contents/Resources/harness" "the copied harness"
 
 # the swap: the old bundle aside, the new one in, the old one gone
-old="$work/Synopia.app.old"
+old="$work/Plumie.app.old"
 [ -e "$bundle" ] && mv "$bundle" "$old"
 mv "$new" "$bundle"
 

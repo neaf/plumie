@@ -1,5 +1,5 @@
 /* Runs (requirements R5.6, R5.13, R7.1, R7.2, 2026-11-26; prototype/shell-storyboard.html): a shell command you or
-   Synopia started, in one shape. A run is one row: its command line (yours on the pink `!` band, Synopia's refresh
+   Plumie started, in one shape. A run is one row: its command line (yours on the pink `!` band, Plumie's refresh
    with its lock), its last 3 lines of output, and a state line with a status mark. The row opens the run's shell
    view (bg-view.js), the only place for its whole output, its input and its stop. Claude's Bash and Monitor steps
    are steps in the transcript instead (transcript.js, 2026-11-26, the user's decision); their state and the who
@@ -19,10 +19,10 @@ export function bgState(b) {
   return "running";
 }
 
-/* the sign for who started a run, before a card's or Past line's name: your `!` in bash pink, Synopia's lock,
+/* the sign for who started a run, before a card's or Past line's name: your `!` in bash pink, Plumie's lock,
    nothing for Claude's */
 export const whoHTML = who => who === "you" ? `<span class="who" aria-label="started by you">!</span>`
-  : who === "synopia" ? `<span class="who lock" aria-label="started by Synopia">${ind("creds")}</span>` : "";
+  : who === "plumie" ? `<span class="who lock" aria-label="started by Plumie">${ind("creds")}</span>` : "";
 
 /* a run's card is due (runs.ts cardAt, the backend's): 3 s after its start, or once it waited for input */
 export const cardDue = b => b.cardAt !== null && b.cardAt !== undefined && b.cardAt <= nowish;

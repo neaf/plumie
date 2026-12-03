@@ -13,7 +13,7 @@ import { Resources, hostOf, shown } from '../src/resources.ts';
 import type { MemoryFrame } from '../src/resources.ts';
 import { ownPid, endOwned } from './support/procs.ts';
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-res-'));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-res-'));
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const MiB = 1024 * 1024, GiB = 1024 * MiB;
 const START = 'Mon Nov 30 12:00:00 2026';
@@ -63,7 +63,7 @@ test('taskpolicy -b/-B on processes this test started: per pid, idempotent, a ch
   const p = sh.pid as number;
   try {
     await ownPid(p);
-    // The runner may itself be in the background (Synopia puts a session not in view there, and this shell
+    // The runner may itself be in the background (Plumie puts a session not in view there, and this shell
     // inherits it): -B first starts the shell at normal priority, whatever the runner's is (docs/macOS.md).
     assert.equal(await bg(p, false), true, '-B on a fresh child');
     const before = pri(p);
@@ -144,7 +144,7 @@ test('priority: every process of a session not in view goes to the background, t
   assert.deepEqual(t.calls, [], 'its parent 300 was set before: inherited');
 });
 
-test('priority: hot and Synopia not in front, the session viewed last goes to the background too', async () => {
+test('priority: hot and Plumie not in front, the session viewed last goes to the background too', async () => {
   const t = setup({ rows: TREE, roots: ROOTS });
   await t.r.walk();
   t.calls.length = 0;

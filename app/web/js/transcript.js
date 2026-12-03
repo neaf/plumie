@@ -104,7 +104,7 @@ function stepHTML(t) {
   if (editOf(t)) return editHTML(t);
   const o = t.out, full = fullOut.get(stepKey(t.id)), running = t.state === "running" && !o;
   /* the SDK's tool_progress carries only the elapsed time (sdk.d.ts SDKToolProgressMessage), so a
-     driven session's step says its output comes at the end; a session Synopia doesn't drive has no progress.
+     driven session's step says its output comes at the end; a session Plumie doesn't drive has no progress.
      The command the session runs, once past 3 s (status.ts commandOf), has the shell mark on its state line, and
      the main turn's own says how to watch it (R5.6, 2026-11-27, prototype/storyboards/working-vs-running-storyboard.html) */
   const st = cur()?.state, c = running && st?.command?.id === t.id ? st.command : null;
@@ -325,20 +325,20 @@ export function itemsHTML(items, sessionBusy, s) {
     if (it.folded) continue; // a reply folded into its "waiting" line
     /* your answer to a permission or plan card shows as your turn, before the tool it let run (R6.7) */
     if (it.k === "tool" && it.answer) { prompt(esc(it.answer), it.ts, `ans:${it.id}`); lastTs = it.ts; }
-    /* a plan whose process ended before you answered reads "Not answered (Synopia quit)", as a question does */
+    /* a plan whose process ended before you answered reads "Not answered (Plumie quit)", as a question does */
     if (it.k === "tool" && it.name === "ExitPlanMode" && it.state === "running" && !sessionBusy) { flush(); out.push([`na:${it.id}`, notAnswered(it.ts)]); continue; }
     if (it.k === "tool") { run.push(it); if (it.patch || it.patches) turnPatches.push(it); if (it.ts) lastTs = it.ts; continue; }
-    /* Synopia resumed a turn the credentials failed (R8.2, 2026-11-26): a quiet line, not your band, that opens Claude's turn */
+    /* Plumie resumed a turn the credentials failed (R8.2, 2026-11-26): a quiet line, not your band, that opens Claude's turn */
     if (it.k === "resumed") { prompt(null, it.ts, it.id, `<div class="done retitle resumed">Resumed after the credential refresh</div>`); turnMs = it.workedMs || null; lastTs = it.ts; continue; }
     /* a scheduled task fired (2026-11-30): its prompt opens Claude's turn, as the task's line with the clock mark, not your band */
     if (it.k === "sched") { prompt(null, it.ts, it.id, `<div class="ln sched"><span class="g"${markAt(it.ts)}>${ind("s_cron")}</span><div><span class="name">Scheduled task</span><div class="md">${md(it.text || "")}</div></div></div>`); turnMs = it.workedMs || null; lastTs = it.ts; continue; }
     if (it.k === "you") { const mid = !!it.queued && !!turnStart && !turnMs; prompt(youBody(it, view), it.ts, it.id, it.setting ? settingBand(it.text || "", it.ts) : null, mid); turnMs = it.workedMs || (mid ? turnMs : null); lastTs = it.ts; continue; }
-    /* a bash-mode command: on your prompt's band. Synopia's end of one starts Claude's turn (R5.13, 2026-11-27),
+    /* a bash-mode command: on your prompt's band. Plumie's end of one starts Claude's turn (R5.13, 2026-11-27),
        so its row is that turn's start; one a running turn took in from its queue (or that runs during a turn)
        is `mid`, as a queued message is: the turn goes on through it */
     if (it.k === "bang") {
       const b = it.live && s?.bang;
-      if (b) { // the run Synopia shows until its records land (placeBangs put it where it started)
+      if (b) { // the run Plumie shows until its records land (placeBangs put it where it started)
         const mid = !!sessionBusy && !!turnStart && !turnMs;
         prompt(null, it.ts, it.id, bangHTML(b.id, b.cmd, { out: b.out, err: b.err, cut: b.cut, exit: b.exit }, b, !!ownOf(s, b.id), it.ts), mid);
         lastTs = it.ts; continue;
@@ -391,7 +391,7 @@ export function itemsHTML(items, sessionBusy, s) {
 }
 /* ---------- bash mode (R5.13): a `!` command, as the CLI shows it ----------
    The command on the prompt band with `!` for `❯`, then the run row's preview under it (runs.js, 2026-11-26): its
-   last 3 lines and its state line. The same for a command run from Synopia (while
+   last 3 lines and its state line. The same for a command run from Plumie (while
    it runs and until its records land: the session's `bang`) or recorded by the CLI. A click on the row opens its
    shell view (bg-view.js), the only place for its whole output, its input and its stop. `opens`: a run the
    session lists (state.js ownBg); one the CLI recorded has its row only. */
@@ -434,7 +434,7 @@ function placeBangs(items, s) {
 }
 /* the command that runs or just ran, until its records are in the transcript */
 const bangLiveOf = s => { const b = s.bang; return b && !s.items.some(i => i.id === (b.landed || b.id) && i.k === "bang" && i.sh) ? b : null; };
-const notAnswered = ts => `<div class="ln"><span class="g dim"${markAt(ts)}>○</span><div class="dim">Not answered (Synopia quit)</div></div>`;
+const notAnswered = ts => `<div class="ln"><span class="g dim"${markAt(ts)}>○</span><div class="dim">Not answered (Plumie quit)</div></div>`;
 /* messages sent while a card waits: held behind it, sent once you answer */
 export const heldHTML = s => (s.held || []).map((t, i) => [`held:${i}:${t.length}`, `<div class="prompt"><span class="g">❯</span><div class="md">${md(t)}<p class="dim">Queued until you answer the card above</p></div></div>`]);
 /* Your message on the prompt band (R5.5, R5.13), one way for all: a posted prompt item, or a sent one
@@ -525,7 +525,7 @@ export function renderConv() {
   const s = cur();
   if (!s) {
     setMounted(null);
-    conv.innerHTML = `<div class="missing"><p>${store.ui.connected ? "No open sessions." : "Connecting to the Synopia backend…"}</p></div>`;
+    conv.innerHTML = `<div class="missing"><p>${store.ui.connected ? "No open sessions." : "Connecting to the Plumie backend…"}</p></div>`;
     if (store.ui.connected) syncFixed(true); // no open session: the folder list is the main area (R3.12)
     return;
   }
@@ -546,7 +546,7 @@ export function renderConv() {
     <div class="log" id="log"><div class="log-inner"></div></div>
     <div class="dock${view ? (typesTo(shownBg()) ? " runbox" : " nobox") : ""}"><div class="dock-inner">${view
       /* a subagent, shell or monitor view has no message box (R5.12): the dock shows only the prompt of a key
-         that acts on the session (Esc, Esc; x, x), on the box's line. A run you or Synopia started has, while it
+         that acts on the session (Esc, Esc; x, x), on the box's line. A run you or Plumie started has, while it
          runs, a `!` band in the box's place that types into it (bg-view.js runDockHTML, 2026-11-26). */
       ? (typesTo(shownBg()) ? runDockHTML(shownBg()) : `<div class="composer noinput"><span class="g">❯</span></div>`)
       : `<div class="composer"><div class="slash" id="slash" role="listbox" hidden></div>

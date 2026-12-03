@@ -22,7 +22,7 @@ const REL = 'app/backend/src/open.ts', MISSING = 'docs/no-such-notes.md';
 const REPLY = (x) => `Done. See \`${REL}\`, \`${x.notes}\`, \`${x.img}\`, \`${x.folder}\`, \`${MISSING}\` and \`npm test\`.`;
 
 if (process.argv[2] === 'make') {
-  const dir = process.argv[3], proj = path.join(dir, 'projects', '-tmp-synopia-preview');
+  const dir = process.argv[3], proj = path.join(dir, 'projects', '-tmp-plumie-preview');
   const x = extra(dir), { bin, html } = x;
   fs.mkdirSync(proj, { recursive: true });
   fs.mkdirSync(path.dirname(bin), { recursive: true });
@@ -52,12 +52,12 @@ const X = extra(claudeDir), { bin, html } = X;
 const c = await connect();
 const { ev, check, key, until } = c;
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
-await c.load(url + `#${SID.slice(0, 8)}`, `__synopia.current() === '${SID}'`);
-await ev('__synopia.spy()');
+await c.load(url + `#${SID.slice(0, 8)}`, `__plumie.current() === '${SID}'`);
+await ev('__plumie.spy()');
 const logText = () => fs.readFileSync(path.join(stateDir, 'backend.log'), 'utf8');
 const K = keyTable(key);
 const type = async (s) => { for (const ch of s) await c.cdp('Input.insertText', { text: ch }); };
-const shown = () => ev(`__synopia.preview().shown`);
+const shown = () => ev(`__plumie.preview().shown`);
 const row = (p) => `[...document.querySelectorAll('.frow .fp')].find(a => a.dataset.path === ${JSON.stringify(p)})`;
 const clickAt = async (sel, opts = {}) => {
   const r = await ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + Math.min(20, b.width / 2), y: b.top + b.height / 2 }; })()`);
@@ -69,15 +69,15 @@ const clickAt = async (sel, opts = {}) => {
 check('the session shows its files changed', await until(`document.querySelectorAll('.frow .fp').length === 3`), await ev(`document.querySelectorAll('.frow .fp').length`));
 await ev(`document.querySelectorAll('.ln.files details.fold:not([open])').forEach(d => d.querySelector('summary').click())`); // folded by default (R5.9)
 await clickAt(row(SRC));
-check('a source file opens the preview', await until(`__synopia.preview().shown`));
-check('it asked for a preview, not open', await ev(`__synopia.sent().some(m => m.t === 'preview') && !__synopia.sent().some(m => m.t === 'open')`));
+check('a source file opens the preview', await until(`__plumie.preview().shown`));
+check('it asked for a preview, not open', await ev(`__plumie.sent().some(m => m.t === 'preview') && !__plumie.sent().some(m => m.t === 'open')`));
 const meta = await ev(`document.getElementById('pv-meta').textContent`);
 check('header: path, language and line count', (await ev(`document.getElementById('pv-path').textContent`)).endsWith('app/backend/src/open.ts') && /^TypeScript, \d+ lines, read-only$/.test(meta), meta);
 const lines = fs.readFileSync(SRC, 'utf8').split('\n').length - 1;
 check('one row per line', (await ev(`document.querySelectorAll('#pv-lines .pl').length`)) === lines, String(lines));
 const colours = await ev(`[...new Set([...document.querySelectorAll('#pv-lines .tx span')].map(s => getComputedStyle(s).color))]`);
-// GitHub's keyword colour, or Coldark-Dark's when the check runs dark (SYNOPIA_CDP_THEME)
-const kw = process.env.SYNOPIA_CDP_THEME === 'dark' ? 'rgb(198, 153, 227)' : 'rgb(167, 29, 93)';
+// GitHub's keyword colour, or Coldark-Dark's when the check runs dark (PLUMIE_CDP_THEME)
+const kw = process.env.PLUMIE_CDP_THEME === 'dark' ? 'rgb(198, 153, 227)' : 'rgb(167, 29, 93)';
 check('highlighted with several bat theme colours', Array.isArray(colours) && colours.length >= 4 && colours.includes(kw), JSON.stringify(colours));
 check('mono 12px, no wrap', await ev(`(() => { const s = getComputedStyle(document.querySelector('#pv-lines .tx')); return s.fontSize === '12px' && /JetBrains/.test(s.fontFamily) && getComputedStyle(document.querySelector('#pv-lines .pl')).whiteSpace === 'pre'; })()`));
 check('line numbers aligned: one gutter width, right-aligned', await ev(`(() => { const n = [...document.querySelectorAll('#pv-lines .no')]; const w = new Set(n.map(x => Math.round(x.getBoundingClientRect().right))); return w.size === 1 && getComputedStyle(n[0]).textAlign === 'right'; })()`));
@@ -96,9 +96,9 @@ check('k: one line up', (await top()) === 0);
 await K.G(); await sleep(50);
 check('G: bottom', await ev(`(() => { const c = document.getElementById('pv-code'); return c.scrollHeight - c.clientHeight - c.scrollTop < 2; })()`));
 check('keys stay in the preview: mode normal, same session', (await ev('document.body.dataset.mode')) === 'normal');
-const before = await ev('__synopia.current()');
+const before = await ev('__plumie.current()');
 await K.ctrlJ(); await sleep(100);
-check('Ctrl+J does not switch sessions under it', (await ev('__synopia.current()')) === before && (await shown()));
+check('Ctrl+J does not switch sessions under it', (await ev('__plumie.current()')) === before && (await shown()));
 
 await K.g(); await K.slash();
 check('/ opens the find box', await ev(`!document.getElementById('pv-find').hidden && document.activeElement.id === 'pv-q'`));
@@ -118,28 +118,28 @@ check('Cmd+F opens the find box', await ev(`!document.getElementById('pv-find').
 await shot(c, path.join(stateDir, 'preview-find.png'));
 await K.esc(); await K.esc();
 check('Esc closes the preview', !(await shown()));
-check('Esc did not reach the composer or other keys', (await ev('document.body.dataset.mode')) === 'normal' && (await ev('__synopia.current()')) === before);
+check('Esc did not reach the composer or other keys', (await ev('document.body.dataset.mode')) === 'normal' && (await ev('__plumie.current()')) === before);
 await K.i();
 check('keys work again after it: i enters insert', (await ev('document.body.dataset.mode')) === 'insert');
 await K.esc();
 
 // a click outside closes it; Open in app sends `open`
-await clickAt(row(SRC)); await until(`__synopia.preview().shown`);
-await ev(`__synopia.spy()`); // what is sent from here on
+await clickAt(row(SRC)); await until(`__plumie.preview().shown`);
+await ev(`__plumie.spy()`); // what is sent from here on
 await ev(`document.getElementById('pv-open').click()`);
-check('Open in app sends open', await ev(`__synopia.sent().some(m => m.t === 'open' && m.path === ${JSON.stringify(SRC)})`));
+check('Open in app sends open', await ev(`__plumie.sent().some(m => m.t === 'open' && m.path === ${JSON.stringify(SRC)})`));
 await c.mouse('mousePressed', 140, 400); await c.mouse('mouseReleased', 140, 400);
 check('a click outside closes it', !(await shown()));
 
 // a binary falls back to `open` (revealed, with the dry run); HTML opens in the browser, Alt-click shows its source
-await ev(`__synopia.spy()`); // what is sent from here on
+await ev(`__plumie.spy()`); // what is sent from here on
 const logLen = logText().length;
 await clickAt(row(bin)); await sleep(600);
 check('a binary: no preview, the backend opens it', !(await shown()) && / preview\.open/.test(logText().slice(logLen)) && / open how=reveal dry=true/.test(logText().slice(logLen)));
 await clickAt(row(html)); await sleep(400);
-check('HTML: sent as open, no preview', !(await shown()) && (await ev(`__synopia.sent().some(m => m.t === 'open' && m.path === ${JSON.stringify(html)})`)) && !(await ev(`__synopia.sent().some(m => m.t === 'preview' && m.path === ${JSON.stringify(html)})`)));
+check('HTML: sent as open, no preview', !(await shown()) && (await ev(`__plumie.sent().some(m => m.t === 'open' && m.path === ${JSON.stringify(html)})`)) && !(await ev(`__plumie.sent().some(m => m.t === 'preview' && m.path === ${JSON.stringify(html)})`)));
 await clickAt(row(html), { alt: true });
-check('HTML with Alt: its source in the preview', await until(`__synopia.preview().shown && /^HTML, 2 lines/.test(document.getElementById('pv-meta').textContent)`));
+check('HTML with Alt: its source in the preview', await until(`__plumie.preview().shown && /^HTML, 2 lines/.test(document.getElementById('pv-meta').textContent)`));
 check('HTML source is shown as text', (await ev(`document.querySelector('#pv-lines .pl:nth-child(2) .tx').textContent`)) === '<p class="x">Report &amp; notes</p>');
 await K.esc();
 
@@ -172,25 +172,25 @@ const clickCode = async (t, mod) => {
   await c.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', buttons: 1, clickCount: 1, modifiers: mod });
   await c.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', buttons: 0, clickCount: 1, modifiers: mod });
 };
-await ev('__synopia.spy()');
+await ev('__plumie.spy()');
 await clickCode(X.notes, 0); await sleep(400);
-check('a plain click does nothing', !(await shown()) && (await ev(`__synopia.sent('preview', 'open').length === 0 && !document.querySelector('.viewer')`)));
+check('a plain click does nothing', !(await shown()) && (await ev(`__plumie.sent('preview', 'open').length === 0 && !document.querySelector('.viewer')`)));
 await clickCode(X.notes, 4);
-check('⌘-click on a text file opens the preview', await until(`__synopia.preview().shown && __synopia.preview().path === ${JSON.stringify(X.notes)}`));
+check('⌘-click on a text file opens the preview', await until(`__plumie.preview().shown && __plumie.preview().path === ${JSON.stringify(X.notes)}`));
 await K.esc();
 await clickCode(REL, 4);
-check('⌘-click on a relative path previews it under the session folder', await until(`__synopia.preview().shown && __synopia.preview().path === ${JSON.stringify(path.join(REPO, REL))}`));
+check('⌘-click on a relative path previews it under the session folder', await until(`__plumie.preview().shown && __plumie.preview().path === ${JSON.stringify(path.join(REPO, REL))}`));
 await K.esc();
 await clickCode(X.img, 4);
 check('⌘-click on an image opens the viewer with it', await until(`(() => { const i = document.querySelector('.viewer .v-stage img'); return !!i && i.complete && i.naturalWidth === 40; })()`));
 await shot(c, path.join(stateDir, 'preview-paths-viewer.png'));
 await K.esc();
 check('Esc closes the viewer', await until(`!document.querySelector('.viewer')`));
-await ev('__synopia.spy()');
+await ev('__plumie.spy()');
 await clickCode(X.folder, 4);
-check('⌘-click on a folder sends open', await until(`__synopia.sent('open').some(m => m.path === ${JSON.stringify(X.folder)})`) && !(await shown()));
+check('⌘-click on a folder sends open', await until(`__plumie.sent('open').some(m => m.path === ${JSON.stringify(X.folder)})`) && !(await shown()));
 await clickCode(MISSING, 4); await sleep(300);
-check('⌘-click on the missing one does nothing', (await ev(`__synopia.sent('open', 'preview').length`)) === 1 && !(await shown()));
+check('⌘-click on the missing one does nothing', (await ev(`__plumie.sent('open', 'preview').length`)) === 1 && !(await shown()));
 await cmdKey(false);
 c.print();
 c.close();

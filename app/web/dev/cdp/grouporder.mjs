@@ -20,10 +20,10 @@ const HEAD = (i) => `document.querySelectorAll('#groups .group:not(.others) > .t
 const SEC = (i) => `document.querySelectorAll('#groups .group:not(.others)')[${i}]`;
 const rect = (sel) => ev(`(() => { const e = ${sel}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top, h: r.height, l: r.left }; })()`);
 // the layout as the backend sent it: the shown groups by name with their open sessions by first digit
-const L = () => ev(`(() => { const l = __synopia.layout(), open = new Set(__synopia.data().map(s => s.id)), shown = ids => ids.filter(id => open.has(id)).map(x => x[0]);
+const L = () => ev(`(() => { const l = __plumie.layout(), open = new Set(__plumie.data().map(s => s.id)), shown = ids => ids.filter(id => open.has(id)).map(x => x[0]);
   return JSON.stringify({ groups: l.groups.map(g => ({ name: g.name, ids: shown(g.ids) })).filter(g => g.ids.length), others: shown(l.others) }); })()`);
 const names = async () => JSON.parse(await L()).groups.map((g) => g.name);
-const settle = async () => { await sleep(50); if (!(await until('__synopia.acting() === 0', 3000))) check('intent acked', false); };
+const settle = async () => { await sleep(50); if (!(await until('__plumie.acting() === 0', 3000))) check('intent acked', false); };
 // what the page shows mid-drag: the ghost, the target and where its line is
 const seen = () => ev(`(() => { const g = document.querySelector('.ghost'), t = document.querySelector('#groups [class*="drop-"]');
   const line = t && getComputedStyle(t, '::before'), dot = t && getComputedStyle(t, '::after');
@@ -34,7 +34,7 @@ const seen = () => ev(`(() => { const g = document.querySelector('.ghost'), t = 
     placeholder: [...document.querySelectorAll('.g-empty')].some(x => getComputedStyle(x).display !== 'none') }; })()`);
 
 // three groups and one session not in a group, sent from a socket of the check's own: Alpha [1], Beta [2], Gamma [3, 4], [5]
-const ids = await ev(`__synopia.data().map(s => s.id).sort()`);
+const ids = await ev(`__plumie.data().map(s => s.id).sort()`);
 check('five sessions, all in Not in a group', ids.length === 5 && (await L()) === '{"groups":[],"others":["1","2","3","4","5"]}', await L());
 await serverSend(url,
   { t: 'ownGroup', id: 'o1', sid: ids[0], group: 'gAlpha', name: 'Alpha' },

@@ -107,7 +107,7 @@ function drawOpenList() {
   const { rows, sel } = openList;
   drawTotals();
   if (!rows.length) {
-    box.innerHTML = `<p class="ol-empty">${openList.failed ? "Synopia couldn't read the list of past sessions. Close this and try again."
+    box.innerHTML = `<p class="ol-empty">${openList.failed ? "Plumie couldn't read the list of past sessions. Close this and try again."
       : openList.loading ? "Reading past sessions…"
       : openList.filter ? `No past session matches “${esc(openList.filter)}”.` : "No past sessions to open."}</p>`;
     return;

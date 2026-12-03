@@ -25,7 +25,7 @@ const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', '
 export function sipsShrink(bin = '/usr/bin/sips'): Shrink {
   return async (img, h) => {
     const ext = EXT[img.type]; if (!ext) return null;
-    const dir = await mkdtemp(path.join(os.tmpdir(), 'synopia-thumb-'));
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'plumie-thumb-'));
     const jpeg = img.type === 'image/jpeg', src = path.join(dir, `in.${ext}`), out = path.join(dir, jpeg ? 'out.jpg' : 'out.png');
     try {
       await writeFile(src, img.body);

@@ -52,7 +52,7 @@ final class Backend {
   private(set) var ready: Ready?
   let stateDir: URL
   let files: DaemonFiles
-  private let processes = DispatchQueue(label: "Synopia.backend")  // ps and posix_spawn
+  private let processes = DispatchQueue(label: "Plumie.backend")  // ps and posix_spawn
   private var connecting = false
   private var stopping = false
   private var polling = false
@@ -63,13 +63,13 @@ final class Backend {
   private var childExits: [pid_t: Int32] = [:]  // daemons this app started that have exited, with their status
 
   init() {
-    // SYNOPIA_STATE_DIR (for example `open --env SYNOPIA_STATE_DIR=/tmp/x build/Synopia.app`) points the
+    // PLUMIE_STATE_DIR (for example `open --env PLUMIE_STATE_DIR=/tmp/x build/Plumie.app`) points the
     // backend at another state folder, so checks never touch the real one.
-    if let dir = ProcessInfo.processInfo.environment["SYNOPIA_STATE_DIR"], !dir.isEmpty {
+    if let dir = ProcessInfo.processInfo.environment["PLUMIE_STATE_DIR"], !dir.isEmpty {
       stateDir = URL(fileURLWithPath: (dir as NSString).expandingTildeInPath).standardizedFileURL
     } else {
       stateDir = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/Synopia", isDirectory: true)
+        .appendingPathComponent("Library/Application Support/Plumie", isDirectory: true)
     }
     files = DaemonFiles(stateDir: stateDir)
   }
@@ -156,7 +156,7 @@ final class Backend {
         if slowUntil == nil { log("daemon slow pid \(r.pid)") }
         slowUntil = slowUntil ?? Date().addingTimeInterval(20)
         if Date() > slowUntil! {
-          return .failure(ShellError("The Synopia backend (pid \(r.pid)) runs but doesn't answer."))
+          return .failure(ShellError("The Plumie backend (pid \(r.pid)) runs but doesn't answer."))
         }
         await pause(0.5)
         continue
@@ -183,7 +183,7 @@ final class Backend {
       if exitedAt == nil { exitedAt = Date() }
       if Date().timeIntervalSince(exitedAt!) > 1 { break }
     }
-    return .failure(ShellError(files.lastLogLine() ?? "The Synopia backend didn't start. See daemon.log in \(stateDir.path)."))
+    return .failure(ShellError(files.lastLogLine() ?? "The Plumie backend didn't start. See daemon.log in \(stateDir.path)."))
   }
 
   private func running(_ pid: pid_t) -> Bool {
@@ -242,14 +242,14 @@ final class Backend {
     var args = [c.node, "--disable-warning=ExperimentalWarning", "--experimental-strip-types", c.backend]
     if let dir = c.harness, !dir.isEmpty { args += ["--harness", dir] }
     let env = ProcessInfo.processInfo.environment
-    if let dir = env["SYNOPIA_STATE_DIR"], !dir.isEmpty { args += ["--state-dir", stateDir.path] }
-    // SYNOPIA_SDK_SCRIPT=<fixture claude dir> runs the scripted SDK over that tree and its
+    if let dir = env["PLUMIE_STATE_DIR"], !dir.isEmpty { args += ["--state-dir", stateDir.path] }
+    // PLUMIE_SDK_SCRIPT=<fixture claude dir> runs the scripted SDK over that tree and its
     // sdk-script.json (checks, no model calls). The script writes to the tree: give it a copy.
-    if let dir = env["SYNOPIA_SDK_SCRIPT"], !dir.isEmpty {
+    if let dir = env["PLUMIE_SDK_SCRIPT"], !dir.isEmpty {
       args += ["--claude-dir", dir, "--sdk-script", (dir as NSString).appendingPathComponent("sdk-script.json")]
     }
-    // SYNOPIA_EXIT_IDLE_MS (checks only): a shorter idle exit than 30 min.
-    if let ms = env["SYNOPIA_EXIT_IDLE_MS"], !ms.isEmpty { args += ["--exit-idle-ms", ms] }
+    // PLUMIE_EXIT_IDLE_MS (checks only): a shorter idle exit than 30 min.
+    if let ms = env["PLUMIE_EXIT_IDLE_MS"], !ms.isEmpty { args += ["--exit-idle-ms", ms] }
     let logPath = stateDir.appendingPathComponent("daemon.log").path
     let spawned: Result<pid_t, ShellError> = await withCheckedContinuation { done in
       processes.async { done.resume(returning: Backend.spawn(node: c.node, args: args, log: logPath)) }
@@ -342,7 +342,7 @@ final class Backend {
       return connect(wait: 20)
     }
     if Date().timeIntervalSince(lastRestart) < 60 {
-      onExit?(files.lastLogLine() ?? "The Synopia backend stopped.")
+      onExit?(files.lastLogLine() ?? "The Plumie backend stopped.")
       return
     }
     lastRestart = Date()
@@ -369,6 +369,6 @@ final class Backend {
   }
 
   private func log(_ s: String) {
-    FileHandle.standardError.write(Data("Synopia shell: \(s)\n".utf8))
+    FileHandle.standardError.write(Data("Plumie shell: \(s)\n".utf8))
   }
 }

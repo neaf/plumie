@@ -18,8 +18,8 @@ final class WindowFrame: NSView {
   static let sidebarWidth: CGFloat = 270
   private let strip = DragStrip()
   private var content: NSView?
-  /// SYNOPIA_DEBUG_DRAG=1 logs the strip's frame to stderr on every layout.
-  private let debug = ProcessInfo.processInfo.environment["SYNOPIA_DEBUG_DRAG"] == "1"
+  /// PLUMIE_DEBUG_DRAG=1 logs the strip's frame to stderr on every layout.
+  private let debug = ProcessInfo.processInfo.environment["PLUMIE_DEBUG_DRAG"] == "1"
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -45,7 +45,7 @@ final class WindowFrame: NSView {
     get { strip.isHidden }
     set {
       strip.isHidden = newValue
-      if debug { FileHandle.standardError.write(Data("Synopia shell: drag strip hidden \(newValue)\n".utf8)) }
+      if debug { FileHandle.standardError.write(Data("Plumie shell: drag strip hidden \(newValue)\n".utf8)) }
     }
   }
 
@@ -60,7 +60,7 @@ final class WindowFrame: NSView {
     strip.frame = f
     if debug && f != logged {
       logged = f
-      FileHandle.standardError.write(Data("Synopia shell: drag strip \(f) in \(bounds.size)\n".utf8))
+      FileHandle.standardError.write(Data("Plumie shell: drag strip \(f) in \(bounds.size)\n".utf8))
     }
   }
   private var logged = NSRect.zero

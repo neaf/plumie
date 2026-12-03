@@ -28,7 +28,7 @@ const running = (ago = 0) => ({ ago, message: { type: 'system', subtype: 'sessio
 // A fixture tree copied to a temp folder, its script changed by `edit`, and the backend's parts over it.
 // `pretend`: the script's home folders count as there (main.ts passes Scripted.pretendFolder).
 async function setup(tree = 'claude', edit?: (s: Script) => void, pretend = false) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-scripted-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-scripted-'));
   const claudeDir = path.join(root, 'claude'), stateDir = path.join(root, 'state');
   fs.cpSync(path.join(FIXTURES, tree), claudeDir, { recursive: true });
   const file = path.join(claudeDir, SCRIPT_FILE);
@@ -56,7 +56,7 @@ async function setup(tree = 'claude', edit?: (s: Script) => void, pretend = fals
 }
 
 test('scripted: a fresh state folder gets every fixture session, with the script\'s status, age and folder', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-seed-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-seed-'));
   fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ version: 1, written: { [S1]: { title: 'Kept', at: 1 } } }));
   const claude = path.join(FIXTURES, 'claude');
   const script = JSON.parse(fs.readFileSync(path.join(claude, SCRIPT_FILE), 'utf8')) as Script;
@@ -86,7 +86,7 @@ test('scripted: the main fixture\'s cards, working session and stream preview, o
     assert.equal(meta(S4).status, 'busy');
     const stream = streamOf();
     assert.equal(stream?.stream, "Two subagents are still running. I'll merge their changes when both report back.");
-    assert.ok([S1, S2, S4].every((s) => meta(s).driven), 'Synopia\'s own processes drive them');
+    assert.ok([S1, S2, S4].every((s) => meta(s).driven), 'Plumie\'s own processes drive them');
     // the menu from S1's running process: HTML unescaped, internal commands left out
     const menu = await readMenu(sessions.get(S1)!.menuSource()!, 1000);
     assert.equal(menu.commands.length, 7);
@@ -260,7 +260,7 @@ test('scripted: listSessions lists the tree\'s transcripts; the writer gets the 
   } finally { stop(); }
 });
 
-test('scripted: every pid file is a live CLI that isn\'t Synopia\'s; a take-over\'s signal only logs', async () => {
+test('scripted: every pid file is a live CLI that isn\'t Plumie\'s; a take-over\'s signal only logs', async () => {
   const { claudeDir, scripted, stop } = await setup('claude', (s) => { s.sessions = {}; });
   try {
     fs.mkdirSync(path.join(claudeDir, 'sessions'));
@@ -298,8 +298,8 @@ test('scripted: a fork with another cwd gets a new id and a file under the new f
   t.stop();
 });
 
-test('scripted: a call of Synopia\'s own tool asks, runs the tool from the session\'s server and writes both records (live run TL-1)', async () => {
-  const START = 'mcp__synopia__start_session';
+test('scripted: a call of Plumie\'s own tool asks, runs the tool from the session\'s server and writes both records (live run TL-1)', async () => {
+  const START = 'mcp__plumie__start_session';
   const jsonLine = (l: string) => { try { return [JSON.parse(l)]; } catch { return []; } }; // the fixture keeps a broken line
   const t = await setup('claude', (s) => {
     s.sessions[S1] = { ...s.sessions[S1], steps: [running(), { call: { tool: START, input: { prompt: 'Read HANDOFF.md and go on.', title: 'Next steps' }, toolUseId: 'toolu_start1' } }] };
@@ -337,7 +337,7 @@ test('scripted: a call of Synopia\'s own tool asks, runs the tool from the sessi
 
 test('scripted: a query\'s plugin loads as the CLI\'s does: init lists it, its user-invocable skills join the menu, a bare copy turned off leaves (live runs PL-1, PL-2)', async () => {
   const { probeMenu } = await import('../src/sdk.ts');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-scripted-plugin-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-scripted-plugin-'));
   const file = path.join(root, SCRIPT_FILE);
   fs.writeFileSync(file, JSON.stringify({ sessions: {}, menu: { commands: [{ name: 'greet', description: 'yours (user)', argumentHint: '' }, { name: 'compact', description: '', argumentHint: '' }], models: [] } }));
   const scripted = openScripted({ file, claudeDir: path.join(root, 'claude'), stateDir: path.join(root, 'state') });
@@ -353,7 +353,7 @@ test('scripted: a query\'s plugin loads as the CLI\'s does: init lists it, its u
 test('scripted: MCP status, reconnect, toggle and the pretend login and logout, under mcp.ts (live run MC-1)', async () => {
   const { Mcp } = await import('../src/mcp.ts');
   const { mcpProbe } = await import('../src/sdk.ts');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-scripted-mcp-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-scripted-mcp-'));
   const file = path.join(root, SCRIPT_FILE);
   fs.writeFileSync(file, JSON.stringify({ sessions: {}, mcp: { loginMs: 20, servers: [
     { name: 'figma', status: 'needs-auth' }, { name: 'db', status: 'failed', kind: 'stdio', scope: 'local' }, { name: 'wiki', status: 'disabled' },

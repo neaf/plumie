@@ -8,7 +8,7 @@ import { shot } from './helpers.mjs';
 import { connect } from './cdp.mjs';
 
 const [url, stateDir] = process.argv.slice(2);
-const theme = process.env.SYNOPIA_CDP_THEME || 'light';
+const theme = process.env.PLUMIE_CDP_THEME || 'light';
 const L = (n) => `https://example.com/acme/web/pull/${n}`;
 const row = (cs) => `| ${cs.join(' | ')} |`;
 const table = (rows, sep) => [row(rows[0]), row(sep || rows[0].map(() => '---')), ...rows.slice(1).map(row)].join('\n');
@@ -38,8 +38,8 @@ const TEXT = `Here are last week's numbers for the busiest endpoints:\n\n${MAIN}
 const c = await connect();
 const { ev, check, until } = c;
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1500, height: 1500, deviceScaleFactor: 2, mobile: false });
-await c.load(url + '#11111111', `__synopia.current()?.startsWith('11111111')`);
-await ev(`(() => { const s = __synopia.cur(); __synopia.inject({ t: 'items', sid: s.id, agent: null, total: s.total + 1, upsert: [{ id: 'tbl-1', k: 'claude', ts: new Date().toISOString(), text: ${JSON.stringify(TEXT)} }] }); })()`);
+await c.load(url + '#11111111', `__plumie.current()?.startsWith('11111111')`);
+await ev(`(() => { const s = __plumie.cur(); __plumie.inject({ t: 'items', sid: s.id, agent: null, total: s.total + 1, upsert: [{ id: 'tbl-1', k: 'claude', ts: new Date().toISOString(), text: ${JSON.stringify(TEXT)} }] }); })()`);
 check('the reply renders three tables', await until(`document.querySelectorAll('[data-key="tbl-1"] .md .tw > table').length === 3`));
 await ev('document.fonts.ready.then(() => true)');
 const B = `document.querySelector('[data-key="tbl-1"] .md')`;

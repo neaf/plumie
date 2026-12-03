@@ -6,14 +6,14 @@
 // second Sign in ends Connected; Sign out gives Needs sign-in; Reconnect; Disable and Enable;
 // a failed sign-in's one sentence in the panel; ↑↓ j k, ← →, Enter, Esc; a session a terminal holds says to use
 // /mcp there; /unknowncmd is not sent, the box keeps it, a toast says it works only in a terminal; a command in
-// the session's list is still sent. Writes mcp-*.png (also to /tmp/synopia-mcp/shots/).
+// the session's list is still sent. Writes mcp-*.png (also to /tmp/plumie-mcp/shots/).
 // usage: node mcp.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node mcp.mjs <url> <state-dir> <claude-dir>
 import fs from 'node:fs';
 import path from 'node:path';
 import { records, terminal, keyTable, spySent, shot as shotTo } from './helpers.mjs';
 
-const CWD = '/tmp/synopia-mcp-check';
+const CWD = '/tmp/plumie-mcp-check';
 const D = 'c5c5c5c5-0000-4000-8000-0000000000d1'; // driven: its process runs
 const T = 'c5c5c5c5-0000-4000-8000-0000000000e2'; // a terminal's Claude Code holds it
 const { you, said } = records(CWD);
@@ -47,18 +47,18 @@ if (process.argv[2] === 'make') {
 
 const { connect, sleep } = await import('./cdp.mjs');
 const [url, stateDir] = process.argv.slice(2);
-const theme = process.env.SYNOPIA_CDP_THEME === 'dark' ? 'dark' : 'light';
-const OUT = '/tmp/synopia-mcp/shots';
+const theme = process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light';
+const OUT = '/tmp/plumie-mcp/shots';
 fs.mkdirSync(OUT, { recursive: true });
 const c = await connect();
 const { ev, check, until, key } = c;
 const K = keyTable(key);
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
 const shot = async (name) => { const f = await shotTo(c, path.join(stateDir, `mcp-${name}.png`)); fs.copyFileSync(f, path.join(OUT, `${name}-${theme}.png`)); };
-await c.load(`${url}#${D.slice(0, 8)}`, `__synopia.current() === '${D}' && !!__synopia.mounted() && __synopia.cur().state.driven === true`);
+await c.load(`${url}#${D.slice(0, 8)}`, `__plumie.current() === '${D}' && !!__plumie.mounted() && __plumie.cur().state.driven === true`);
 const type = (t) => c.cdp('Input.insertText', { text: t });
 const boxValue = () => ev(`document.getElementById('msg').value`);
-const panel = () => ev('__synopia.mcp()');
+const panel = () => ev('__plumie.mcp()');
 const row = (name) => ev(`(() => { const r = document.querySelector('#mcp-rows .mcp-it[data-name="${name}"]'); if (!r) return null;
   return { word: r.querySelector('.st .w').textContent, moving: !!r.querySelector('.st .rot'), svg: r.querySelector('.st .ind').innerHTML.slice(0, 300), lock: !!r.querySelector('.st .lock'), acts: [...r.querySelectorAll('.act')].map(a => a.textContent), pressed: r.querySelector('.act[aria-pressed="true"]')?.textContent ?? null, selected: r.getAttribute('aria-selected') === 'true' }; })()`);
 const wordIs = (name, w, ms = 6000) => until(`document.querySelector('#mcp-rows .mcp-it[data-name="${name}"] .st .w')?.textContent === ${JSON.stringify(w)}`, ms);
@@ -79,9 +79,9 @@ await type('/mcp');
 await K.esc(); // closes the / menu, the text stays
 await ev(`document.getElementById('msg').focus()`);
 await K.enter();
-check('/mcp typed: the panel opens', await until(`__synopia.mcp().shown === true`), JSON.stringify(await panel()));
+check('/mcp typed: the panel opens', await until(`__plumie.mcp().shown === true`), JSON.stringify(await panel()));
 check('/mcp typed: nothing is sent, the box empties', (await sent('send')).length === 0 && (await boxValue()) === '', JSON.stringify({ sent: await sent('send'), box: await boxValue() }));
-check('the panel lists the servers, Synopia\'s own too', await until(`__synopia.mcp().servers.map(s => s.name).join() === 'figma,localdb,portal,search,synopia,wiki'`), JSON.stringify((await panel()).servers.map((s) => s.name)));
+check('the panel lists the servers, Plumie\'s own too', await until(`__plumie.mcp().servers.map(s => s.name).join() === 'figma,localdb,plumie,portal,search,wiki'`), JSON.stringify((await panel()).servers.map((s) => s.name)));
 
 // 2. statuses: words, marks, shapes
 const fig = await row('figma'), por = await row('portal'), db = await row('localdb'), srch = await row('search'), wk = await row('wiki');
@@ -93,7 +93,7 @@ check('Disabled: a still ring with a bar', wk.word === 'Disabled' && /circle/.te
 check('the actions of a remote server', JSON.stringify(fig.acts) === JSON.stringify(['Sign in', 'Sign out', 'Reconnect', 'Disable']), JSON.stringify(fig.acts));
 check('a local command has no sign-in', JSON.stringify(db.acts) === JSON.stringify(['Reconnect', 'Disable']), JSON.stringify(db.acts));
 check('a disabled server: Sign out and Enable', JSON.stringify(wk.acts) === JSON.stringify(['Sign out', 'Enable']), JSON.stringify(wk.acts));
-check('Synopia\'s own server: only Disable', JSON.stringify((await row('synopia')).acts) === JSON.stringify(['Disable']), JSON.stringify(await row('synopia')));
+check('Plumie\'s own server: only Disable', JSON.stringify((await row('plumie')).acts) === JSON.stringify(['Disable']), JSON.stringify(await row('plumie')));
 check('Connecting turns Connected by itself', await wordIs('search', 'Connected', 8000), JSON.stringify(await row('search')));
 check('no moving mark is left once nothing connects', (await ev(`document.querySelectorAll('#mcp-rows .rot').length`)) === 0);
 check('the first row is selected, its first action boxed: Sign in for figma', fig.selected && fig.pressed === 'Sign in', JSON.stringify(fig));
@@ -142,7 +142,7 @@ await K.enter();
 await wordIs('wiki', 'Needs sign-in', 4000);
 check('wiki: Sign in boxed now', (await row('wiki')).pressed === 'Sign in', JSON.stringify(await row('wiki')));
 await K.enter();
-check('a failed sign-in: one sentence in the panel', await until(`/^Sign-in to wiki failed: Authentication failed[^.]*\\.$/.test(__synopia.mcp().error || '')`, 5000) && await ev(`!document.getElementById('mcp-err').hidden`), String((await panel()).error));
+check('a failed sign-in: one sentence in the panel', await until(`/^Sign-in to wiki failed: Authentication failed[^.]*\\.$/.test(__plumie.mcp().error || '')`, 5000) && await ev(`!document.getElementById('mcp-err').hidden`), String((await panel()).error));
 check('wiki still needs sign-in', (await row('wiki')).word === 'Needs sign-in');
 
 // 8. Esc closes; the / menu offers /mcp and opens the panel too
@@ -152,7 +152,7 @@ await ev(`document.getElementById('msg').focus()`);
 await type('/mcp');
 check('the / menu lists /mcp first', await until(`document.querySelector('#slash [aria-selected="true"] .n')?.textContent.trim() === '/mcp'`), await ev(`document.getElementById('slash').textContent`));
 await K.enter();
-check('/mcp from the menu opens the panel', await until(`__synopia.mcp().shown === true`), JSON.stringify(await panel()));
+check('/mcp from the menu opens the panel', await until(`__plumie.mcp().shown === true`), JSON.stringify(await panel()));
 check('from the menu: nothing is sent', (await sent('send')).length === 0);
 await K.esc();
 
@@ -168,23 +168,23 @@ await ev(`(() => { const ta = document.getElementById('msg'); ta.value = '/Users
 await K.esc();
 await ev(`document.getElementById('msg').focus()`);
 await K.enter();
-check('a path is a message, not a command', await until(`__synopia.sent('send').length === 1`, 2000), JSON.stringify(await sent('send')));
-await until(`__synopia.cur().state.status !== 'working'`, 4000);
+check('a path is a message, not a command', await until(`__plumie.sent('send').length === 1`, 2000), JSON.stringify(await sent('send')));
+await until(`__plumie.cur().state.status !== 'working'`, 4000);
 await ev(`(() => { const ta = document.getElementById('msg'); ta.value = '/compact'; ta.dispatchEvent(new Event('input')); })()`);
 await K.esc();
 await ev(`document.getElementById('msg').focus()`);
 await K.enter();
-check('a command in the session\'s list is still sent', await until(`__synopia.sent('send').length === 2 && __synopia.sent('send')[1].text === '/compact'`, 2000), JSON.stringify(await sent('send')));
+check('a command in the session\'s list is still sent', await until(`__plumie.sent('send').length === 2 && __plumie.sent('send')[1].text === '/compact'`, 2000), JSON.stringify(await sent('send')));
 
 // 10. a session a terminal holds: the panel says to use /mcp there
 await ev(`document.querySelector('.row[data-id="${T}"]').click()`);
-await until(`__synopia.current() === '${T}' && !!__synopia.mounted()`);
+await until(`__plumie.current() === '${T}' && !!__plumie.mounted()`);
 await ev(`document.getElementById('msg').focus()`);
 await type('/mcp');
 await K.esc();
 await ev(`document.getElementById('msg').focus()`);
 await K.enter();
-check('in a terminal\'s session: the panel says to use /mcp there', await until(`__synopia.mcp().shown && /Type \\/mcp in that terminal/.test(document.querySelector('#mcp-rows').textContent)`, 3000), await ev(`document.querySelector('#mcp-rows')?.textContent`));
+check('in a terminal\'s session: the panel says to use /mcp there', await until(`__plumie.mcp().shown && /Type \\/mcp in that terminal/.test(document.querySelector('#mcp-rows').textContent)`, 3000), await ev(`document.querySelector('#mcp-rows')?.textContent`));
 await K.esc();
 await sleep(50);
 c.print();

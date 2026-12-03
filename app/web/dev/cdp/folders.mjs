@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { records, keyTable, spySent, serverSend, shot as shotTo } from './helpers.mjs';
 
-const ROOT = '/tmp/synopia-folders';
+const ROOT = '/tmp/plumie-folders';
 const DEV = `${ROOT}/dev`;
 const OPEN = 'f0f0f0f0-0000-4000-8000-0000000000f1'; // open, in demo-app
 const NOTES = 'f0f0f0f0-0000-4000-8000-0000000000f2'; // past, in notes
@@ -60,23 +60,23 @@ const [url, state] = process.argv.slice(2);
 const c = await connect();
 const { ev, check, key } = c;
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
-await c.load(url, `__synopia.current() === '${OPEN}' && !!__synopia.mounted()`);
+await c.load(url, `__plumie.current() === '${OPEN}' && !!__plumie.mounted()`);
 const sent = await spySent(c);
 const K = keyTable(key);
 const type = (text) => c.cdp('Input.insertText', { text });
-const fl = () => ev('__synopia.folderList()');
+const fl = () => ev('__plumie.folderList()');
 const shot = (name) => shotTo(c, `${state}/folders-${name}.png`);
 const clear = (id) => ev(`(() => { const i = document.getElementById('${id}'); i.value = ''; i.dispatchEvent(new Event('input')); })()`);
 const rowsText = () => ev(`[...document.querySelectorAll('#fl-list .fl-it')].map(r => r.textContent.replace(/\\s+/g, ' ').trim())`);
 
 // ---------- n: the folder list, the folder on screen selected ----------
 await K.n();
-check('n opens the folder list, titled New session', await c.until(`__synopia.folderList().shown && __synopia.folderList().known >= 4 && document.getElementById('fl-title').textContent === 'New session'`));
+check('n opens the folder list, titled New session', await c.until(`__plumie.folderList().shown && __plumie.folderList().known >= 4 && document.getElementById('fl-title').textContent === 'New session'`));
 let f = await fl();
 check('the folder of the session on screen is selected', f.rows[f.sel]?.path === `${DEV}/demo-app`, JSON.stringify(f));
 check('the known folders, newest first, home last', JSON.stringify(f.rows.map((r) => r.path)) === JSON.stringify([`${DEV}/demo-app`, `${DEV}/notes`, `${DEV}/demo-app.billing`, '~']), JSON.stringify(f.rows.map((r) => r.path)));
 check('rows say their sessions: demo-app 2, home folder', (await rowsText())[0].includes('2 sessions') && (await rowsText())[3].includes('home folder'), JSON.stringify(await rowsText()));
-check('the rows on screen got one gone check, of known paths only', await c.until(`__synopia.folderList().rows.some(r => r.gone)`)
+check('the rows on screen got one gone check, of known paths only', await c.until(`__plumie.folderList().rows.some(r => r.gone)`)
   && JSON.stringify((await sent('checkFolders')).flatMap((m) => m.paths).sort()) === JSON.stringify([`${DEV}/demo-app`, `${DEV}/notes`, `${DEV}/demo-app.billing`, '~'].sort()), JSON.stringify(await sent('checkFolders')));
 f = await fl();
 check('the gone folder is dimmed and says so', f.rows.find((r) => r.path.endsWith('.billing'))?.gone === true && (await ev(`document.querySelector('#fl-list .fl-it.gone .c').textContent`)) === 'Folder gone');
@@ -87,7 +87,7 @@ await shot('new');
 
 // the matcher: letters in order, word starts first, marked
 await type('nots');
-check('typing filters with the matcher: nots finds notes', await c.until(`__synopia.folderList().rows.length === 1 && __synopia.folderList().rows[0].path.endsWith('/notes')`), JSON.stringify(await fl()));
+check('typing filters with the matcher: nots finds notes', await c.until(`__plumie.folderList().rows.length === 1 && __plumie.folderList().rows[0].path.endsWith('/notes')`), JSON.stringify(await fl()));
 check('the matched letters are marked, bold in the link blue', (await ev(`[...document.querySelectorAll('#fl-list .fl-it b.m')].map(b => b.textContent).join('')`)) === 'nots'
   && (await ev(`getComputedStyle(document.querySelector('#fl-list b.m')).fontWeight`)) === '700');
 await K.esc();
@@ -95,36 +95,36 @@ check('Esc closes it', !(await fl()).shown);
 
 // ---------- a path: Tab reads that one folder, typing filters what it gave ----------
 await K.n();
-await c.until(`__synopia.folderList().shown`);
+await c.until(`__plumie.folderList().shown`);
 await type(`${DEV}/`);
 await K.tab();
-check('Tab on a typed path: one completeFolder, its children listed', await c.until(`__synopia.folderList().rows.filter(r => r.kind === 'child').length === 4`)
+check('Tab on a typed path: one completeFolder, its children listed', await c.until(`__plumie.folderList().rows.filter(r => r.kind === 'child').length === 4`)
   && (await sent('completeFolder')).length === 1, JSON.stringify(await fl()));
 check('children read "not used yet" unless known', (await rowsText()).some((t) => t.startsWith(`${DEV}/blog/`) && t.includes('not used yet')) && (await rowsText()).some((t) => t.startsWith(`${DEV}/notes/`) && t.includes('1 session')), JSON.stringify(await rowsText()));
 await type('bl');
-check('typing filters that read, with no new one', await c.until(`__synopia.folderList().rows.filter(r => r.kind === 'child').length === 1`) && (await sent('completeFolder')).length === 1);
+check('typing filters that read, with no new one', await c.until(`__plumie.folderList().rows.filter(r => r.kind === 'child').length === 1`) && (await sent('completeFolder')).length === 1);
 await shot('path');
 await K.enter();
-check('Enter sends newSession in that folder', await c.until(`__synopia.sent('newSession').length === 1`) && (await sent('newSession'))[0].cwd === `${DEV}/blog` && !(await sent('newSession'))[0].create, JSON.stringify(await sent('newSession')));
-check('the new session shows, in that folder, the box in insert mode', await c.until(`__synopia.cur()?.id.startsWith('new-') && __synopia.cur().cwd === '${DEV}/blog' && __synopia.mode() === 'insert'`), JSON.stringify(await ev('[__synopia.cur()?.cwd, __synopia.mode()]')));
+check('Enter sends newSession in that folder', await c.until(`__plumie.sent('newSession').length === 1`) && (await sent('newSession'))[0].cwd === `${DEV}/blog` && !(await sent('newSession'))[0].create, JSON.stringify(await sent('newSession')));
+check('the new session shows, in that folder, the box in insert mode', await c.until(`__plumie.cur()?.id.startsWith('new-') && __plumie.cur().cwd === '${DEV}/blog' && __plumie.mode() === 'insert'`), JSON.stringify(await ev('[__plumie.cur()?.cwd, __plumie.mode()]')));
 await K.esc();
 
 // ---------- a path that doesn't exist: the create row ----------
 await K.n();
-await c.until(`__synopia.folderList().shown`);
+await c.until(`__plumie.folderList().shown`);
 await clear('fl-filter');
 await type(`${DEV}/new-app`);
-check('a missing typed path offers "Create folder <path> and start there"', await c.until(`__synopia.folderList().rows.some(r => r.kind === 'create')`)
+check('a missing typed path offers "Create folder <path> and start there"', await c.until(`__plumie.folderList().rows.some(r => r.kind === 'create')`)
   && (await rowsText()).includes(`Create folder ${DEV}/new-app and start there`), JSON.stringify(await rowsText()));
 check('its one check was of exactly that path', (await sent('checkFolders')).some((m) => m.chosen === true && JSON.stringify(m.paths) === JSON.stringify([`${DEV}/new-app`])));
 await shot('create');
 await K.enter();
-check('Enter sends newSession with create, and the folder is made', await c.until(`__synopia.sent('newSession').some(m => m.create === true)`) && await c.until(`__synopia.cur()?.cwd === '${DEV}/new-app'`) && fs.statSync(`${DEV}/new-app`).isDirectory());
+check('Enter sends newSession with create, and the folder is made', await c.until(`__plumie.sent('newSession').some(m => m.create === true)`) && await c.until(`__plumie.cur()?.cwd === '${DEV}/new-app'`) && fs.statSync(`${DEV}/new-app`).isDirectory());
 await K.esc();
 
 // ---------- o: the Open list, its totals, searching all ----------
 await K.o();
-check('o opens the Open list with its totals', await c.until(`__synopia.openList().shown && __synopia.openList().totals?.total === 3`)
+check('o opens the Open list with its totals', await c.until(`__plumie.openList().shown && __plumie.openList().totals?.total === 3`)
   && (await ev(`document.getElementById('ol-meta').textContent`)) === '3 past sessions in 3 folders, newest first.', await ev(`document.getElementById('ol-meta').textContent`));
 check('ages past 60 days read in months', await c.until(`[...document.querySelectorAll('#ol-list .ol-it .a')].some(a => a.textContent === '9 mo ago')`), JSON.stringify(await ev(`[...document.querySelectorAll('#ol-list .a')].map(a => a.textContent)`)));
 check('the gone folder\'s row says "Folder gone", its folder struck through', await c.until(`[...document.querySelectorAll('#ol-list .ol-it')].some(r => r.querySelector('.term')?.textContent === 'Folder gone' && r.querySelector('.f.gone'))`));
@@ -137,26 +137,26 @@ await clear('ol-filter');
 await type('billing');
 check('billing finds the gone folder\'s session', await c.until(`document.querySelectorAll('#ol-list .ol-it').length === 1 && document.querySelector('#ol-list .ol-it .t').textContent === 'Billing form: split into steps'`));
 await K.enter();
-check('opening the gone folder\'s session: read-only, the gone line instead of the field', await c.until(`__synopia.cur()?.id === '${BILL}' && __synopia.cur().gone === true && !!document.querySelector('.composer.gone')`)
+check('opening the gone folder\'s session: read-only, the gone line instead of the field', await c.until(`__plumie.cur()?.id === '${BILL}' && __plumie.cur().gone === true && !!document.querySelector('.composer.gone')`)
   && (await ev(`getComputedStyle(document.getElementById('msg')).display`)) === 'none'
   && (await ev(`document.querySelector('.gone-line').textContent`)) === 'This folder no longer exists. Enter picks a folder to continue in.'
   && (await ev(`document.querySelector('.c-meta .gone')?.textContent`)) === 'folder gone');
 await K.i();
-check('i does nothing there: still normal mode', (await ev('__synopia.mode()')) === 'normal');
+check('i does nothing there: still normal mode', (await ev('__plumie.mode()')) === 'normal');
 await shot('gone');
 
 // ---------- Enter: continue in a folder, as a fork ----------
 await K.enter();
-check('Enter opens "Continue in a folder", filtered on the repo name', await c.until(`__synopia.folderList().shown && __synopia.folderList().sid === '${BILL}' && __synopia.folderList().filter === 'demo-app'`)
+check('Enter opens "Continue in a folder", filtered on the repo name', await c.until(`__plumie.folderList().shown && __plumie.folderList().sid === '${BILL}' && __plumie.folderList().filter === 'demo-app'`)
   && (await ev(`document.getElementById('fl-title').textContent`)) === 'Continue in a folder');
-await c.until(`__synopia.folderList().rows.some(r => r.gone)`);
+await c.until(`__plumie.folderList().rows.some(r => r.gone)`);
 f = await fl();
 check('the gone folder is there, dimmed, not selected', f.rows[f.sel]?.path === `${DEV}/demo-app` && f.rows.some((r) => r.gone && r.path.endsWith('.billing')), JSON.stringify(f));
 await shot('continue');
 await K.enter();
-check('Enter sends continueSession with the folder', await c.until(`__synopia.sent('continueSession').length === 1`)
+check('Enter sends continueSession with the folder', await c.until(`__plumie.sent('continueSession').length === 1`)
   && JSON.stringify((await sent('continueSession')).map((m) => [m.sid, m.cwd])) === JSON.stringify([[BILL, `${DEV}/demo-app`]]));
-check('the fork takes its place: a new id, the new folder, not gone', await c.until(`__synopia.current() !== '${BILL}' && __synopia.cur()?.cwd === '${DEV}/demo-app' && __synopia.cur().gone === false && !document.querySelector('.composer.gone')`, 8000), JSON.stringify(await ev('[__synopia.current(), __synopia.cur()?.cwd]')));
+check('the fork takes its place: a new id, the new folder, not gone', await c.until(`__plumie.current() !== '${BILL}' && __plumie.cur()?.cwd === '${DEV}/demo-app' && __plumie.cur().gone === false && !document.querySelector('.composer.gone')`, 8000), JSON.stringify(await ev('[__plumie.current(), __plumie.cur()?.cwd]')));
 check('the transcript keeps its history and marks the move', await c.until(`[...document.querySelectorAll('#log .retitle.moved')].some(e => e.textContent === 'Continued in ${DEV}/demo-app') && document.querySelector('#log').textContent.includes('three steps now')`));
 await shot('continued');
 
@@ -173,9 +173,9 @@ check('the model picker filters by what follows /model', await c.until(`document
 await K.esc(); await K.esc();
 
 // ---------- no open session: the folder list is the main area ----------
-const ids = await ev(`__synopia.data().map(s => s.id)`);
+const ids = await ev(`__plumie.data().map(s => s.id)`);
 await serverSend(url, ...ids.map((sid) => ({ t: 'close', sid })));
-check('with no open session the folder list shows, fixed', await c.until(`__synopia.data().length === 0 && __synopia.folderList().shown && __synopia.folderList().fixed`, 8000), JSON.stringify(await fl()));
+check('with no open session the folder list shows, fixed', await c.until(`__plumie.data().length === 0 && __plumie.folderList().shown && __plumie.folderList().fixed`, 8000), JSON.stringify(await fl()));
 await K.esc();
 check('Esc leaves its filter; the list stays', (await fl()).shown && (await ev(`document.activeElement?.id !== 'fl-filter'`)));
 await K.n();

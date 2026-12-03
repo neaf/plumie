@@ -25,7 +25,7 @@ const term = (pid = 777): Terminal => ({ pid, sessionId: SID, procStart: 'Tue No
 
 // `confirm`: the start check's answer, resolved by the test.
 function setup(o: { idleMs?: number; idleClass?: (sid: string) => IdleClass; open?: string[]; confirm?: boolean; onSignedOut?: (sid: string, cwd: string, on: boolean) => void; harness?: () => Harness } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-session-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-session-'));
   const claudeDir = path.join(root, 'claude');
   const cwd = path.join(root, 'scratch');
   fs.mkdirSync(path.join(claudeDir, 'projects'), { recursive: true });
@@ -317,7 +317,7 @@ async function failOnCredentials(t: ReturnType<typeof setup>, call = t.q.calls.a
   await tick();
 }
 
-test('session: a refresh that succeeds after the turn failed on the credentials resumes it once, with Synopia\'s fixed text', async () => {
+test('session: a refresh that succeeds after the turn failed on the credentials resumes it once, with Plumie\'s fixed text', async () => {
   const t = setup();
   t.s().send('Draft the notes.');
   const call = t.q.calls[0];

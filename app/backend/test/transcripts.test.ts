@@ -19,7 +19,7 @@ const bgShell = (ts = '2026-11-20T10:00:02.000Z') => line({
 });
 
 function tempSession(id: string, body: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-transcripts-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-transcripts-'));
   fs.mkdirSync(path.join(dir, 'projects', '-tmp-x'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'projects', '-tmp-x', `${id}.jsonl`), body);
   return dir;
@@ -38,7 +38,7 @@ function reading(claudeDir: string) {
 }
 
 test('poll: a new session\'s file is found once it appears, read, and told once per batch', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-transcripts-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-transcripts-'));
   const id = 'aaaaaaaa-0000-4000-8000-0000000000f1';
   const { transcripts, heard } = reading(dir);
   transcripts.open(id, { cwd: '/tmp/x' });

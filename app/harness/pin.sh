@@ -16,7 +16,7 @@ fail() { echo "pin: fail ($1)"; exit 1; }
 sha="$(git -C "$src" rev-parse --verify --quiet "$ref^{commit}")" || fail "no commit $ref in $src"
 date="$(git -C "$src" show -s --format=%cI "$sha")"
 
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/synopia-pin.XXXXXX")"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/plumie-pin.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 export_dir="$tmp/export"
 mkdir "$export_dir"

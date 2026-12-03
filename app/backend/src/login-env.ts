@@ -13,7 +13,7 @@ import { signalGroup } from './macos.ts';
 
 export const LOGIN_ENV_TIMEOUT_MS = 5000;
 // Set once merged, so a successor daemon (which inherits it) doesn't ask again.
-export const LOGIN_ENV_FLAG = 'SYNOPIA_LOGIN_ENV';
+export const LOGIN_ENV_FLAG = 'PLUMIE_LOGIN_ENV';
 
 const NAMES = new Set([
   'PATH', 'MANPATH', 'ASDF_DIR', 'ASDF_DATA_DIR', 'HOMEBREW_PREFIX', 'HOMEBREW_CELLAR', 'HOMEBREW_REPOSITORY',
@@ -22,7 +22,7 @@ const NAMES = new Set([
 export const allowed = (name: string) => NAMES.has(name) || /^LC_[A-Z_]+$/.test(name);
 
 // What follows this marker is `env -0`'s output: the login shell's own start may print anything first.
-const MARK = '__SYNOPIA_ENV_BEGIN__';
+const MARK = '__PLUMIE_ENV_BEGIN__';
 
 // The allowed variables of `env -0` output (NUL-separated NAME=value), after the marker when there is one.
 export function parseEnv0(out: string): Record<string, string> {

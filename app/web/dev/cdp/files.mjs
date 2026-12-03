@@ -14,7 +14,7 @@ import { connect, sleep } from './cdp.mjs';
 const [url, stateDir] = process.argv.slice(2);
 const c = await connect();
 const { ev, check, until } = c;
-await c.load(url + '#11111111', `__synopia.current()?.startsWith('11111111')`);
+await c.load(url + '#11111111', `__plumie.current()?.startsWith('11111111')`);
 check('the files block shows', await until(`!!document.querySelector('.ln.files')`));
 // folded by default (R5.9, 2026-11-27): one line, opened by a click on it
 check('Files changed is folded by default', await ev(`(() => { const d = document.querySelector('.ln.files details.fold'); return !!d && !d.open && /\\(click to expand\\)/.test(d.querySelector('summary').textContent); })()`));
@@ -64,9 +64,9 @@ await ev(`${STEP('toolu_edit1')}.querySelector('summary').click()`);
 await ev(`${STEP('toolu_edit1')}.closest('.ln').scrollIntoView({ block: 'start' })`);
 await sleep(200);
 const eclip = await ev(`(() => { const r = ${STEP('toolu_edit1')}.closest('.ln').getBoundingClientRect(); return { x: Math.max(0, r.left - 20), y: Math.max(0, r.top - 10), width: Math.min(900, r.width + 40), height: Math.min(700, r.height + 20), scale: 1 }; })()`);
-await shot(c, path.join(stateDir, `files-edit-step-${process.env.SYNOPIA_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), eclip);
+await shot(c, path.join(stateDir, `files-edit-step-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), eclip);
 // a failed edit (invented): its error as today, no diff, no counts
-await ev(`(() => { const s = __synopia.cur(); __synopia.inject({ t: 'items', sid: s.id, agent: null, upsert: [{ id: 'toolu_editfail', k: 'tool', ts: '2026-11-20T10:09:00.000Z', name: 'Edit', verb: 'Edited', obj: 'notes.md', state: 'failed', out: { text: 'String to replace not found in file.', lines: 1, cut: false } }], total: s.total + 1 }); })()`);
+await ev(`(() => { const s = __plumie.cur(); __plumie.inject({ t: 'items', sid: s.id, agent: null, upsert: [{ id: 'toolu_editfail', k: 'tool', ts: '2026-11-20T10:09:00.000Z', name: 'Edit', verb: 'Edited', obj: 'notes.md', state: 'failed', out: { text: 'String to replace not found in file.', lines: 1, cut: false } }], total: s.total + 1 }); })()`);
 check('the failed Edit shows', await until(`!!${STEP('toolu_editfail')}`));
 await openStep('toolu_editfail');
 const fe = await ev(`(() => { const d = ${STEP('toolu_editfail')}; return { open: d.open, diff: !!d.querySelector('.diff'), counts: !!d.querySelector('.dc'), text: d.querySelector('.step-out').innerText }; })()`);
@@ -76,9 +76,9 @@ check('a failed edit shows its error and no diff', fe.open && !fe.diff && !fe.co
 // SDK-driven subagent, docs/Claude Code transcripts.md "Quirk: a subagent's edits have no structuredPatch"):
 // they show in its Files changed, grouped by folder, and the diff has no line numbers.
 await ev(`document.querySelector('.row[data-id^="44444444"]').click()`);
-check('the fork is listed', await until(`__synopia.current()?.startsWith('44444444') && !!document.querySelector('#conv [data-agent="aaaa0003"]')`));
+check('the fork is listed', await until(`__plumie.current()?.startsWith('44444444') && !!document.querySelector('#conv [data-agent="aaaa0003"]')`));
 await ev(`document.querySelector('#conv [data-agent="aaaa0003"]').click()`);
-check('the fork view has Files changed', await until(`__synopia.view() === 'aaaa0003' && !!document.querySelector('.ln.files')`));
+check('the fork view has Files changed', await until(`__plumie.view() === 'aaaa0003' && !!document.querySelector('.ln.files')`));
 const frows = await ev(`[...document.querySelectorAll('.ln.files .frow')].map(r => [r.querySelector('.fp').textContent, r.querySelector('.fc')?.textContent.replace(/\\s+/g, ' ').trim() || ''])`);
 const frow = (f) => (frows.find((r) => r[0] === f) || [])[1];
 check('the Edit outside cwd has its counts', frow('approach.ts') === '+1 −1', JSON.stringify(frows));
@@ -103,7 +103,7 @@ for (const theme of ['light', 'dark']) {
 // No net change (2026-11-27): a git merge, then `git merge --abort`, records reverse diffs; Files changed leaves both out,
 // their bare files too, and lists only the file a third command really changed. Made-up items in the open session.
 await ev(`document.querySelector('#groups .row[data-id^="11111111"]').click()`);
-await until(`__synopia.mounted()?.startsWith('11111111') && __synopia.mounted().endsWith('|') && !!document.querySelector('.ln.files')`);
+await until(`__plumie.mounted()?.startsWith('11111111') && __plumie.mounted().endsWith('|') && !!document.querySelector('.ln.files')`);
 const P = (file, lines, more = {}) => ({ file: `~/dev/demo/${file}`, abs: `/Users/fixture/dev/demo/${file}`, add: lines.filter((l) => l[0] === '+').length, del: lines.filter((l) => l[0] === '-').length, created: false, cut: false, hunks: [{ o: 1, n: 1, lines }], ...more });
 const bare = (file) => ({ ...P(file, []), bare: true, hunks: [] });
 const at = (s) => new Date(Date.now() + s * 1000).toISOString();
@@ -114,7 +114,7 @@ const turn = [
   { id: 'nz-e', k: 'tool', ts: at(3), name: 'Bash', verb: 'Ran', obj: 'Note the attempt', input: 'echo tried >> NOTES.md', state: 'done', patches: [P('NOTES.md', ['+tried'])] },
   { id: 'nz-c', k: 'claude', ts: at(4), text: 'The merge is undone.' },
 ];
-await ev(`(s => __synopia.inject({ t: 'items', sid: s.id, agent: null, total: s.total + ${turn.length}, upsert: ${JSON.stringify(turn)} }))(__synopia.cur())`);
+await ev(`(s => __plumie.inject({ t: 'items', sid: s.id, agent: null, total: s.total + ${turn.length}, upsert: ${JSON.stringify(turn)} }))(__plumie.cur())`);
 await until(`!!document.querySelector('#log .ln.claude') && [...document.querySelectorAll('#log .ln.claude')].some(l => l.textContent.includes('The merge is undone.'))`);
 const net = await ev(`(() => { const f = [...document.querySelectorAll('#log .ln.files')].pop(); return f ? { rows: [...f.querySelectorAll('.frow .fp')].map(a => a.textContent), total: f.querySelector('.name + .dim').textContent } : null; })()`);
 check('a merge and its abort leave no file in Files changed; the real change stays', !!net && JSON.stringify(net.rows) === '["NOTES.md"]' && /^1 file$/.test(net.total), JSON.stringify(net));

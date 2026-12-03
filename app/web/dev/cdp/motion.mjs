@@ -23,23 +23,23 @@ const frames = [...css.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})
 check('app.css keyframes found, every one parsed', frames.length > 0 && frames.length === (css.match(/@keyframes\b/g) || []).length, String(frames.length));
 check('no keyframe animates opacity, visibility or a colour', frames.every((f) => !/opacity|visibility|color|background-color|fill:|stroke:/.test(f[2])), frames.filter((f) => /opacity|visibility|color|fill:|stroke:/.test(f[2])).map((f) => f[1]).join(' '));
 // a running shell comes to a row that has no background line, then goes (as a server message would put it)
-const tweenOf = () => `(async () => { const row = [...document.querySelectorAll('#groups .row')].find(r => !r.querySelector('[data-line^="b:"]')), s = __synopia.data().find(s => s.id === row.dataset.id);
-  __synopia.inject({ t: 'background', sid: s.id, upsert: [{ toolUseId: 'mt-bg', kind: 'shell', status: 'running', start: new Date().toISOString() }] });
+const tweenOf = () => `(async () => { const row = [...document.querySelectorAll('#groups .row')].find(r => !r.querySelector('[data-line^="b:"]')), s = __plumie.data().find(s => s.id === row.dataset.id);
+  __plumie.inject({ t: 'background', sid: s.id, upsert: [{ toolUseId: 'mt-bg', kind: 'shell', status: 'running', start: new Date().toISOString() }] });
   const a = document.getAnimations().find(a => a.id === 'side-line'); const r = a && { duration: a.effect.getComputedTiming().duration, iterations: a.effect.getComputedTiming().iterations, kf: a.effect.getKeyframes().map(k => ({ o: k.computedOffset, e: k.easing, op: +k.opacity, h: k.height })) };
-  __synopia.inject({ t: 'session', id: s.id, background: s.background || [] }); await new Promise(r => setTimeout(r, 400)); return r || null; })()`;
+  __plumie.inject({ t: 'session', id: s.id, background: s.background || [] }); await new Promise(r => setTimeout(r, 400)); return r || null; })()`;
 
 await reduce(false);
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
-await c.load(url + '#44444444', `__synopia.current()?.startsWith('44444444')`);
+await c.load(url + '#44444444', `__plumie.current()?.startsWith('44444444')`);
 // the one layout tween, a sidebar sub-line (R8.1): finite, height (eased) then opacity (linear), 150 ms each; tween.mjs checks it frame by frame
 const tw = await ev(tweenOf());
 check('sub-line tween: one run of 300 ms, height first (eased), then opacity (linear)', !!tw && tw.duration === 300 && tw.iterations === 1 && tw.kf.length === 3
   && tw.kf[0].op === 0 && tw.kf[1].op === 0 && tw.kf[2].op === 1 && tw.kf[0].h === '0px' && tw.kf[1].h === tw.kf[2].h && tw.kf[1].o === 0.5 && tw.kf[1].e === 'linear', JSON.stringify(tw));
 const SIZES = [9, 10, 11, 12, 16, 32, 64];
 await ev(`(() => {
-  const keys = __synopia.marks(), sizes = ${JSON.stringify(SIZES)};
+  const keys = __plumie.marks(), sizes = ${JSON.stringify(SIZES)};
   const sets = [['light', '<div class="panel">', '</div>'], ['dark', '<div class="side">', '</div>'], ['open', '<div class="side"><div class="row" aria-current="true" style="display:block">', '</div></div>']];
-  const cells = keys.map(k => '<div data-k="' + k + '">' + sizes.map(s => __synopia.mark(k, s)).join('') + '</div>').join('');
+  const cells = keys.map(k => '<div data-k="' + k + '">' + sizes.map(s => __plumie.mark(k, s)).join('') + '</div>').join('');
   document.body.insertAdjacentHTML('beforeend', '<div id="mt" style="position:fixed;inset:0;z-index:99;overflow:auto;background:var(--canvas);display:flex;gap:8px;align-items:start">'
     + sets.map(([n, a, b]) => a.replace('>', ' data-set="' + n + '" style="padding:6px">') + cells + b).join('') + '</div>');
 })()`);
@@ -91,7 +91,7 @@ const off = await ev(`[...document.querySelectorAll('#groups .r-side')].map(b =>
   return Math.max(Math.abs(i.left + i.width / 2 - r.left - r.width / 2), Math.abs(i.top + i.height / 2 - r.top - r.height / 2)); })`);
 check('sidebar marks centred in their box', off.length > 0 && off.every((d) => d < .3), JSON.stringify(off));
 const gut = await ev(`(() => { const log = document.querySelector('.log-inner');
-  log.insertAdjacentHTML('afterbegin', '<div class="ln claude" id="mt-dot"><span class="g">●</span><span>a</span></div><div class="ln claude" id="mt-mark"><span class="g">' + __synopia.mark('stopped') + '</span><span>a</span></div>');
+  log.insertAdjacentHTML('afterbegin', '<div class="ln claude" id="mt-dot"><span class="g">●</span><span>a</span></div><div class="ln claude" id="mt-mark"><span class="g">' + __plumie.mark('stopped') + '</span><span>a</span></div>');
   const g = document.querySelector('#mt-dot .g'), rg = document.createRange(); rg.selectNodeContents(g);
   const d = rg.getBoundingClientRect(), gd = g.getBoundingClientRect(), m = document.querySelector('#mt-mark .ind').getBoundingClientRect(), gm = document.querySelector('#mt-mark .g').getBoundingClientRect();
   const r = { dx: (m.left + m.width / 2 - gm.left) - (d.left + d.width / 2 - gd.left) };
@@ -100,12 +100,12 @@ check('gutter marks centred on the ● column', Math.abs(gut.dx) < .3, JSON.stri
 // every mark on a transcript line sits where a ● would on that line: its drawn centre (an svg's first ring or
 // shape, else the 1em box) against the ● glyph's ink centre over that line's own baseline, within 0.5 px. Lines:
 // Claude's ●, a running Bash step, a running subagent alone and in a wave, a finished report, the done line, the live line
-await ev(`(() => { const s = __synopia.cur(), ts = new Date().toISOString(), ag = (id, d) => ({ id, type: 'general-purpose', fork: false, toolUseId: id + '-t', description: d, finished: false, start: ts });
+await ev(`(() => { const s = __plumie.cur(), ts = new Date().toISOString(), ag = (id, d) => ({ id, type: 'general-purpose', fork: false, toolUseId: id + '-t', description: d, finished: false, start: ts });
   const step = (id, name, obj, extra) => ({ id, k: 'tool', ts, name, verb: 'Ran', obj, state: 'running', toolUseId: id, ...extra });
-  __synopia.inject({ t: 'agents', sid: s.id, upsert: [ag('mt-a1', 'For review: build composer option A'), ag('mt-a2', 'For review: build composer option B'), ag('mt-a3', 'For review: build composer option C')] });
-  __synopia.inject({ t: 'items', sid: s.id, agent: null, upsert: [step('mt-a1-t', 'Agent', 'A'), { id: 'mt-c1', k: 'claude', ts, text: 'Two more.' },
+  __plumie.inject({ t: 'agents', sid: s.id, upsert: [ag('mt-a1', 'For review: build composer option A'), ag('mt-a2', 'For review: build composer option B'), ag('mt-a3', 'For review: build composer option C')] });
+  __plumie.inject({ t: 'items', sid: s.id, agent: null, upsert: [step('mt-a1-t', 'Agent', 'A'), { id: 'mt-c1', k: 'claude', ts, text: 'Two more.' },
     step('mt-a2-t', 'Agent', 'B'), step('mt-a3-t', 'Agent', 'C'), { id: 'mt-c2', k: 'claude', ts, text: 'And a command.' }, step('mt-sh', 'Bash', 'Say hi', { input: 'sleep 9' })], total: s.total + 6 });
-  __synopia.inject({ t: 'session', id: s.id, outbox: [{ id: 'mt-q', text: 'Then say bye.', images: 0, queued: true }] }); })()`);
+  __plumie.inject({ t: 'session', id: s.id, outbox: [{ id: 'mt-q', text: 'Then say bye.', images: 0, queued: true }] }); })()`);
 await c.until(`!!document.querySelector('#log .ln.agent.one') && !!document.querySelector('#log .wgrid .ind') && !!document.querySelector('#log .ln.tool.running') && !!document.querySelector('#log .qpin .prompt > .g > .ind')`);
 await ev('document.fonts.ready');
 const CENTRES = `(() => { const out = [], cv = document.createElement('canvas').getContext('2d');
@@ -143,7 +143,7 @@ await centred('2x', NEED);
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
 // the still mark of a finished turn, on an idle session
 await ev(`document.querySelector('#groups .row[data-id^="11111111"]').click()`);
-await c.until(`__synopia.current()?.startsWith('11111111') && !!document.querySelector('#log .doneln .ind')`);
+await c.until(`__plumie.current()?.startsWith('11111111') && !!document.querySelector('#log .doneln .ind')`);
 await ev('document.fonts.ready');
 await centred('done line', [/doneln/]);
 await reduce(false);
@@ -154,7 +154,7 @@ const PHASE = `(() => { const a = document.getAnimations().find(a => a.effect?.t
 const phase = () => ev(PHASE);
 // read once the mark is on the timeline (a pending animation has no startTime yet), not after a guessed sleep
 await c.until(`(${PHASE})?.t != null`); const p1 = await phase();
-await ev('__synopia.render("side")'); await c.until(`(${PHASE})?.t != null`);
+await ev('__plumie.render("side")'); await c.until(`(${PHASE})?.t != null`);
 const p2 = await phase();
 check('a rebuilt mark keeps its phase (startTime pinned to 0)', !!p1 && !!p2 && p1.t === 0 && p2.t === 0, JSON.stringify([p1, p2]));
 c.print(); c.close();

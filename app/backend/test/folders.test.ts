@@ -20,7 +20,7 @@ function counted(io: FolderIo = realIo) {
   };
   return { io: c, calls };
 }
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-folders-'));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-folders-'));
 
 test('expand: ~ and ~/… under home, absolute paths as they are, nothing relative', () => {
   assert.equal(expand('~', HOME), HOME);

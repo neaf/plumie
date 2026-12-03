@@ -88,7 +88,7 @@ test('sdk: a session\'s process is started through spawnClaudeCodeProcess, detac
   const p = new SessionProcess({ cwd: '/w' }, { onMessage: () => {}, onExit: () => {}, canUseTool: noAsk }, q.fn);
   const spawnCli = q.calls[0].options.spawnClaudeCodeProcess;
   assert.equal(typeof spawnCli, 'function');
-  // the SDK calls no Options.stderr for a process it didn't spawn (docs/Agent SDK.md, "Synopia starts the CLI")
+  // the SDK calls no Options.stderr for a process it didn't spawn (docs/Agent SDK.md, "Plumie starts the CLI")
   const child = (spawnCli as NonNullable<typeof spawnCli>)({ command: '/bin/sh', args: ['-c', 'echo made-up line >&2; echo "pgid=$(ps -o pgid= -p $$ | tr -d " ")"; echo "pid=$$"'], cwd: '/tmp', env: { ...process.env }, signal: new AbortController().signal });
   let out = '';
   child.stdout.on('data', (d) => { out += String(d); });

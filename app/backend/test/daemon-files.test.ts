@@ -15,7 +15,7 @@ import type { DaemonInfo } from '../src/daemon-files.ts';
 import { procStart } from '../src/macos.ts';
 import { own } from './daemon-harness.ts';
 
-const tmp = () => mkdtempSync(join(tmpdir(), 'synopia-files-'));
+const tmp = () => mkdtempSync(join(tmpdir(), 'plumie-files-'));
 const MAIN = new URL('../src/main.ts', import.meta.url).pathname;
 const TAKER = new URL('./support/lock-taker.ts', import.meta.url).pathname;
 const NODE_FLAGS = ['--experimental-strip-types', '--disable-warning=ExperimentalWarning'];
@@ -172,7 +172,7 @@ test('a second backend on the same state folder exits 3, the first ends on SIGTE
 
   const second = spawnSync(process.execPath, [...NODE_FLAGS, MAIN, '--state-dir', dir], { input: '', encoding: 'utf8' });
   assert.equal(second.status, 3);
-  assert.match(second.stderr, new RegExp(`Another Synopia backend \\(pid ${first.pid}\\)`));
+  assert.match(second.stderr, new RegExp(`Another Plumie backend \\(pid ${first.pid}\\)`));
   assert.equal(second.stdout, '');
 
   first.stdin!.end(); // no longer its lifetime

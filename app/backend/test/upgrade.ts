@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const BASE = process.argv[2] ?? 'rearch-base';
 const APP = fileURLToPath(new URL('../../', import.meta.url));
 const REPO = join(APP, '..');
-const root = mkdtempSync(join(tmpdir(), 'synopia-upgrade-'));
+const root = mkdtempSync(join(tmpdir(), 'plumie-upgrade-'));
 const old = join(root, 'checkout'), stateDir = join(root, 'state'), claudeDir = join(root, 'claude');
 const SID = '9a9a9a9a-0000-4000-8000-000000000001';
 

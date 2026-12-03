@@ -10,12 +10,12 @@ const SEEN = `window.__synSeen = {}; (() => { const W = window.WebSocket;
   window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener('message', (e) => { try { const t = JSON.parse(e.data).t; __synSeen[t] = (__synSeen[t] || 0) + 1; } catch {} }); } }; })();`;
 // ready: the first hello applied, the sidebar rendered, the current view on screen with its first items (or a
 // shell's or monitor's first output), no
-// ui restore in flight (the page's half is __synopia.ready(), js/test-api.js), and the window visible and focused
-const READY = `typeof __synSeen === 'object' && __synSeen.hello >= 1 && typeof __synopia === 'object' && __synopia.ready()
-  && (!__synopia.current() || __synSeen.items >= 1 || __synSeen.output >= 1) && document.visibilityState === 'visible' && document.hasFocus()`;
+// ui restore in flight (the page's half is __plumie.ready(), js/test-api.js), and the window visible and focused
+const READY = `typeof __synSeen === 'object' && __synSeen.hello >= 1 && typeof __plumie === 'object' && __plumie.ready()
+  && (!__plumie.current() || __synSeen.items >= 1 || __synSeen.output >= 1) && document.visibilityState === 'visible' && document.hasFocus()`;
 
-export async function connect(port = +process.env.SYNOPIA_CHROME_PORT, limit = 180_000) {
-  if (!port) throw new Error('no SYNOPIA_CHROME_PORT: run the check with app/web/dev/cdp/run.sh <name>');
+export async function connect(port = +process.env.PLUMIE_CHROME_PORT, limit = 180_000) {
+  if (!port) throw new Error('no PLUMIE_CHROME_PORT: run the check with app/web/dev/cdp/run.sh <name>');
   // a whole check never hangs: run.sh's table shows the timeout (`limit`, 180 s unless a long run asks for more)
   setTimeout(() => { console.log(`FAIL the check timed out after ${limit / 1000} s`); process.exit(2); }, limit).unref();
   const targets = await (await fetch('http://127.0.0.1:' + port + '/json')).json();
@@ -44,9 +44,9 @@ export async function connect(port = +process.env.SYNOPIA_CHROME_PORT, limit = 1
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   await cdp('Page.bringToFront');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: SEEN });
-  // SYNOPIA_CDP_THEME=dark (or light): the system appearance the page sees, so any check runs in either theme;
+  // PLUMIE_CDP_THEME=dark (or light): the system appearance the page sees, so any check runs in either theme;
   // kept when a check sets its own media features (reduced motion)
-  const theme = process.env.SYNOPIA_CDP_THEME;
+  const theme = process.env.PLUMIE_CDP_THEME;
   if (theme) {
     const set = cdp;
     cdp = (method, params = {}) => method !== 'Emulation.setEmulatedMedia' || (params.features || []).some((f) => f.name === 'prefers-color-scheme') ? set(method, params)
@@ -92,7 +92,7 @@ export async function connect(port = +process.env.SYNOPIA_CHROME_PORT, limit = 1
     let ok, threw = '';
     try { ok = await until(`(${READY}) && (${extra})`, ms); } catch (e) { ok = false; threw = e.message + ' '; }
     if (!ok) check('the page is ready after load', false, threw + JSON.stringify(await ev(`({ seen: typeof __synSeen === 'object' ? __synSeen : null,
-      page: typeof __synopia === 'object' ? __synopia.readiness() : 'no __synopia', visible: document.visibilityState, focus: document.hasFocus() })`)));
+      page: typeof __plumie === 'object' ? __plumie.readiness() : 'no __plumie', visible: document.visibilityState, focus: document.hasFocus() })`)));
     else await prime();
     return ok;
   };

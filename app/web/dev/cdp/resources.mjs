@@ -19,7 +19,7 @@ const c = await connect();
 const { ev, cdp, check } = c;
 
 await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
-await c.load(url + '#44444444', `__synopia.current()?.startsWith('44444444')`);
+await c.load(url + '#44444444', `__plumie.current()?.startsWith('44444444')`);
 await sleep(500);
 
 // what each running animation in a mark moves: a box (an <svg> or an HTML element) or a shape inside an <svg>
@@ -28,7 +28,7 @@ const TARGETS = `document.getAnimations().filter(a => a.playState === 'running' 
 const loaded = await ev(TARGETS);
 check('the page as loaded has running marks', loaded.length > 0, String(loaded.length));
 check('every running mark on the page is animated as a box, not a shape inside an <svg>', loaded.every((a) => !a.inSvg), JSON.stringify(loaded.filter((a) => a.inSvg).slice(0, 4)));
-await ev(`document.body.insertAdjacentHTML('beforeend', '<div id="idle-marks" style="position:fixed;left:0;top:0;z-index:99;background:var(--canvas)">' + __synopia.marks().map(k => __synopia.mark(k, 12)).join('') + '</div>')`);
+await ev(`document.body.insertAdjacentHTML('beforeend', '<div id="idle-marks" style="position:fixed;left:0;top:0;z-index:99;background:var(--canvas)">' + __plumie.marks().map(k => __plumie.mark(k, 12)).join('') + '</div>')`);
 await sleep(200);
 const table = await ev(TARGETS);
 check('every mark in the table that moves is animated as a box', table.length > loaded.length && table.every((a) => !a.inSvg), JSON.stringify(table.filter((a) => a.inSvg).slice(0, 4)));
@@ -36,7 +36,7 @@ await ev(`document.getElementById('idle-marks').remove()`);
 
 // the ticker: an idle session, nothing sent for 3 s
 await ev(`document.querySelector('#groups .row[data-id^="11111111"]').click()`);
-await c.until(`__synopia.current()?.startsWith('11111111')`);
+await c.until(`__plumie.current()?.startsWith('11111111')`);
 await sleep(1200);
 const TICK = '[data-live],[data-age],[data-until]';
 await ev(`(() => { window.__idleTexts = new Map([...document.querySelectorAll('${TICK}')].map(e => [e, e.textContent])); window.__idleHit = new Set(); window.__idleOther = [];
@@ -51,7 +51,7 @@ check('the ticker leaves a span alone when its text reads the same', tick.same.l
 
 // the main thread's idle work, on the working session (running marks on screen)
 await ev(`document.querySelector('#groups .row[data-id^="44444444"]').click()`);
-await c.until(`__synopia.current()?.startsWith('44444444')`);
+await c.until(`__plumie.current()?.startsWith('44444444')`);
 await sleep(1000);
 await cdp('Performance.enable');
 const task = async () => (await cdp('Performance.getMetrics')).result.metrics.find((m) => m.name === 'TaskDuration').value;
@@ -64,19 +64,19 @@ check('idle with running marks: the main thread works under 50 ms a second', per
 const GiB = 1024 ** 3;
 const meta = `document.querySelector('#conv .c-head .c-meta')?.textContent || ''`;
 check('no memory in the header without a process', !/Memory/.test(await ev(meta)), await ev(meta));
-await ev(`__synopia.inject({ t: 'session', id: __synopia.current(), mem: ${Math.round(2.9 * GiB)} })`);
+await ev(`__plumie.inject({ t: 'session', id: __plumie.current(), mem: ${Math.round(2.9 * GiB)} })`);
 check('the session\'s memory in its header, quiet like the folder', await c.until(`/Memory 2\\.9 GB\\.$/.test(${meta}.trim())`, 3000), await ev(meta));
 check('in the header\'s grey', await ev(`getComputedStyle(document.querySelector('#conv .c-mem')).color === getComputedStyle(document.querySelector('#conv .c-meta')).color`));
-await ev(`__synopia.inject({ t: 'session', id: __synopia.current(), mem: ${640 * 1024 * 1024} })`);
+await ev(`__plumie.inject({ t: 'session', id: __plumie.current(), mem: ${640 * 1024 * 1024} })`);
 check('under 1 GB in MB', await c.until(`/Memory 640 MB\\.$/.test(${meta}.trim())`, 3000), await ev(meta));
 const line = `(() => { const e = document.getElementById('mem-low'); return e && !e.hidden ? e.textContent : null; })()`;
 check('no warning line while memory is fine', (await ev(line)) === null);
-await ev(`(() => { const s = __synopia.data().find(s => s.id.startsWith('11111111')); __synopia.inject({ t: 'memory', low: true, total: ${Math.round(9.4 * GiB)}, sid: s.id, bytes: ${Math.round(3.2 * GiB)} }); })()`);
-const title = await ev(`__synopia.data().find(s => s.id.startsWith('11111111')).title`);
+await ev(`(() => { const s = __plumie.data().find(s => s.id.startsWith('11111111')); __plumie.inject({ t: 'memory', low: true, total: ${Math.round(9.4 * GiB)}, sid: s.id, bytes: ${Math.round(3.2 * GiB)} }); })()`);
+const title = await ev(`__plumie.data().find(s => s.id.startsWith('11111111')).title`);
 check('under pressure: one line above the session list with the total and the largest session', await c.until(`${line} === ${JSON.stringify(`Memory is low: sessions use 9.4 GB. Largest: ${title}, 3.2 GB.`)}`, 3000), String(await ev(line)));
 check('the line sits between the sidebar\'s head and the session list', await ev(`document.getElementById('mem-low').nextElementSibling?.id === 'groups' && document.getElementById('mem-low').previousElementSibling?.classList.contains('side-head')`));
 check('it is still: nothing in it moves', await ev(`document.getElementById('mem-low').getAnimations({ subtree: true }).length === 0`));
 await shot(c, stateDir + '/resources-low.png', { x: 0, y: 0, width: 1280, height: 200 });
-await ev(`__synopia.inject({ t: 'memory', low: false, total: ${Math.round(4 * GiB)}, sid: null, bytes: null })`);
+await ev(`__plumie.inject({ t: 'memory', low: false, total: ${Math.round(4 * GiB)}, sid: null, bytes: null })`);
 check('the line goes when the pressure ends', await c.until(`${line} === null`, 3000));
 c.print(); c.close();

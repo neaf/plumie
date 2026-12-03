@@ -1,11 +1,11 @@
 {
-  "name": "synopia-backend",
+  "name": "plumie-backend",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/main.ts",
-    "test": "env -u SYNOPIA_SESSION node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts"
+    "test": "env -u PLUMIE_SESSION node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts"
   },
   "engines": {
     "node": ">=22.13"

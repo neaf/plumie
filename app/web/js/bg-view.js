@@ -2,7 +2,7 @@
    subagent does, in the same pane. The header says what it is and how it runs; the log is its command, then its
    output in a terminal (term.js, 2026-11-27: colours, cursor moves and progress bars drawn, its own scrollback;
    earlier output loads on asking, as earlier items do), growing while it runs, then how it ended. The backend
-   sends the output (`output` frames for Claude's shells and monitors, `term` frames for a run Synopia holds a
+   sends the output (`output` frames for Claude's shells and monitors, `term` frames for a run Plumie holds a
    pty for, publisher.ts); this module holds what the page has of it, per shell or monitor. Every run opens here
    (2026-11-26, runs.js): a `!` command of yours (state.js ownBg, R5.13), Claude's foreground Bash step
    (state.js stepBg) with its result, and the credential refresh (state.js credsBg). Yours and the refresh are
@@ -80,7 +80,7 @@ export function applyOutput(m) {
   return !!s && s.id === m.sid && view === m.bg;
 }
 
-/* A `term` frame: the raw stream of a run Synopia holds a pty for (terms.ts), for its terminal. Returns whether
+/* A `term` frame: the raw stream of a run Plumie holds a pty for (terms.ts), for its terminal. Returns whether
    its view is on screen and the log should be drawn again (its first frame, its end). */
 const termLive = new Map(); // run id -> its pty still runs
 export function applyTerm(m) {
@@ -119,12 +119,12 @@ export function bgHeaderHTML(s, b, modelLabel) {
   const back = `“${esc(s.title)}”`;
   const whose = owner ? `of the subagent <button class="link" data-agent="${esc(owner.id)}" title="Open its transcript">${esc(owner.description)}</button> in ${back}` : `in ${back}`;
   const f = b.creds ? credsOf(s.id) : null, n = f ? f.sids.length : 0;
-  const hears = b.own ? "Claude gets the command and its output when it ends." : b.creds ? `Synopia runs it for ${n === 1 ? "this session" : `the ${n} sessions`} in ${esc(b.creds)} when their sign-in expires.`
+  const hears = b.own ? "Claude gets the command and its output when it ends." : b.creds ? `Plumie runs it for ${n === 1 ? "this session" : `the ${n} sessions`} in ${esc(b.creds)} when their sign-in expires.`
     : b.detached ? `It outlived the Bash call that started it, so Claude isn't told when it ends. Process ${esc(b.pid)}${b.path ? `, output in ${esc(b.path)}` : ""}.`
     : b.step ? (st === "running" ? "Claude waits for it." : "Claude read its result.") : b.kind === "monitor" ? "Claude hears each event." : "Claude hears when it ends.";
   const title = b.own || b.creds ? b.command : b.description || b.command;
   return `${titleWithCrumb(s, title, b.creds ? "Refresh credentials" : title)}
-        <p class="c-now">${now}. ${kindWord(b)}, started ${b.creds ? "by Synopia " : ""}${hhmm(b.start)}.</p>
+        <p class="c-now">${now}. ${kindWord(b)}, started ${b.creds ? "by Plumie " : ""}${hhmm(b.start)}.</p>
         <p class="c-meta">${hears} ${b.kind === "monitor" ? "Monitor" : "Shell"} ${whose}</p>
       <div class="c-acts"><button class="btn quiet model-btn" id="model-label" title="Change the model (same as /model)">${esc(modelLabel)}</button></div>`;
 }
@@ -149,7 +149,7 @@ export function bgLogEntries(s, b, runView) {
 }
 
 /* The terminal's place in the log: an empty box term.js draws into, the same html each time so a redraw of the
-   log keeps it (transcript.js patchChildren). `data-pty`: a run Synopia holds a pty for, which takes keys. */
+   log keeps it (transcript.js patchChildren). `data-pty`: a run Plumie holds a pty for, which takes keys. */
 const termBox = b => `<div class="term-box${b.own || b.creds ? " pty" : ""}" data-term="${esc(b.toolUseId)}"></div>`;
 /* a run with a terminal that takes keys: yours or the refresh, while its pty runs */
 const ptyLive = b => !!b && !!(b.own || b.creds) && bgState(b) === "running" && termLive.get(b.toolUseId) !== false;
@@ -185,7 +185,7 @@ function stepLogEntries(s, b, runView) {
   return out;
 }
 
-/* the credential refresh: its lock in the gutter says Synopia started it, as `!` says you did; then its terminal */
+/* the credential refresh: its lock in the gutter says Plumie started it, as `!` says you did; then its terminal */
 function credsLogEntries(s, b, runView) {
   const run = runView({ input: b.command, out: null });
   return [["run", `<div class="ln tool bg-run running"><span class="g"${markAt(b.start)}>${ind("creds")}</span><div><span class="name">Refresh credentials</span>${run}</div></div>`],
@@ -195,11 +195,11 @@ function credsLogEntries(s, b, runView) {
 /* A detached process (state.js detachedBg, 2026-11-30): its command with the grey `$`, then the file its stdout goes
    to in a read-only terminal (the backend's tail of it, growing while it runs), or where its output goes instead,
    then the live line or "Ended" (its exit code is never known). */
-const NO_FILE = { null: "Its output goes to /dev/null: there is nothing to show.", pipe: "Its output goes to a pipe, which Synopia can't read.",
-  tty: "Its output goes to a terminal, which Synopia can't read.", none: "It has no output open.", other: "Its output doesn't go to a file Synopia can read." };
+const NO_FILE = { null: "Its output goes to /dev/null: there is nothing to show.", pipe: "Its output goes to a pipe, which Plumie can't read.",
+  tty: "Its output goes to a terminal, which Plumie can't read.", none: "It has no output open.", other: "Its output doesn't go to a file Plumie can read." };
 function detachedLogEntries(s, b, runView) {
   const st = bgState(b), running = st === "running", out = [];
-  const say = b.out === "file" ? "" : b.out ? NO_FILE[b.out] || NO_FILE.other : running ? "Looking for where its output goes…" : "Synopia didn't find where its output went.";
+  const say = b.out === "file" ? "" : b.out ? NO_FILE[b.out] || NO_FILE.other : running ? "Looking for where its output goes…" : "Plumie didn't find where its output went.";
   const note = say ? `<div class="res note"><span class="lcorner" aria-hidden="true"></span><span class="note">${esc(say)}</span></div>` : "";
   const run = runView({ input: b.command, out: null, stopped: false });
   out.push(["run", `<div class="ln tool bg-run ${running ? "running" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${lineHTML(`<span class="name">Detached</span>(`, esc(b.command.split("\n")[0]), ")")}</div>${PS}${run.replace(/<\/div>$/, `${note}</div>`)}</div>`]);

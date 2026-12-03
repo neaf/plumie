@@ -10,7 +10,7 @@ const [, , wt, stateDir, idleArg] = process.argv;
 const idleMs = Number(idleArg);
 const backend = path.join(wt, 'app/backend');
 const WebSocket = createRequire(path.join(backend, 'package.json'))('ws');
-const scratch = '/tmp/synopia-scratch/perf';
+const scratch = '/tmp/plumie-scratch/perf';
 fs.mkdirSync(scratch, { recursive: true });
 fs.rmSync(stateDir, { recursive: true, force: true });
 fs.mkdirSync(stateDir, { recursive: true });

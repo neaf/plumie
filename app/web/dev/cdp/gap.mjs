@@ -18,11 +18,11 @@ const ROW = (p) => `[...document.querySelectorAll('#groups .row')].find(r => r.d
 // the gap right after the group that holds session p (the next one is a group or Not in a group)
 const GAP_AFTER = (p) => `${ROW(p)}.closest('section').nextElementSibling`;
 const rect = (sel) => ev(`(() => { const e = ${sel}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top, h: r.height }; })()`);
-const title = (p) => ev(`__synopia.data().find(s => s.id.startsWith('${p}')).title`);
+const title = (p) => ev(`__plumie.data().find(s => s.id.startsWith('${p}')).title`);
 // the layout as the backend sent it, the open sessions by first digit, with the group names
-const L = () => ev(`(() => { const l = __synopia.layout(), open = new Set(__synopia.data().map(s => s.id)), shown = ids => ids.filter(id => open.has(id)).map(x => x[0]);
+const L = () => ev(`(() => { const l = __plumie.layout(), open = new Set(__plumie.data().map(s => s.id)), shown = ids => ids.filter(id => open.has(id)).map(x => x[0]);
   return JSON.stringify({ groups: l.groups.map(g => ({ name: g.name, ids: shown(g.ids) })).filter(g => g.ids.length), others: shown(l.others) }); })()`);
-const settle = async () => { await sleep(50); if (!(await until('__synopia.acting() === 0', 3000))) check('intent acked', false); };
+const settle = async () => { await sleep(50); if (!(await until('__plumie.acting() === 0', 3000))) check('intent acked', false); };
 const gaps = () => ev(`[...document.querySelectorAll('#groups .g-gap')].map(g => { const s = getComputedStyle(g); return { shown: s.display !== 'none', h: g.getBoundingClientRect().height,
   border: s.borderTopStyle + ' ' + s.borderTopWidth, text: g.textContent.trim() }; })`);
 const target = () => ev(`(t => t ? [...t.classList].find(x => x.startsWith('drop-')) : null)(document.querySelector('.drop-before,.drop-after,.drop-merge,.drop-into,.drop-gap'))`);

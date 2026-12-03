@@ -23,10 +23,10 @@ export type Settings = { writerModel: string; assessModel: string; model?: strin
 export type Conflict = { key: string; topic: string; ours: string; theirs: string; line: number; why: string; merged: string };
 export type Overlap = { ours: string; theirs: string; line: number; both: string };
 export type Assessed = { rules: string; file: string; at: number; conflicts: Conflict[]; overlaps: Overlap[]; effects: string[] };
-export type Choice = 'synopia' | 'mine' | 'merged';
+export type Choice = 'plumie' | 'mine' | 'merged';
 export type Decision = { choice: Choice; text?: string; ours: string; theirs: string; scope: string; at: number };
 export type HarnessState = { assessed: Record<string, Assessed>; decisions: Record<string, Decision> };
-export const CHOICES: readonly Choice[] = ['synopia', 'mine', 'merged'];
+export const CHOICES: readonly Choice[] = ['plumie', 'mine', 'merged'];
 
 // The subagents marked reviewed (R10.2), newest last: the oldest go past this many.
 export const REVIEWED_MAX = 1000;

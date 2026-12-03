@@ -21,7 +21,7 @@ function fakeControl(list: McpServerStatus[], signedIn: Set<string>) {
 }
 function setup(o: { list?: McpServerStatus[]; runner?: McpRunner; terminal?: boolean; own?: boolean } = {}) {
   const signedIn = new Set<string>();
-  const list = o.list ?? [http('figma', 'needs-auth'), { name: 'synopia', status: 'connected', scope: 'dynamic', source: 'sdk' } as McpServerStatus];
+  const list = o.list ?? [http('figma', 'needs-auth'), { name: 'plumie', status: 'connected', scope: 'dynamic', source: 'sdk' } as McpServerStatus];
   const { control, calls } = fakeControl(list, signedIn);
   const frames: Frame[] = [];
   const runs: { args: string[]; cwd: string; pty: boolean }[] = [];
@@ -53,7 +53,7 @@ test('mcp: list reads the status, through a probe when no process runs', async (
   const s = setup();
   await s.mcp.list(s.t);
   assert.equal(s.probes(), 1);
-  assert.deepEqual(s.last().servers.map((r) => [r.name, r.status]), [['figma', 'needs-auth'], ['synopia', 'connected']]);
+  assert.deepEqual(s.last().servers.map((r) => [r.name, r.status]), [['figma', 'needs-auth'], ['plumie', 'connected']]);
   assert.equal(s.last().reading, false);
   assert.equal(s.frames[0].reading, true); // the page shows it reads
   s.mcp.stop();

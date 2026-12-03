@@ -2,7 +2,7 @@
 // usage: node close.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node close.mjs <url> <state-dir> <claude-dir>
 // Checks: no Close button; the first x turns the message box into the prompt, with what will stop, or the
-// "Remove it from Synopia?" prompt for a session another process drives; another key, a click and a session
+// "Remove it from Plumie?" prompt for a session another process drives; another key, a click and a session
 // switch cancel it; Esc and x replace each other's prompt; x types in insert mode; the second x sends
 // `close {sid}` with no dialog, the row goes, and the Open list brings it back in its place in its group.
 import fs from 'node:fs';
@@ -13,11 +13,11 @@ const A = 'c1c1c1c1-0000-4000-8000-0000000000c1'; // driven, working: a turn, tw
 const C = 'c1c1c1c1-0000-4000-8000-0000000000c2'; // driven, idle
 const B = 'c1c1c1c1-0000-4000-8000-0000000000c3'; // not driven: a terminal's Claude Code holds it
 const ts = fresh;
-const { rec, you, said } = records('/tmp/synopia-close');
+const { rec, you, said } = records('/tmp/plumie-close');
 const result = (sid, uuid, s, id, toolUseResult, content) => rec(sid, { type: 'user', uuid, timestamp: ts(s), toolUseResult, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content }] } });
 
 if (process.argv[2] === 'make') {
-  const dir = path.join(process.argv[3], 'projects', '-tmp-synopia-close');
+  const dir = path.join(process.argv[3], 'projects', '-tmp-plumie-close');
   fs.mkdirSync(path.join(dir, A, 'subagents'), { recursive: true });
   fs.writeFileSync(path.join(dir, `${A}.jsonl`),
     you(A, 'a-u1', 0, 'Tidy the demo folder with two helpers.')
@@ -35,7 +35,7 @@ if (process.argv[2] === 'make') {
   fs.writeFileSync(path.join(dir, `${C}.jsonl`), you(C, 'c-u1', 0, 'Rename the demo notes.') + said(C, 'c-a1', 1, 'Renamed them.'));
   fs.writeFileSync(path.join(dir, `${B}.jsonl`), you(B, 'b-u1', 0, 'Read the demo notes.') + said(B, 'b-a1', 1, 'Read them.'));
   writeScript(process.argv[3], 'close.mjs: made up', { [A]: { start: true, steps: [running(60000)] }, [C]: { start: true, state: { status: 'idle', ago: 60000 } } });
-  terminal(process.argv[3], 90003, B, '/tmp/synopia-close'); // B: a terminal's Claude Code holds it
+  terminal(process.argv[3], 90003, B, '/tmp/plumie-close'); // B: a terminal's Claude Code holds it
   process.exit(0);
 }
 
@@ -47,7 +47,7 @@ const c = await connect();
 const { ev, check, key } = c;
 const dialogs = [];
 c.onEvent((m) => { if (m.method === 'Page.javascriptDialogOpening') { dialogs.push(m.params.type); c.cdp('Page.handleJavaScriptDialog', { accept: false }); } });
-await c.load(`${url}#${A.slice(0, 8)}`, `(s => s?.id === '${A}' && s.state.driven === true && s.agents.length === 2)(__synopia.cur()) && __synopia.data().filter(s => s.id === '${B}' || s.id === '${C}').length === 2`);
+await c.load(`${url}#${A.slice(0, 8)}`, `(s => s?.id === '${A}' && s.state.driven === true && s.agents.length === 2)(__plumie.cur()) && __plumie.data().filter(s => s.id === '${B}' || s.id === '${C}').length === 2`);
 const sent = await spySent(c);
 const K = keyTable(key);
 const asking = () => ev(`(() => { const p = document.querySelector('.composer.asking .int-ask'); return p && getComputedStyle(p).display !== 'none' ? p.textContent : null; })()`);
@@ -70,9 +70,9 @@ await ev(`(() => { const r = document.querySelector('#log .log-inner').getBoundi
 check('a click cancels it', (await asking()) === null && (await closes()).length === 0);
 
 await K.x(); await K.next();
-check('switching sessions cancels it', await c.until(`__synopia.current() !== '${A}'`) && (await asking()) === null && (await closes()).length === 0, await ev('__synopia.current()'));
+check('switching sessions cancels it', await c.until(`__plumie.current() !== '${A}'`) && (await asking()) === null && (await closes()).length === 0, await ev('__plumie.current()'));
 await K.prev();
-check('back on the working session', await c.until(`__synopia.current() === '${A}' && !!__synopia.mounted()`));
+check('back on the working session', await c.until(`__plumie.current() === '${A}' && !!__plumie.mounted()`));
 await K.x();
 check('the prompt there again, not carried over: one x asks', (await asking())?.startsWith(ASK), await asking());
 await K.esc();
@@ -80,7 +80,7 @@ check('Esc under it only cancels it (2026-11-27)', (await asking()) === null);
 await K.esc();
 check('a second Esc asks "Interrupt?"', /^Interrupt\?/.test(await asking() || ''));
 await K.x();
-check('x under "Interrupt?": the close prompt replaces it', (await asking())?.startsWith(ASK) && (await ev('__synopia.prompt()')) === 'close');
+check('x under "Interrupt?": the close prompt replaces it', (await asking())?.startsWith(ASK) && (await ev('__plumie.prompt()')) === 'close');
 await K.b();
 check('b with nothing to send to the background cancels it', (await asking()) === null && (await closes()).length === 0);
 
@@ -91,35 +91,35 @@ check('Esc back to normal', (await ev('document.body.dataset.mode')) === 'normal
 
 // an idle session: nothing to stop
 await ev(`document.querySelector('.row[data-id="${C}"]').click()`); await ev('document.activeElement.blur()');
-await c.until(`__synopia.current() === '${C}' && !!__synopia.mounted()`);
+await c.until(`__plumie.current() === '${C}' && !!__plumie.mounted()`);
 await K.x();
 check('an idle session: the prompt alone', (await asking()) === ASK, await asking());
 await K.j();
-// a session another process drives: only removed from Synopia
+// a session another process drives: only removed from Plumie
 await ev(`document.querySelector('.row[data-id="${B}"]').click()`); await ev('document.activeElement.blur()');
-check('the other session is not driven', await c.until(`__synopia.current() === '${B}' && !!__synopia.mounted() && __synopia.cur().state.driven === false`));
+check('the other session is not driven', await c.until(`__plumie.current() === '${B}' && !!__plumie.mounted() && __plumie.cur().state.driven === false`));
 await K.x();
-check('not driven: "Remove it from Synopia?"', (await asking()) === 'Remove it from Synopia? x again. Its other process keeps running.', await asking());
+check('not driven: "Remove it from Plumie?"', (await asking()) === 'Remove it from Plumie? x again. Its other process keeps running.', await asking());
 await K.j();
 check('cancelled, nothing sent', (await asking()) === null && (await closes()).length === 0);
 
 // the second x closes the working session, with no dialog
 await ev(`document.querySelector('.row[data-id="${A}"]').click()`); await ev('document.activeElement.blur()');
-await c.until(`__synopia.current() === '${A}' && !!__synopia.mounted()`);
+await c.until(`__plumie.current() === '${A}' && !!__plumie.mounted()`);
 await ev(`window.confirm = () => { window.__confirmed = true; return true; }`);
-const { title } = await ev('__synopia.cur()'); // the Open list names it so
+const { title } = await ev('__plumie.cur()'); // the Open list names it so
 await K.x(); await K.x();
 const s1 = await closes();
 check('second x: sends close {sid}', s1.length === 1 && s1[0].sid === A, JSON.stringify(s1));
 check('no confirm dialog', dialogs.length === 0 && (await ev('window.__confirmed === undefined')), JSON.stringify(dialogs));
-check('the row is gone from the sidebar and another session shows', await c.until(`!document.querySelector('.row[data-id="${A}"]') && !!__synopia.current() && __synopia.current() !== '${A}'`));
-check('the group keeps its place for it', JSON.stringify(await group()) === JSON.stringify([C, B]) && (await ev(`__synopia.layout().groups[0].ids.includes('${A}')`)));
+check('the row is gone from the sidebar and another session shows', await c.until(`!document.querySelector('.row[data-id="${A}"]') && !!__plumie.current() && __plumie.current() !== '${A}'`));
+check('the group keeps its place for it', JSON.stringify(await group()) === JSON.stringify([C, B]) && (await ev(`__plumie.layout().groups[0].ids.includes('${A}')`)));
 
 // back through the Open list, in its place in its group
 await ev(`document.getElementById('open').click()`);
 check('the Open list lists it', await c.until(`[...document.querySelectorAll('#ol-list .ol-it .n')].some(n => n.textContent === ${JSON.stringify(title)})`));
 await key('Enter', { code: 'Enter', vk: 13 });
-check('opening it shows it', await c.until(`__synopia.current() === '${A}' && !!__synopia.mounted()`));
+check('opening it shows it', await c.until(`__plumie.current() === '${A}' && !!__plumie.mounted()`));
 check('it is back between the same two sessions', JSON.stringify(await group()) === JSON.stringify([C, A, B]), JSON.stringify(await group()));
 await sleep(50);
 c.print(); c.close();

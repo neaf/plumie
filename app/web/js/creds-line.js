@@ -21,7 +21,7 @@ export function credsHTML(s) {
   const f = credsOf(s.id), st = s.state;
   if (f?.phase === "running" || st.status === "refreshing") {
     const waits = !!f?.waiting, r = f ? credsRun(f) : null;
-    return `<div class="status creds" data-state="${waits ? "red" : "green"}"><b>${waits ? `${ind("pause")} Needs you, sign-in expired` : `${ind("work")} Refreshing credentials…`}</b><span>Synopia runs the refresh command; Claude retries when it ends.</span>
+    return `<div class="status creds" data-state="${waits ? "red" : "green"}"><b>${waits ? `${ind("pause")} Needs you, sign-in expired` : `${ind("work")} Refreshing credentials…`}</b><span>Plumie runs the refresh command; Claude retries when it ends.</span>
       ${r ? credsRunHTML(r, `creds:${f.root}`) : ""}</div>`;
   }
   const why = f?.error || sentence(st.detail?.error);

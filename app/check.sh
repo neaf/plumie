@@ -9,19 +9,19 @@ page=0
 case "${1:-}" in --page) page=1 ;; "") ;; *) echo "usage: app/check.sh [--page]" >&2; exit 2 ;; esac
 app="$(cd "$(dirname "$0")" && pwd)"
 failed=0
-out="$(mktemp "${TMPDIR:-/tmp}/synopia-check.XXXXXX")"
-ledger="$(mktemp "${TMPDIR:-/tmp}/synopia-check-pids.XXXXXX")"
+out="$(mktemp "${TMPDIR:-/tmp}/plumie-check.XXXXXX")"
+ledger="$(mktemp "${TMPDIR:-/tmp}/plumie-check-pids.XXXXXX")"
 trap 'rm -f "$out" "$ledger"' EXIT
-# Run from inside a Synopia session, nothing here may carry its mark: the session would show the tests'
+# Run from inside a Plumie session, nothing here may carry its mark: the session would show the tests'
 # processes as its detached runs (docs/macOS.md "Processes by an environment variable"). Everything started
 # is tagged with this run instead, and the processes tests own are listed in the ledger, for the leak guard.
-unset SYNOPIA_SESSION
-export SYNOPIA_TEST_RUN=$$ SYNOPIA_TEST_LEDGER="$ledger"
+unset PLUMIE_SESSION
+export PLUMIE_TEST_RUN=$$ PLUMIE_TEST_LEDGER="$ledger"
 
 # Backend, then the leak guard (test/end): no process the suite started is still alive
 node --experimental-strip-types --disable-warning=ExperimentalWarning \
   --test --test-reporter=tap "$app"/backend/test/*.test.ts >"$out" 2>&1; suite=$?
-guard="$(mktemp "${TMPDIR:-/tmp}/synopia-check-guard.XXXXXX")"
+guard="$(mktemp "${TMPDIR:-/tmp}/plumie-check-guard.XXXXXX")"
 node --experimental-strip-types --disable-warning=ExperimentalWarning \
   --test --test-reporter=tap "$app"/backend/test/end/*.test.ts >"$guard" 2>&1; leaks=$?
 if [ $suite -eq 0 ] && [ $leaks -eq 0 ]; then
@@ -45,7 +45,7 @@ elif ! swiftc -typecheck "${swift[@]}" >"$out" 2>&1; then
   grep -E 'error:' "$out" | head -20
 else
   # DaemonFilesTest: DaemonFiles.swift on the goldens, as a plain binary (no window)
-  bin="$(mktemp -d "${TMPDIR:-/tmp}/synopia-shelltest.XXXXXX")"
+  bin="$(mktemp -d "${TMPDIR:-/tmp}/plumie-shelltest.XXXXXX")"
   if ! swiftc "$app"/shell/DaemonFiles.swift "$app"/shell/test/DaemonFilesTest.swift -o "$bin/t" >"$out" 2>&1; then
     failed=1
     echo "shell: fail (DaemonFilesTest build)"

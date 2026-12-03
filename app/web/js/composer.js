@@ -21,7 +21,7 @@ import { bgState } from "./runs.js";
 export const attachments = [];
 const newUuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 const conv = () => document.getElementById("conv");
-const KEPT = "Not connected to the Synopia backend. Your message is still in the box.";
+const KEPT = "Not connected to the Plumie backend. Your message is still in the box.";
 
 /* ---------- slash commands and /model, from the menu of the session's folder (the backend leaves out internal ones, sdk.ts) ---------- */
 const MENU = () => store.menu[cur()?.cwd ?? ""] || { models: [], commands: [] };
@@ -36,14 +36,14 @@ export const modelName = () => {
   return s?.effort ? `${name}, ${s.effort} effort` : name;
 };
 /* the commands by name, then the one matcher (fuzzy.js, R3.14): ties keep that order */
-/* Synopia's own commands (R5.15, R5.17): Synopia runs them, the message goes nowhere; a session's row of the same name gives way */
+/* Plumie's own commands (R5.15, R5.17): Plumie runs them, the message goes nowhere; a session's row of the same name gives way */
 const OWN = [
   { name: "mcp", description: "Sign in to MCP servers, reconnect, enable or disable them", hint: "" },
-  { name: "rules", description: "Where your rules and Synopia's disagree, and what you decided", hint: "" },
+  { name: "rules", description: "Where your rules and Plumie's disagree, and what you decided", hint: "" },
 ];
 const commandsOf = () => [...OWN, ...MENU().commands.filter(c => !OWN.some(o => o.name === c.name))];
 const commandsFor = q => rank(commandsOf().sort((a, b) => a.name.localeCompare(b.name)), q, c => c.name);
-/* A typed `/name` the session can't run (R5.16): not Synopia's, not in the session's command list (the menu; the
+/* A typed `/name` the session can't run (R5.16): not Plumie's, not in the session's command list (the menu; the
    backend leaves out only `__` names and server-side ones, sdk.ts toCommands). A path (`/Users/…`) is no command,
    and with no menu read yet nothing is refused. Returns the name refused, else null. */
 function terminalOnly(text) {
@@ -52,7 +52,7 @@ function terminalOnly(text) {
   if (!cmds.length || name.startsWith("__") || OWN.some(o => o.name === name) || cmds.some(c => c.name === name)) return null;
   return name;
 }
-/* A typed bare `/name` of a bundled harness skill (R5.14, FR-HAR-03): a Synopia session hides the bare copy, so
+/* A typed bare `/name` of a bundled harness skill (R5.14, FR-HAR-03): a Plumie session hides the bare copy, so
    the CLI would refuse it; it goes as the row the menu's alias names (`/handoff x` as `/harness:handoff x`). */
 function unaliased(text) {
   const m = /^(\s*)\/([^\s/]+)(?=\s|$)/.exec(text), to = m && MENU().aliases?.[m[2]];
@@ -213,16 +213,16 @@ const AGAIN = { interrupt: "Escape", stop: "x", background: "b", close: "x", now
 const canInterrupt = s => Boolean(s) && s.state.driven && !termPid(s) && (s.state.light === "green" || s.state.light === "red" && s.state.status === "waiting");
 /* the run whose shell view is shown and that x, x stops there (R9.6, 2026-11-27: x closes what you look at; in
    the main view the session): your `!` command, the refresh, a detached process (SIGTERM, then SIGKILL, 2026-11-30),
-   or Claude's background shell or monitor in a session Synopia drives. Esc in a terminal goes to the program, and Ctrl-C in insert mode interrupts it (bg-view.js).
+   or Claude's background shell or monitor in a session Plumie drives. Esc in a terminal goes to the program, and Ctrl-C in insert mode interrupts it (bg-view.js).
    Claude's foreground step is the turn: its view asks "Interrupt?" on Esc. A subagent's leftover shell or monitor
    (ended, no process, the CLI still lists it, 2026-12-01) stops too: the stop closes the CLI's bookkeeping */
 const stoppable = s => { const b = shownBg(); return b && !b.step && (bgState(b) === "running" || b.leftover) && (b.own || b.creds || b.detached || (s.state.driven && !termPid(s))) ? b : null; };
 /* the main conversation's steps that can go: a running foreground Bash or Agent (the backend's `fg`), in a
-   running turn of a session Synopia drives */
+   running turn of a session Plumie drives */
 const bgSteps = s => !s || !s.state.driven || termPid(s) || view || s.state.light !== "green" ? [] : s.items.filter(it => it.k === "tool" && it.fg && it.state === "running");
 /* the box's draft as a message: text or a tagged image, not a `!` command (that runs, it isn't sent) */
 const draftIn = ta => Boolean(ta) && !ta.dataset.bash && Boolean(ta.value.trim() || attachments.some(a => tagged(a, ta.value)));
-/* f, f: the main turn of a session Synopia drives runs, no card waits (it comes first), and messages are queued
+/* f, f: the main turn of a session Plumie drives runs, no card waits (it comes first), and messages are queued
    or a draft is in the box; the backend picks how the turn changes (session.ts nowRoute) */
 const canSendNow = s => Boolean(s) && s.state.driven && !termPid(s) && !view && s.state.light === "green" && !requestsOf(s).length
   && (queuedOf(s).length > 0 || draftIn(document.getElementById("msg")));
@@ -260,7 +260,7 @@ export function askNow() {
   log.classList.add("now-asking");
   return true;
 }
-/* the first x: with what will stop; a session another process drives is only removed from Synopia */
+/* the first x: with what will stop; a session another process drives is only removed from Plumie */
 export function askClose() {
   const s = cur(); if (!s) return false;
   const b = stoppable(s);
@@ -268,7 +268,7 @@ export function askClose() {
   if (view && shownBg()) return false; // an ended run's view: nothing to stop, and x doesn't close the session from here
   const other = !s.state.driven || Boolean(termPid(s)), stops = other ? "" : closeStops(s);
   return askInBox("close", other
-    ? `<b>Remove it from Synopia?</b> <kbd>x</kbd> again. Its other process keeps running.`
+    ? `<b>Remove it from Plumie?</b> <kbd>x</kbd> again. Its other process keeps running.`
     : `<b>Close this session?</b> <kbd>x</kbd> again. Any other key to keep it.${stops ? ` ${esc(stops)}` : ""}`);
 }
 /* the second key: interrupt (the foreground turn only), background (backgroundTasks() on the session's
@@ -363,7 +363,7 @@ function sendMsg(s, ta) {
   if (!ta.value.trim() && !going.length) return;
   if (ta.value.trim() === "/model" && !going.length) { openModelPicker(); return; } // typed in full: the picker, not a message
   const own = OWN.find(o => ta.value.trim() === `/${o.name}`);
-  if (own && !going.length) { runOwn(ta, own.name); return; } // Synopia's panel or card, not a message (R5.15, R5.17)
+  if (own && !going.length) { runOwn(ta, own.name); return; } // Plumie's panel or card, not a message (R5.15, R5.17)
   const sending = unaliased(ta.value); // before the R5.16 check: the alias names a row the session runs
   const only = terminalOnly(sending);
   if (only) { toast(`/${only} works only in a terminal`); return; } // the box keeps it (R5.16)
@@ -500,7 +500,7 @@ function runBang(s, ta) {
   const cmd = ta.value; if (!cmd.trim()) return;
   if (cur()?.bang?.running) { toast("A shell command is still running in this session. Wait for it, or stop it in its shell view."); return; }
   const done = ok => { if (!ok) giveBack(s.id, ["!" + cmd]); };
-  if (!act({ t: "bang", sid: s.id, command: cmd, uuid: newUuid() }, { done, refused: "Not connected to the Synopia backend. Your command is still in the box." })) return;
+  if (!act({ t: "bang", sid: s.id, command: cmd, uuid: newUuid() }, { done, refused: "Not connected to the Plumie backend. Your command is still in the box." })) return;
   ta.value = ""; ta.style.height = "auto"; setBash(ta, false);
   ui.flush();
 }

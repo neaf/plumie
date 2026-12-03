@@ -1,11 +1,11 @@
 // Folders for New session and "Continue in a folder" (R3.3, R3.11, R3.13, NFR-13): the only module that
 // reads your folders for the folder list, and the one place that writes one.
-// - knownFolders: where sessions ran, from Synopia's open list and listSessions(). No disk read.
+// - knownFolders: where sessions ran, from Plumie's open list and listSessions(). No disk read.
 // - complete: one readdir of the folder typed so far, on Tab. Never recursive, never ahead of you.
 // - check: is a named path gone? One stat each, only for paths the page names (rows on screen, the row
 //   chosen, the path typed). A path inside a folder macOS protects is checked only when chosen, since a
 //   stat there can bring a privacy prompt.
-// - create: mkdir -p of the one path typed on the create row. Synopia's only write to your folders.
+// - create: mkdir -p of the one path typed on the create row. Plumie's only write to your folders.
 // Paths come from the page as it shows them (`~/dev/x`, `/tmp/x`); `expand` turns them into absolute ones.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -49,8 +49,8 @@ export function isProtected(abs: string, home: string): boolean {
   return PROTECTED_HOME.some((d) => under(abs, path.join(home, d))) || PROTECTED_ROOTS.some((d) => under(abs, d));
 }
 
-// The folders Synopia knows, newest first, with how many sessions ran there and when it was last used.
-// From Synopia's open list (`openedAt`) and listSessions() (`lastModified`), a session counted once. Home is
+// The folders Plumie knows, newest first, with how many sessions ran there and when it was last used.
+// From Plumie's open list (`openedAt`) and listSessions() (`lastModified`), a session counted once. Home is
 // always in it, last when no session ran there. No folder is read: these are only paths.
 export function knownFolders(
   open: { id: string; cwd: string; openedAt: number }[],
@@ -136,7 +136,7 @@ export class Folders {
       try {
         await this.io.mkdir(abs); // mkdir -p: this path and the folders above it that are missing, nothing else
       } catch {
-        return { error: `Synopia couldn't create the folder ${p}.` };
+        return { error: `Plumie couldn't create the folder ${p}.` };
       }
     }
     return (await this.isDir(abs)) ? { abs } : { error: `There's no folder ${p}.` };

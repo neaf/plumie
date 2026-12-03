@@ -21,8 +21,8 @@ import path from 'node:path';
 import { records, keyTable, shot as shotTo } from './helpers.mjs';
 
 // X is the repo with the refresh script; W a folder inside it; Y and Z other folders; H the made-up home folder
-const X = '/tmp/synopia-creds-check/repo', Y = '/tmp/synopia-creds-check/other', Z = '/tmp/synopia-creds-check/third', W = `${X}/notes`;
-const H = '/tmp/synopia-creds-check/home', LOGIN = `${X}/bin/cloud-login`;
+const X = '/tmp/plumie-creds-check/repo', Y = '/tmp/plumie-creds-check/other', Z = '/tmp/plumie-creds-check/third', W = `${X}/notes`;
+const H = '/tmp/plumie-creds-check/home', LOGIN = `${X}/bin/cloud-login`;
 const A1 = 'cdcdcdcd-0000-4000-8000-0000000000a1', A2 = 'cdcdcdcd-0000-4000-8000-0000000000a2', A3 = 'cdcdcdcd-0000-4000-8000-0000000000a3';
 const B1 = 'cdcdcdcd-0000-4000-8000-0000000000b1', R1 = 'cdcdcdcd-0000-4000-8000-0000000000c1', F1 = 'cdcdcdcd-0000-4000-8000-0000000000d1';
 const EXPIRED = 'The security token included in the request is expired';
@@ -72,7 +72,7 @@ if (process.argv[2] === 'make') {
 
 const { connect, sleep } = await import('./cdp.mjs');
 const [url, stateDir] = process.argv.slice(2);
-const theme = process.env.SYNOPIA_CDP_THEME === 'dark' ? 'dark' : 'light';
+const theme = process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light';
 const c = await connect();
 const { ev, check, until, key } = c;
 const K = keyTable(key);
@@ -80,7 +80,7 @@ await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, de
 const shot = (name) => shotTo(c, path.join(stateDir, `creds-${name}-${theme}.png`));
 await c.load(url, `document.querySelectorAll('#groups .row').length >= 5`);
 const word = (sid) => ev(`document.querySelector('.row[data-id="${sid}"] .r-state')?.textContent.trim() ?? ''`);
-const pick = async (sid) => { await ev(`document.querySelector('.row[data-id="${sid}"]').click()`); return until(`__synopia.current() === '${sid}' && !!__synopia.mounted()`, 4000); };
+const pick = async (sid) => { await ev(`document.querySelector('.row[data-id="${sid}"]').click()`); return until(`__plumie.current() === '${sid}' && !!__plumie.mounted()`, 4000); };
 const dock = () => ev(`document.querySelector('.dock .status')?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`);
 const live = () => ev(`document.querySelector('.liveln')?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`);
 const field = (id) => ev(`document.getElementById('${id}')?.value ?? null`);
@@ -111,18 +111,18 @@ await shot('expired');
 const preview = () => ev(`(() => { const r = document.querySelector('.dock .status.creds .runrow'); return r ? { cmd: r.querySelector('.cmd')?.textContent, out: r.querySelector('.out')?.textContent || '', st: r.querySelector('.res.rst')?.textContent || '', waits: !!r.querySelector('.res.rst.waits'), link: r.dataset.bg || '' } : null; })()`);
 const typeRun = async (text) => {
   await ev(`document.querySelector('.dock .status.creds .runrow').click()`);
-  check('refresh: the preview opens its shell view, the lock in the gutter, its terminal, the mode line in the box\'s place', await until(`(__synopia.view() || '').startsWith('creds:') && !!document.querySelector('#log .bg-run > .g .lock') && __synopia.term()?.writable === true && /Press Enter when you are done/.test(__synopia.term().lines.join('\\n')) && !!document.querySelector('.dock [data-term-mode]')`, 4000), await ev(`document.getElementById('conv').textContent.slice(0, 300)`));
-  check('refresh: its header says Synopia started it', /Refresh credentials/.test(await ev(`document.querySelector('.c-head').textContent`)) && /started by Synopia/.test(await ev(`document.querySelector('.c-head').textContent`)), await ev(`document.querySelector('.c-head').textContent`));
+  check('refresh: the preview opens its shell view, the lock in the gutter, its terminal, the mode line in the box\'s place', await until(`(__plumie.view() || '').startsWith('creds:') && !!document.querySelector('#log .bg-run > .g .lock') && __plumie.term()?.writable === true && /Press Enter when you are done/.test(__plumie.term().lines.join('\\n')) && !!document.querySelector('.dock [data-term-mode]')`, 4000), await ev(`document.getElementById('conv').textContent.slice(0, 300)`));
+  check('refresh: its header says Plumie started it', /Refresh credentials/.test(await ev(`document.querySelector('.c-head').textContent`)) && /started by Plumie/.test(await ev(`document.querySelector('.c-head').textContent`)), await ev(`document.querySelector('.c-head').textContent`));
   await key('i', { code: 'KeyI', vk: 73 });
-  await until(`__synopia.term()?.focused === true`, 2000);
-  await ev('__synopia.spy()');
+  await until(`__plumie.term()?.focused === true`, 2000);
+  await ev('__plumie.spy()');
   await c.cdp('Input.insertText', { text });
   await K.enter();
-  check('refresh: what you type goes to its terminal as typed', await until(`__synopia.sent('termInput').map(m => m.data).join('') === ${JSON.stringify(text + '\r')}`, 3000), JSON.stringify(await ev(`__synopia.sent('termInput')`)));
+  check('refresh: what you type goes to its terminal as typed', await until(`__plumie.sent('termInput').map(m => m.data).join('') === ${JSON.stringify(text + '\r')}`, 3000), JSON.stringify(await ev(`__plumie.sent('termInput')`)));
 };
-check('expired: the turn in another folder whose credential retries ran out waits on the same refresh', await until(`/^Needs you, sign-in expired, /.test(document.querySelector('.row[data-id="${F1}"] .r-state')?.textContent.trim() ?? '') && __synopia.creds().length === 1 && ['${A1}', '${A2}', '${F1}'].every(id => __synopia.creds()[0].sids.includes(id))`, 8000), JSON.stringify([await word(F1), await ev('__synopia.creds()')]));
+check('expired: the turn in another folder whose credential retries ran out waits on the same refresh', await until(`/^Needs you, sign-in expired, /.test(document.querySelector('.row[data-id="${F1}"] .r-state')?.textContent.trim() ?? '') && __plumie.creds().length === 1 && ['${A1}', '${A2}', '${F1}'].every(id => __plumie.creds()[0].sids.includes(id))`, 8000), JSON.stringify([await word(F1), await ev('__plumie.creds()')]));
 await ev(`document.querySelector('[data-creds="save"]').click()`);
-check('refresh: it runs, one run for the machine, from its script\'s repo', await until(`__synopia.creds().length === 1 && __synopia.creds()[0].phase === 'running' && __synopia.creds()[0].root === ${JSON.stringify(X)}`, 6000), JSON.stringify(await ev('__synopia.creds()')));
+check('refresh: it runs, one run for the machine, from its script\'s repo', await until(`__plumie.creds().length === 1 && __plumie.creds()[0].phase === 'running' && __plumie.creds()[0].root === ${JSON.stringify(X)}`, 6000), JSON.stringify(await ev('__plumie.creds()')));
 check('refresh: the dock line keeps one line, with the run\'s preview under it: its command and the code its helper printed by a relative path', await until(`(() => { const r = document.querySelector('.dock .status.creds .runrow'); return !!r && r.querySelector('.cmd').textContent === ${JSON.stringify(LOGIN)} && /WXYZ-0001/.test(r.textContent); })()`, 6000), JSON.stringify(await dock()));
 check('refresh: no field and no Cancel in the dock any more', await ev(`!document.getElementById('creds-in') && !document.querySelector('[data-creds="cancel"]')`));
 check('refresh: it prints a prompt and waits: both rows need you again', await until(`['${A1}', '${A2}'].every(id => /^Needs you, sign-in expired, /.test(document.querySelector('.row[data-id="' + id + '"] .r-state')?.textContent.trim() ?? ''))`, 6000), JSON.stringify([await word(A1), await word(A2)]));
@@ -134,9 +134,9 @@ await pick(A2);
 check('refresh: the other session shows the same run', await until(`/Press Enter when you are done/.test(document.querySelector('.dock .status.creds .runrow')?.textContent ?? '')`, 4000), JSON.stringify(await dock()));
 await typeRun('ok');
 check('refresh: exit 0 clears both', await until(`['${A1}', '${A2}'].every(id => /^Retrying, attempt \\d+ of 10/.test(document.querySelector('.row[data-id="' + id + '"] .r-state')?.textContent.trim() ?? ''))`, 8000), JSON.stringify([await word(A1), await word(A2)]));
-check('refresh: its shell view goes with the run, and the dock line closed', await until(`__synopia.view() === null && !document.querySelector('.dock .status.creds')`, 4000), JSON.stringify([await ev('__synopia.view()'), await dock()]));
+check('refresh: its shell view goes with the run, and the dock line closed', await until(`__plumie.view() === null && !document.querySelector('.dock .status.creds')`, 4000), JSON.stringify([await ev('__plumie.view()'), await dock()]));
 
-// 4. the turn that shared the run and had failed on the credentials: Synopia resumes it, once, with its own quiet line
+// 4. the turn that shared the run and had failed on the credentials: Plumie resumes it, once, with its own quiet line
 const logText = () => ev(`document.getElementById('log')?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`);
 await pick(F1);
 check('resume: the failure is in the transcript', await until(`(document.getElementById('log')?.textContent ?? '').includes(${JSON.stringify(NO_CREDS)})`, 6000), JSON.stringify((await logText()).slice(-300)));
@@ -152,8 +152,8 @@ await pick(A3);
 await ev(`document.getElementById('msg').focus()`);
 await c.cdp('Input.insertText', { text: 'Rename it again.' });
 await K.enter();
-check('auto: it runs with no Save', await until(`__synopia.creds().some(f => f.phase === 'running' && f.sids.includes('${A3}'))`, 6000), JSON.stringify(await ev('__synopia.creds()')));
-check('auto: its output shows, run from the script\'s repo', await until(`/WXYZ-0001/.test(document.querySelector('.dock .status.creds .runrow')?.textContent ?? '') && __synopia.creds()[0]?.root === ${JSON.stringify(X)}`, 6000), JSON.stringify(await dock()));
+check('auto: it runs with no Save', await until(`__plumie.creds().some(f => f.phase === 'running' && f.sids.includes('${A3}'))`, 6000), JSON.stringify(await ev('__plumie.creds()')));
+check('auto: its output shows, run from the script\'s repo', await until(`/WXYZ-0001/.test(document.querySelector('.dock .status.creds .runrow')?.textContent ?? '') && __plumie.creds()[0]?.root === ${JSON.stringify(X)}`, 6000), JSON.stringify(await dock()));
 await typeRun('done');
 check('auto: exit 0 clears it', await until(`/^Retrying, attempt 1 of 10/.test(document.querySelector('.row[data-id="${A3}"] .r-state')?.textContent.trim() ?? '')`, 8000), JSON.stringify(await word(A3)));
 
@@ -164,9 +164,9 @@ await pick(B1);
 await ev(`document.getElementById('msg').focus()`);
 await c.cdp('Input.insertText', { text: 'Translate it again.' });
 await K.enter();
-check('fail: the machine\'s command runs by itself', await until(`__synopia.creds().some(f => f.phase === 'running' && f.sids.includes('${B1}')) && /Press Enter when you are done/.test(document.querySelector('.dock .status.creds .runrow')?.textContent ?? '')`, 6000), JSON.stringify(await ev('__synopia.creds()')));
+check('fail: the machine\'s command runs by itself', await until(`__plumie.creds().some(f => f.phase === 'running' && f.sids.includes('${B1}')) && /Press Enter when you are done/.test(document.querySelector('.dock .status.creds .runrow')?.textContent ?? '')`, 6000), JSON.stringify(await ev('__plumie.creds()')));
 await typeRun('no');
-await until(`__synopia.view() === null`, 4000);
+await until(`__plumie.view() === null`, 4000);
 check('fail: dock line', await until(`!!document.getElementById('creds-cmd')`, 4000), JSON.stringify(await dock()));
 const notConfirmed = 'The refresh command ended with exit code 1: Error: the code was not confirmed.';
 check('fail: the sentence and the machine\'s command, editable', (await dock()).includes(notConfirmed) && (await field('creds-cmd')) === LOGIN, JSON.stringify([await dock(), await field('creds-cmd')]));
@@ -174,7 +174,7 @@ await ev(`document.getElementById('creds-cmd').value = ''`);
 await typeInto('creds-cmd', 'bin/fail-login');
 await K.enter();
 const failed = `The refresh command ended with exit code 1: Error: the invented profile is not set up.`;
-check('fail: a relative command runs from the home folder; its sentence', await until(`(document.querySelector('.dock .status.creds')?.textContent ?? '').includes(${JSON.stringify(failed)}) && __synopia.creds()[0]?.root === ${JSON.stringify(H)}`, 8000), JSON.stringify([await dock(), await ev('__synopia.creds()')]));
+check('fail: a relative command runs from the home folder; its sentence', await until(`(document.querySelector('.dock .status.creds')?.textContent ?? '').includes(${JSON.stringify(failed)}) && __plumie.creds()[0]?.root === ${JSON.stringify(H)}`, 8000), JSON.stringify([await dock(), await ev('__plumie.creds()')]));
 check('fail: the saved command editable again', (await field('creds-cmd')) === 'bin/fail-login', JSON.stringify(await field('creds-cmd')));
 check('fail: needs you again', /^Needs you, sign-in expired, /.test(await word(B1)), JSON.stringify(await word(B1)));
 await shot('failed');

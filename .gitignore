@@ -17,7 +17,7 @@ build/
 # your agent-harness checkout for app/build.sh, one line holding its path
 app/.harness-live
 
-# Synopia app: dev state and local-only fixtures
+# Plumie app: dev state and local-only fixtures
 app/.dev-state/
 app/backend/test/fixtures/local/
 

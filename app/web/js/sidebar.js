@@ -150,7 +150,7 @@ export function closeStops(s) {
   if (!work.length) return "";
   return `${work.length > 1 ? `${work.slice(0, -1).join(", ")} and ${work.at(-1)}` : work[0]} will stop.`;
 }
-/* x, x: hides the session and ends its process (or, one another process drives, only removes it from Synopia) */
+/* x, x: hides the session and ends its process (or, one another process drives, only removes it from Plumie) */
 export function closeSession(s) {
   if (s) act({ t: "close", sid: s.id });
 }

@@ -1,7 +1,7 @@
 // The scripted check behind docs/Agent SDK.md "Resume and fork in another folder" (decision 8, 2026-11-25):
 // can a session continue with another cwd than it was made in? Opt-in, outside check.sh: one real haiku call.
 // usage: node app/backend/perf/fork-cwd.mjs <repo>. Prints shapes only; deletes its own session files after,
-// under ~/.claude/projects/-private-tmp-synopia-cwdcheck-a and -b, and reads nothing else there.
+// under ~/.claude/projects/-private-tmp-plumie-cwdcheck-a and -b, and reads nothing else there.
 import { createRequire } from 'node:module';
 import { mkdirSync, rmSync, realpathSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +11,7 @@ import path from 'node:path';
 const [, , wt] = process.argv;
 const req = createRequire(path.join(wt, 'app/backend/package.json'));
 const { query, getSessionMessages, listSessions } = await import(req.resolve('@anthropic-ai/claude-agent-sdk'));
-const A = '/tmp/synopia-cwdcheck-a', B = '/tmp/synopia-cwdcheck-b';
+const A = '/tmp/plumie-cwdcheck-a', B = '/tmp/plumie-cwdcheck-b';
 mkdirSync(A, { recursive: true }); mkdirSync(B, { recursive: true });
 const RA = realpathSync(A), RB = realpathSync(B);
 const projects = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');

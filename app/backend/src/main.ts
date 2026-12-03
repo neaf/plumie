@@ -1,4 +1,4 @@
-// The Synopia backend, a daemon the app starts detached (requirements R2.8): it owns every session's
+// The Plumie backend, a daemon the app starts detached (requirements R2.8): it owns every session's
 // process and all state, and outlives the app. This file wires the modules; daemon.ts owns the
 // lifecycle (lock, daemon.json, idle exit, updates, handover, shutdown order, crash exit). app/dev.sh
 // runs it with --no-parent: {"port":…,"token":…} as the first stdout line, no idle exit, no updates.
@@ -68,7 +68,7 @@ function parseFlags() {
   try {
     return parseArgs({ options: OPTIONS, strict: true }).values;
   } catch (e) {
-    process.stderr.write(`Synopia backend: ${(e as Error).message}\n`);
+    process.stderr.write(`Plumie backend: ${(e as Error).message}\n`);
     process.exit(EXIT.badArgs);
   }
 }
@@ -77,10 +77,10 @@ const dryRun = flags['dry-run'] || flags['dry-open'];
 const legacyFake = flags.fake && flags['sdk-script'] === undefined;
 
 const claudeDir = expand(flags['claude-dir'] ?? '~/.claude');
-const stateDir = expand(flags['state-dir'] ?? '~/Library/Application Support/Synopia');
+const stateDir = expand(flags['state-dir'] ?? '~/Library/Application Support/Plumie');
 const port = flags.port === undefined ? 0 : Number(flags.port);
 if (!Number.isInteger(port) || port < 0 || port > 65535) {
-  process.stderr.write(`Synopia backend: bad --port ${flags.port}\n`);
+  process.stderr.write(`Plumie backend: bad --port ${flags.port}\n`);
   process.exit(EXIT.badArgs);
 }
 // A test-only duration flag: a positive number of ms, else the default.
@@ -90,14 +90,14 @@ const ms = (name: 'idle-ms' | 'exit-idle-ms' | 'update-read-ms' | 'successor-ms'
 };
 if ((flags['sdk-script'] !== undefined || legacyFake) && flags['claude-dir'] === undefined) {
   // The script opens every session it finds and writes to their transcripts: keep it on a fixture tree.
-  process.stderr.write('Synopia backend: --sdk-script needs --claude-dir (a fixture tree)\n');
+  process.stderr.write('Plumie backend: --sdk-script needs --claude-dir (a fixture tree)\n');
   process.exit(EXIT.badArgs);
 }
 mkdirSync(stateDir, { recursive: true, mode: 0o700 });
 chmodSync(stateDir, 0o700); // daemon.json holds the token
 
 const log = openLog(
-  flags['state-dir'] !== undefined ? join(stateDir, 'backend.log') : join(homedir(), 'Library/Logs/Synopia/backend.log'),
+  flags['state-dir'] !== undefined ? join(stateDir, 'backend.log') : join(homedir(), 'Library/Logs/Plumie/backend.log'),
 );
 
 const daemon = await startDaemon({
@@ -156,7 +156,7 @@ const transcripts = new Transcripts({
   answerOf: (toolUseId) => store.state.answers[toolUseId],
   planOf: (toolUseId) => store.state.plans[toolUseId],
 });
-// The terminals of the runs Synopia holds a pty for (terms.ts): your `!` commands and the credential refresh.
+// The terminals of the runs Plumie holds a pty for (terms.ts): your `!` commands and the credential refresh.
 const terms = new Terms();
 const publisher = new Publisher({
   transcripts, clients: pages, home, terms,

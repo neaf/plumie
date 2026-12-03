@@ -47,7 +47,7 @@ const line = (o: object) => JSON.stringify(o) + '\n';
 const you = (i: number) => line({ type: 'user', uuid: `u${i}`, timestamp: `2026-11-20T10:00:${String(i % 60).padStart(2, '0')}.000Z`, message: { role: 'user', content: `prompt ${i}` } });
 
 function tempSession(id: string, body: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-publisher-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-publisher-'));
   fs.mkdirSync(path.join(dir, 'projects', '-tmp-x'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'projects', '-tmp-x', `${id}.jsonl`), body);
   return dir;
@@ -502,7 +502,7 @@ test('meta: the CLI ai-title is the name, shown when it is not the title and a t
   transcripts.open(id);
   assert.deepEqual([publisher.meta(id)?.title, publisher.meta(id)?.name], ['Count the lines', '']);
   written = { title: 'Counting fixture lines' };
-  assert.deepEqual([publisher.meta(id)?.title, publisher.meta(id)?.name], ['Counting fixture lines', ''], 'no tab: Synopia runs it or nothing does');
+  assert.deepEqual([publisher.meta(id)?.title, publisher.meta(id)?.name], ['Counting fixture lines', ''], 'no tab: Plumie runs it or nothing does');
   publisher.setStatus(id, 'idle', 5, { terminal: 4242 });
   assert.deepEqual([publisher.meta(id)?.title, publisher.meta(id)?.name], ['Counting fixture lines', 'Count the lines']);
   publisher.setStatus(id, 'idle', 6);
@@ -510,7 +510,7 @@ test('meta: the CLI ai-title is the name, shown when it is not the title and a t
 });
 
 test('work: a question or plan another process asks is a work line until answered (R6.8)', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-ext-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-ext-'));
   fs.cpSync(path.join(import.meta.dirname, 'fixtures', 'claude-ext'), dir, { recursive: true });
   const Q = 'e1e1e1e1-0000-4000-8000-00000000000a', P = 'e2e2e2e2-0000-4000-8000-00000000000b';
   const asks: string[] = [];
@@ -813,7 +813,7 @@ test('restore and toast: to the page that acted while it is connected, else to e
 test('outbox: session.ts owns it; a queued message lands by its record once, an interrupt gives the rest back to the page that sent it (R5.5)', async () => {
   const REAL = '11111111-2222-4333-8444-555555555555';
   const U1 = '11111111-0000-4000-8000-000000000001', U2 = '11111111-0000-4000-8000-000000000002';
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-publisher-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-publisher-'));
   const claudeDir = path.join(root, 'claude'), cwd = path.join(root, 'scratch');
   fs.mkdirSync(path.join(claudeDir, 'projects', '-tmp-x'), { recursive: true });
   fs.mkdirSync(cwd, { recursive: true });
@@ -863,7 +863,7 @@ test('outbox: session.ts owns it; a queued message lands by its record once, an 
 
 test("a shell's and a monitor's view (R7.2): its output as one reset, then what it adds, earlier output, nothing of the main conversation", async () => {
   const id = 'aaaaaaaa-0000-4000-8000-00000000b0b0';
-  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-shell-')), 'bsh1.output');
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-shell-')), 'bsh1.output');
   fs.writeFileSync(out, 'Serving demo\n');
   const ts = (s: number) => `2026-11-20T10:00:${String(s).padStart(2, '0')}.000Z`;
   const dir = tempSession(id, you(1)

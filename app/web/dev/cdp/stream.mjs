@@ -7,7 +7,7 @@
 // line reads "Thinking waiting for the model", then "Thinking writing the reply" (R5.5, 2026-11-27); the streamed
 // tables show as tables while they stream, and the landed reply holds its three tables. Then a reload of the long
 // session read from its oldest item: it comes back there. Made-up data only.
-// The page never hangs: with SYNOPIA_PERF=1 (run.sh perf, one suite at a time, never under --page) a Chrome trace of
+// The page never hangs: with PLUMIE_PERF=1 (run.sh perf, one suite at a time, never under --page) a Chrome trace of
 // the main thread, CPU throttling off, bounds its longest task and its summed work while it streams and at the
 // reload (docs/Page checks.md, "Performance budgets").
 import fs from 'node:fs';
@@ -16,8 +16,8 @@ import { records, writeScript } from './helpers.mjs';
 
 const S = 'a7a7a7a7-0000-4000-8000-0000000000a1'; // driven, idle: a message starts the streamed turn
 const T = 'a7a7a7a7-0000-4000-8000-0000000000b2'; // another session to switch to
-const dirOf = (claude) => path.join(claude, 'projects', '-tmp-synopia-stream');
-const { you, said } = records('/tmp/synopia-stream');
+const dirOf = (claude) => path.join(claude, 'projects', '-tmp-plumie-stream');
+const { you, said } = records('/tmp/plumie-stream');
 const HISTORY = 80; // earlier turns, a table in every fifth reply
 
 const row = (cs) => `| ${cs.join(' | ')} |`;
@@ -39,7 +39,7 @@ if (process.argv[2] === 'make') {
   const dir = dirOf(process.argv[3]);
   fs.mkdirSync(dir, { recursive: true });
   const ts = (s) => new Date(Date.now() - 3_600_000 + s * 1000).toISOString();
-  const r = records('/tmp/synopia-stream', ts);
+  const r = records('/tmp/plumie-stream', ts);
   let log = '';
   for (let i = 0; i < HISTORY; i++) log += r.you(S, `s-u${i}`, i * 10, `Demo question ${i}?`) + r.said(S, `s-a${i}`, i * 10 + 5, i % 5 ? prose(i) : `Numbers ${i}:\n\n${wide(4)}`);
   fs.writeFileSync(path.join(dir, `${S}.jsonl`), log);
@@ -65,7 +65,7 @@ const { connect, sleep } = await import('./cdp.mjs');
 const [url] = process.argv.slice(2);
 const c = await connect();
 const { ev, check, cdp } = c;
-const PERF = process.env.SYNOPIA_PERF === '1';
+const PERF = process.env.PLUMIE_PERF === '1';
 // the perf mode's budgets: no task over 200 ms (a hang the user feels), and the summed work with margin over what it
 // measured alone at a load average of 16 (stream 11.4 s in a 13 s trace, reload 0.46 s; docs/Page checks.md,
 // "Performance budgets")
@@ -80,7 +80,7 @@ const rowOf = (id) => `[...document.querySelectorAll('#groups .row')].find(r => 
 const click = (sel) => ev(`(${sel}).click()`);
 
 await size(1280, 820);
-const ready = `__synopia.current() === '${S}' && !!__synopia.mounted() && __synopia.cur().state.driven === true && __synopia.cur().items.length > 0`;
+const ready = `__plumie.current() === '${S}' && !!__plumie.mounted() && __plumie.cur().state.driven === true && __plumie.cur().items.length > 0`;
 await c.load(`${url}#${S.slice(0, 8)}`, ready);
 await ev('document.fonts.ready.then(() => true)');
 
@@ -89,7 +89,7 @@ await ev(`(() => { const ta = document.getElementById('msg'); ta.focus(); ta.val
 // the live line names the model's phase after "Thinking" (R5.5, 2026-11-27): no word back yet, then the reply
 const liveIs = (text) => c.until(`document.querySelector('#log .liveln')?.textContent.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(text)}`, 5000);
 check('before the first block, the live line says it waits for the model', await liveIs('Thinking waiting for the model'), await ev(`document.querySelector('#log .liveln')?.textContent`));
-check('the reply streams', await c.until(`!!__synopia.cur().stream`, 5000));
+check('the reply streams', await c.until(`!!__plumie.cur().stream`, 5000));
 check('while it streams, the live line says it writes the reply', await liveIs('Thinking writing the reply'), await ev(`document.querySelector('#log .liveln')?.textContent`));
 const tablesWhile = async () => ev(`document.querySelectorAll('#log [data-key="stream"] .tw table').length`);
 let most = 0;
@@ -98,10 +98,10 @@ for (const [w, h] of [[900, 820], [1280, 600], [1500, 900], [1280, 820]]) { awai
 await ev(`document.getElementById('log').scrollTop = 0`); await sleep(400);
 await ev(`(() => { const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; })()`); await sleep(300);
 most = Math.max(most, await tablesWhile());
-await click(rowOf(T)); await c.until(`__synopia.current() === '${T}' && !!__synopia.mounted()`); await sleep(500);
-await click(rowOf(S)); await c.until(`__synopia.current() === '${S}' && !!__synopia.mounted()`);
-while (await ev(`!!__synopia.cur().stream`)) { most = Math.max(most, await tablesWhile()); await sleep(250); }
-const landed = await c.until(`__synopia.cur().state.status !== 'busy' && __synopia.cur().items.some(i => i.k === 'claude' && i.text.startsWith('Here is what the demo run found.'))`, 20000);
+await click(rowOf(T)); await c.until(`__plumie.current() === '${T}' && !!__plumie.mounted()`); await sleep(500);
+await click(rowOf(S)); await c.until(`__plumie.current() === '${S}' && !!__plumie.mounted()`);
+while (await ev(`!!__plumie.cur().stream`)) { most = Math.max(most, await tablesWhile()); await sleep(250); }
+const landed = await c.until(`__plumie.cur().state.status !== 'busy' && __plumie.cur().items.some(i => i.k === 'claude' && i.text.startsWith('Here is what the demo run found.'))`, 20000);
 await sleep(300);
 const during = streaming && await streaming();
 check('the reply lands', landed);
@@ -111,13 +111,13 @@ if (during) perf('stream', during);
 
 // a reload of the long session, read from its oldest item: the restore loads the earlier items to find it
 await ev(`document.querySelector('#log [data-earlier]')?.click()`);
-await c.until(`__synopia.cur().items.length === __synopia.cur().total`);
+await c.until(`__plumie.cur().items.length === __plumie.cur().total`);
 await ev(`document.getElementById('log').scrollTop = 0`); await sleep(300);
 await ev(`dispatchEvent(new Event('pagehide'))`); // the UI state is stored (ui-state.js)
 await cdp('Page.navigate', { url: 'about:blank' });
 const reloading = PERF ? await c.trace() : null;
 await c.load(`${url}#${S.slice(0, 8)}`, ready);
-check('the reload restores the oldest item', await c.until(`!__synopia.restoring() && document.getElementById('log').scrollTop < 400`), JSON.stringify(await ev('__synopia.anchor()')));
+check('the reload restores the oldest item', await c.until(`!__plumie.restoring() && document.getElementById('log').scrollTop < 400`), JSON.stringify(await ev('__plumie.anchor()')));
 await ev(`(() => { const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; })()`);
 await sleep(500);
 if (reloading) perf('reload', await reloading());

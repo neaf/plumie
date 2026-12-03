@@ -16,8 +16,8 @@ export const TOKEN = params.get("token") || "";
 /* the test hooks: open this subagent, expand the last diff (once each, main.js runHooks) */
 export const hooks = { agent: params.get("agent"), open: params.get("open") };
 
-const NOT_CONNECTED = "Not connected to the Synopia backend, so that wasn't done. Try again once it's back.";
-const LOST = "The connection to the Synopia backend dropped before it confirmed that. Check that it happened.";
+const NOT_CONNECTED = "Not connected to the Plumie backend, so that wasn't done. Try again once it's back.";
+const LOST = "The connection to the Plumie backend dropped before it confirmed that. Check that it happened.";
 
 let ws = null, retryMs = 500, handlers = null, up = false, nextId = 0;
 let updating = false; // a daemon of another version answered: wait for one of this version, then reload
@@ -69,26 +69,26 @@ function receive(m) {
   }
   if (updating) return; // nothing from a daemon of another version reaches the page
   const bad = problem(SERVER, m);
-  if (bad) { console.warn(`Synopia: a frame from the backend was dropped (${bad})`); return; }
+  if (bad) { console.warn(`Plumie: a frame from the backend was dropped (${bad})`); return; }
   if (m.t === "ack") { acked(m); return; }
   handlers.message(m);
 }
 function acked(m) {
   if (!waiting.has(m.id)) return;
   const done = waiting.get(m.id); waiting.delete(m.id);
-  if (!m.ok) handlers.toast(m.error || "Synopia didn't do that.");
+  if (!m.ok) handlers.toast(m.error || "Plumie didn't do that.");
   done?.(m.ok, m.error || "");
 }
 /* A daemon of another version. Newer: reload once for it (sessionStorage), as its page files may be newer.
    Older, none, or already reloaded for it: "Updating…", close, and retry until this version answers. */
 function otherVersion(v) {
-  const key = "synopia.reloadedFor";
+  const key = "plumie.reloadedFor";
   if (typeof v === "number" && v > VERSION && sessionStorage.getItem(key) !== String(v)) {
     sessionStorage.setItem(key, String(v));
     location.reload();
     return;
   }
-  if (!updating) console.warn(`Synopia: the backend speaks protocol ${v ?? "(none)"}, this page ${VERSION}; waiting for the update`);
+  if (!updating) console.warn(`Plumie: the backend speaks protocol ${v ?? "(none)"}, this page ${VERSION}; waiting for the update`);
   updating = true; up = false;
   const conn = document.getElementById("conn");
   conn.textContent = "Updating…"; conn.hidden = false;

@@ -36,7 +36,7 @@ export function planOpen(req: OpenRequest): OpenPlan {
     } catch {
       return { ok: false, error: 'That link is not a valid address.' };
     }
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, error: 'Only http and https links open from Synopia.' };
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, error: 'Only http and https links open from Plumie.' };
     return { ok: true, how: 'url', args: [u.href] };
   }
   if (typeof req.path !== 'string' || !req.path) return { ok: false, error: 'Nothing to open.' };

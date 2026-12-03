@@ -190,7 +190,7 @@ export class Sessions {
     return { ok: true, sid: this.newSession(r.abs) };
   }
 
-  // The folder list (R3.3): every folder a known session ran in, Synopia's and listSessions()'s, newest
+  // The folder list (R3.3): every folder a known session ran in, Plumie's and listSessions()'s, newest
   // first. No folder is read for it (R3.13).
   async listFolders(): Promise<Known[]> {
     const listed = await (this.opts.sdk ?? realSdk).listSessions();
@@ -209,7 +209,7 @@ export class Sessions {
       // Only an id that is open itself: after a /clear the old id is an alias of the new one, but
       // its conversation is a past session of its own (R3.2).
       if (!s.cwd || this.live.has(s.sessionId)) continue;
-      // A session Synopia closed keeps the title Claude wrote for it (section 10's order), so the
+      // A session Plumie closed keeps the title Claude wrote for it (section 10's order), so the
       // Open list names it as the sidebar did.
       const written = this.store.state.written[s.sessionId]?.title;
       const title = (!s.customTitle?.trim() && written?.trim()) || titleOf(s);
@@ -324,7 +324,7 @@ export class Sessions {
     this.live.get(sid)?.landed(messageId, types);
   }
 
-  // ---------- Synopia's tools for agents (agent-tools.ts) ----------
+  // ---------- Plumie's tools for agents (agent-tools.ts) ----------
 
   // What the tools reach: the calling session, a new session with its first message, its place
   // under the caller (layout.ts), the pages, and the new session's id once its init gives it.

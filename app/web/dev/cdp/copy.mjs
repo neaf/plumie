@@ -15,8 +15,8 @@ const TEXT = `Remove the worktree with:\n\n\`\`\`\n${CMD}\n\`\`\`\n\nThen check 
 const c = await connect();
 const { ev, check, until } = c;
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1300, height: 900, deviceScaleFactor: 2, mobile: false });
-await c.load(url + '#11111111', `__synopia.current()?.startsWith('11111111')`);
-await ev(`(() => { const s = __synopia.cur(); __synopia.inject({ t: 'items', sid: s.id, agent: null, total: s.total + 2, upsert: [
+await c.load(url + '#11111111', `__plumie.current()?.startsWith('11111111')`);
+await ev(`(() => { const s = __plumie.cur(); __plumie.inject({ t: 'items', sid: s.id, agent: null, total: s.total + 2, upsert: [
   { id: 'cp-you', k: 'you', ts: new Date().toISOString(), text: 'What do I run?\\n\\n\`\`\`\\nwt list\\n\`\`\`' },
   { id: 'cp-1', k: 'claude', ts: new Date().toISOString(), text: ${JSON.stringify(TEXT)} }] }); })()`);
 check('the reply renders two code blocks, each with a copy button', await until(`document.querySelectorAll('[data-key="cp-1"] .md pre > button.copy[title="Copy"]').length === 2`));

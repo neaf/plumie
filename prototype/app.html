@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Synopia</title>
+<title>Plumie</title>
 <link rel="icon" type="image/svg+xml" href="../app/web/icon/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="../app/web/icon/favicon-32.png">
 <link rel="apple-touch-icon" href="../app/web/icon/icon-256.png">
@@ -954,7 +954,7 @@
 <body>
 <div class="app">
   <aside class="side" aria-label="Open sessions">
-    <div class="side-head"><h1>Synopia</h1></div>
+    <div class="side-head"><h1>Plumie</h1></div>
     <div class="side-scroll" id="groups"></div>
     <div class="side-foot"><span id="exported"></span><button class="btn" id="new">New session</button></div>
   </aside>
@@ -1162,7 +1162,7 @@ function rowHTML(s) {
   </button>`;
 }
 /* ---------- layout: groups and order are yours; Claude only suggests the first version ---------- */
-const LAYOUT_KEY = "synopia.layout.v1";
+const LAYOUT_KEY = "plumie.layout.v1";
 let layout = null;
 function loadLayout() {
   try { layout = JSON.parse(localStorage.getItem(LAYOUT_KEY)); } catch (e) { layout = null; }
@@ -1478,7 +1478,7 @@ function filesHTML(patches) {
 
 
 /* which mark each thing shows */
-const REVIEWED_KEY = "synopia.reviewed.v1";
+const REVIEWED_KEY = "plumie.reviewed.v1";
 const reviewed = new Set(JSON.parse(localStorage.getItem(REVIEWED_KEY) || "[]"));
 const isReview = a => /^for review:/i.test(a.description || "");
 const toReview = s => agentsOf(s).filter(a => isReview(a) && a.finished && !reviewed.has(a.id));
@@ -1665,7 +1665,7 @@ function statusLine(s) {
 }
 function renderConv() {
   const s = data.find(x => x.id === current); const conv = document.getElementById("conv");
-  if (!s) { conv.innerHTML = `<div class="missing"><p>No transcripts loaded. Run <code>app/web/dev/compare.sh</code>, then open <code>/tmp/synopia-compare/proto/prototype/app.html</code>: that copy has the invented test fixtures as data.</p></div>`; return; }
+  if (!s) { conv.innerHTML = `<div class="missing"><p>No transcripts loaded. Run <code>app/web/dev/compare.sh</code>, then open <code>/tmp/plumie-compare/proto/prototype/app.html</code>: that copy has the invented test fixtures as data.</p></div>`; return; }
   const A = view && agentById(s, view), B = view && !A ? bgById(s, view) : null;
   if (view && !A && !B) view = null;
   const hidden = A ? A.total - A.items.length : B ? 0 : s.total - s.items.length;
@@ -1950,7 +1950,7 @@ document.addEventListener("keydown", e => {
 
 function toast(t) { const el = document.getElementById("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 3600); }
 document.getElementById("new").onclick = () => toast("New session: same dialog as before, defaulting to a new worktree.");
-/* Cmd+Shift+[ and ] move to the previous / next session, like tabs in iTerm (works once Synopia runs in its own app window) */
+/* Cmd+Shift+[ and ] move to the previous / next session, like tabs in iTerm (works once Plumie runs in its own app window) */
 document.addEventListener("keydown", e => {
   if (!(e.metaKey && e.shiftKey && (e.code === "BracketLeft" || e.code === "BracketRight"))) return;
   e.preventDefault();

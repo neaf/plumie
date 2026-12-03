@@ -3,7 +3,7 @@
 //        node background.mjs <url> <state-dir> <claude-dir>
 // Checks: the first b marks the steps that can go (a foreground Bash, a foreground Agent; not a background
 // one) and turns the message box into the prompt; another key, a click or the turn ending cancels it; the
-// second b sends `background {sid}`; Esc and b replace each other's prompt; nothing in a session Synopia
+// second b sends `background {sid}`; Esc and b replace each other's prompt; nothing in a session Plumie
 // doesn't drive; b types in insert mode; a step the live line names is marked there only, not on its step
 // line, also after a redraw and when the live line re-renders; the live line names a subagent by its kind tag and
 // name, a Bash as Bash(…), never a background subagent while the turn runs; once the main turn is over there is no
@@ -13,13 +13,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { records, fresh, keyTable, spySent, writeScript, running, shot, elsewhere } from './helpers.mjs';
 
-const A = 'b0b0b0b0-0000-4000-8000-0000000000b1'; // driven: Synopia's process runs its turn
+const A = 'b0b0b0b0-0000-4000-8000-0000000000b1'; // driven: Plumie's process runs its turn
 const B = 'b0b0b0b0-0000-4000-8000-0000000000b2'; // not driven: its turn runs in another process (the transcript)
 const ts = fresh; // fresh: the turn reads running
-const { rec, you, tool } = records('/tmp/synopia-background');
+const { rec, you, tool } = records('/tmp/plumie-background');
 
 if (process.argv[2] === 'make') {
-  const dir = path.join(process.argv[3], 'projects', '-tmp-synopia-background');
+  const dir = path.join(process.argv[3], 'projects', '-tmp-plumie-background');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${A}.jsonl`),
     you(A, 'a-u1', 0, 'Wait for the build, then look around the demo folder.')
@@ -31,7 +31,7 @@ if (process.argv[2] === 'make') {
   fs.writeFileSync(path.join(dir, `${B}.jsonl`),
     you(B, 'b-u1', 0, 'Run the slow tests.')
     + tool(B, 'b-a1', 1, 'toolu_bother', 'Bash', { command: 'sleep 60', description: 'Run the slow tests' }));
-  elsewhere(process.argv[3], 7101, B, '/tmp/synopia-background'); // the other process that runs it
+  elsewhere(process.argv[3], 7101, B, '/tmp/plumie-background'); // the other process that runs it
   const task = (tool_use_id, task_id) => ({ message: { type: 'system', subtype: 'task_started', tool_use_id, task_id, description: 'made-up' } });
   // the CLI registers a foreground step as a task about 2 s in: only then can it go
   writeScript(process.argv[3], 'background.mjs: made up', { [A]: { start: true, steps: [running(60000), task('toolu_bsleep', 'bsl1'), task('toolu_bfg', 'abfg1')] } });
@@ -42,7 +42,7 @@ const { connect, sleep } = await import('./cdp.mjs');
 const [url, stateDir] = process.argv.slice(2);
 const c = await connect();
 const { ev, check, key } = c;
-await c.load(`${url}#${A.slice(0, 8)}`, `__synopia.current() === '${A}' && __synopia.cur().items.some(i => i.id === 'toolu_bfg') && __synopia.cur().state.driven === true`);
+await c.load(`${url}#${A.slice(0, 8)}`, `__plumie.current() === '${A}' && __plumie.cur().items.some(i => i.id === 'toolu_bfg') && __plumie.cur().state.driven === true`);
 const sentOf = await spySent(c);
 const K = keyTable(key); // b, l (x has its own prompt, close.mjs), j, i, esc
 const asking = () => ev(`(() => { const p = document.querySelector('.composer.asking .int-ask'); return p && getComputedStyle(p).display !== 'none' ? p.textContent : null; })()`);
@@ -76,7 +76,7 @@ const ruleClear = async (what) => {
   await sleep(120);
 };
 await ruleClear('a subagent named');
-check('the background subagent is flagged as background work', await ev(`__synopia.cur().items.some(i => i.id === 'toolu_bbg' && i.bg === true && i.state === 'running') && !__synopia.cur().items.find(i => i.id === 'toolu_bfg').bg`));
+check('the background subagent is flagged as background work', await ev(`__plumie.cur().items.some(i => i.id === 'toolu_bbg' && i.bg === true && i.state === 'running') && !__plumie.cur().items.find(i => i.id === 'toolu_bfg').bg`));
 check('the steps that can go carry the mark, the background Agent not: the Bash fold line, the step in it, the live line', (await ev(`document.querySelectorAll('#log [data-fg]').length`)) === 3
   && (await ev(`!!document.querySelector('#log .ln.tool > details.fold > summary[data-fg]') && !!document.querySelector('#log .liveln[data-fg]')`)), await ev(`document.querySelectorAll('#log [data-fg]').length`));
 check('no highlight before b', (await marked()).length === 0);
@@ -86,7 +86,7 @@ check('first b: the prompt in the message box', (await asking()) === PROMPT, awa
 const m = await marked();
 check('first b: the Bash fold line (and its step in it) and the foreground subagent are highlighted', m.length === 3 && /^1 Bash command/.test(m[0]) && /^Bash\(/.test(m[1]) && /Look around/.test(m[2]), JSON.stringify(m));
 const look = await ev(`(() => { const el = document.querySelector('#log .ln.tool > details.fold > summary[data-fg]'), cs = getComputedStyle(el); return { bg: cs.backgroundColor, sh: cs.boxShadow, anim: el.getAnimations().length, h: el.getBoundingClientRect().height }; })()`);
-const dark = process.env.SYNOPIA_CDP_THEME === 'dark'; // the tint and ring of the theme the check runs in
+const dark = process.env.PLUMIE_CDP_THEME === 'dark'; // the tint and ring of the theme the check runs in
 check('the highlight: selection tint and a 1px blue ring, no animation of its own', look.bg === (dark ? 'rgb(31, 59, 92)' : 'rgb(221, 244, 255)') && (dark ? /rgb\(68, 147, 248\) 0px 0px 0px 4px/ : /rgb\(84, 174, 255\) 0px 0px 0px 4px/).test(look.sh) && look.anim === 0, JSON.stringify(look));
 check('the background Agent is not highlighted', !(await ev(`[...document.querySelectorAll('#log .wgrid [data-fg]')].some(el => /Draft the notes/.test(el.textContent))`)));
 await c.cdp('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(stateDir, 'background-asking.png'), Buffer.from(r.result.data, 'base64')));
@@ -120,8 +120,8 @@ check('Esc then l:the interrupt prompt alone, still nothing sent', (await asking
 
 // the live line names a foreground Bash (the newest step, after a finished Read): the mark is on the live line
 // only, not on its own step line; the earlier Bash and the subagent the live line doesn't name keep theirs where they are shown
-const step = (o) => `(s => { const b = s.items.find(i => i.id === 'toolu_bsleep'); return { ...b, ...${JSON.stringify(o)} }; })(__synopia.cur())`;
-const addLive = (o = {}) => ev(`(s => __synopia.inject({ t: 'items', sid: '${A}', agent: null, total: s.total + ['toolu_bread', 'toolu_blive'].filter(id => !s.items.some(i => i.id === id)).length, upsert: [${step({ id: 'toolu_bread', name: 'Read', verb: 'Read', obj: 'README.md', state: 'done', fg: false })}, ${step({ id: 'toolu_blive', obj: 'npm run build', ...o })}] }))(__synopia.cur())`);
+const step = (o) => `(s => { const b = s.items.find(i => i.id === 'toolu_bsleep'); return { ...b, ...${JSON.stringify(o)} }; })(__plumie.cur())`;
+const addLive = (o = {}) => ev(`(s => __plumie.inject({ t: 'items', sid: '${A}', agent: null, total: s.total + ['toolu_bread', 'toolu_blive'].filter(id => !s.items.some(i => i.id === id)).length, upsert: [${step({ id: 'toolu_bread', name: 'Read', verb: 'Read', obj: 'README.md', state: 'done', fg: false })}, ${step({ id: 'toolu_blive', obj: 'npm run build', ...o })}] }))(__plumie.cur())`);
 await addLive();
 await c.until(`!!document.querySelector('#log .liveln') && /Bash\\(npm run build\\)/.test(document.querySelector('#log .liveln').textContent)`);
 const where = () => ev(`(() => { const g = document.querySelector('#log details.step[data-step="toolu_blive"]:not(.live)')?.closest('.ln.tool'); return {
@@ -134,7 +134,7 @@ await K.b();
 check('first b: the prompt, the live line ringed', (await asking()) === PROMPT && (await ev(`(cs => /0px 0px 0px 4px/.test(cs.boxShadow))(getComputedStyle(document.querySelector('#log .liveln')))`)) === true);
 const m2 = await marked();
 check('first b: three steps marked, the live line one of them, the earlier Bash on its fold line and its step', m2.length === 4 && m2.filter(t => /npm run build/.test(t)).length === 1 && /^Thinking/.test(m2[3]), JSON.stringify(m2));
-await ev(`__synopia.redraw()`);
+await ev(`__plumie.redraw()`);
 const w1 = await where();
 check('after a redraw: its step line is not marked, the live line still is', w1.live === true && w1.group === false, JSON.stringify(w1));
 await addLive({ obj: 'npm run build:all' }); // the live line re-renders under the prompt
@@ -149,7 +149,7 @@ check('the step done: the live line carries no mark', await c.until(`!document.q
 
 // the live line (R5.5): while the main turn runs it names only the turn's own foreground step, never the
 // background subagent from before (the panel shows that)
-const upsert = (list) => ev(`(s => __synopia.inject({ t: 'items', sid: '${A}', agent: null, total: s.total + ${JSON.stringify(list.map(i => i.id))}.filter(id => !s.items.some(i => i.id === id)).length, upsert: ${JSON.stringify(list)} }))(__synopia.cur())`);
+const upsert = (list) => ev(`(s => __plumie.inject({ t: 'items', sid: '${A}', agent: null, total: s.total + ${JSON.stringify(list.map(i => i.id))}.filter(id => !s.items.some(i => i.id === id)).length, upsert: ${JSON.stringify(list)} }))(__plumie.cur())`);
 const iso = new Date().toISOString();
 await upsert([{ id: 'toolu_bfg', k: 'tool', ts: iso, name: 'Agent', verb: 'Agent', obj: 'Look around the demo folder', state: 'done', toolUseId: 'toolu_bfg' }]);
 await upsert([{ id: 'b-u2', k: 'you', ts: iso, text: 'And the changelog?' }]);
@@ -164,13 +164,13 @@ await upsert([{ id: 'toolu_bnew', k: 'tool', ts: iso, name: 'Bash', verb: 'Bash'
 
 // the turn ending, or the steps going to the background some other way, cancels it
 await K.b();
-await ev(`__synopia.inject({ t: 'session', id: '${A}', state: { ...__synopia.cur().state, status: 'idle', light: 'amber', tone: 'amber', word: 'Your turn', mark: 'stopped', since: Date.now() } })`);
+await ev(`__plumie.inject({ t: 'session', id: '${A}', state: { ...__plumie.cur().state, status: 'idle', light: 'amber', tone: 'amber', word: 'Your turn', mark: 'stopped', since: Date.now() } })`);
 check('the turn ending cancels it', (await asking()) === null && (await marked()).length === 0);
 await K.b();
 check('with the turn over, b asks nothing', (await asking()) === null);
-await ev(`__synopia.inject({ t: 'session', id: '${A}', state: { ...__synopia.cur().state, status: 'busy', light: 'green', tone: 'green', word: 'Thinking', mark: 'work', since: Date.now() } })`);
+await ev(`__plumie.inject({ t: 'session', id: '${A}', state: { ...__plumie.cur().state, status: 'busy', light: 'green', tone: 'green', word: 'Thinking', mark: 'work', since: Date.now() } })`);
 await K.b();
-await ev(`(s => __synopia.inject({ t: 'items', sid: '${A}', agent: null, total: s.total, upsert: s.items.filter(i => i.fg).map(i => { const { fg, ...rest } = i; return rest; }) }))(__synopia.cur())`);
+await ev(`(s => __plumie.inject({ t: 'items', sid: '${A}', agent: null, total: s.total, upsert: s.items.filter(i => i.fg).map(i => { const { fg, ...rest } = i; return rest; }) }))(__plumie.cur())`);
 check('the steps no longer foreground: cancelled', (await asking()) === null && (await marked()).length === 0);
 await K.b();
 check('with nothing that can go, b asks nothing', (await asking()) === null && (await sent()).length === 1);
@@ -184,18 +184,18 @@ await ev('document.getElementById("msg").value = ""'); await K.esc();
 // the sidebar show them, and the transcript ends with the turn's "Worked for" line
 const bgShell = { toolUseId: 'toolu_bgsh', taskId: 'bgsh1', kind: 'shell', description: 'Serve the demo', command: 'npm run dev', timeout: 0, persistent: false, start: iso, status: 'running', summary: '', end: null };
 const bgAgent = { id: 'abbg1', type: 'general-purpose', fork: false, description: 'Draft the notes', toolUseId: 'toolu_bbg', model: null, depth: 0, finished: false, running: true, review: false, stopped: false, start: iso, end: null, total: 0 };
-await ev(`(s => __synopia.inject({ t: 'session', id: '${A}', agents: [...(s.agents || []).filter(a => a.toolUseId !== 'toolu_bbg'), ${JSON.stringify(bgAgent)}].map(a => a.toolUseId === 'toolu_bbg' || a.finished ? a : { ...a, finished: true, running: false }), background: [${JSON.stringify(bgShell)}],
-  state: { ...s.state, status: 'idle', light: 'amber', tone: 'amber', word: 'Your turn', mark: 'stopped', since: Date.now() } }))(__synopia.cur())`);
-await ev(`(s => __synopia.inject({ t: 'items', sid: '${A}', agent: null, total: s.total, upsert: [...s.items.filter(i => i.k === 'tool' && i.state === 'running').map(i => ({ ...i, state: 'done', fg: false })), { ...s.items.filter(i => i.k === 'you').pop(), workedMs: 42000 }] }))(__synopia.cur())`); // its turn_duration
+await ev(`(s => __plumie.inject({ t: 'session', id: '${A}', agents: [...(s.agents || []).filter(a => a.toolUseId !== 'toolu_bbg'), ${JSON.stringify(bgAgent)}].map(a => a.toolUseId === 'toolu_bbg' || a.finished ? a : { ...a, finished: true, running: false }), background: [${JSON.stringify(bgShell)}],
+  state: { ...s.state, status: 'idle', light: 'amber', tone: 'amber', word: 'Your turn', mark: 'stopped', since: Date.now() } }))(__plumie.cur())`);
+await ev(`(s => __plumie.inject({ t: 'items', sid: '${A}', agent: null, total: s.total, upsert: [...s.items.filter(i => i.k === 'tool' && i.state === 'running').map(i => ({ ...i, state: 'done', fg: false })), { ...s.items.filter(i => i.k === 'you').pop(), workedMs: 42000 }] }))(__plumie.cur())`); // its turn_duration
 check('the main turn over, a background shell and subagent running: no live line, the transcript ends with "Worked for"', await c.until(`!document.querySelector('#log .liveln') && /^Worked for /.test([...document.querySelectorAll('#log .log-inner > *')].filter(e => e.textContent.trim()).pop()?.textContent.trim() || '')`),
   JSON.stringify([await liveText(), await ev(`[...document.querySelectorAll('#log .log-inner > *')].slice(-2).map(e => e.className + ': ' + e.textContent.trim().slice(0, 80))`)]));
 check('the panel shows what runs: Main conversation counts them (the shell once its card is due)', await c.until(`(document.querySelector('.rail .main-row .m')?.textContent || '') === '2 running in the background'`, 5000), await ev(`document.querySelector('.rail .main-row')?.textContent || ''`));
 
-// a session Synopia doesn't drive: the first b does nothing. Its Bash runs in the other process's
-// foreground (no SDK task of Synopia's marks it `fg`: task_started reaches only the process that runs it)
+// a session Plumie doesn't drive: the first b does nothing. Its Bash runs in the other process's
+// foreground (no SDK task of Plumie's marks it `fg`: task_started reaches only the process that runs it)
 await ev(`document.querySelector('.row[data-id="${B}"]').click()`); await ev('document.activeElement.blur()');
-check('the other session: not driven, its Bash runs in the foreground', await c.until(`(s => s?.id === '${B}' && s.state.driven === false && s.items.some(i => i.id === 'toolu_bother' && i.state === 'running') && !s.background.some(b => b.toolUseId === 'toolu_bother'))(__synopia.cur())`),
-  JSON.stringify(await ev(`(s => ({ current: __synopia.current(), driven: s?.state.driven, items: s?.items.map(i => [i.id, i.fg, i.state]), background: s?.background.map(b => b.toolUseId) }))(__synopia.cur())`)));
+check('the other session: not driven, its Bash runs in the foreground', await c.until(`(s => s?.id === '${B}' && s.state.driven === false && s.items.some(i => i.id === 'toolu_bother' && i.state === 'running') && !s.background.some(b => b.toolUseId === 'toolu_bother'))(__plumie.cur())`),
+  JSON.stringify(await ev(`(s => ({ current: __plumie.current(), driven: s?.state.driven, items: s?.items.map(i => [i.id, i.fg, i.state]), background: s?.background.map(b => b.toolUseId) }))(__plumie.cur())`)));
 await K.b();
 check('not driven: b asks nothing and sends nothing', (await asking()) === null && (await marked()).length === 0 && (await sent()).length === 1);
 await sleep(50);

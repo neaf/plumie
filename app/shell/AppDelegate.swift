@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // The integrated title bar (TitleBar.swift): the page runs under a
     // transparent title bar, the traffic lights sit over the dark sidebar, and
     // the title stays for Mission Control and the Window menu.
-    window.title = "Synopia"
+    window.title = "Plumie"
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
     window.delegate = self
@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       frame.stripHeight = titlebar
       page.titlebar = titlebar
     }
-    let frameName = "Synopia main window"
+    let frameName = "Plumie main window"
     if !window.setFrameUsingName(frameName) { window.center() }
     window.setFrameAutosaveName(frameName)
     window.makeKeyAndOrderFront(nil)
@@ -110,7 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return action()
       }
       let alert = NSAlert()
-      alert.messageText = "\(ask) \(check?.summary ?? "Synopia could not tell what is running.")"
+      alert.messageText = "\(ask) \(check?.summary ?? "Plumie could not tell what is running.")"
       alert.addButton(withTitle: button)
       alert.addButton(withTitle: "Cancel")
       alert.beginSheetModal(for: window) { answer in
@@ -138,7 +138,7 @@ final class BackendDownView: NSView {
     wantsLayer = true
     layer?.backgroundColor = NSColor(srgbRed: 0xED / 255, green: 0xEF / 255, blue: 0xF2 / 255, alpha: 1).cgColor
 
-    let title = NSTextField(labelWithString: "The Synopia backend stopped")
+    let title = NSTextField(labelWithString: "The Plumie backend stopped")
     title.font = .systemFont(ofSize: 15, weight: .semibold)
     let detail = NSTextField(wrappingLabelWithString: message)
     detail.font = .monospacedSystemFont(ofSize: 12, weight: .regular)

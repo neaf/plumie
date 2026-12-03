@@ -47,7 +47,7 @@ function at(s, favicon) {
 }
 
 const bin = chrome();
-const tmp = mkdtempSync(join(tmpdir(), 'synopia-icon-'));
+const tmp = mkdtempSync(join(tmpdir(), 'plumie-icon-'));
 mkdirSync(out, { recursive: true });
 try {
   const jobs = [...SIZES.map((s) => [s, `icon-${s}.png`, false]), ...FAVICONS.map((s) => [s, `favicon-${s}.png`, true])];

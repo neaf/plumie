@@ -46,14 +46,14 @@ test("FR-NEED-02: a turn waiting for you ends with Files changed, then one Waiti
   assert.ok(!text(out).includes("Worked for"));
 });
 
-test("FR-NEED-09: a question left without a request after Synopia's process ended reads Not answered", () => {
+test("FR-NEED-09: a question left without a request after Plumie's process ended reads Not answered", () => {
   const items = [
     { id: "u1", k: "you", ts: "2026-11-20T14:24:00.000Z", text: "Go" },
     { id: "q1", k: "ask", ts: "2026-11-20T14:24:03.000Z", state: "pending", qs: [{ q: "Which?", opts: [["A", ""]] }] },
   ];
   const out = itemsHTML(items, false, s);
   assert.deepEqual(keys(out).slice(-2), ["q1", "na"]);
-  assert.match(text(out), /Not answered \(Synopia quit\)/);
+  assert.match(text(out), /Not answered \(Plumie quit\)/);
 });
 
 test("files changed group by repo and align their counts", () => {

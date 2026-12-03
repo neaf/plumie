@@ -125,7 +125,7 @@ test('renameId: swaps in place, or adds last under Not in a group', () => {
 // ---------- the owner ----------
 
 function owner(entries: OpenEntry[]) {
-  const store = openStore(mkdtempSync(join(tmpdir(), 'synopia-layout-')), { minIntervalMs: 0 });
+  const store = openStore(mkdtempSync(join(tmpdir(), 'plumie-layout-')), { minIntervalMs: 0 });
   const sent: Layout[] = [];
   const layouts = new Layouts({ store, entries: () => entries, publish: (l) => sent.push(structuredClone(l)) });
   return { store, sent, layouts, entries };

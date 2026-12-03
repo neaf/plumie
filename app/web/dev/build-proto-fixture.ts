@@ -28,7 +28,7 @@ if (!src || !outDir) {
 }
 
 // the script writes to its transcripts as a CLI would: a copy
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-proto-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-proto-'));
 const claudeDir = path.join(tmp, 'claude'), stateDir = path.join(tmp, 'state');
 fs.cpSync(src, claudeDir, { recursive: true });
 const scripted = openScripted({ file: path.join(claudeDir, SCRIPT_FILE), claudeDir, stateDir });

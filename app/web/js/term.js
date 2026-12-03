@@ -1,7 +1,7 @@
 /* The terminal emulator of a shell view (requirements R7.2, 2026-11-27): xterm.js 6.0.0 (vendor/xterm, its
    documented API only) draws a run's raw output, escape sequences and all: colours, cursor moves, progress
    bars, a cleared line, with its own scrollback. One terminal at a time, for the view on screen. This module
-   holds the raw stream the page has of each run (`term` frames for a run Synopia holds a pty for, `output`
+   holds the raw stream the page has of each run (`term` frames for a run Plumie holds a pty for, `output`
    frames for Claude's background shells and monitors), draws it, and hands what you type and the size the
    view gives it to the caller (bg-view.js). Its colours are the palette's (css/app.css, css/dark.css) and
    follow the theme; the font is the transcript's mono. A terminal you can't type to (Claude's shells) takes

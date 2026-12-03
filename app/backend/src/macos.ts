@@ -219,7 +219,7 @@ export const FOOTPRINT = '/usr/bin/footprint';
 export const TASKPOLICY = '/usr/sbin/taskpolicy';
 const FOOTPRINT_TIMEOUT_MS = 5000;
 
-// One run of a tool whose output Synopia doesn't read: its exit code, or null on a timeout or a spawn error.
+// One run of a tool whose output Plumie doesn't read: its exit code, or null on a timeout or a spawn error.
 function exitOf(bin: string, args: string[], timeoutMs: number): Promise<number | null> {
   return new Promise((done) => {
     execFile(bin, args, { env: { LC_ALL: 'C', TZ: 'UTC' }, encoding: 'utf8', timeout: timeoutMs, maxBuffer: LIST_MAX }, (err) => {

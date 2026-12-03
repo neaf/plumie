@@ -34,7 +34,7 @@ final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate {
     // page gets it here and formats every time with it.
     let hours = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: Locale.current) ?? "h"
     let clock24 = hours.contains("H") || hours.contains("k")
-    let js = "window.SYNOPIA_CLOCK24 = \(clock24);"
+    let js = "window.PLUMIE_CLOCK24 = \(clock24);"
       + "document.documentElement.classList.add('in-app');"
       + "document.documentElement.classList.toggle('fullscreen', \(fullscreen));"
       + "document.documentElement.style.setProperty('--titlebar', '\(fullscreen ? 0 : Int(titlebar))px');"
@@ -75,10 +75,10 @@ final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate {
     if action.targetFrame?.isMainFrame ?? true { PageView.openOutside(url) }
   }
 
-  /// Debug hook: with SYNOPIA_SNAPSHOT=/path/out.png set, the first page load
+  /// Debug hook: with PLUMIE_SNAPSHOT=/path/out.png set, the first page load
   /// is written there as a PNG, a moment after it finishes. Needs no Screen
-  /// Recording permission. Launch with `open --env SYNOPIA_SNAPSHOT=… Synopia.app`.
-  private var snapshotPath = ProcessInfo.processInfo.environment["SYNOPIA_SNAPSHOT"]
+  /// Recording permission. Launch with `open --env PLUMIE_SNAPSHOT=… Plumie.app`.
+  private var snapshotPath = ProcessInfo.processInfo.environment["PLUMIE_SNAPSHOT"]
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     guard let path = snapshotPath, !path.isEmpty else { return }

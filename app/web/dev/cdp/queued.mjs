@@ -12,7 +12,7 @@
 // sent while nothing runs isn't queued and shows at once at the log's end, no copy of it moving: sent at the end, the log
 // scrolls smoothly to the end (with reduced motion it jumps); sent while scrolled up, the log stays (2026-11-25). A queued message
 // with a pasted (made-up) image: its thumbnail opens the viewer; landed, the same size. Writes queued-two.png,
-// queued-landed.png, queued-image.png, and in $SYNOPIA_SHOTS when that is set default-, typed-, queued-typed-
+// queued-landed.png, queued-image.png, and in $PLUMIE_SHOTS when that is set default-, typed-, queued-typed-
 // and scrolled-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,8 +21,8 @@ import { records, writeScript, running, png, shot as shotTo } from './helpers.mj
 const A = 'a9a9a9a9-0000-4000-8000-0000000000a1'; // driven, working
 const B = 'a9a9a9a9-0000-4000-8000-0000000000b2'; // driven, idle
 const C = 'a9a9a9a9-0000-4000-8000-0000000000c3'; // driven, working: a queued message with an image
-const dirOf = (claude) => path.join(claude, 'projects', '-tmp-synopia-queued');
-const { rec, you, said, tool: toolUse } = records('/tmp/synopia-queued');
+const dirOf = (claude) => path.join(claude, 'projects', '-tmp-plumie-queued');
+const { rec, you, said, tool: toolUse } = records('/tmp/plumie-queued');
 const tool = (sid, uuid, s, id, command) => toolUse(sid, uuid, s, id, 'Bash', { command, description: 'Run the demo tests' });
 const FIRST = 'Also check the **demo** notes when you are done.';
 const SECOND = 'And then rename the demo folder.';
@@ -39,25 +39,25 @@ if (process.argv[2] === 'make') {
   const notes = Array.from({ length: FILL }, (_, i) => said(A, `q-n${i}`, 1, `Note ${i + 1} on the demo: the tests cover the parser, the cache and the demo command line.`)).join('');
   fs.writeFileSync(path.join(dir, `${A}.jsonl`), you(A, 'q-u1', 0, 'Run the demo tests.') + notes + said(A, 'q-a1', 1, 'Running them now.') + tool(A, 'q-a2', 2, 'toolu_q1', 'npm test'));
   // three reads of files whose names are one long token each: a run of steps, no spaces to wrap at
-  const reads = [1, 2, 3].map((n) => toolUse(B, `b-r${n}`, 1, `toolu_br${n}`, 'Read', { file_path: `/tmp/synopia-queued/${LONG}_${n}.md` })
+  const reads = [1, 2, 3].map((n) => toolUse(B, `b-r${n}`, 1, `toolu_br${n}`, 'Read', { file_path: `/tmp/plumie-queued/${LONG}_${n}.md` })
     + rec(B, { type: 'user', uuid: `b-rr${n}`, timestamp: new Date(Date.now() - 59_000).toISOString(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `toolu_br${n}`, content: 'notes' }] } })).join('');
   fs.writeFileSync(path.join(dir, `${B}.jsonl`), you(B, 'b-u1', 0, 'Read the demo notes.') + reads + said(B, 'b-a1', 1, 'Read them.'));
   fs.writeFileSync(path.join(dir, `${C}.jsonl`), you(C, 'c-u1', 0, 'Restyle the demo header.') + said(C, 'c-a1', 1, 'Looking at it.') + tool(C, 'c-a2', 2, 'toolu_c1', 'npm run build'));
-  // A's turn runs in Synopia's process; B's process waits idle, so a message to it starts a turn
+  // A's turn runs in Plumie's process; B's process waits idle, so a message to it starts a turn
   writeScript(process.argv[3], 'queued.mjs: made up', { [A]: { start: true, steps: [running(58000)] }, [B]: { start: true, state: { status: 'idle', ago: 58000 } }, [C]: { start: true, steps: [running(58000)] } });
   process.exit(0);
 }
 
 const { connect, sleep } = await import('./cdp.mjs');
 const [url, stateDir, claude] = process.argv.slice(2);
-const theme = process.env.SYNOPIA_CDP_THEME === 'dark' ? 'dark' : 'light';
+const theme = process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light';
 const c = await connect();
 const { ev, check, key } = c;
 const shot = async (name) => { await shotTo(c, path.join(stateDir, name)); };
-const keep = async (name) => { if (!process.env.SYNOPIA_SHOTS) return; fs.mkdirSync(process.env.SYNOPIA_SHOTS, { recursive: true }); await shotTo(c, path.join(process.env.SYNOPIA_SHOTS, `${name}-${theme}.png`)); };
+const keep = async (name) => { if (!process.env.PLUMIE_SHOTS) return; fs.mkdirSync(process.env.PLUMIE_SHOTS, { recursive: true }); await shotTo(c, path.join(process.env.PLUMIE_SHOTS, `${name}-${theme}.png`)); };
 // at 2x, as on a Retina screen: at 1x Chrome draws a 2.5px border 2px wide
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
-await c.load(`${url}#${A.slice(0, 8)}`, `__synopia.current() === '${A}' && !!__synopia.mounted() && __synopia.cur().state.driven === true && __synopia.cur().state.status === 'busy' && __synopia.cur().items.length === ${FILL + 3}`);
+await c.load(`${url}#${A.slice(0, 8)}`, `__plumie.current() === '${A}' && !!__plumie.mounted() && __plumie.cur().state.driven === true && __plumie.cur().state.status === 'busy' && __plumie.cur().items.length === ${FILL + 3}`);
 await ev('document.fonts.ready.then(() => true)');
 const sendText = (t) => ev(`(() => { const ta = document.getElementById('msg'); ta.value = ${JSON.stringify(t)}; ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
 const typeDraft = (t) => ev(`(() => { const ta = document.getElementById('msg'); ta.focus(); ta.value = ${JSON.stringify(t)}; ta.dispatchEvent(new Event('input')); return document.body.dataset.mode; })()`);
@@ -165,7 +165,7 @@ await ev('document.activeElement.blur()');
 const before = await tops();
 const file = path.join(dirOf(claude), `${A}.jsonl`);
 fs.appendFileSync(file, rec(A, { type: 'attachment', uuid: 'q-land1', timestamp: new Date().toISOString(), attachment: { type: 'queued_command', prompt: FIRST, commandMode: 'prompt' } }));
-check('the first landed: one waiting band left', await c.until(`document.querySelectorAll('${Q}').length === 1 && __synopia.cur().items.some(i => i.id === 'q-land1')`, 8000), String(await queuedRows()));
+check('the first landed: one waiting band left', await c.until(`document.querySelectorAll('${Q}').length === 1 && __plumie.cur().items.some(i => i.id === 'q-land1')`, 8000), String(await queuedRows()));
 const o2 = await order();
 check('it became the posted prompt, once, above the live line, the second still waiting below it',
   JSON.stringify(o2.slice(-3)) === JSON.stringify(['you:Also check the demo notes when you are done.', 'live', 'q:And then rename the demo folder.'])
@@ -177,13 +177,13 @@ check('the box says one waits', (await placeholder()) === "1 waiting for Claude'
 await ev(`(() => { window.__seen = []; const f = () => { const n = [...document.querySelectorAll('#log .prompt')].filter(p => /Also check/.test(p.textContent)).length; __seen.push(n); };
   new MutationObserver(f).observe(document.querySelector('.thread'), { childList: true, subtree: true }); })()`);
 await sleep(1500);
-check('after the backend drops it from the outbox: still exactly one, never two or none', await ev(`__seen.every(n => n === 1) && document.querySelectorAll('${Q}').length === 1 && __synopia.cur().outbox.length === 1`), await ev(`JSON.stringify(__seen)`));
+check('after the backend drops it from the outbox: still exactly one, never two or none', await ev(`__seen.every(n => n === 1) && document.querySelectorAll('${Q}').length === 1 && __plumie.cur().outbox.length === 1`), await ev(`JSON.stringify(__seen)`));
 await shot('queued-landed.png');
 
 // the second lands: nothing moves, none waits
 const before2 = await tops();
 fs.appendFileSync(file, rec(A, { type: 'attachment', uuid: 'q-land2', timestamp: new Date().toISOString(), attachment: { type: 'queued_command', prompt: SECOND, commandMode: 'prompt' } }));
-check('the second landed: none waits', await c.until(`document.querySelectorAll('${Q}').length === 0 && __synopia.cur().items.some(i => i.id === 'q-land2')`, 8000), String(await queuedRows()));
+check('the second landed: none waits', await c.until(`document.querySelectorAll('${Q}').length === 0 && __plumie.cur().items.some(i => i.id === 'q-land2')`, 8000), String(await queuedRows()));
 const m2 = swapped(before2, await tops(), 'And then rename the demo folder.');
 check('the last landed: it and the live line swapped places, nothing else moved', m2.length === 0, m2.join('; '));
 check('both landed above the live line, in the order sent', JSON.stringify((await order()).slice(-3)) === JSON.stringify(['you:Also check the demo notes when you are done.', 'you:And then rename the demo folder.', 'live']), JSON.stringify(await order()));
@@ -202,12 +202,12 @@ await typeDraft(''); await ev('document.activeElement.blur()');
 
 // nothing runs: a message isn't queued, but shows at once as the new turn's prompt, moving up from the box
 await ev(`document.querySelector('.row[data-id="${B}"]').click()`);
-await c.until(`__synopia.current() === '${B}' && !!__synopia.mounted() && __synopia.mode() === 'normal'`);
+await c.until(`__plumie.current() === '${B}' && !!__plumie.mounted() && __plumie.mode() === 'normal'`);
 await c.until(`!document.getElementById('toast').classList.contains('show')`, 6000);
 await keep('default');
 await typeDraft('Read them again.');
 await keep('typed');
-await ev('__synopia.spy()');
+await ev('__plumie.spy()');
 // a short window, so B's log scrolls; at its end before each send
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 420, deviceScaleFactor: 2, mobile: false });
 const toBottom = async (up = 0) => { await ev(`(() => { const l = document.getElementById('log'); l.scrollTop = l.scrollHeight - l.clientHeight - ${up}; })()`); await sleep(200); };
@@ -242,8 +242,8 @@ await toBottom();
 const tw = await ev(SAMPLE('Read them again.'));
 // not queued: the server's outbox entry for it says so, and no frame showed it waiting (it may land and leave the
 // outbox at any time, so the outbox is read from the frames the server sent, not at one moment)
-const ob = await ev(`__synopia.received('session').flatMap(m => m.outbox || []).filter(o => o.text === 'Read them again.').map(o => o.queued)`);
-check('idle session: sent, nothing waits, the prompt shows at once', (await ev(`__synopia.sent('send').length`)) === 1
+const ob = await ev(`__plumie.received('session').flatMap(m => m.outbox || []).filter(o => o.text === 'Read them again.').map(o => o.queued)`);
+check('idle session: sent, nothing waits, the prompt shows at once', (await ev(`__plumie.sent('send').length`)) === 1
   && ob.length >= 1 && ob.every((q) => q === false) && tw.out.some((x) => x.n === 1) && tw.out.every((x) => x.waits === 0) && (await queuedRows()) === 0, JSON.stringify(ob));
 check('sent at the end: your band ends the log, in view, and no copy of it moves across the log', tw.atEnd && tw.inView && once(tw), JSON.stringify(tw).slice(0, 600));
 // smooth is the page's request (a smooth scrollTo, never a jump); how many frames Chrome draws on the way is the
@@ -264,7 +264,7 @@ await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, de
 
 // a queued message with a pasted image: the waiting band with its thumbnail
 await ev(`document.querySelector('.row[data-id="${C}"]').click()`);
-check('C: working', await c.until(`__synopia.current() === '${C}' && !!__synopia.mounted() && __synopia.cur().state.status === 'busy' && __synopia.cur().items.length === 3`));
+check('C: working', await c.until(`__plumie.current() === '${C}' && !!__plumie.mounted() && __plumie.cur().state.status === 'busy' && __plumie.cur().items.length === 3`));
 await ev(`(() => { const t = document.getElementById('msg'); t.focus(); t.value = 'Make the header look like this: '; t.dispatchEvent(new Event('input')); t.setSelectionRange(t.value.length, t.value.length);
   const b = Uint8Array.from(atob(${JSON.stringify(PNG)}), c => c.charCodeAt(0)), dt = new DataTransfer(); dt.items.add(new File([b], 'header.png', { type: 'image/png' }));
   t.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); })()`);
@@ -289,7 +289,7 @@ const fileC = path.join(dirOf(claude), `${C}.jsonl`);
 fs.appendFileSync(fileC, rec(C, { type: 'attachment', uuid: 'c-land1', timestamp: new Date().toISOString(), attachment: { type: 'queued_command', commandMode: 'prompt',
   prompt: [{ type: 'text', text: PIC }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: PNG } }] } }));
 const PI = `document.querySelector('#log .log-inner > [data-key="you:c-land1"]')`;
-check('landed: the posted band, once, none waiting', await c.until(`!!(${PI}) && !document.querySelector('${Q}') && __synopia.cur().items.some(i => i.id === 'c-land1')`, 8000));
+check('landed: the posted band, once, none waiting', await c.until(`!!(${PI}) && !document.querySelector('${Q}') && __plumie.cur().items.some(i => i.id === 'c-land1')`, 8000));
 check('landed: its thumbnail from the transcript', await c.until(`(() => { const i = ${PI}.querySelector('.thumb img'); return i.complete && i.naturalWidth === 240 && !/ref=queued/.test(i.src); })()`));
 const pShape = await ev(shape(PI));
 check('the same thumbnail size, width and height as when it waited', pShape === qShape, `${qShape} | ${pShape}`);
@@ -299,7 +299,7 @@ check('the image message landed above the live line, the two swapped, nothing el
 // a wide window: every band's fill runs to the panel's inner right while its text keeps the 150ch measure, and a
 // step line of one long token wraps inside the panel
 await ev(`document.querySelector('.row[data-id="${B}"]').click()`);
-await c.until(`__synopia.current() === '${B}' && !!__synopia.mounted()`);
+await c.until(`__plumie.current() === '${B}' && !!__plumie.mounted()`);
 for (const width of [2400, 900]) {
   await c.cdp('Emulation.setDeviceMetricsOverride', { width, height: 820, deviceScaleFactor: 1, mobile: false });
   await sleep(150);

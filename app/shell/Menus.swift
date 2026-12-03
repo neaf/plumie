@@ -8,7 +8,7 @@ enum Menus {
     let main = NSMenu()
 
     let appMenu = NSMenu()
-    appMenu.addItem(withTitle: "About Synopia",
+    appMenu.addItem(withTitle: "About Plumie",
                     action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
     appMenu.addItem(.separator())
     // ⌥⌘Q ends the daemon and every session's work (AppDelegate.stopAllWork); ⌘Q only the app.
@@ -16,7 +16,7 @@ enum Menus {
     stopAll.keyEquivalentModifierMask = [.command, .option]
     // A backend update at once, without waiting for idle (AppDelegate.restartBackend).
     appMenu.addItem(withTitle: "Restart Backend Now…", action: #selector(AppDelegate.restartBackend(_:)), keyEquivalent: "")
-    appMenu.addItem(withTitle: "Quit Synopia", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    appMenu.addItem(withTitle: "Quit Plumie", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     add(appMenu, to: main)
 
     let edit = NSMenu(title: "Edit")

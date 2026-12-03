@@ -3,7 +3,7 @@
    keeps it; Alt-click goes back to following the system. The choice is UI state (ui-state.js `theme`:
    "light", "dark" or null), stored by the backend and applied from the first hello; localStorage holds a copy
    only for theme.js, which paints the first frame before that hello. */
-const KEY = "synopia.theme";
+const KEY = "plumie.theme";
 const mq = matchMedia("(prefers-color-scheme: dark)");
 let pref = null; // "light" | "dark" | null: follow the system
 try { const h = localStorage.getItem(KEY); if (h === "light" || h === "dark") pref = h; } catch { /* no storage */ }

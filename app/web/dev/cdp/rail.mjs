@@ -201,7 +201,7 @@ const seenSel = [];
 for (const [label, q, state] of items) seenSel.push({ label, ...(await sel(q, state)) });
 const edgeOf = (x) => x.edges[0]?.replace(/^\w+ /, '');
 check('every selected item has exactly one visible edge, no border plus ring', seenSel.every((x) => x.n === 1 && x.edges.length === 1), JSON.stringify(seenSel.map((x) => [x.label, x.n, x.edges])));
-check('the selected edge is the same 1px ink line on every kind and state', seenSel.every((x) => edgeOf(x) === (process.env.SYNOPIA_CDP_THEME === 'dark' ? 'border rgb(230, 237, 243) 1px' : 'border rgb(31, 35, 40) 1px')), JSON.stringify(seenSel.map((x) => [x.label, x.edges])));
+check('the selected edge is the same 1px ink line on every kind and state', seenSel.every((x) => edgeOf(x) === (process.env.PLUMIE_CDP_THEME === 'dark' ? 'border rgb(230, 237, 243) 1px' : 'border rgb(31, 35, 40) 1px')), JSON.stringify(seenSel.map((x) => [x.label, x.edges])));
 // the cards' depth is hard (2026-12-02): an even 1px border all round, no thick left edge, no blurred shadow; each has a name
 check('every card has an even 1px border, the bevel and no blur, and a name', await ev(`[...document.querySelectorAll('.rail .card, .rail .main-row')].every(e => {
   const s = getComputedStyle(e);
@@ -222,7 +222,7 @@ const head = () => ev(`(() => {
 await ev(`document.querySelector('.rail .card[data-agent="bbbb0001"]').click()`);
 await sleep(300);
 const hSub = await head();
-check('a subagent view: "‹ <session title>" at the start of the title line, the only back link in the header', await ev(`(() => { const t = document.querySelector('.c-head > .c-title'), b = t.firstElementChild; return b.matches('.c-crumb[data-back]') && b.textContent === '‹ ' + __synopia.cur().title && document.querySelectorAll('.c-head [data-back]').length === 1 && Math.abs(b.getBoundingClientRect().bottom - t.querySelector('.c-name').getBoundingClientRect().bottom) < 6; })()`));
+check('a subagent view: "‹ <session title>" at the start of the title line, the only back link in the header', await ev(`(() => { const t = document.querySelector('.c-head > .c-title'), b = t.firstElementChild; return b.matches('.c-crumb[data-back]') && b.textContent === '‹ ' + __plumie.cur().title && document.querySelectorAll('.c-head [data-back]').length === 1 && Math.abs(b.getBoundingClientRect().bottom - t.querySelector('.c-name').getBoundingClientRect().bottom) < 6; })()`));
 await ev(`document.querySelector('[data-back-main]').click()`);
 await sleep(300);
 const hMain = await head();
@@ -254,9 +254,9 @@ check("the main transcript doesn't show them", await ev(`!/Resize the images|Wat
 const tasks = path.join(state, 'tasks');
 const open = async (q) => { await ev(`document.querySelector(${JSON.stringify(q)}).click()`); await sleep(400); };
 const logText = () => ev(`document.querySelector('#log .bg-run')?.textContent || ''`);
-const TERM = `(__synopia.term()?.lines || []).join('\\n')`; // the output as its terminal draws it (term.js, 2026-11-27)
+const TERM = `(__plumie.term()?.lines || []).join('\\n')`; // the output as its terminal draws it (term.js, 2026-11-27)
 const view = () => ev(`(() => { const h = document.querySelector('.c-head'), t = (q) => h.querySelector(q)?.textContent || '';
-  return { view: __synopia.view(), title: t('.c-title .c-name') || t('.c-title'), crumb: t('.c-title > .c-crumb[data-back]'), metaBack: !!h.querySelector('.c-meta [data-back]'), now: t('.c-now'), meta: t('.c-meta'), cur: [...document.querySelectorAll('.rail [aria-current="true"]')].map((e) => e.dataset.bg || e.dataset.agent || 'main'),
+  return { view: __plumie.view(), title: t('.c-title .c-name') || t('.c-title'), crumb: t('.c-title > .c-crumb[data-back]'), metaBack: !!h.querySelector('.c-meta [data-back]'), now: t('.c-now'), meta: t('.c-meta'), cur: [...document.querySelectorAll('.rail [aria-current="true"]')].map((e) => e.dataset.bg || e.dataset.agent || 'main'),
     expanded: !!document.querySelector('.rail .bw-detail, .rail [aria-expanded]'), cmd: document.querySelector('#log .bg-run .cmd')?.textContent || '', out: ${TERM},
     live: !!document.querySelector('#log .liveln'), moving: (document.querySelector('#log .liveln .g')?.getAnimations({ subtree: true }) || []).filter((a) => a.playState === 'running').length,
     end: document.querySelector('#log .bg-end')?.textContent || '', earlier: document.querySelector('#log [data-earlier]')?.textContent || '' }; })()`);
@@ -270,7 +270,7 @@ check('its way back is the crumb at the start of the title line, as in a subagen
 check('its log is the command, then the whole output in its terminal (escape sequences drawn, not shown), then the moving running mark',
   v.cmd === 'npx serve demo' && v.out.startsWith('   ┌') && v.out.includes('- Local:    http://localhost:3000') && v.out.includes('HTTP  13:00:12') && !/\x1b|\[0m|\[32m/.test(v.out) && v.live && v.moving > 0 && !v.end, JSON.stringify(v));
 check('its log is monospace', await ev(`getComputedStyle(document.querySelector('#log .term-box .xterm-rows')).fontFamily.includes('JetBrains Mono')`));
-check('the terminal draws its colours: the bold HTTP is bold, read-only (no keys, no cursor)', await ev(`(() => { const s = [...document.querySelectorAll('#log .term-box .xterm-rows span')].find(x => x.textContent === 'HTTP'); return !!s && getComputedStyle(s).fontWeight >= 600 && __synopia.term().writable === false; })()`));
+check('the terminal draws its colours: the bold HTTP is bold, read-only (no keys, no cursor)', await ev(`(() => { const s = [...document.querySelectorAll('#log .term-box .xterm-rows span')].find(x => x.textContent === 'HTTP'); return !!s && getComputedStyle(s).fontWeight >= 600 && __plumie.term().writable === false; })()`));
 { const p = await outPanel(c, "#log .term-box"); check("a shell view: the command, then its output in the output panel", !!p && p.ok, JSON.stringify(p)); }
 const hShell = await head();
 check('the header has the same height and line tops as the main and the subagent view (within 0.5 px)',
@@ -298,13 +298,13 @@ check('a long output shows its last part with a link to earlier output', /^Show 
 const markLine = lines0[0];
 // g scrolls the terminal to its top; g there loads the earlier output, and the line you read stays at the top
 await c.key('g', { code: 'KeyG', vk: 71 });
-check('g goes to the top of the terminal', await c.until(`__synopia.term()?.atTop === true && __synopia.term().top === ${JSON.stringify(markLine)}`, 2000), JSON.stringify(await ev(`__synopia.term()?.top`)));
+check('g goes to the top of the terminal', await c.until(`__plumie.term()?.atTop === true && __plumie.term().top === ${JSON.stringify(markLine)}`, 2000), JSON.stringify(await ev(`__plumie.term()?.top`)));
 await c.key('g', { code: 'KeyG', vk: 71 });
 await c.until(`!${TERM}.startsWith(${JSON.stringify(markLine)})`, 5000);
 await sleep(200);
-check('g at the top loads earlier output and keeps what you read in place', JSON.stringify(await ev(`[__synopia.term().top, __synopia.term().atTop]`)) === JSON.stringify([markLine, false]), JSON.stringify(await ev(`[__synopia.term().top, __synopia.term().atTop]`)));
+check('g at the top loads earlier output and keeps what you read in place', JSON.stringify(await ev(`[__plumie.term().top, __plumie.term().atTop]`)) === JSON.stringify([markLine, false]), JSON.stringify(await ev(`[__plumie.term().top, __plumie.term().atTop]`)));
 await c.key('G', { shift: true, code: 'KeyG', vk: 71 });
-check('G goes to its end', await c.until(`__synopia.term()?.atEnd === true`, 2000));
+check('G goes to its end', await c.until(`__plumie.term()?.atEnd === true`, 2000));
 for (let i = 0; i < 4 && (await view()).earlier; i++) { await ev(`document.querySelector('#log [data-earlier]').click()`); await sleep(400); }
 v = await view();
 const all = v.out.split('\n').filter(Boolean);
@@ -319,9 +319,9 @@ const typeKeys = async () => { await c.key('i', { code: 'KeyI', vk: 73 }); await
 for (const [label, q] of [['a subagent view', '.rail .card[data-agent="bbbb0001"]'], ['a shell view', '.rail .card[data-bg="toolu_rsh"]']]) {
   await open(q);
   check(`${label} has no message box, no line: the one panel ends with the log`, await noBox());
-  if (process.env.SYNOPIA_SHOTS) { fs.mkdirSync(process.env.SYNOPIA_SHOTS, { recursive: true }); await shotTo(c, path.join(process.env.SYNOPIA_SHOTS, `${label.split(' ')[1]}-${process.env.SYNOPIA_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`)); }
+  if (process.env.PLUMIE_SHOTS) { fs.mkdirSync(process.env.PLUMIE_SHOTS, { recursive: true }); await shotTo(c, path.join(process.env.PLUMIE_SHOTS, `${label.split(' ')[1]}-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`)); }
   await typeKeys();
-  check(`i, / and a do nothing in ${label}: normal mode, still no box`, (await ev('__synopia.mode()')) === 'normal' && await noBox() && !(await ev('document.getElementById("slash")')));
+  check(`i, / and a do nothing in ${label}: normal mode, still no box`, (await ev('__plumie.mode()')) === 'normal' && await noBox() && !(await ev('document.getElementById("slash")')));
 }
 // a running shell's view (2026-11-27): Esc stops nothing there; x asks to stop it, on the dock line, and another key takes it away
 await c.key('Escape', { code: 'Escape', vk: 27 }); await sleep(200);
@@ -333,11 +333,11 @@ check('Esc asks nothing in a shell view; x asks "Stop this shell?" on the dock l
 const lastRow = await ev(`[...document.querySelectorAll('.rail [data-agent], .rail [data-bg]')].map((e) => e.dataset.agent || e.dataset.bg).at(-1)`);
 await open(`.rail [data-agent="${lastRow}"], .rail [data-bg="${lastRow}"]`);
 await c.key('J', { shift: true, code: 'KeyJ', vk: 74 }); await sleep(300);
-check('J from the last row is Main conversation, with the box and its draft', (await ev('__synopia.view()')) === null && (await ev(`document.getElementById('msg')?.value`)) === 'a main draft' && (await ev('__synopia.mode()')) === 'normal');
+check('J from the last row is Main conversation, with the box and its draft', (await ev('__plumie.view()')) === null && (await ev(`document.getElementById('msg')?.value`)) === 'a main draft' && (await ev('__plumie.mode()')) === 'normal');
 // J/K: Main conversation, then the panel's rows top to bottom, shells and monitors included
 const rows = await ev(`[...new Set([...document.querySelectorAll('.rail [data-agent], .rail [data-bg]')].map((e) => e.dataset.agent || e.dataset.bg))]`);
 const seen = [];
-for (let i = 0; i <= rows.length; i++) { await c.key('J', { shift: true, code: 'KeyJ', vk: 74 }); await sleep(200); seen.push(await ev('__synopia.view()')); }
+for (let i = 0; i <= rows.length; i++) { await c.key('J', { shift: true, code: 'KeyJ', vk: 74 }); await sleep(200); seen.push(await ev('__plumie.view()')); }
 check('J steps through Main conversation and every row, shells and monitors included, then wraps', JSON.stringify(seen) === JSON.stringify([...rows, null]) && rows.includes('toolu_rsh') && rows.includes('toolu_bmon1'), JSON.stringify([rows, seen]));
 // back to Main conversation from a shell view, by the header's link
 await open('.rail .card[data-bg="toolu_rsh"]');
@@ -355,11 +355,11 @@ await ev(`document.querySelector('[data-back-main]').click()`); await sleep(300)
 check("Main conversation's draft is back after the reload", (await ev(`document.getElementById('msg')?.value`)) === 'a main draft');
 // ---------- R7.1: a "To review" card goes to its subagent's report in Main conversation ----------
 let sent = null;
-const settled = `!__synopia.restoring() && __synopia.acting() === 0`;
+const settled = `!__plumie.restoring() && __plumie.acting() === 0`;
 await ev(`document.querySelector('#groups .row[data-id^="77777777"]').click()`);
-await c.until(`(__synopia.current() || '').startsWith('77777777') && ${settled} && document.querySelectorAll('.rail .rv').length === 3`, 5000);
+await c.until(`(__plumie.current() || '').startsWith('77777777') && ${settled} && document.querySelectorAll('.rail .rv').length === 3`, 5000);
 const report = (id) => ev(`(() => { const log = document.getElementById('log'), b = log.querySelector('.log-inner > [data-key="report:${id}"]'), s = b && getComputedStyle(b);
-  return JSON.stringify({ view: __synopia.view(), y: b ? Math.round(b.getBoundingClientRect().top - log.getBoundingClientRect().top) : null, marked: !!b && b.classList.contains('jump-mark'),
+  return JSON.stringify({ view: __plumie.view(), y: b ? Math.round(b.getBoundingClientRect().top - log.getBoundingClientRect().top) : null, marked: !!b && b.classList.contains('jump-mark'),
     ring: s ? s.boxShadow : '', tint: s ? s.backgroundColor : '', top: log.scrollTop, toast: document.getElementById('toast').classList.contains('show'), rv: document.querySelectorAll('.rail .rv').length }); })()`).then(JSON.parse);
 const nearTop = (r) => r.y !== null && r.y >= 0 && r.y <= 40;
 const ringed = (r) => r.marked && /rgb\(\d+, \d+, \d+\) 0px 0px 0px 4px/.test(r.ring) && !/rgba\(0, 0, 0, 0\)/.test(r.tint);
@@ -367,10 +367,10 @@ const cursorOf = await ev(`getComputedStyle(document.querySelector('.rail .rv-op
 check('a To review card shows it is a link: the pointer cursor', cursorOf === 'pointer pointer', cursorOf);
 // from the subagent's own view, a click on the card's text: Main conversation, its report near the top, marked
 await ev(`document.querySelector('#log .alink[data-agent="cccc0003"]').click()`);
-await c.until(`__synopia.view() === 'cccc0003' && ${settled}`, 5000);
+await c.until(`__plumie.view() === 'cccc0003' && ${settled}`, 5000);
 sent = await spySent(c);
 await ev(`document.querySelector('.rail .rv-open[data-agent="cccc0003"] .m').click()`);
-await c.until(`__synopia.view() === null && ${settled} && !!document.querySelector('#log [data-key="report:cccc0003"].jump-mark')`, 5000);
+await c.until(`__plumie.view() === null && ${settled} && !!document.querySelector('#log [data-key="report:cccc0003"].jump-mark')`, 5000);
 let r = await report('cccc0003');
 check('a card click from a subagent view shows Main conversation with that report near the top of the log', r.view === null && nearTop(r), JSON.stringify(r));
 check('the report is marked with the selection tint and the 1px blue ring of b, b', ringed(r), JSON.stringify(r));
@@ -388,37 +388,37 @@ check('"Mark reviewed" only marks it reviewed: the same view and place, nothing 
   && (await sent('view', 'earlier')).length === 0, JSON.stringify({ r, top0, marks }));
 // a Past row still opens the subagent's view
 await ev(`document.querySelector('.rail .pr[data-agent="cccc0003"]').click()`);
-await c.until(`__synopia.view() === 'cccc0003' && ${settled}`, 5000);
-check("a Past row still opens the subagent's own transcript", (await ev('__synopia.view()')) === 'cccc0003');
+await c.until(`__plumie.view() === 'cccc0003' && ${settled}`, 5000);
+check("a Past row still opens the subagent's own transcript", (await ev('__plumie.view()')) === 'cccc0003');
 // a report older than the loaded items: earlier pages load until it is there
 await ev(`document.querySelector('.rail .rv-open[data-agent="cccc0001"]').click()`);
-await c.until(`__synopia.view() === null && ${settled} && !!document.querySelector('#log [data-key="report:cccc0001"].jump-mark')`, 8000);
+await c.until(`__plumie.view() === null && ${settled} && !!document.querySelector('#log [data-key="report:cccc0001"].jump-mark')`, 8000);
 r = await report('cccc0001');
 check('a report older than the loaded items is found: earlier pages load, it sits near the top, marked', nearTop(r) && ringed(r), JSON.stringify(r));
 check('the earlier pages loaded through the restore, no second loader', (await sent('earlier')).length >= 2);
 // the jump is a reading position like any scroll: a reload comes back to it
 await sleep(800); // the UI state's patch goes
 check('the page reloads after the jump', await c.load(url));
-await c.until(`(__synopia.current() || '').startsWith('77777777') && ${settled} && !!document.querySelector('#log [data-key="report:cccc0001"]')`, 8000);
+await c.until(`(__plumie.current() || '').startsWith('77777777') && ${settled} && !!document.querySelector('#log [data-key="report:cccc0001"]')`, 8000);
 r = await report('cccc0001');
 check('after a reload the log is back at the report: the jump updated the reading position', r.view === null && nearTop(r), JSON.stringify(r));
 // a report that isn't in the transcript: the subagent's own view, no error
 await ev(`document.querySelector('.rail .rv-open[data-agent="cccc0002"]').click()`);
-await c.until(`__synopia.view() === 'cccc0002' && ${settled}`, 8000);
+await c.until(`__plumie.view() === 'cccc0002' && ${settled}`, 8000);
 r = await report('cccc0002');
 check("a card whose report isn't in the transcript opens the subagent's own view, with no toast", r.view === 'cccc0002' && !r.toast && r.rv === 2, JSON.stringify(r));
 // Enter on a focused card does what a click does (rail rows are buttons)
 await ev(`document.querySelector('.rail .rv-open[data-agent="cccc0001"]').focus()`);
 await c.key('Shift', { code: 'ShiftLeft', vk: 16 }); // the first key after a load (cdp.mjs prime); then Enter with its text, as a keyboard sends it, so the focused button acts
 for (const type of ['keyDown', 'keyUp']) await c.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
-await c.until(`__synopia.view() === null && ${settled} && !!document.querySelector('#log [data-key="report:cccc0001"].jump-mark')`, 8000);
+await c.until(`__plumie.view() === null && ${settled} && !!document.querySelector('#log [data-key="report:cccc0001"].jump-mark')`, 8000);
 check('Enter on a focused card goes to its report', nearTop(await report('cccc0001')));
 await shot('rail-review-jump');
 // ---------- FR-REV-01 (2026-12-03): deliverables from before a /clear stay to review and can be marked ----------
-const cleared = () => ev(`JSON.stringify({ cur: __synopia.current(), rv: [...document.querySelectorAll('.rail .rv [data-reviewed]')].map((b) => b.dataset.reviewed),
+const cleared = () => ev(`JSON.stringify({ cur: __plumie.current(), rv: [...document.querySelectorAll('.rail .rv [data-reviewed]')].map((b) => b.dataset.reviewed),
   toast: document.getElementById('toast').classList.contains('show') ? document.getElementById('toast').textContent : '' })`).then(JSON.parse);
 await ev(`document.querySelector('#groups .row[data-id^="abababab"]').click()`);
-await c.until(`(__synopia.current() || '').startsWith('abababab') && ${settled} && document.querySelectorAll('.rail .rv').length === 2`, 5000);
+await c.until(`(__plumie.current() || '').startsWith('abababab') && ${settled} && document.querySelectorAll('.rail .rv').length === 2`, 5000);
 r = await cleared();
 check('after a /clear the session goes on under its new id, both cards from before it still to review', r.cur === CL2 && JSON.stringify(r.rv) === '["abab0001","abab0002"]', JSON.stringify(r));
 await ev(`document.querySelector('.rail [data-reviewed="abab0001"]').click()`);
@@ -427,7 +427,7 @@ r = await cleared();
 check('"Mark reviewed" on a card from before the /clear takes it away, with no toast', JSON.stringify(r.rv) === '["abab0002"]' && !r.toast, JSON.stringify(r));
 await sleep(800); // the UI state's patch goes
 check('the page reloads', await c.load(url));
-await c.until(`__synopia.current() === '${CL2}' && ${settled} && document.querySelectorAll('.rail .rv').length >= 1`, 8000);
+await c.until(`__plumie.current() === '${CL2}' && ${settled} && document.querySelectorAll('.rail .rv').length >= 1`, 8000);
 r = await cleared();
 check('after a reload the marked card stays hidden and the other stays to review', JSON.stringify(r.rv) === '["abab0002"]', JSON.stringify(r));
 // a refused mark says why (here a card whose subagent the backend doesn't have)
@@ -438,7 +438,7 @@ r = await cleared();
 check('a refused "Mark reviewed" shows its reason as a toast', /isn't in an open session/.test(r.toast), JSON.stringify(r));
 // ---------- a subagent waiting on its own background work: running, its shell under it, then Past after its report ----------
 await ev(`document.querySelector('#groups .row[data-id^="88888888"]').click()`);
-await c.until(`(__synopia.current() || '').startsWith('88888888') && ${settled} && !!document.querySelector('.rail .card[data-agent="${WA}"]')`, 5000);
+await c.until(`(__plumie.current() || '').startsWith('88888888') && ${settled} && !!document.querySelector('.rail .card[data-agent="${WA}"]')`, 5000);
 const waitView = () => ev(`(() => { const card = document.querySelector('.rail .now .card[data-agent="${WA}"]'), sh = document.querySelector('.rail .kid[data-line="${WA}"] > .kids .card[data-bg="toolu_dsh"]');
   const moving = (e) => e ? (e.querySelector('.ind')?.getAnimations({ subtree: true }) || []).filter((a) => a.playState === 'running').length : -1, row = document.querySelector('#groups .row[data-id^="88888888"]');
   return JSON.stringify({ card: !!card, cardMoves: moving(card), cardM: card?.querySelector('.m')?.textContent || '', shell: !!sh, shellMoves: moving(sh), main: document.querySelector('.main-row .m')?.textContent, word: document.querySelector('.main-row .w')?.textContent,
@@ -466,7 +466,7 @@ check("its shell is in Past as done, not stopped, and Main conversation runs not
 // ---------- 2026-12-01: a subagent left with work the CLI still lists, and one that ended without a word: done ----------
 // Under the script no `ps` runs, so the leftover's tasks end by the fallback: its report went back long ago, nothing since.
 await ev(`document.querySelector('#groups .row[data-id^="99999999"]').click()`);
-await c.until(`(__synopia.current() || '').startsWith('99999999') && ${settled} && !!document.querySelector('.rail .pr[data-agent="${LA}"]')`, 8000);
+await c.until(`(__plumie.current() || '').startsWith('99999999') && ${settled} && !!document.querySelector('.rail .pr[data-agent="${LA}"]')`, 8000);
 const doneView = () => ev(`(() => { const row = document.querySelector('#groups .row[data-id^="99999999"]'), pr = (q) => document.querySelector('.rail .pr' + q)?.textContent || '';
   return JSON.stringify({ nowLA: !!document.querySelector('.rail .now [data-agent="${LA}"]'), nowNA: !!document.querySelector('.rail .now [data-agent="${NA}"]'),
     pastLA: pr('[data-agent="${LA}"]'), pastNA: pr('[data-agent="${NA}"]'), pastSh: pr('[data-bg="toolu_lsh"]'), pastMon: pr('[data-bg="toolu_lmon"]'),
@@ -482,7 +482,7 @@ check('its repeated "waiting" notifications are one quiet line with a count, the
 check('a subagent whose meta says finished with no notification is in Past, ended without a report', !d.nowNA && /Find the flaky test ended without a report/.test(d.pastNA), JSON.stringify(d));
 await shot('rail-leftover');
 await ev(`document.querySelector('.rail .pr[data-agent="${NA}"]').click()`);
-await c.until(`__synopia.view() === '${NA}' && ${settled} && /The run went quiet/.test(document.getElementById('log').textContent)`, 5000);
+await c.until(`__plumie.view() === '${NA}' && ${settled} && /The run went quiet/.test(document.getElementById('log').textContent)`, 5000);
 const nv = await ev(`JSON.stringify({ text: document.getElementById('log').textContent, live: !!document.querySelector('#log .liveln') })`).then(JSON.parse);
 check('in its view, its step with no result reads stopped, and no live line thinks', /stopped/.test(nv.text) && !/, running|Output shows when it finishes/.test(nv.text) && !nv.live, JSON.stringify({ live: nv.live, text: nv.text.slice(-300) }));
 await shot('rail-noword');
@@ -492,7 +492,7 @@ await ev(`document.querySelector('[data-back]')?.click()`);
 // your `!` runs (one running, one waiting for input, one ended) and the folder's credential refresh waiting for input, put in as the backend
 // sends them, beside Claude's background shell; the card shows from its cardAt (3 s after the start, or when it waits)
 {
-  const now = Date.now(), sid = await ev(`__synopia.current()`);
+  const now = Date.now(), sid = await ev(`__plumie.current()`);
   const bangs = [
     { id: 'who-run', cmd: 'bin/rspec', at: now - 62000, end: null, running: true, exit: null, interrupted: false, waiting: false, quiet: false, cardAt: now - 59000 },
     { id: 'who-wait', cmd: 'bin/console', at: now - 50000, end: null, running: true, exit: null, interrupted: false, waiting: true, quiet: false, cardAt: now - 49000 },
@@ -500,9 +500,9 @@ await ev(`document.querySelector('[data-back]')?.click()`);
     { id: 'who-done', cmd: 'npm run build', at: now - 90000, end: now - 40000, running: false, exit: 0, interrupted: false, waiting: false, quiet: false, cardAt: now - 87000 },
     { id: 'who-instant', cmd: 'open .', at: now - 30000, end: now - 29800, running: false, exit: 0, interrupted: false, waiting: false, quiet: false, cardAt: null },
   ];
-  await ev(`__synopia.inject({ t: 'session', id: '${sid}', bangs: ${JSON.stringify(bangs)} })`);
-  await ev(`__synopia.inject({ t: 'creds', root: '/tmp/fixture', sids: ['${sid}'], phase: 'running', command: 'bin/cloud-login', output: 'Signed in in the browser.\\nEnter the MFA code for demo-admin: ', error: '', at: ${now - 20000}, waiting: true, quiet: false, cardAt: ${now - 19000} })`);
-  await ev(`__synopia.render('rail')`);
+  await ev(`__plumie.inject({ t: 'session', id: '${sid}', bangs: ${JSON.stringify(bangs)} })`);
+  await ev(`__plumie.inject({ t: 'creds', root: '/tmp/fixture', sids: ['${sid}'], phase: 'running', command: 'bin/cloud-login', output: 'Signed in in the browser.\\nEnter the MFA code for demo-admin: ', error: '', at: ${now - 20000}, waiting: true, quiet: false, cardAt: ${now - 19000} })`);
+  await ev(`__plumie.render('rail')`);
   const cards = await ev(`(() => { const one = id => { const r = document.querySelector('.rail [data-bg="' + id + '"]'); if (!r) return null; const w = r.querySelector('.n .who'); return { now: !!r.closest('.now'), past: r.classList.contains('pr'), who: w ? (w.classList.contains('lock') ? 'lock' : w.textContent) : '', lockMark: !!w?.querySelector('.lock'), color: w ? getComputedStyle(w).color : '', name: r.querySelector('.n').textContent, m: r.querySelector('.m')?.textContent || '', waits: r.classList.contains('waits'), pause: !!r.querySelector(':scope > .ind .bars'), still: r.querySelector(':scope > .ind')?.className.trim() === 'ind' }; };
     const claude = document.querySelector('.rail .now .card[data-bg="toolu_dsh"], .rail .card.kc-shell:not([data-bg^="who-"]):not([data-bg^="creds:"])');
     return { run: one('who-run'), wait: one('who-wait'), soon: one('who-soon'), done: one('who-done'), instant: one('who-instant'), creds: one('creds:/tmp/fixture'), claude: claude ? { who: !!claude.querySelector('.who') } : 'none',
@@ -514,20 +514,20 @@ await ev(`document.querySelector('[data-back]')?.click()`);
   check('a run over at once (no cardAt) has no card and no Past line', cards.instant === null, JSON.stringify(cards.instant));
   check('the credential refresh: the lock, red as it waits for input, "shell, waits for input"', !!cards.creds && cards.creds.who === 'lock' && cards.creds.lockMark && cards.creds.waits && cards.creds.pause && /shell, waits for input/.test(cards.creds.m), JSON.stringify(cards.creds));
   check('Claude\'s runs have no sign, on their cards and Past lines', cards.pastClaude.every(x => x === false) && (cards.claude === 'none' || cards.claude.who === false), JSON.stringify(cards));
-  check('Main conversation counts only Claude\'s background work, not yours nor Synopia\'s', /^(Nothing|\d) /.test(await ev(`document.querySelector('.rail .main-row .m').textContent`)) && !/[2-9] running/.test(await ev(`document.querySelector('.rail .main-row .m').textContent`)), await ev(`document.querySelector('.rail .main-row .m').textContent`));
+  check('Main conversation counts only Claude\'s background work, not yours nor Plumie\'s', /^(Nothing|\d) /.test(await ev(`document.querySelector('.rail .main-row .m').textContent`)) && !/[2-9] running/.test(await ev(`document.querySelector('.rail .main-row .m').textContent`)), await ev(`document.querySelector('.rail .main-row .m').textContent`));
   check('the run under 3 s gets its card once due', await c.until(`!!document.querySelector('.rail .now [data-bg="who-soon"] .who')`, 5000));
-  await ev(`__synopia.render('side')`);
+  await ev(`__plumie.render('side')`);
   const ws = await sideTree(), wl = (k) => ws.side.find((l) => l.key === k);
   check('the sidebar shows your runs and the refresh as the panel does: "!" and the command, the refresh waiting (its pause mark, no word)', same(ws) && bare(ws) && !!wl('who-run') && wl('who-run').name === '!bin/rspec'
     && !!wl('creds:/tmp/fixture') && !/waits/.test(wl('creds:/tmp/fixture').text) && !wl('who-instant'), JSON.stringify(ws));
   await shot('rail-who');
-  if (process.env.SYNOPIA_SHOTS) await shotTo(c, path.join(process.env.SYNOPIA_SHOTS, `rail-who-${process.env.SYNOPIA_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), await ev(`(() => { const r = document.querySelector('.rail').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: Math.min(r.height, 520), scale: 1 }; })()`));
+  if (process.env.PLUMIE_SHOTS) await shotTo(c, path.join(process.env.PLUMIE_SHOTS, `rail-who-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), await ev(`(() => { const r = document.querySelector('.rail').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: Math.min(r.height, 520), scale: 1 }; })()`));
 }
 // 11 items, 3 levels deep, on the sidebar exactly as in the panel (R4.2, 2026-11-27, the user: "Even if there's 10
 // items, 3 levels deep, it's fine."): each subagent, fork, shell and monitor on its own line, named by its description
 // (else its command), its kind mark moving, nothing grouped, no cap. Made-up work on the current session.
 {
-  const sid = await ev(`__synopia.current()`), t0 = Date.now() - 600_000, at = (m) => new Date(t0 + m * 1000).toISOString();
+  const sid = await ev(`__plumie.current()`), t0 = Date.now() - 600_000, at = (m) => new Date(t0 + m * 1000).toISOString();
   const ag = (id, description, m, more = {}) => ({ id, toolUseId: 'toolu_' + id, description, type: 'general-purpose', start: at(m), finished: false, ...more });
   const bg = (toolUseId, kind, m, more) => ({ toolUseId, kind, status: 'running', start: at(m), ...more });
   const agents = [ag('tr-f1', 'Draft the changelog', 1, { fork: true }), ag('tr-a1', 'Audit the export columns', 2), ag('tr-a2', 'Check the date formats', 3, { parent: 'tr-a1' }),
@@ -535,7 +535,7 @@ await ev(`document.querySelector('[data-back]')?.click()`);
   const background = [bg('tr-b1', 'shell', 6, { description: 'Serve the export preview', command: 'npm run preview' }), bg('tr-b2', 'shell', 7, { command: 'npm run watch:css' }),
     bg('tr-b3', 'monitor', 8, { description: 'Tail the server log', command: 'tail -f log/server.log' }), bg('tr-b4', 'shell', 9, { description: 'Export a sample file', command: 'node export.mjs', agentId: 'tr-a1' }),
     bg('tr-b5', 'shell', 10, { description: 'Run the date tests', command: 'npm test -- dates', agentId: 'tr-a2' }), bg('tr-b6', 'monitor', 11, { description: 'Watch the test log', command: 'tail -f test.log', agentId: 'tr-a2' })];
-  await ev(`__synopia.inject({ t: 'session', id: '${sid}', agents: ${JSON.stringify(agents)}, background: ${JSON.stringify(background)}, bangs: [] })`);
+  await ev(`__plumie.inject({ t: 'session', id: '${sid}', agents: ${JSON.stringify(agents)}, background: ${JSON.stringify(background)}, bangs: [] })`);
   await sleep(700);
   const st = await sideTree(), mine = st.side.filter((l) => l.key.startsWith('tr-'));
   const want = [['tr-f1', 0, 'Draft the changelog'], ['tr-a1', 0, 'Audit the export columns'], ['tr-a2', 1, 'Check the date formats'], ['tr-a3', 2, 'Read the locale tables'], ['tr-b5', 2, 'Run the date tests'],

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs a page check over CDP against the scripted SDK (app/backend/dev/scripted-sdk.ts), in a fresh state folder.
-#   app/web/dev/cdp/run.sh all     every check below, 4 at a time (SYNOPIA_CDP_JOBS): a table of check and result, the failures under it
-#   app/web/dev/cdp/run.sh perf    the performance budgets, opt-in and never in `all`: stream and find with SYNOPIA_PERF=1, one at a time,
+#   app/web/dev/cdp/run.sh all     every check below, 4 at a time (PLUMIE_CDP_JOBS): a table of check and result, the failures under it
+#   app/web/dev/cdp/run.sh perf    the performance budgets, opt-in and never in `all`: stream and find with PLUMIE_PERF=1, one at a time,
 #                                  each bounding the main thread's longest task and summed work from a Chrome trace; run it on a quiet machine
 #   app/web/dev/cdp/run.sh dnd     drop rules (R4.5), then a backend restart and the restored layout
 #   app/web/dev/cdp/run.sh gap     the gap between groups (R4.5, 2026-12-01), light and dark: open while dragging with the tween, dashed "New group", a drop makes a group of that session alone there, its name field on the title, Esc keeps it, out of a two-session group, with shots
@@ -33,22 +33,22 @@
 #   app/web/dev/cdp/run.sh copy    the copy button on a reply's code blocks (R5.10, 2026-12-01), light and dark: shown on hover at the top right, no text moved, a click copies the exact text (a stubbed clipboard), the still check for 1.5 s on a fake clock, Tab and Enter, none on your prompt's block, with shots
 #   app/web/dev/cdp/run.sh stream  a long reply with three tables streamed in small deltas while the view resizes, scrolls and switches: the live line, tables while it streams, three landed, then a reload (R5.10); its main-thread budgets only under `perf`
 #   app/web/dev/cdp/run.sh sendnow  f, f sends the queued messages now (R9.8): the prompt and the marked queued bands, keep them queued, one sendNow with the draft, the bands land, insert types f, silent with nothing to send; the background route's row reads "in the background", the interrupt route's struck-through "set aside" line (2026-11-26), with shots
-#   app/web/dev/cdp/run.sh agenttools  Synopia's tools for agents (R3.15): a scripted session calls start_session, the permission card, the new session under the caller in its group or a new group, shown only when you look at the caller, Always allow, the step's link, with shots (also in /tmp/synopia-start-session/)
-#   app/web/dev/cdp/run.sh mcp     /mcp opens the MCP panel (R5.15): statuses with their marks, Sign in waits for the browser then Connected, Sign out, Reconnect, Disable and Enable, a failed sign-in's sentence, Esc, the / menu, a terminal's session; /unknowncmd works only in a terminal (R5.16), with shots (also in /tmp/synopia-mcp/shots/)
+#   app/web/dev/cdp/run.sh agenttools  Plumie's tools for agents (R3.15): a scripted session calls start_session, the permission card, the new session under the caller in its group or a new group, shown only when you look at the caller, Always allow, the step's link, with shots (also in /tmp/plumie-start-session/)
+#   app/web/dev/cdp/run.sh mcp     /mcp opens the MCP panel (R5.15): statuses with their marks, Sign in waits for the browser then Connected, Sign out, Reconnect, Disable and Enable, a failed sign-in's sentence, Esc, the / menu, a terminal's session; /unknowncmd works only in a terminal (R5.16), with shots (also in /tmp/plumie-mcp/shots/)
 #   app/web/dev/cdp/run.sh creds   retried requests and the credential refresh (R8.2): the retry's attempt, sentence and countdown, needs you with the sign-in expired, the guessed command, Save runs it once for the machine in a pseudo-terminal from its script's repo, shared by every waiting session, its output live, a typed line, exit 0 clears and resumes a failed turn, a later expiry in another folder runs it by itself, a failure's editable line, a relative command from the home folder, with shots
-#   app/web/dev/cdp/run.sh find    find in the transcript (R5.12e, R9.9) on a generated long transcript: ⌘F in both modes, the count, Enter and Shift+Enter, ⌘G, a match in an earlier page, one in a collapsed group, Esc keeps the place, a subagent's own transcript, with a shot; its main-thread budgets only under `perf` (also in /tmp/synopia-find/)
+#   app/web/dev/cdp/run.sh find    find in the transcript (R5.12e, R9.9) on a generated long transcript: ⌘F in both modes, the count, Enter and Shift+Enter, ⌘G, a match in an earlier page, one in a collapsed group, Esc keeps the place, a subagent's own transcript, with a shot; its main-thread budgets only under `perf` (also in /tmp/plumie-find/)
 #   app/web/dev/cdp/run.sh harness the rules line and card (R3.17, R5.17, FR-HAR-05 to -07) with an invented bundle and the scripted assessment: the grey line, the card in place, one conflict at a time, Esc, /rules, a folder's AGENTS.md never compared, your CLAUDE.md compared again at a process start, the merged wording edited, the decisions in the next process's append, /rules listing every finding and a clash, a changed decision, a question card taking the dock, dark mode, with shots
 #   app/web/dev/cdp/run.sh schedule  scheduled tasks (R7.1, 2026-11-30): a still line per task in the panel's tree with its clock and its schedule in words, the sidebar's mirror, the one-shot's turn with no message of yours (the task's line in the log, Claude's reply, "Worked for"), its line gone after, none left: no panel, with shots
 #   app/web/dev/cdp/run.sh detached  detached processes (R7.1, R7.2, 2026-11-30, 2026-12-01): two real `nohup … &` jobs the scripted SDK's Bash steps leave running are cards marked "detached", named by their calls, 30 s after them, with a moving mark and sidebar sub-lines; a test run's short-lived re-parented helpers and a foreground one never show; the file one's view is a read-only terminal growing with its file, the /dev/null one's says so; x, x stops one (Past: "detached, stopped"); after a backend restart the other is found again and stopped; it kills what it started, with shots
 #   app/web/dev/cdp/run.sh resources  the page's idle work and memory (2026-11-30): every running mark animated as a box, never a shape inside an <svg>; the ticker touches only text that changes; the main thread's idle work bounded; a session's memory in its header, the warning line under pressure with the largest session, gone after, with a shot
 #   app/web/dev/cdp/run.sh memory  the page's memory over a long day (2026-11-30): ten cycles over six long sessions (earlier pages, the subagent, a big shell's terminal, ⌘F, a long Past); the JS heap after a GC under a bound and not growing from the second cycle, nor the DOM's nodes and listeners; each visit back lands where it was, with one range shown
-# SYNOPIA_CDP_THEME=dark run.sh <name|all> runs any check with the system appearance dark (the page follows it).
+# PLUMIE_CDP_THEME=dark run.sh <name|all> runs any check with the system appearance dark (the page follows it).
 # Each run starts its own headless Chrome (its own profile, a debugging port Chrome picks) and its own backend
 # (a port it picks), so runs in parallel and the app you have open never meet; both stop on exit, Ctrl-C
 # included. Prints "N/M pass" and the failures; exits nonzero on a failure.
 set -uo pipefail
-# never a Synopia session's mark on a check's processes: run from inside one, they'd show as its detached runs
-unset SYNOPIA_SESSION
+# never a Plumie session's mark on a check's processes: run from inside one, they'd show as its detached runs
+unset PLUMIE_SESSION
 here="$(cd "$(dirname "$0")" && pwd)"
 SUITES=(dnd gap grouporder keys menu states earlier csp files steps preview tween images rail motion extcard restore background dark close titles queued bang viewswitch folders tables copy scroll stream agenttools sendnow mcp creds find harness schedule detached resources memory)
 name="${1:-}"
@@ -65,15 +65,15 @@ limitOf() {
 }
 
 if [ "$name" = all ]; then
-  logs="$(mktemp -d "${TMPDIR:-/tmp}/synopia-cdp-all.XXXXXX")"
+  logs="$(mktemp -d "${TMPDIR:-/tmp}/plumie-cdp-all.XXXXXX")"
   failed=0; fails=""
-  # SYNOPIA_CDP_JOBS suites at a time (default 4): each run has its own Chrome, backend and state
-  jobs="${SYNOPIA_CDP_JOBS:-4}"
+  # PLUMIE_CDP_JOBS suites at a time (default 4): each run has its own Chrome, backend and state
+  jobs="${PLUMIE_CDP_JOBS:-4}"
   # one suite: its run stops itself at its limit; one that doesn't (stuck in a step a signal waits for) is
   # SIGKILLed 60 s later, and whatever still names its state or profile folder (its backend, its Chrome) with it
   one() {
     local s=$1 dirs="$logs/$s.dirs" lim; lim=$(( $(limitOf "$1") + 60 ))
-    SYNOPIA_CDP_DIRS="$dirs" "$here/run.sh" "$s" > "$logs/$s.log" 2>&1 & local p=$!
+    PLUMIE_CDP_DIRS="$dirs" "$here/run.sh" "$s" > "$logs/$s.log" 2>&1 & local p=$!
     ( exec 2>/dev/null; sleep "$lim" && kill -0 "$p" || exit 0
       echo "FAIL timeout: killed past ${lim}s" >> "$logs/$s.log"; kill -9 "$p" 2>/dev/null
       while read -r d; do [ -n "$d" ] && pkill -9 -f -- "$d" 2>/dev/null; done < "$dirs" ) & local w=$!
@@ -111,7 +111,7 @@ if [ "$name" = perf ]; then
   failed=0
   echo "load $(sysctl -n vm.loadavg)"
   for s in stream find; do
-    out="$(SYNOPIA_PERF=1 "$here/run.sh" "$s" 2>&1)" || failed=1
+    out="$(PLUMIE_PERF=1 "$here/run.sh" "$s" 2>&1)" || failed=1
     printf '%s: %s\n' "$s" "$(grep -E '^[0-9]+/[0-9]+ pass$' <<<"$out" | tail -1)"
     grep -E '^(main thread|FAIL)' <<<"$out" | sed 's/^/  /'
   done
@@ -122,10 +122,10 @@ case " ${SUITES[*]} " in *" $name "*) ;; *) echo "usage: run.sh all|perf|${SUITE
 fix="$(cd "$here/../../../backend/test/fixtures/claude" && pwd)"
 [ "$name" = states ] && fix="$fix-states"
 [ "$name" = rail ] && fix="$fix-rail"
-state="$(mktemp -d "${TMPDIR:-/tmp}/synopia-cdp-state.XXXXXX")"
-profile="$(mktemp -d "${TMPDIR:-/tmp}/synopia-cdp-chrome.XXXXXX")"
+state="$(mktemp -d "${TMPDIR:-/tmp}/plumie-cdp-state.XXXXXX")"
+profile="$(mktemp -d "${TMPDIR:-/tmp}/plumie-cdp-chrome.XXXXXX")"
 # under run.sh all: the folders a process of this run names, for a sweep if this run has to be SIGKILLed
-[ -n "${SYNOPIA_CDP_DIRS:-}" ] && printf '%s\n' "--state-dir $state" "--user-data-dir=$profile" > "$SYNOPIA_CDP_DIRS"
+[ -n "${PLUMIE_CDP_DIRS:-}" ] && printf '%s\n' "--state-dir $state" "--user-data-dir=$profile" > "$PLUMIE_CDP_DIRS"
 
 # teardown: only this run's backend (its latest pid, after restarts) and this run's Chrome and its helpers, then
 # any process still naming this run's state folder (a backend a check started, one left by a failed restart)
@@ -146,7 +146,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 # its time limit (limitOf): a TERM to this run, so the teardown above runs
-limit="${SYNOPIA_CDP_LIMIT:-$(limitOf "$name")}"
+limit="${PLUMIE_CDP_LIMIT:-$(limitOf "$name")}"
 # (only a sleep that ran out goes on: one the teardown killed ends the watchdog)
 ( exec 3>&2 2>/dev/null; sleep "$limit" && { echo "FAIL timeout: $name ran past ${limit}s" >&3; kill -TERM $$; } ) & dog=$!
 
@@ -167,8 +167,8 @@ if [ "$name" = rail ]; then node "$here/rail.mjs" make "$fix" "$state/tasks" || 
 # the made-up sessions' sandbox folders under /tmp exist, as a real session's folder does (a missing one reads
 # "Folder gone", R3.11); the folders check keeps its gone one gone
 [ "$name" = folders ] || node "$here/sandboxes.mjs" "$fix" || exit 1
-SYNOPIA_CHROME_PORT="$("$here/chrome.sh" "$profile")" || exit 1
-export SYNOPIA_CHROME_PORT
+PLUMIE_CHROME_PORT="$("$here/chrome.sh" "$profile")" || exit 1
+export PLUMIE_CHROME_PORT
 port=0 # the backend picks a free port; a restart reuses it
 start() { "$here/backend.sh" "$port" "$state" --claude-dir "$fix" --sdk-script "$fix/sdk-script.json" ${dry[@]+"${dry[@]}"} >/dev/null || exit 1; port="$(sed -n 's/^http:\/\/127.0.0.1:\([0-9]*\)\/.*/\1/p' "$state/url")"; }
 stop() { stopPid "$(cat "$state/pid")"; }

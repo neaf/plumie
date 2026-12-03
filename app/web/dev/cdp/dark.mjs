@@ -105,8 +105,8 @@ check('the Open list opens', await ev(`document.getElementById('open-list')?.hid
 sampled += await sample('Open list'); await shot('open-list');
 
 await c.key('Escape', { code: 'Escape', vk: 27 }); // the filter has focus: Esc closes the list
-check('Esc closes the Open list', (await ev(`__synopia.openList().shown`)) === false);
-await ev(`__synopia.inject({ t: 'toast', text: 'A toast in dark mode' })`); await sleep(100);
+check('Esc closes the Open list', (await ev(`__plumie.openList().shown`)) === false);
+await ev(`__plumie.inject({ t: 'toast', text: 'A toast in dark mode' })`); await sleep(100);
 sampled += await sample('toast');
 const img = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#4493F8"/></svg>');
 // a thumbnail of its own, clicked: the page opens the viewer on any .thumb[data-full-src] (images.js)
@@ -120,11 +120,11 @@ check('no element keeps a light background in dark mode', !failed.length, failed
 
 /* the preview asks bat's dark theme (the page's half: the request carries the theme) */
 await ev(`document.querySelector('#groups .row[data-id^="11111111"]').click()`); await sleep(700); // the session with files changed
-const sent = await ev(`(() => { __synopia.spy();
+const sent = await ev(`(() => { __plumie.spy();
   const a = document.querySelector('#log a.fp[data-path], #log [data-path]');
   if (!a) return 'no link';
   a.click();
-  return __synopia.sent('preview')[0] || 'none'; })()`);
+  return __plumie.sent('preview')[0] || 'none'; })()`);
 check('a preview request carries the dark theme', sent && sent.theme === 'dark', JSON.stringify(sent));
 
 /* lines stay 1px; nothing transitions, so the switch is instant */

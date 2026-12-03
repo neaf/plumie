@@ -8,7 +8,7 @@ import path from 'node:path';
 import { readOutput, outputTail, outputBefore, outputSize, eventTail, eventsFrom, eventsBefore, OUTPUT_WINDOW, EVENT_WINDOW } from '../src/task-output.ts';
 
 const tmp = (body: string | Buffer) => {
-  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-task-output-')), 'b1.output');
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-task-output-')), 'b1.output');
   fs.writeFileSync(f, body);
   return f;
 };

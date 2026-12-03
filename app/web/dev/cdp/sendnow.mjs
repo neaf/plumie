@@ -6,7 +6,7 @@
 // and sends nothing; Esc and f replace each other's prompt; with a draft, f, f sends one `sendNow` with it and
 // the box empties; the backend's route (a foreground Bash: backgroundTasks) takes the queue in, and the bands
 // land, and the Bash stays a step whose shell runs on in the background with its card, not struck through; insert mode types f; a
-// session Synopia doesn't drive asks nothing. The interrupt route (2026-11-26, Claude only writing): the live
+// session Plumie doesn't drive asks nothing. The interrupt route (2026-11-26, Claude only writing): the live
 // line stays as a still record, struck through and greyed, "set aside for your messages", the reply it cut
 // short greyed above it, and the queued message lands below it. Writes sendnow-asking-<theme>.png and
 // sendnow-aside-<theme>.png.
@@ -14,18 +14,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { records, keyTable, spySent, writeScript, running, shot } from './helpers.mjs';
 
-const A = 'f0f0f0f0-0000-4000-8000-0000000000a1'; // driven: Synopia's process runs its turn, a foreground Bash
+const A = 'f0f0f0f0-0000-4000-8000-0000000000a1'; // driven: Plumie's process runs its turn, a foreground Bash
 const B = 'f0f0f0f0-0000-4000-8000-0000000000b2'; // not driven: its turn runs in another process
 const C = 'f0f0f0f0-0000-4000-8000-0000000000c3'; // driven: Claude only writes a reply (the interrupt route)
 const CUT = 'The notes cover the build, and the demo';
 const LATER = 'Skip the notes, list the demo folders.';
-const { you, said, tool } = records('/tmp/synopia-sendnow');
+const { you, said, tool } = records('/tmp/plumie-sendnow');
 const FIRST = 'Also check the demo notes when you are done.';
 const SECOND = 'And then rename the demo folder.';
 const DRAFT = 'Then open a draft PR for the demo.';
 
 if (process.argv[2] === 'make') {
-  const dir = path.join(process.argv[3], 'projects', '-tmp-synopia-sendnow');
+  const dir = path.join(process.argv[3], 'projects', '-tmp-plumie-sendnow');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${A}.jsonl`), you(A, 'n-u1', 0, 'Build the demo, then run its tests.') + said(A, 'n-a1', 1, 'Building it first.')
     + tool(A, 'n-a2', 2, 'toolu_nbuild', 'Bash', { command: 'sleep 40; npm run build', description: 'Build the demo' }));
@@ -41,11 +41,11 @@ if (process.argv[2] === 'make') {
 
 const { connect, sleep } = await import('./cdp.mjs');
 const [url, stateDir] = process.argv.slice(2);
-const theme = process.env.SYNOPIA_CDP_THEME === 'dark' ? 'dark' : 'light';
+const theme = process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light';
 const c = await connect();
 const { ev, check, key } = c;
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
-await c.load(`${url}#${A.slice(0, 8)}`, `__synopia.current() === '${A}' && !!__synopia.mounted() && __synopia.cur().state.driven === true && __synopia.cur().state.status === 'busy' && __synopia.cur().items.some(i => i.id === 'toolu_nbuild' && i.fg)`);
+await c.load(`${url}#${A.slice(0, 8)}`, `__plumie.current() === '${A}' && !!__plumie.mounted() && __plumie.cur().state.driven === true && __plumie.cur().state.status === 'busy' && __plumie.cur().items.some(i => i.id === 'toolu_nbuild' && i.fg)`);
 await ev('document.fonts.ready.then(() => true)');
 const sentOf = await spySent(c);
 const K = keyTable(key);
@@ -101,9 +101,9 @@ await K.f(); await K.f();
 const s1 = await sent();
 check('f, f: one sendNow with the draft', s1.length === 1 && s1[0].sid === A && s1[0].draft?.text === DRAFT && Array.isArray(s1[0].draft.images) && /^[0-9a-f-]{36}$/.test(s1[0].draft.uuid || ''), JSON.stringify(s1));
 check('f, f: the prompt goes, the box empties', (await asking()) === null && (await marked()).length === 0 && (await box()) === '', JSON.stringify([await asking(), await marked(), await box()]));
-const acked = await c.until(`__synopia.received('ack').some(a => a.id === ${JSON.stringify(s1[0]?.id ?? '')} && a.ok === true)`);
-check('the backend did it: acked, no toast', acked && (await ev(`__synopia.received('toast').length`)) === 0, JSON.stringify(await ev(`__synopia.received('ack', 'toast')`)));
-check('the queued messages land as your prompts', await c.until(`(s => [${JSON.stringify(FIRST)}, ${JSON.stringify(SECOND)}].every(t => s.items.some(i => i.k === 'you' && i.text === t)))(__synopia.cur())`));
+const acked = await c.until(`__plumie.received('ack').some(a => a.id === ${JSON.stringify(s1[0]?.id ?? '')} && a.ok === true)`);
+check('the backend did it: acked, no toast', acked && (await ev(`__plumie.received('toast').length`)) === 0, JSON.stringify(await ev(`__plumie.received('ack', 'toast')`)));
+check('the queued messages land as your prompts', await c.until(`(s => [${JSON.stringify(FIRST)}, ${JSON.stringify(SECOND)}].every(t => s.items.some(i => i.k === 'you' && i.text === t)))(__plumie.cur())`));
 check('their bands leave the queue; the draft waits as a queued band', await c.until(`(b => b.length === 1 && b[0].textContent.trim() === ${JSON.stringify(DRAFT)})([...document.querySelectorAll('${Q}')])`),
   JSON.stringify(await ev(`[...document.querySelectorAll('${Q}')].map(e => e.textContent.trim())`)));
 
@@ -116,14 +116,14 @@ check('background route: no set-aside line, nothing struck through', (await ev(`
 
 // the interrupt route: Claude only writes, one message queued
 await ev(`document.querySelector('.row[data-id="${C}"]').click()`); await ev('document.activeElement?.blur()');
-await c.until(`__synopia.current() === '${C}' && !!__synopia.mounted() && __synopia.cur().state.driven === true && __synopia.cur().state.status === 'busy' && !!document.querySelector('#log .liveln.rule')`);
+await c.until(`__plumie.current() === '${C}' && !!__plumie.mounted() && __plumie.cur().state.driven === true && __plumie.cur().state.status === 'busy' && !!document.querySelector('#log .liveln.rule')`);
 await c.until(`(document.querySelector('#log')?.textContent || '').includes(${JSON.stringify(CUT)})`);
 await sendText(LATER); await ev('document.activeElement?.blur()');
 await c.until(`document.querySelectorAll('${Q}').length === 1`);
 await K.f(); await K.f();
 const s2 = await sent();
 check('interrupt route: f, f sends one sendNow, no draft', s2.length === 2 && s2[1].sid === C && !s2[1].draft, JSON.stringify(s2));
-check('interrupt route: the queued message lands as your prompt', await c.until(`__synopia.cur().items.some(i => i.k === 'you' && i.text === ${JSON.stringify(LATER)})`));
+check('interrupt route: the queued message lands as your prompt', await c.until(`__plumie.cur().items.some(i => i.k === 'you' && i.text === ${JSON.stringify(LATER)})`));
 check('interrupt route: the live line stays as a set-aside record', await c.until(`!!document.querySelector('#log .asideln')`));
 const aside = await ev(`(() => { const e = document.querySelector('#log .asideln'), st = e.querySelector('s'), all = [...document.querySelectorAll('#log > .log-inner > *')];
   const txt = all.findIndex(x => x.matches('.ln.claude.aside')), you = all.findIndex(x => x.textContent.includes(${JSON.stringify(LATER)}));
@@ -135,9 +135,9 @@ check('interrupt route: still (no animation) and greyed, not the live line\'s ru
 check('interrupt route: the cut reply greyed above it, your message below it', aside.reply !== null && aside.order[0] < aside.order[1] && aside.order[1] < aside.order[2], JSON.stringify(aside.order));
 await shot(c, path.join(stateDir, `sendnow-aside-${theme}.png`));
 
-// a session Synopia doesn't drive: f asks nothing
+// a session Plumie doesn't drive: f asks nothing
 await ev(`document.querySelector('.row[data-id="${B}"]').click()`); await ev('document.activeElement.blur()');
-await c.until(`__synopia.current() === '${B}' && __synopia.cur().state.driven === false`);
+await c.until(`__plumie.current() === '${B}' && __plumie.cur().state.driven === false`);
 await ev(`(() => { const ta = document.getElementById('msg'); if (ta) { ta.value = 'draft'; ta.dispatchEvent(new Event('input')); ta.blur(); } })()`);
 await K.f();
 check('not driven: f asks nothing and sends nothing', (await asking()) === null && (await sent()).length === 2);

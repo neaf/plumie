@@ -46,17 +46,17 @@ test("the ticker's spans carry what they count from, escaped", () => {
 test("hhmm follows the app's 12- or 24-hour setting", () => {
   const ts = new Date(2026, 10, 20, 14, 24).getTime();
   try {
-    globalThis.SYNOPIA_CLOCK24 = true;
+    globalThis.PLUMIE_CLOCK24 = true;
     assert.match(hhmm(ts), /^14.24$/);
-    globalThis.SYNOPIA_CLOCK24 = false;
+    globalThis.PLUMIE_CLOCK24 = false;
     assert.match(hhmm(ts), /^0?2.24\s?PM$/i);
-  } finally { delete globalThis.SYNOPIA_CLOCK24; }
+  } finally { delete globalThis.PLUMIE_CLOCK24; }
 });
 
 test("markTime: the time to the second today, the day and month before it on another day, the year in another year", () => {
   const now = new Date(2026, 10, 26, 18, 0).getTime();
   try {
-    globalThis.SYNOPIA_CLOCK24 = true;
+    globalThis.PLUMIE_CLOCK24 = true;
     assert.match(markTime(new Date(2026, 10, 26, 16, 34, 12).toISOString(), now), /^16.34.12$/);
     assert.match(markTime(new Date(2026, 10, 25, 16, 34, 12).getTime(), now), /^25 \S+, 16.34.12$/);
     assert.match(markTime(new Date(2025, 10, 25, 9, 5, 1).toISOString(), now), /^25 \S+ 2025, 09.05.01$/);
@@ -64,12 +64,12 @@ test("markTime: the time to the second today, the day and month before it on ano
     assert.equal(markTime("not a time", now), "");
     assert.equal(markAt(null), "");
     assert.equal(markAt(Date.UTC(2026, 10, 26, 16, 34, 12)), ' data-at="2026-11-26T16:34:12.000Z"');
-  } finally { delete globalThis.SYNOPIA_CLOCK24; }
+  } finally { delete globalThis.PLUMIE_CLOCK24; }
 });
 
 test("cronWords: a scheduled task's cron expression in words, else the expression (2026-11-30)", () => {
   try {
-    globalThis.SYNOPIA_CLOCK24 = true;
+    globalThis.PLUMIE_CLOCK24 = true;
     assert.match(cronWords("0 9,14 * * 1-5"), /^weekdays at 9.00 and 14.00$/);
     assert.match(cronWords("30 8 * * *"), /^every day at 8.30$/);
     assert.match(cronWords("0 10 * * 0,6"), /^weekends at 10.00$/);
@@ -85,9 +85,9 @@ test("cronWords: a scheduled task's cron expression in words, else the expressio
     assert.equal(cronWords("0 9 1-7 * 1"), "0 9 1-7 * 1", "both day fields: left as written");
     assert.equal(cronWords("0,15,30,45 9,10 * * *"), "0,15,30,45 9,10 * * *", "more than four times: left as written");
     assert.equal(cronWords("bad"), "bad");
-    globalThis.SYNOPIA_CLOCK24 = false;
+    globalThis.PLUMIE_CLOCK24 = false;
     assert.match(cronWords("0 14 * * 1-5"), /^weekdays at 2.00\s?PM$/i);
-  } finally { delete globalThis.SYNOPIA_CLOCK24; }
+  } finally { delete globalThis.PLUMIE_CLOCK24; }
 });
 
 test("model ids read as names", () => {

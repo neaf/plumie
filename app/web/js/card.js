@@ -17,7 +17,7 @@ export const qstate = {};
 ui.useCards(qstate);
 /* ---------- pending requests to asks: {id, kind, toolName, toolUseId, agentId, since, input, cwd, description, title,
    decisionReason, defaultToNo, always (the "Always allow" text, null when hidden), suggestions, own} ----------
-   own: a call of one of Synopia's own tools (R3.15), worded by the backend (agent-tools.ts): {header, wants, text, once} */
+   own: a call of one of Plumie's own tools (R3.15), worded by the backend (agent-tools.ts): {header, wants, text, once} */
 const FILE_TOOLS = ["Edit", "Write", "NotebookEdit", "Read"];
 /* who asks: Claude, or the subagent the request came from */
 const askerOf = (s, r) => { const A = r.agentId && s && agentById(s, r.agentId); return A ? `Subagent “${esc(A.description)}”` : r.agentId ? "A subagent" : "Claude"; };
@@ -160,7 +160,7 @@ function answerAsk(s, a) {
   const st = qs(s, a), key = askKey(s, a);
   const sent = act({ t: "answer", sid: s.id, requestId: a.id, answer: cardAnswer(st, a) }, {
     done: ok => { if (ok && qstate[key] === st) delete qstate[key]; },
-    refused: "Not connected to the Synopia backend, so the answer wasn't sent. Your picks are kept.",
+    refused: "Not connected to the Plumie backend, so the answer wasn't sent. Your picks are kept.",
   });
   if (!sent) return;
   setMode("normal", false);

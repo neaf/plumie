@@ -1,13 +1,13 @@
 #!/bin/bash
 # Runs the backend alone on a fixed port for Chrome, with its own state folder
-# (app/.dev-state/, or $SYNOPIA_DEV_STATE), so it never shares state with the app.
+# (app/.dev-state/, or $PLUMIE_DEV_STATE), so it never shares state with the app.
 # Extra flags are passed on. --script runs the scripted SDK (no model calls) over a copy of a
 # fixture tree in the state folder: app/backend/test/fixtures/claude, or the --claude-dir given.
 # Stop it with Ctrl-C.
 set -euo pipefail
 app="$(cd "$(dirname "$0")" && pwd)"
-port="${SYNOPIA_DEV_PORT:-4717}"
-state="${SYNOPIA_DEV_STATE:-$app/.dev-state}"
+port="${PLUMIE_DEV_PORT:-4727}"
+state="${PLUMIE_DEV_STATE:-$app/.dev-state}"
 
 if [ ! -d "$app/backend/node_modules" ]; then
   echo "Run 'npm ci' in $app/backend first." >&2

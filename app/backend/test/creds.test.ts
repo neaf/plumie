@@ -132,7 +132,7 @@ test('creds: an expiry right after a refresh that succeeded doesn\'t run it agai
 });
 
 test('creds: the guess is the user\'s skyAuthRefresh, then the repo\'s executable bin/cloud-login by its absolute path, then empty', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-creds-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-creds-'));
   try {
     fs.mkdirSync(path.join(dir, '.git'));
     fs.mkdirSync(path.join(dir, 'bin'));
@@ -156,7 +156,7 @@ test('creds: the guess is the user\'s skyAuthRefresh, then the repo\'s executabl
 });
 
 test('creds: the command runs from the home folder, or from the git top level of the absolute script it starts with', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-creds-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-creds-'));
   try {
     const repo = path.join(dir, 'tools repo'), home = path.join(dir, 'home');
     fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
@@ -180,7 +180,7 @@ test('creds: the command runs from the home folder, or from the git top level of
 });
 
 test('pty: one pseudo-terminal for the whole run: stdin is a TTY, a typed line reaches it, the exit code comes back', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-pty-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-pty-'));
   try {
     fs.writeFileSync(path.join(dir, 'login.sh'), '#!/bin/sh\n[ -t 0 ] && echo tty\necho "Code: ABCD-1234"\nprintf "Press Enter: "\nread line\necho "got $line"\nexit 3\n', { mode: 0o755 });
     let out = '';

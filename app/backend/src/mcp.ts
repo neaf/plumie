@@ -1,4 +1,4 @@
-// /mcp (R5.15): the MCP servers of a session Synopia runs, and what you can do to one: sign in,
+// /mcp (R5.15): the MCP servers of a session Plumie runs, and what you can do to one: sign in,
 // sign out, reconnect, enable or disable. The backend owns the panel's state: each session's rows,
 // the action that runs on a server, and the last action's error, sent whole as one `mcp` frame to
 // every page (protocol.js). The status and the control calls come from the session's process, or,
@@ -24,7 +24,7 @@ const OUT_CAP = 64 * 1024;
 const SCRIPT = '/usr/bin/script';
 
 export const TERMINAL_NOTE = 'A terminal holds this session. Type /mcp in that terminal to manage its MCP servers.';
-export const NO_CONTROL = 'Synopia couldn\'t read the MCP servers of this session.';
+export const NO_CONTROL = 'Plumie couldn\'t read the MCP servers of this session.';
 
 export type Action = 'login' | 'logout' | 'reconnect' | 'enable' | 'disable';
 export const MCP_ACTIONS: readonly Action[] = ['login', 'logout', 'reconnect', 'enable', 'disable'];
@@ -117,7 +117,7 @@ export class Mcp {
   async act(t: McpTarget, name: string, action: Action | 'cancel'): Promise<Result> {
     if (t.terminal) return { ok: false, error: TERMINAL_NOTE };
     if (action === 'cancel') return this.cancel(t.id, name);
-    if (!MCP_ACTIONS.includes(action)) return { ok: false, error: 'Synopia doesn\'t know that MCP action.' };
+    if (!MCP_ACTIONS.includes(action)) return { ok: false, error: 'Plumie doesn\'t know that MCP action.' };
     const p = this.panel(t.id);
     if (p.busy.has(name)) return { ok: false, error: `${name} is still busy. Wait for it to finish.` };
     p.busy.set(name, action);
@@ -276,7 +276,7 @@ export class Mcp {
 // script's end hangs the pty up, which ends the CLI (MC-2).
 export const cliRunner: McpRunner = (args, o) => new Promise((resolve) => {
   const cli = bundledCli();
-  if (!cli) { resolve({ code: 127, stdout: '', stderr: 'Synopia can\'t find the Claude Code CLI that came with the Agent SDK.' }); return; }
+  if (!cli) { resolve({ code: 127, stdout: '', stderr: 'Plumie can\'t find the Claude Code CLI that came with the Agent SDK.' }); return; }
   let stdout = '', stderr = '', timedOut = false;
   const [cmd, argv] = o.pty ? [SCRIPT, ['-q', '/dev/null', cli, ...args]] : [cli, args];
   const p = spawn(cmd, argv, { cwd: o.cwd, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });

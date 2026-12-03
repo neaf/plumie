@@ -23,7 +23,7 @@ struct DaemonFilesTest {
     }
     let golden = URL(fileURLWithPath: args[1], isDirectory: true)
     func read(_ name: String) -> Data { (try? Data(contentsOf: golden.appendingPathComponent(name))) ?? Data() }
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("synopia-daemonfiles-\(getpid())", isDirectory: true)
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("plumie-daemonfiles-\(getpid())", isDirectory: true)
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
     let files = DaemonFiles(stateDir: dir)

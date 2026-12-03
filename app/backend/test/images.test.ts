@@ -82,7 +82,7 @@ const line = (o: object) => JSON.stringify(o) + '\n';
 const SID = 'abcdabcd-0000-4000-8000-0000000000aa';
 const PNG = png(20, 20);
 function session(): { dir: string; file: string } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-images-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-images-'));
   fs.mkdirSync(path.join(dir, 'projects', '-tmp-x'), { recursive: true });
   const file = path.join(dir, 'projects', '-tmp-x', `${SID}.jsonl`);
   fs.writeFileSync(file, line({ type: 'user', uuid: 'u1', timestamp: '2026-11-20T10:00:00.000Z', message: { role: 'user', content: [img('image/png', b64(PNG)), img('image/svg+xml', b64(Buffer.from('<svg/>'))), { type: 'text', text: 'Look' }] } })
@@ -114,7 +114,7 @@ test('readImage: the block read again from its line; null when gone or rewritten
 // Real shapes (facts, 2026-11-24): a Read of an image repeats the base64 in toolUseResult.file (614 of
 // 614 seen); a message with a pasted image sent during a turn is a queued_command whose prompt is blocks.
 test('real shapes: a Read of a PNG, and a queued message with an image, read again from its line', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-images-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-images-'));
   const file = path.join(dir, `${SID}.jsonl`);
   const data = b64(PNG);
   fs.writeFileSync(file, line({ type: 'assistant', uuid: 'a1', timestamp: '2026-11-20T10:00:01.000Z', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_rd', name: 'Read', input: { file_path: '/tmp/shot.png' } }] } })
@@ -141,7 +141,7 @@ test('real shapes: a Read of a PNG, and a queued message with an image, read aga
 });
 
 const TOKEN = 'b'.repeat(64);
-const base = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-images-web-'));
+const base = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-images-web-'));
 fs.writeFileSync(path.join(base, 'index.html'), '<p>index</p>');
 const s = session();
 const transcripts = new Transcripts({ claudeDir: s.dir, home: '/Users/fixture', pollMs: 0, watch: false });

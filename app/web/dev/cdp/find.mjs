@@ -3,13 +3,13 @@
 //        node find.mjs <url> <state-dir> <claude-dir>
 // Checks: ⌘F opens the bar in normal and insert mode; the count; Enter, Shift+Enter, ⌘G and Shift+⌘G move;
 // a match in an earlier page the page hadn't loaded is found and shown; one inside a collapsed group opens it;
-// Esc closes the bar and keeps the place; a subagent's view searches its own transcript. With SYNOPIA_PERF=1 (run.sh
+// Esc closes the bar and keeps the place; a subagent's view searches its own transcript. With PLUMIE_PERF=1 (run.sh
 // perf) also no main-thread task over 200 ms and the main thread's summed work under a budget (a Chrome trace).
 import fs from 'node:fs';
 import path from 'node:path';
 import { records, keyTable, shot, spySent } from './helpers.mjs';
 
-const SID = 'f1f1f1f1-0000-4000-8000-0000000000f1', AID = 'f2f2f2f2', N = 1200, CWD = '/tmp/synopia-find';
+const SID = 'f1f1f1f1-0000-4000-8000-0000000000f1', AID = 'f2f2f2f2', N = 1200, CWD = '/tmp/plumie-find';
 const ts = (s) => new Date(Date.UTC(2026, 10, 20, 9, 0, 0) + s * 7000).toISOString();
 const R = records(CWD, ts);
 const words = (i) => Array.from({ length: 4 + (i * 7) % 19 }, (_, w) => `word${(i + w) % 89}`).join(' ');
@@ -38,7 +38,7 @@ function subBody() {
 }
 
 if (process.argv[2] === 'make') {
-  const dir = process.argv[3], proj = path.join(dir, 'projects', '-tmp-synopia-find'), sub = path.join(proj, SID, 'subagents');
+  const dir = process.argv[3], proj = path.join(dir, 'projects', '-tmp-plumie-find'), sub = path.join(proj, SID, 'subagents');
   fs.mkdirSync(sub, { recursive: true });
   fs.writeFileSync(path.join(proj, `${SID}.jsonl`), mainBody());
   fs.writeFileSync(path.join(sub, `agent-${AID}.jsonl`), subBody());
@@ -51,32 +51,32 @@ const [url, stateDir] = process.argv.slice(2);
 const c = await connect();
 const { ev, check, key, until, cdp } = c;
 const K = keyTable(key);
-const LONG = 200, THEME = process.env.SYNOPIA_CDP_THEME === 'dark' ? 'dark' : 'light';
+const LONG = 200, THEME = process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light';
 const enter = (shift = false) => key('Enter', { code: 'Enter', vk: 13, shift });
 const cmdG = (shift = false) => key('g', { meta: true, shift, code: 'KeyG', vk: 71 });
 const type = async (t) => { await cdp('Input.insertText', { text: t }); };
-const F = () => ev('__synopia.find()');
-const countIs = (t) => until(`__synopia.find().count === ${JSON.stringify(t)}`, 8000);
+const F = () => ev('__plumie.find()');
+const countIs = (t) => until(`__plumie.find().count === ${JSON.stringify(t)}`, 8000);
 // the current match: its text, whether it is inside the log's visible part, and the item it is in
 const cur = () => ev(`(() => { const h = CSS.highlights.get('tf-cur'); if (!h || !h.size) return null; const r = [...h][0], rr = r.getBoundingClientRect(), lr = document.getElementById('log').getBoundingClientRect();
   const el = r.startContainer.parentElement; return { text: r.toString(), seen: rr.top >= lr.top && rr.bottom <= lr.bottom && rr.height > 0, top: Math.round(rr.top - lr.top),
     block: el.closest('.log-inner > [data-key]')?.dataset.key || null }; })()`);
 const marks = () => ev(`CSS.highlights.get('tf-find')?.size ?? 0`);
-// the perf mode (SYNOPIA_PERF=1, run.sh perf, never under --page): a Chrome trace of the main thread over the main
+// the perf mode (PLUMIE_PERF=1, run.sh perf, never under --page): a Chrome trace of the main thread over the main
 // conversation's finds, CPU throttling off; no task over 200 ms (a hang the user feels), the summed work under a
 // budget about twice what it measured alone at a load average of 16 (3.6 s; docs/Page checks.md, "Performance budgets")
-const PERF = process.env.SYNOPIA_PERF === '1', WORK = 8000;
+const PERF = process.env.PLUMIE_PERF === '1', WORK = 8000;
 
 await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
-await c.load(`${url}#${SID.slice(0, 8)}`, `__synopia.current() === '${SID}' && __synopia.cur().items.length === 160`);
+await c.load(`${url}#${SID.slice(0, 8)}`, `__plumie.current() === '${SID}' && __plumie.cur().items.length === 160`);
 await ev('document.fonts.ready.then(() => true)');
 const sent = await spySent(c);
 const tracing = PERF ? await c.trace() : null;
 
 // ⌘F in normal mode: the bar, its field focused
-check('normal mode to start', (await ev('__synopia.mode()')) === 'normal');
+check('normal mode to start', (await ev('__plumie.mode()')) === 'normal');
 await K.cmdF();
-check('⌘F in normal mode opens the find bar, its field focused', await until(`__synopia.find().shown && document.activeElement?.id === 'tf-q'`));
+check('⌘F in normal mode opens the find bar, its field focused', await until(`__plumie.find().shown && document.activeElement?.id === 'tf-q'`));
 check('the bar sits under the header, over the log', await ev(`(() => { const b = document.getElementById('tf-find'); return b.previousElementSibling.matches('.c-head') && b.nextElementSibling.id === 'log'; })()`));
 // from the top of what is loaded, the first match below it is the step in the collapsed group
 await ev(`document.getElementById('log').scrollTop = 0`);
@@ -93,17 +93,17 @@ await enter();
 check('Enter: the next match, 3 of 4', await countIs('3 of 4'));
 m = await cur();
 check('it is in the reply, on screen', m?.seen && m.block === `m${N - 3}:0` && m.text === 'quokka', JSON.stringify(m));
-fs.mkdirSync('/tmp/synopia-find', { recursive: true });
+fs.mkdirSync('/tmp/plumie-find', { recursive: true });
 await sleep(150);
 await shot(c, path.join(stateDir, `find-${THEME}.png`));
-fs.copyFileSync(path.join(stateDir, `find-${THEME}.png`), `/tmp/synopia-find/find-${THEME}.png`);
+fs.copyFileSync(path.join(stateDir, `find-${THEME}.png`), `/tmp/plumie-find/find-${THEME}.png`);
 await enter(true);
 check('Shift+Enter: the one before, 2 of 4', await countIs('2 of 4'));
 
 // the first match is in the first page, not loaded: Shift+Enter loads earlier pages until it is there
 await enter(true);
 check('Shift+Enter to a match in an earlier page: 1 of 4', await countIs('1 of 4'));
-check('its page and those after it load', await until(`__synopia.cur().items.length >= ${N - 160} && !__synopia.restoring()`, 15000), String(await ev('__synopia.cur().items.length')));
+check('its page and those after it load', await until(`__plumie.cur().items.length >= ${N - 160} && !__plumie.restoring()`, 15000), String(await ev('__plumie.cur().items.length')));
 check('the earlier match is shown, near the top, marked current', await until(`(() => { const h = CSS.highlights.get('tf-cur'); if (!h?.size) return false; const r = [...h][0], rr = r.getBoundingClientRect(), lr = document.getElementById('log').getBoundingClientRect();
   return rr.top >= lr.top && rr.top < lr.top + 120 && r.toString() === 'Quokka' && r.startContainer.parentElement.closest('[data-key]').dataset.key === 'm3:0'; })()`, 8000), JSON.stringify(await cur()));
 await cmdG(true);
@@ -115,11 +115,11 @@ check('⌘G: 2 of 4', await countIs('2 of 4'));
 
 // Esc closes it; the view stays at the match
 await sleep(300);
-const before = await ev(`document.getElementById('log').scrollTop`), anchor = await ev('JSON.stringify(__synopia.anchor())');
+const before = await ev(`document.getElementById('log').scrollTop`), anchor = await ev('JSON.stringify(__plumie.anchor())');
 await K.esc();
-check('Esc closes the bar, its marks gone', await until(`!__synopia.find().shown && !document.getElementById('tf-find') && !CSS.highlights.get('tf-cur')`));
+check('Esc closes the bar, its marks gone', await until(`!__plumie.find().shown && !document.getElementById('tf-find') && !CSS.highlights.get('tf-cur')`));
 await sleep(300);
-check('the view stays where the match put it', (await ev(`document.getElementById('log').scrollTop`)) === before && (await ev('JSON.stringify(__synopia.anchor())')) === anchor && (await ev('__synopia.mode()')) === 'normal');
+check('the view stays where the match put it', (await ev(`document.getElementById('log').scrollTop`)) === before && (await ev('JSON.stringify(__plumie.anchor())')) === anchor && (await ev('__plumie.mode()')) === 'normal');
 
 // No matches; then from insert mode
 await K.cmdF();
@@ -129,11 +129,11 @@ await type('no such animal');
 check('"No matches"', await countIs('No matches'));
 await K.esc();
 await K.i();
-check('insert mode', await until(`__synopia.mode() === 'insert' && document.activeElement?.id === 'msg'`));
+check('insert mode', await until(`__plumie.mode() === 'insert' && document.activeElement?.id === 'msg'`));
 await K.cmdF();
-check('⌘F in insert mode opens the bar too', await until(`__synopia.find().shown && document.activeElement?.id === 'tf-q'`));
+check('⌘F in insert mode opens the bar too', await until(`__plumie.find().shown && document.activeElement?.id === 'tf-q'`));
 await K.esc();
-check('Esc from it goes back to the message box', await until(`!__synopia.find().shown && __synopia.mode() === 'insert' && document.activeElement?.id === 'msg'`));
+check('Esc from it goes back to the message box', await until(`!__plumie.find().shown && __plumie.mode() === 'insert' && document.activeElement?.id === 'msg'`));
 await K.esc();
 
 if (tracing) {
@@ -145,7 +145,7 @@ if (tracing) {
 
 // a subagent's view searches its own transcript
 await ev(`document.querySelector('#conv [data-agent="${AID}"], .rail [data-agent="${AID}"]').click()`);
-check('the subagent view', await until(`__synopia.view() === '${AID}' && __synopia.mounted() === '${SID}|${AID}'`));
+check('the subagent view', await until(`__plumie.view() === '${AID}' && __plumie.mounted() === '${SID}|${AID}'`));
 await K.cmdF();
 await until(`document.activeElement?.id === 'tf-q'`);
 await ev(`document.getElementById('log').scrollTop = 0`);

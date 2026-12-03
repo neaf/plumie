@@ -21,7 +21,7 @@ const STATUS = {
 };
 const BUSY = { login: "Waiting for the browser…", logout: "Signing out…", reconnect: "Reconnecting…", enable: "Enabling…", disable: "Disabling…" };
 const LABEL = { cancel: "Cancel", login: "Sign in", logout: "Sign out", reconnect: "Reconnect", enable: "Enable", disable: "Disable" };
-const KIND = { http: "HTTP", sse: "SSE", ws: "WebSocket", stdio: "Local command", sdk: "Synopia's own", "claudeai-proxy": "claude.ai connector", other: "Server" };
+const KIND = { http: "HTTP", sse: "SSE", ws: "WebSocket", stdio: "Local command", sdk: "Plumie's own", "claudeai-proxy": "claude.ai connector", other: "Server" };
 
 /* a server's actions, in one order; the one Enter does first comes from its status. While busy: Cancel
    for a sign-in, else none. */

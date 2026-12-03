@@ -1,4 +1,4 @@
-/* Test API: window.__synopia, the one surface the page checks read besides the DOM (docs/Page checks.md).
+/* Test API: window.__plumie, the one surface the page checks read besides the DOM (docs/Page checks.md).
    Getters return copies, so a check cannot change the page through them; inject() hands a message to the
    page as if the server sent it, and render(), redraw() and resetTweens() re-render on demand. Nothing is
    recorded until a check calls spy(), so in use it costs nothing. The only module that writes `window`;
@@ -34,7 +34,7 @@ const readiness = () => ({
 });
 
 export function installTestApi({ inject, render }) {
-  window.__synopia = Object.freeze({
+  window.__plumie = Object.freeze({
     ready: () => { const r = readiness(); return r.connected && r.uiLoaded && !r.restoring && r.rows > 0 && r.box && (!r.current || !!r.mounted); },
     readiness,
     current: () => state.current, // the shown session's id

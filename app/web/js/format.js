@@ -50,9 +50,9 @@ export const until = at => `<span data-until="${esc(at)}">${esc(left(at))}</span
 export const still = html => html.replace(/(<span data-(?:live|age|until)="[^"]*">)[^<]*/g, "$1");
 
 /* ---------- clocks ---------- */
-/* times follow macOS's 12- or 24-hour setting, which the app passes in as window.SYNOPIA_CLOCK24 (the web
+/* times follow macOS's 12- or 24-hour setting, which the app passes in as window.PLUMIE_CLOCK24 (the web
    view's locale can't see it; docs/WKWebView and AppKit.md); without it the locale decides */
-const hourOpts = () => typeof globalThis.SYNOPIA_CLOCK24 === "boolean" ? { hourCycle: globalThis.SYNOPIA_CLOCK24 ? "h23" : "h12" } : {};
+const hourOpts = () => typeof globalThis.PLUMIE_CLOCK24 === "boolean" ? { hourCycle: globalThis.PLUMIE_CLOCK24 ? "h23" : "h12" } : {};
 export const hhmm = ts => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", ...hourOpts() });
 export const day = ts => new Date(ts).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
 /* when a transcript row appeared, for the tip over its mark (2026-11-26): "16:34:12" today, "25 Nov, 16:34:12" on another

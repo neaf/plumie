@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <title>Synopia</title>
+  <title>Plumie</title>
   <!-- The app icon (docs/requirements.md section 13), "Eye" (decided 2026-12-02): one white card on the slate tile,
        the frame showing around it as its border, as the app's white card sits on the slate frame. On it the agent
        mark, still: the 12-unit geometry of WORK in app/web/js/marks.js (pale orbit, 40% arc, core), scaled 35.79

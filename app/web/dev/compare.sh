@@ -1,6 +1,6 @@
 #!/bin/sh
 # Screenshots of the prototype and the port in the same states, for comparing by eye.
-# Usage: app/web/dev/compare.sh [out-dir]   (default /tmp/synopia-compare)
+# Usage: app/web/dev/compare.sh [out-dir]   (default /tmp/plumie-compare)
 # The port runs on `app/dev.sh --script` (the scripted SDK over a copy of the backend fixture tree) with a temp state folder.
 # The prototype gets the same data as transcripts.js and menu.js, built by build-proto-fixture.ts in a temp folder.
 # It never reads or writes prototype/transcripts.js.
@@ -9,8 +9,8 @@ DEV=$(cd "$(dirname "$0")" && pwd)
 WEB=$(dirname "$DEV")
 APP=$(dirname "$WEB")
 ROOT=$(dirname "$APP")
-OUT=${1:-/tmp/synopia-compare}
-PORT=${SYNOPIA_COMPARE_PORT:-4718}
+OUT=${1:-/tmp/plumie-compare}
+PORT=${PLUMIE_COMPARE_PORT:-4728}
 CHROME=$("$DEV/chrome-bin.sh") || exit 1
 FIXTURE="$APP/backend/test/fixtures/claude"
 
@@ -21,7 +21,7 @@ cp -R "$WEB/icon" "$OUT/proto/app/web/icon" # app.html links ../app/web/icon
 cp -R "$WEB/img" "$OUT/proto/app/web/img"   # and the frame's grain, ../app/web/img/grain.png
 node --experimental-strip-types --disable-warning=ExperimentalWarning "$DEV/build-proto-fixture.ts" "$FIXTURE" "$OUT/proto/prototype" >/dev/null
 
-SYNOPIA_DEV_PORT=$PORT SYNOPIA_DEV_STATE="$OUT/state" "$APP/dev.sh" --script >"$OUT/backend.out" 2>&1 &
+PLUMIE_DEV_PORT=$PORT PLUMIE_DEV_STATE="$OUT/state" "$APP/dev.sh" --script >"$OUT/backend.out" 2>&1 &
 trap 'pkill -f -- "--state-dir $OUT/state" 2>/dev/null || true' EXIT
 i=0
 until grep -q "Open in Chrome" "$OUT/backend.out" 2>/dev/null; do

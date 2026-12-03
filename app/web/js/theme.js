@@ -3,7 +3,7 @@
    appearance. The choice itself (UI state `theme`, stored by the backend) and the switch are theme-switch.js. */
 {
   let pref = null;
-  try { pref = localStorage.getItem("synopia.theme"); } catch { /* no storage */ }
+  try { pref = localStorage.getItem("plumie.theme"); } catch { /* no storage */ }
   document.documentElement.dataset.theme = pref === "light" || pref === "dark" ? pref
     : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }

@@ -4,7 +4,7 @@
    - The line: one quiet grey line above the box while a conflict is undecided, "Rules differ: N points in your
      CLAUDE.md". No mark, no red: it never makes the session Needs you, and it has no Later.
    - The card, opened in place by a click on the line or by /rules: the undecided conflicts one at a time ("1 of 2"),
-     both rules quoted, why they clash, and Use Synopia's, Keep mine or a merged wording. Nothing is preselected:
+     both rules quoted, why they clash, and Use Plumie's, Keep mine or a merged wording. Nothing is preselected:
      Choose stays off until you pick. With nothing undecided, /rules lists every finding to change a decision.
    card.js puts the line or the card in the dock when no question card or status line is up; keys.js hands it
    the keys while the card is open. */
@@ -24,7 +24,7 @@ let redraw = () => {};
 /* card.js's renderCard: rules.js can't import card.js (it imports this) */
 export function onRulesChange(f) { redraw = f; }
 
-const CHOICES = ["synopia", "mine", "merged"];
+const CHOICES = ["plumie", "mine", "merged"];
 const NEXT = "Sessions use it from their next start.";
 const code = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
 const held = s => Boolean(s?.state?.detail?.terminal);
@@ -45,13 +45,13 @@ export function rulesLineHTML(s) {
 /* ---------- the card ---------- */
 const mergedOf = c => rc.merged[c.key] ?? (c.choice === "merged" && c.text ? c.text : c.merged);
 function optsHTML(c) {
-  const rows = [["Use Synopia's", "Synopia's rule applies in Synopia sessions.", "radio"], ["Keep mine", "Your rule applies in Synopia sessions.", "radio"], ["Use a merged wording", null, "pen"]];
+  const rows = [["Use Plumie's", "Plumie's rule applies in Plumie sessions.", "radio"], ["Keep mine", "Your rule applies in Plumie sessions.", "radio"], ["Use a merged wording", null, "pen"]];
   return `<div class="opts">${rows.map(([l, d, sh], i) => `<button class="o${rc.sel === i ? " on" : ""}${rc.oi === i ? " focus" : ""}" data-oi="${i}"><span class="k">${rc.oi === i ? "›" : ""}</span><span class="${sh}"></span><span class="l">${l}</span><span class="d">${i === 2
     ? rc.edit ? `<input class="qa-own" id="qa-own" value="${esc(mergedOf(c))}" placeholder="The wording to use, Enter saves, Esc cancels" aria-label="Merged wording">` : code(mergedOf(c))
     : esc(d)}</span></button>`).join("")}</div>`;
 }
 const decideBody = c => `<p class="qt"><b>${code(c.topic)}</b></p>
-  <div class="rq"><span class="rq-who">Synopia's rules</span><span class="cmd">${code(c.ours)}</span></div>
+  <div class="rq"><span class="rq-who">Plumie's rules</span><span class="cmd">${code(c.ours)}</span></div>
   <div class="rq"><span class="rq-who">${WHO}, line ${c.line}</span><span class="cmd">${code(c.theirs)}</span></div>
   ${c.why ? `<p class="why2">${code(c.why)}</p>` : ""}${optsHTML(c)}`;
 const HINTS = `<span><kbd>j</kbd> <kbd>k</kbd> move</span><span><kbd>Space</kbd> pick</span><span><kbd>i</kbd> edit the merged wording</span><span><kbd>Enter</kbd> choose</span><span><kbd>Esc</kbd> close</span>`;
@@ -62,14 +62,14 @@ const note = (body, sub = "For this session") => card("Rules", "Rules", sub, "",
 /* what needs no decision: each name clash, overlap and effect, one line each */
 function alsoLines(f) {
   return [
-    ...(f.clashes || []).map(x => `${x.where === "user" ? "Your" : "This folder's"} ${x.what} <code>${esc(x.name)}</code> is hidden in Synopia sessions; the bundled one runs.`),
-    ...(f.overlaps || []).map(o => `${WHO} line ${o.line} and Synopia's rules both say ${code(o.both.replace(/\.$/, ""))}.`),
+    ...(f.clashes || []).map(x => `${x.where === "user" ? "Your" : "This folder's"} ${x.what} <code>${esc(x.name)}</code> is hidden in Plumie sessions; the bundled one runs.`),
+    ...(f.overlaps || []).map(o => `${WHO} line ${o.line} and Plumie's rules both say ${code(o.both.replace(/\.$/, ""))}.`),
     ...(f.effects || []).map(code),
   ];
 }
 const alsoHTML = (lines, top = true) => lines.length ? `<div class="rules-also${top ? "" : " first"}"><p class="rules-h">Also found, nothing to decide</p>${lines.map(l => `<p>${l}</p>`).join("")}</div>` : "";
 const compared = f => (f.files || []).length
-  ? `Synopia's rules compared with ${WHO_LOW} on ${day(Math.max(...f.files.map(x => x.at)))}` : "For this session";
+  ? `Plumie's rules compared with ${WHO_LOW} on ${day(Math.max(...f.files.map(x => x.at)))}` : "For this session";
 
 /* the decide view's conflict: the open row in the list, else the first undecided one */
 function current(f) {
@@ -80,28 +80,28 @@ function current(f) {
 export function rulesCardHTML(s) {
   if (!shown(s)) return "";
   const f = harnessOf(s);
-  if (held(s)) return note("This session runs in a terminal, so Synopia's rules don't reach it. Open a session Synopia runs to see its rules.");
-  if (!f) return note("This Synopia runs without its bundled rules, so there is nothing to compare.");
+  if (held(s)) return note("This session runs in a terminal, so Plumie's rules don't reach it. Open a session Plumie runs to see its rules.");
+  if (!f) return note("This Plumie runs without its bundled rules, so there is nothing to compare.");
   const busy = f.comparing || [], failed = f.failed || [];
   if (!rc.list) {
     const c = current(f);
     if (c) {
       const n = Math.max(rc.n, rc.done + undecided(f).length);
-      return card("Rules differ", "Rules differ", `${WHO} and Synopia's rules disagree`, n > 1 ? `<span class="prog">${rc.done + 1} of ${n}</span>` : "", decideBody(c), true);
+      return card("Rules differ", "Rules differ", `${WHO} and Plumie's rules disagree`, n > 1 ? `<span class="prog">${rc.done + 1} of ${n}</span>` : "", decideBody(c), true);
     }
   }
   const all = f.conflicts || [], also = alsoLines(f);
   if (!all.length) {
-    if (busy.length) return note(`${ind("work")} Comparing ${WHO_LOW} with Synopia's rules`);
-    if (failed.length) return note(failed.map(x => `Couldn't compare ${WHO_LOW}: ${x.reason === "quotes" ? "the reply quoted text that isn't in the file" : x.reason === "reply" ? "the reply wasn't the findings asked for" : "the call failed"}. Synopia tries again when it next starts.`).join(" "));
+    if (busy.length) return note(`${ind("work")} Comparing ${WHO_LOW} with Plumie's rules`);
+    if (failed.length) return note(failed.map(x => `Couldn't compare ${WHO_LOW}: ${x.reason === "quotes" ? "the reply quoted text that isn't in the file" : x.reason === "reply" ? "the reply wasn't the findings asked for" : "the call failed"}. Plumie tries again when it next starts.`).join(" "));
     if (!also.length) {
-      const what = (f.files || []).length ? `Synopia compared its rules with ${WHO_LOW} on ${day(Math.max(...f.files.map(x => x.at)))}.` : "Synopia found no rules file of yours to compare with its own.";
+      const what = (f.files || []).length ? `Plumie compared its rules with ${WHO_LOW} on ${day(Math.max(...f.files.map(x => x.at)))}.` : "Plumie found no rules file of yours to compare with its own.";
       return note(`No differences. ${what}`, "For this session");
     }
     return card("Rules", "Rules", compared(f), "", `<p class="rules-none">No conflicts.</p>${alsoHTML(also, false)}`, false);
   }
   if (rc.row >= all.length) rc.row = all.length - 1;
-  const ans = c => c.choice === "synopia" ? "Use Synopia's" : c.choice === "mine" ? "Keep mine" : c.choice === "merged" ? "Merged wording" : "";
+  const ans = c => c.choice === "plumie" ? "Use Plumie's" : c.choice === "mine" ? "Keep mine" : c.choice === "merged" ? "Merged wording" : "";
   const rows = all.map((c, i) => c.key === rc.key
     ? `<div class="acc open"><div class="acc-h"><span class="am cur">●</span><span class="hd">${code(c.topic)}</span></div><div class="acc-b">${decideBody(c)}</div></div>`
     : `<button class="acc${i === rc.row && !rc.key ? " focus" : ""}" data-row="${i}">${c.choice ? `<span class="am ok">✓</span>` : `<span class="am">○</span>`}<span class="hd">${code(c.topic)}</span><span class="${c.choice ? "ans" : "miss"}">${c.choice ? ans(c) : "Not decided"}</span></button>`).join("");
@@ -129,14 +129,14 @@ function choose(s) {
       rc.sending = false;
       if (!ok) { if (error) toast(error); redraw(); return; }
       delete rc.merged[c.key];
-      if (list) { rc.open = false; toast(was ? `Changed to ${choice === "synopia" ? "Synopia's" : choice === "mine" ? "yours" : "the merged wording"}. ${NEXT}` : `Decided. ${NEXT}`); }
+      if (list) { rc.open = false; toast(was ? `Changed to ${choice === "plumie" ? "Plumie's" : choice === "mine" ? "yours" : "the merged wording"}. ${NEXT}` : `Decided. ${NEXT}`); }
       else {
         rc.done++; rc.oi = 0; rc.sel = -1;
         if (!undecided(harnessOf(cur())).length) { rc.open = false; toast(rc.n === 1 && choice === "merged" ? `Merged wording saved. ${NEXT}` : `Decided ${rc.done} of ${Math.max(rc.n, rc.done)}. ${NEXT}`); }
       }
       redraw();
     },
-    refused: "Not connected to the Synopia backend, so the choice wasn't sent.",
+    refused: "Not connected to the Plumie backend, so the choice wasn't sent.",
   });
   if (!sent) rc.sending = false;
 }

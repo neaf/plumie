@@ -89,7 +89,7 @@ test('assess: the prompt holds both files as data, and the call has no tools and
   assert.equal(options.plugins, undefined);
   assert.equal(options.persistSession, false);
   assert.equal(prompt, buildPrompt(t.b.rules, userSource(t.claude, t.b)!));
-  assert.match(prompt, /<synopia>\n# Invented working rules[\s\S]*<\/synopia>\n\n<theirs file="CLAUDE.md">\n# Mine/);
+  assert.match(prompt, /<plumie>\n# Invented working rules[\s\S]*<\/plumie>\n\n<theirs file="CLAUDE.md">\n# Mine/);
 });
 
 test('assess: an unseen pair costs one call, a seen one none; a changed file one more; a failure is retried at the next start', async () => {
@@ -178,7 +178,7 @@ test('assess: a decision is stored by both quotes, goes into the append, and lap
   assert.equal(f.conflicts.length, 1);
   const c = f.conflicts[0];
   assert.deepEqual([c.kind, c.name, c.line, c.choice], ['user', 'CLAUDE.md', 4, null]);
-  assert.deepEqual(t.a.decide(c.key, 'later'), { ok: false, error: 'Synopia couldn\'t read that choice.' });
+  assert.deepEqual(t.a.decide(c.key, 'later'), { ok: false, error: 'Plumie couldn\'t read that choice.' });
   assert.deepEqual(t.a.decide(c.key, 'merged', '  '), { ok: false, error: 'The merged wording is empty.' });
   assert.deepEqual(t.a.decide('nope', 'mine'), { ok: false, error: 'That conflict isn\'t found any more.' });
   assert.deepEqual(t.a.decide(c.key, 'merged', 'Answer in two lines.'), { ok: true });
@@ -190,7 +190,7 @@ test('assess: a decision is stored by both quotes, goes into the append, and lap
   const ap = appendFor(t.b, t.claude, lines);
   assert.equal(ap.decisions, 1);
   assert.ok(ap.text.endsWith(`${DECIDED_HEADING}\n- ${lines[0]}`), ap.text);
-  t.a.decide(c.key, 'synopia');
+  t.a.decide(c.key, 'plumie');
   assert.match(t.a.decidedLines()[0], /^Where the user's `~\/.claude\/CLAUDE.md` says "Answer at length, with examples.", follow this rule instead: "Answer in one line."$/);
   t.a.decide(c.key, 'mine');
   assert.match(t.a.decidedLines()[0], /^Where these rules say "Answer in one line.", follow the user's/);
@@ -223,7 +223,7 @@ test('store: the harness section and assessModel load, a wrong entry or a projec
     settings: { writerModel: 'haiku', assessModel: 'haiku' },
     harness: {
       assessed: { user: { rules: 'r', file: 'f', at: 1, conflicts: [{ key: 'k', topic: 't', ours: 'o', theirs: 'm', line: 2, why: 'w', merged: 'x' }, { key: 'bad' }], overlaps: [], effects: ['e', 3] }, bad: { rules: 1 }, '/work/demo/AGENTS.md': { rules: 'r', file: 'f', at: 1, conflicts: [], overlaps: [], effects: [] } },
-      decisions: { k: { choice: 'mine', ours: 'o', theirs: 'm', scope: 'user', at: 1 }, p: { choice: 'synopia', ours: 'o', theirs: 'm', scope: '/work/demo/AGENTS.md', at: 1 }, m: { choice: 'merged', ours: 'o', theirs: 'm', scope: 'user', at: 1 }, x: { choice: 'later', ours: 'o', theirs: 'm', scope: 'user', at: 1 } },
+      decisions: { k: { choice: 'mine', ours: 'o', theirs: 'm', scope: 'user', at: 1 }, p: { choice: 'plumie', ours: 'o', theirs: 'm', scope: '/work/demo/AGENTS.md', at: 1 }, m: { choice: 'merged', ours: 'o', theirs: 'm', scope: 'user', at: 1 }, x: { choice: 'later', ours: 'o', theirs: 'm', scope: 'user', at: 1 } },
     },
   });
   assert.equal(s.settings.assessModel, 'haiku');

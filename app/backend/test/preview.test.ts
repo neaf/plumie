@@ -9,7 +9,7 @@ import {
 } from '../src/preview.ts';
 import type { RunBat, PreviewReply } from '../src/preview.ts';
 
-const dir = mkdtempSync(join(tmpdir(), 'synopia-preview-'));
+const dir = mkdtempSync(join(tmpdir(), 'plumie-preview-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
 const file = (name: string, body: string | Buffer = 'x\n', mode = 0o644): string => {
   const p = join(dir, name);

@@ -64,7 +64,7 @@ test("a newer daemon reloads the page once for its version, then waits as for an
   try {
     sockets[n - 1].frame(hello(VERSION + 1));
     assert.equal(reloads, r + 1, "a reload for the newer files");
-    assert.equal(stored.get("synopia.reloadedFor"), String(VERSION + 1));
+    assert.equal(stored.get("plumie.reloadedFor"), String(VERSION + 1));
     sockets[n - 1].frame(hello(VERSION + 1)); // the reloaded page meets the same daemon
     assert.equal(reloads, r + 1, "not a second time");
     assert.equal(conn.textContent, "Updating…");

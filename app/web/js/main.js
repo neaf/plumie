@@ -212,6 +212,6 @@ connect({
   message: onMessage,
   open: () => state.setConnected(true),
   close: () => state.setConnected(false),
-  refused: () => toast("The page's token was refused. Open Synopia again."),
+  refused: () => toast("The page's token was refused. Open Plumie again."),
   toast,
 });

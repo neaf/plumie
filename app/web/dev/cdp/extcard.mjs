@@ -1,6 +1,6 @@
 // A question or plan asked in another Claude Code process (R6.8), on the ext fixture: the row reads
 // needs you, the read-only card shows the questions, their options and the quiet footer, keys and
-// the message box stay the page's, a session Synopia drives keeps "Not answered", the Dock badge counts
+// the message box stay the page's, a session Plumie drives keeps "Not answered", the Dock badge counts
 // them, and the card goes once the answer lands. Writes extcard-<n>.png in the state folder.
 // usage: node extcard.mjs make <fixture-dir> <claude-dir>   copies the fixture, its cards 4 min old (run.sh does this)
 //        node extcard.mjs <url> <state-dir> <claude-dir>
@@ -21,7 +21,7 @@ if (process.argv[2] === 'make') {
     for (const r of recs) if (r.timestamp) r.timestamp = new Date(Date.parse(r.timestamp) + shift).toISOString();
     fs.writeFileSync(file(dst, sid), recs.map((r) => JSON.stringify(r) + '\n').join(''));
   }
-  // the other processes that ask (D is Synopia's own, which left its ask behind)
+  // the other processes that ask (D is Plumie's own, which left its ask behind)
   elsewhere(dst, 7103, Q, '/Users/fixture/dev/demo');
   elsewhere(dst, 7104, P, '/Users/fixture/dev/demo');
   process.exit(0);
@@ -64,11 +64,11 @@ await shot();
 
 // 2. keys: j/k aren't the card's, i goes to the message box, nothing answers
 const card0 = await ev(`document.querySelector('.qa-card.ro').outerHTML`);
-await ev('__synopia.spy()');
+await ev('__plumie.spy()');
 await key('j', { code: 'KeyJ', vk: 74 }); await key('k', { code: 'KeyK', vk: 75 }); await key(' ', { code: 'Space', vk: 32 }); await key('Enter', { code: 'Enter', vk: 13 });
 await sleep(300);
 check('keys: j k Space Enter leave the card as it was', (await ev(`document.querySelector('.qa-card.ro').outerHTML`)) === card0);
-check('keys: no card state, nothing sent', (await ev(`Object.keys(__synopia.cards()).length === 0 && __synopia.sent('answer').length === 0`)), JSON.stringify(await ev('__synopia.sent()')));
+check('keys: no card state, nothing sent', (await ev(`Object.keys(__plumie.cards()).length === 0 && __plumie.sent('answer').length === 0`)), JSON.stringify(await ev('__plumie.sent()')));
 await key('i', { code: 'KeyI', vk: 73 }); await sleep(200);
 check('keys: i focuses the message box', (await ev(`document.activeElement?.id`)) === 'msg', JSON.stringify(await ev(`document.activeElement?.id`)));
 await key('x', { code: 'KeyX', vk: 88 }); await sleep(100);
@@ -88,10 +88,10 @@ const pw = await text('.log .waitln');
 check('plan: transcript line', pw === 'Waiting for you: your approval of the plan above, asked in another process', JSON.stringify(pw));
 await shot();
 
-// 4. a session Synopia drives, whose ask has no request: Not answered, as before
+// 4. a session Plumie drives, whose ask has no request: Not answered, as before
 await open(D);
 check('driven: no card', !(await ev(`!!document.querySelector('.dock .qa-card')`)));
-check('driven: Not answered (Synopia quit)', (await ev(`document.querySelector('.log').textContent.includes('Not answered (Synopia quit)')`)));
+check('driven: Not answered (Plumie quit)', (await ev(`document.querySelector('.log').textContent.includes('Not answered (Plumie quit)')`)));
 check('driven: row your turn', (await row(D))?.state === 'amber', JSON.stringify(await row(D)));
 
 // 5. the Dock badge counts the two (the shell polls GET /api/badge)

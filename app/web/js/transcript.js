@@ -22,6 +22,8 @@ import { canStop, stopRun } from "./runs.js";
 import { FIND_BTN } from "./bg-view.js";
 import { syncFixed } from "./folder-list.js";
 import { fitTables, watchTables } from "./table-fit.js";
+import { connectionsButton } from "./mcp-panel.js"; // Connections (P6.1): the header's button
+import { connLines, signedOutHTML } from "./trouble.js"; // plain errors (P1.3, P7.2): lines in the log
 
 /* ---------- conversation, rendered like the CLI ---------- */
 
@@ -304,7 +306,7 @@ export function itemsHTML(items, sessionBusy, s) {
   const flush = () => {
     if (!run.length) return;
     const agents = run.filter(t => t.name === "Agent" || t.name === "Task"), other = run.filter(t => !(t.name === "Agent" || t.name === "Task"));
-    if (other.length) out.push([`run:${other[0].id}`, toolsHTML(other)]);
+    if (other.length) out.push([`run:${other[0].id}`, toolsHTML(other)], ...(view ? [] : connLines(s, other))); // a connection that failed at a step (P7.2)
     if (agents.length) out.push([`wave:${agents[0].id}`, waveHTML(agents, s)]);
     run = [];
   };
@@ -579,7 +581,7 @@ export function renderHeader() {
     : `<h2 class="c-title" title="${esc(s.title)}">${esc(s.title)}</h2>
         <p class="c-now"${s.now ? ` title="${esc(s.now)}"` : ""}>${isEmpty(s) || !s.now ? "&nbsp;" : `Now: ${esc(s.now)}`}</p>
         <p class="c-meta">Folder <span class="mono">${esc(s.cwd)}</span>${s.gone ? ', <span class="gone">folder gone</span>' : ""}${s.prs.length ? `, PRs ${s.prs.slice(-4).map(p => `#${esc(p)}`).join(" ")}` : ""}.${s.name ? ` Tab “${esc(s.name)}”.` : ""}${s.mem ? ` <span class="c-mem">Memory ${esc(bytes(s.mem))}.</span>` : ""}</p>
-      <div class="c-acts">${FIND_BTN}<button class="btn quiet model-btn" id="model-label" title="Change the model">${esc(modelName())}</button><button class="btn quiet" type="button" data-close-chat title="Close chat (⌘W)">Close chat</button></div>`;
+      <div class="c-acts">${FIND_BTN}<button class="btn quiet model-btn" id="model-label" title="Change the model">${esc(modelName())}</button>${connectionsButton()}<button class="btn quiet" type="button" data-close-chat title="Close chat (⌘W)">Close chat</button></div>`;
   /* the subagent view's composer still sends to the main conversation, so it names the session */
   paintBash(s); // the placeholder: the message's, or bash mode's (composer.js)
 }
@@ -595,6 +597,7 @@ function logEntries(s, A) {
   if (!A) out.push(...heldHTML(s));
   if (!A && s.stream) out.push(["stream", `<div class="ln claude"><span class="g">●</span><div class="md">${md(s.stream, REPLY)}</div></div>`]);
   if (!A) out.push(...sentHTML(s)); // sent while idle: the new turn's prompt, at once, until its record lands
+  const so = !A && signedOutHTML(s); if (so) out.push(so); // signed out: at the message that wasn't answered (P1.3)
   /* the live line closes the transcript: a message the turn took in from its queue lands above it (R5.5) */
   out.push(["live", liveLine(s, A)]);
   if (!A) out.push(...queuedHTML(s)); // last: the block sticks to the log's bottom

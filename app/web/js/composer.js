@@ -11,7 +11,6 @@ import { toast } from "./toast.js";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES } from "./protocol.js";
 import { rank, marked } from "./fuzzy.js";
 import { showFolderList } from "./folder-list.js";
-import { showMcp } from "./mcp-panel.js";
 import { openRules } from "./rules.js";
 import { shownBg } from "./bg-view.js";
 import { canStop, stopRun } from "./runs.js";
@@ -37,10 +36,12 @@ export const modelName = () => {
 /* the commands by name, then the one matcher (fuzzy.js, R3.14): ties keep that order */
 /* Plumie's own commands (R5.15, R5.17): Plumie runs them, the message goes nowhere; a session's row of the same name gives way */
 const OWN = [
-  { name: "mcp", description: "Sign in to MCP servers, reconnect, enable or disable them", hint: "" },
   { name: "rules", description: "Where your rules and Plumie's disagree, and what you decided", hint: "" },
 ];
-const commandsOf = () => [...OWN, ...MENU().commands.filter(c => !OWN.some(o => o.name === c.name))];
+/* Claude's commands a Plumie button does (P6.1: "Connections" in the header is the one way in): not listed, and
+   not sent when typed */
+const BUTTONED = new Set(["mcp"]);
+const commandsOf = () => [...OWN, ...MENU().commands.filter(c => !OWN.some(o => o.name === c.name) && !BUTTONED.has(c.name))];
 const commandsFor = q => rank(commandsOf().sort((a, b) => a.name.localeCompare(b.name)), q, c => c.name);
 /* A typed `/name` the session can't run (R5.16): not Plumie's, not in the session's command list (the menu; the
    backend leaves out only `__` names and server-side ones, sdk.ts toCommands). A path (`/Users/…`) is no command,
@@ -48,6 +49,7 @@ const commandsFor = q => rank(commandsOf().sort((a, b) => a.name.localeCompare(b
 function terminalOnly(text) {
   const m = /^\/([^\s/]+)(?:\s|$)/.exec(text.trimStart()); if (!m) return null;
   const name = m[1], cmds = MENU().commands;
+  if (BUTTONED.has(name)) return name;
   if (!cmds.length || name.startsWith("__") || OWN.some(o => o.name === name) || cmds.some(c => c.name === name)) return null;
   return name;
 }
@@ -57,10 +59,9 @@ function unaliased(text) {
   const m = /^(\s*)\/([^\s/]+)(?=\s|$)/.exec(text), to = m && MENU().aliases?.[m[2]];
   return to ? `${m[1]}/${to}${text.slice(m[0].length)}` : text;
 }
-/* /mcp: the panel; /rules: the rules card (rules.js). What you typed stays in the box */
+/* /rules: the rules card (rules.js). What you typed stays in the box */
 function runOwn(name) {
-  const s = cur(); if (!s) return;
-  if (name === "rules") openRules(); else showMcp(s.id);
+  if (cur() && name === "rules") openRules();
 }
 /* ---------- the Actions list (P3.14) and the model picker, one list above the box ----------
    Actions opens from the box's Actions button only, with its own find field and Close; typing `/` in the box is
@@ -151,7 +152,7 @@ function attachMenu(ta, onModel) {
    The box holds its name apart from your words (ta.dataset.action); it goes as `/<name> <your words>`, as the CLI
    runs it. A draft, a refused send or a message an interrupt gave back that starts with `/<name> ` for one of the
    session's commands becomes the piece again (the same way a leading `!` is bash mode); typing `/` by hand stays text. */
-const isAction = name => MENU().commands.some(c => c.name === name) && !OWN.some(o => o.name === name) && name !== "model";
+const isAction = name => MENU().commands.some(c => c.name === name) && !OWN.some(o => o.name === name) && !BUTTONED.has(name) && name !== "model";
 function setAction(ta, name) {
   if (name) ta.dataset.action = name; else delete ta.dataset.action;
   renderPicked(); syncActs(); ui.changed();
@@ -441,7 +442,7 @@ function sendMsg(s, ta) {
   if (own && !going.length) { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); runOwn(own.name); return; } // Plumie's panel or card, not a message (R5.15, R5.17)
   const sending = unaliased(v); // before the R5.16 check: the alias names a row the session runs
   const only = terminalOnly(sending);
-  if (only) { toast(`/${only} works only in a terminal`); return; } // the box keeps it (R5.16)
+  if (only) { toast(BUTTONED.has(only) ? "Use the Connections button in the chat's header" : `/${only} works only in a terminal`); return; } // the box keeps it (R5.16)
   const images = imagesOf(going); if (!images) return;
   const text = v, held = Boolean(termPid(cur())) || takeoverWait?.sid === s.id;
   const done = ok => {

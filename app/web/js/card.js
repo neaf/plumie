@@ -8,7 +8,7 @@ import { esc, age, still } from "./format.js";
 import { md } from "./md.js";
 import { ind } from "./marks.js";
 import * as ui from "./ui-state.js";
-import { credsHTML, wireCreds } from "./creds-line.js";
+import { signedOut } from "./trouble.js";
 import { rulesCardHTML, rulesLineHTML, wireRules, onRulesChange } from "./rules.js";
 
 /* ask key "<sid>:<request id>" -> { qi, oi, picks: {qi: [labels]}, own: {qi: text}, notes, target: qi|null, noteRow };
@@ -164,23 +164,15 @@ function answerAsk(s, a) {
   });
   return sent;
 }
-/* The dock's line when Claude needs you without a card: the sign-in expired or its credentials are being
-   refreshed (creds-line.js), a red state whose request isn't here, or a turn that failed with a sentence.
-   Working and your turn have no status line (R5.5). A command of yours waiting for input is no state of the
-   session's (R8.2, 2026-12-01): its row, its card and its sub-line say so, and its shell view takes the input. */
-const credsState = s => s.state.status === "signedout" || s.state.status === "refreshing"; // status.ts: a card wins over both
+/* The dock's line when Claude needs you without a card: a red state whose request isn't here, or a turn that
+   failed with a sentence. Signed out has none: its line is in the log, at the message that wasn't answered
+   (trouble.js, P1.3; the typed credential refresh is left out of Plumie). Working and your turn have no status
+   line (R5.5). A command of yours waiting for input is no state of the session's (R8.2, 2026-12-01): its row, its
+   card and its sub-line say so, and its shell view takes the input. */
 function statusLine(s) {
-  if (credsState(s)) return credsHTML(s);
   if (s.state.status === "failed" && s.state.light !== "red") return `<div class="status" data-state="amber"><b>${ind("failed")} Failed</b><span>${esc(s.state.detail.error)}</span></div>`;
   const why = { plan: "Claude wrote a plan and is waiting for your approval", question: "Claude is asking you something" }[s.state.needsYou] || "Claude is waiting for a permission";
   return `<div class="status" data-state="red"><b>${ind("pause")} Needs you</b><span>${why}, for ${age(s.state.since)}</span></div>`;
-}
-/* The credential line's fields (creds-line.js) across a redraw (its output grows while you type): what you
-   typed, the caret and the focus come back on the field with the same id. */
-function keepFields(dock) {
-  const was = [...dock.querySelectorAll("#creds-cmd")].map(el => ({ id: el.id, value: el.value, focus: document.activeElement === el, a: el.selectionStart, b: el.selectionEnd, typed: el.dataset.typed === "1" }));
-  return () => { for (const w of was) { const el = document.getElementById(w.id); if (!el || !w.typed && !w.focus) continue;
-    el.value = w.value; el.dataset.typed = "1"; if (w.focus) { el.focus(); el.setSelectionRange(w.a, w.b); } } };
 }
 /* The dock above the composer: the card for the oldest pending request, or the status line when Claude
    needs you without one, else the rules line or card (rules.js). Redrawn only when its HTML changed, so a
@@ -194,15 +186,14 @@ export function renderCard() {
   const s = cur(); if (!s || !mounted) return;
   const A = view && (agentById(s, view) || bgById(s, view)); // a subagent, shell or monitor view shows no card
   const pa = !A && pendingAsk(s), ea = !A && !pa && extAsk(s);
-  const html = pa ? qaHTML(s, pa) : ea ? extHTML(s, ea) : !A && (s.state.light === "red" || credsState(s) || (s.state.status === "failed" && s.state.detail?.error)) ? statusLine(s)
+  const html = pa ? qaHTML(s, pa) : ea ? extHTML(s, ea) : !A && !signedOut(s) && (s.state.light === "red" || (s.state.status === "failed" && s.state.detail?.error)) ? statusLine(s)
     : !A ? rulesCardHTML(s) || rulesLineHTML(s) : ""; // the rules line or card (rules.js) only when nothing else is in the dock
   if (still(html) === lastCard) return;
   lastCard = still(html);
   const conv = document.getElementById("conv"), dock = conv.querySelector(".dock-inner"), composer = dock.querySelector(".composer");
-  const kept = keepFields(dock);
   [...dock.children].forEach(el => { if (el !== composer) el.remove(); });
   if (html) composer.insertAdjacentHTML("beforebegin", html);
-  if (!pa) { kept(); if (credsState(s)) wireCreds(s); else if (!ea) wireRules(s); return; }
+  if (!pa) { if (!ea) wireRules(s); return; }
   const st = qs(s, pa), own = document.getElementById("qa-own"), send = document.getElementById("qa-send");
   /* the open field's text into the answer (save) or dropped; redraw false when a click goes on to act */
   const stop = (save, redraw = true) => {

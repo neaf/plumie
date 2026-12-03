@@ -1,134 +1,183 @@
-/* MCP servers (requirements R5.15): /mcp in the message box opens this panel over the main area, for the shown
-   session, as the Open list does. The backend owns what it shows (mcp.ts): each server's status, the action
-   running on it, the last action's error; every `mcp` frame replaces it whole. Each server's actions are buttons
-   on its row, always drawn, and Close closes; as extras, ↑↓ move between servers, ← → choose an action, Enter
-   does it, Esc closes. A server shows its status as a mark and a word: Connected,
-   Needs sign-in, Failed, Connecting, Disabled; only Connecting and a running action have a moving mark. A sign-in
-   that waits for the browser has one action, Cancel, which kills it. */
+/* Connections (Plumie P6, decisions 21 and 23; Synopia's MCP panel, FR-BOX-05, R5.15): "Connections" in the chat
+   header opens this list over the chat, in its place under the header, and "Close" (or the button again, or Esc)
+   brings the chat back as it was. The backend owns what it shows (mcp.ts): each connection's status, the action
+   running on it, its last action's error, sent whole as one `mcp` frame per chat; this module keeps the last
+   frame of every chat (the chat's error lines read it too, trouble.js) and draws the shown one.
+   A row: a mark whose shape carries the status, its word (Connected, Connecting, Needs sign-in, Not working,
+   Off), a second line when there is something to say, and only the buttons its state allows. "Sign in" waits on
+   the row ("Waiting for the browser…", the turning mark, Cancel); success shows "Signed in", which fades. A failed
+   action leaves one sentence on its row until the next action on it. A folder's shared connection says "Shared
+   by this folder". The header button carries no mark (decision 23). */
 import { request, act } from "./connection.js";
 import { esc } from "./format.js";
 import { ind } from "./marks.js";
-import { store } from "./state.js";
+import { current } from "./state.js";
+import { OFFICIAL } from "./official.js";
+import { copyWhatHappened, HINT } from "./diag-copy.js";
 
-export const mp = { el: null, sid: null, servers: [], error: null, note: null, reading: false, sel: 0, act: null };
+export const mp = { el: null, sid: null, details: new Set(), signing: new Set(), signed: new Map(), ro: null };
+const frames = new Map(); // sid -> its last `mcp` frame
+export const mcpOf = sid => frames.get(sid) || null;
+const SIGNED_MS = 2600, FADE_MS = 400;
 
+/* status -> [mark, word, class] */
 const STATUS = {
-  connected: ["s_agent", "Connected"],
-  "needs-auth": ["creds", "Needs sign-in"],
-  failed: ["failed", "Failed"],
-  pending: ["work", "Connecting"],
-  disabled: ["mcp_off", "Disabled"],
+  connected: ["s_agent", "Connected", "ok"],
+  pending: ["work", "Connecting", "busy"],
+  "needs-auth": ["creds", "Needs sign-in", "lock"],
+  failed: ["failed", "Not working", "bad"],
+  disabled: ["mcp_off", "Off", "off"],
 };
-const BUSY = { login: "Waiting for the browser…", logout: "Signing out…", reconnect: "Reconnecting…", enable: "Enabling…", disable: "Disabling…" };
-const LABEL = { cancel: "Cancel", login: "Sign in", logout: "Sign out", reconnect: "Reconnect", enable: "Enable", disable: "Disable" };
-const KIND = { http: "HTTP", sse: "SSE", ws: "WebSocket", stdio: "Local command", sdk: "Plumie's own", "claudeai-proxy": "claude.ai connector", other: "Server" };
+const BUSY = { login: "Waiting for the browser…", logout: "Signing out…", reconnect: "Reconnecting…", enable: "Turning on…", disable: "Turning off…" };
+const TERMINAL = "This chat is open in Terminal, so its connections are changed there.";
+const UNREAD = "Plumie couldn't read this chat's connections.";
+const VERB = { login: "sign in to", logout: "sign out of", reconnect: "reconnect", enable: "turn on", disable: "turn off" };
+const bare = s => String(s || "").trim().replace(/\.$/, "");
+/* a row's last action's error (mcp.ts Fail), as one sentence */
+export function failText(r) {
+  const f = r.fail; if (!f) return "";
+  if (f.kind === "timeout") return `Signing in to ${r.name} didn't finish within ${f.minutes || 5} minutes.`;
+  if (f.kind === "reconnect") return `Signed in, but ${r.name} didn't reconnect${f.why ? `: ${bare(f.why)}` : ""}.`;
+  if (f.kind === "noanswer") return `Couldn't ${VERB[f.action] || f.action} ${r.name}: it didn't answer in time.`;
+  if (f.kind === "unread") return `Couldn't ${VERB[f.action] || f.action} ${r.name}: Plumie couldn't reach it.`;
+  return `Couldn't ${VERB[f.action] || f.action} ${r.name}${f.why ? `: ${bare(f.why)}` : ""}.`;
+}
+export const LABEL = { cancel: "Cancel", login: "Sign in", logout: "Sign out", reconnect: "Reconnect", enable: "Turn on", disable: "Turn off", details: "Details" };
 
-/* a server's actions, in one order; the one Enter does first comes from its status. While busy: Cancel
-   for a sign-in, else none. */
-function actionsOf(r) {
+/* the buttons a row's state allows (storyboard, scenario 1), in one order */
+export function actionsOf(r) {
   if (r.busy) return r.busy === "login" ? ["cancel"] : [];
-  if (r.status === "disabled") return [...(r.signIn ? ["logout"] : []), "enable"];
-  return [...(r.signIn ? ["login", "logout"] : []), ...(r.reconnect ? ["reconnect"] : []), "disable"];
+  switch (r.status) {
+    case "connected": return [...(r.signIn ? ["logout"] : []), ...(r.reconnect ? ["reconnect"] : []), "disable"];
+    case "pending": return ["disable"];
+    case "needs-auth": return [...(r.signIn ? ["login"] : r.reconnect ? ["reconnect"] : []), "disable"];
+    case "failed": return [...(r.reconnect ? ["reconnect"] : r.signIn ? ["login"] : []), ...(r.raw ? ["details"] : []), "disable"];
+    case "disabled": return ["enable"];
+    default: return [];
+  }
 }
-function primary(r) {
-  const a = actionsOf(r);
-  if (r.busy) return a[0] ?? null;
-  const want = r.status === "needs-auth" ? "login" : r.status === "disabled" ? "enable" : r.status === "failed" ? (r.reconnect ? "reconnect" : "login") : "reconnect";
-  return a.includes(want) ? want : a[0];
+/* one action on one connection, from the list or a chat's line; its outcome comes as `mcp` */
+export function connAction(sid, name, action) {
+  if (action === "details") { const k = `${sid}|${name}`; if (mp.details.has(k)) mp.details.delete(k); else mp.details.add(k); draw(); return; }
+  act({ t: "mcpAction", sid, name, action });
 }
 
-export const mcpShown = () => Boolean(mp.el && !mp.el.hidden);
+export const mcpShown = () => !!mp.el?.isConnected;
+
+/* the header's button (transcript.js renderHeader): pressed while the list is open, no mark */
+export const connectionsButton = () => `<button class="btn quiet" type="button" data-connections aria-pressed="${mcpShown()}" title="This chat's connections">Connections</button>`;
+const pressed = () => document.querySelectorAll("[data-connections]").forEach(b => b.setAttribute("aria-pressed", String(mcpShown())));
 
 export function showMcp(sid) {
-  if (!mp.el) {
-    document.querySelector(".app").insertAdjacentHTML("beforeend", `
-      <div class="open-list mcp-list" id="mcp-list" role="dialog" aria-label="MCP servers">
-        <div class="panel ol-panel">
-          <header class="ol-head mcp-head">
-            <h2 class="c-title">MCP servers</h2>
-            <p class="c-meta" id="mcp-meta"></p>
-            <button class="btn quiet mcp-close" type="button" id="mcp-close" title="Close (Esc)">Close</button>
-          </header>
-          <div class="ol-list mcp-rows" id="mcp-rows" role="listbox" aria-label="MCP servers"></div>
-          <p class="ol-note mcp-err" id="mcp-err" role="alert" hidden></p>
-          <p class="ol-keys">Each server's actions are its buttons. <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>←</kbd> <kbd>→</kbd> choose, <kbd>Enter</kbd> does it, <kbd>Esc</kbd> closes</p>
-        </div>
-      </div>`);
+  const thread = document.querySelector("#conv .thread"), head = thread?.querySelector(".c-head");
+  if (!sid || !thread || !head) return;
+  if (!mcpShown()) {
+    mp.el?.remove();
+    thread.insertAdjacentHTML("beforeend", `
+      <section class="conns" id="mcp-list" role="dialog" aria-label="Connections">
+        <header class="cn-head"><b>Connections</b><span class="for">for this chat</span><button class="btn" type="button" id="mcp-close">Close</button></header>
+        <p class="cn-note" id="mcp-note" hidden></p>
+        <div class="cn-rows" id="mcp-rows"></div>
+        <footer class="cn-foot"><span class="sp" id="mcp-count"></span><a class="lnk" href="${OFFICIAL.connections}" title="The Claude Code page on adding a connection, in your browser">How to add a connection</a></footer>
+      </section>`);
     mp.el = document.getElementById("mcp-list");
-    document.getElementById("mcp-close").addEventListener("click", hide);
-    document.getElementById("mcp-rows").addEventListener("click", e => {
-      const b = e.target.closest("[data-act]"), it = e.target.closest(".mcp-it"); if (!it) return;
-      mp.sel = +it.dataset.i; mp.act = b ? b.dataset.act : null;
-      if (b) run(); else draw();
-    });
+    /* it lies over everything under the header, which changes its height as the title or the now line change */
+    const place = () => { if (mp.el) mp.el.style.top = `${head.offsetTop + head.offsetHeight}px`; };
+    place();
+    mp.ro?.disconnect(); mp.ro = new ResizeObserver(place); mp.ro.observe(head);
   }
-  const same = mp.sid === sid;
-  mp.sid = sid; mp.el.hidden = false;
-  if (!same) { mp.servers = []; mp.error = null; mp.note = null; mp.sel = 0; mp.act = null; }
-  mp.reading = true;
-  draw();
+  if (mp.sid !== sid) mp.details.clear();
+  mp.sid = sid;
+  draw(); pressed();
   document.activeElement?.blur?.();
-  if (!request({ t: "mcp", sid })) { mp.reading = false; draw(); }
+  request({ t: "mcp", sid });
 }
-function hide() { if (mcpShown()) mp.el.hidden = true; }
+export function hideMcp() {
+  mp.ro?.disconnect(); mp.ro = null;
+  mp.el?.remove(); mp.el = null;
+  pressed();
+}
 
-/* a new hello: the panel asks again (a frame lost with the old socket never comes) */
+/* a new hello: the shown list asks again (a frame lost with the old socket never comes) */
 export function mcpAgain() { if (mcpShown() && mp.sid) request({ t: "mcp", sid: mp.sid }); }
 
 export function applyMcp(m) {
-  if (m.sid !== mp.sid) return;
-  const was = mp.servers[mp.sel]?.name;
-  mp.servers = m.servers || []; mp.error = m.error || null; mp.note = m.note || null; mp.reading = Boolean(m.reading);
-  const i = mp.servers.findIndex(r => r.name === was);
-  if (i >= 0) mp.sel = i; else { mp.sel = Math.min(mp.sel, Math.max(0, mp.servers.length - 1)); mp.act = null; }
-  if (mcpShown()) draw();
+  /* a sign-in that ended well: "Signed in" on its row for a while (a confirmation, so it fades). Its end comes
+     over a few frames (busy gone, then the status read again), so a sign-in seen is kept until one settles it. */
+  for (const r of m.servers || []) {
+    const k = `${m.sid}|${r.name}`;
+    if (r.busy === "login") { mp.signing.add(k); continue; }
+    if (!mp.signing.has(k) || r.busy) continue;
+    if (r.status === "connected" && !r.fail) {
+      mp.signing.delete(k);
+      clearTimeout(mp.signed.get(k));
+      mp.signed.set(k, setTimeout(() => {
+        document.querySelector(`#mcp-rows .cr[data-name="${CSS.escape(r.name)}"] .sub.okm`)?.classList.add("fading");
+        mp.signed.set(k, setTimeout(() => { mp.signed.delete(k); draw(); }, FADE_MS));
+      }, SIGNED_MS));
+    } else if (!m.reading || r.fail) mp.signing.delete(k);
+  }
+  frames.set(m.sid, m);
+  if (m.sid === mp.sid) draw();
+}
+
+/* a row's second lines: where it comes from, then what to know now */
+function subs(sid, r) {
+  const out = [];
+  if (r.scope === "project") out.push(["", "Shared by this folder"]);
+  if (r.busy === "login") out.push(["", "Finish signing in in your browser."]);
+  else if (r.fail) out.push(["err", failText(r)]);
+  else if (mp.signed.has(`${sid}|${r.name}`)) out.push(["okm", "Signed in"]);
+  else if (!r.busy && r.status === "failed") out.push(["err", `${r.name} stopped answering.`]);
+  else if (!r.busy && r.status === "needs-auth" && r.signIn) out.push(["", "Sign in through your browser to use it."]);
+  return out;
+}
+function rowHTML(sid, r, buttons) {
+  const [mark, word, cls] = r.busy ? ["work", BUSY[r.busy] || "Working…", "busy"] : STATUS[r.status] || ["stopped", r.status, "off"];
+  const open = mp.details.has(`${sid}|${r.name}`);
+  const acts = !buttons ? "" : actionsOf(r).map(a => a === "details"
+    ? `<button class="btn" type="button" data-act="details" aria-expanded="${open}">${open ? "Hide details" : "Details"}</button>`
+    : `<button class="btn" type="button" data-act="${a}">${LABEL[a]}</button>`).join("")
+    + (r.fail ? `<button class="btn" type="button" data-copy title="${esc(HINT)}">Copy what happened</button>` : "");
+  return `<div class="cr st-${esc(cls)}" data-name="${esc(r.name)}">
+    <span class="g">${ind(mark)}</span><div class="tx"><div class="nl"><span class="nm" title="${esc(r.name)}">${esc(r.name)}</span><span class="wd">${esc(word)}</span></div>
+    ${subs(sid, r).map(([c, t]) => `<div class="sub ${c}">${esc(t)}</div>`).join("")}
+    ${open && r.raw ? `<div class="raw">${esc(r.raw)}</div>` : ""}</div>
+    <div class="bt">${acts}</div></div>`;
 }
 
 function draw() {
-  const box = document.getElementById("mcp-rows"); if (!box) return;
-  const s = store.sessions.get(mp.sid), meta = document.getElementById("mcp-meta"), err = document.getElementById("mcp-err");
-  meta.textContent = s ? "This session's servers. Sign in opens your browser; the session picks the sign-in up when it ends." : "";
-  err.textContent = mp.error || ""; err.hidden = !mp.error;
-  if (mp.note || !mp.servers.length) {
-    box.innerHTML = `<p class="ol-empty">${esc(mp.note || (mp.reading ? "Reading the MCP servers…" : "This session has no MCP servers."))}</p>`;
+  if (!mcpShown()) return;
+  const f = frames.get(mp.sid), box = document.getElementById("mcp-rows"), note = document.getElementById("mcp-note"), count = document.getElementById("mcp-count");
+  /* the backend's sentences are its own; the list says these in Plumie's words. A row's error is on its row, so the
+     panel's `error` shows only when no row has one (its status couldn't be read) */
+  const servers = f?.servers || [], lost = !f?.note && !!f?.error && !servers.some(r => r.fail);
+  const say = f?.note ? TERMINAL : lost ? UNREAD : "";
+  note.textContent = say; note.hidden = !say; note.classList.toggle("err", lost);
+  count.textContent = servers.length > 3 ? `${servers.length} connections` : "";
+  if (!servers.length) {
+    box.innerHTML = f?.note ? "" : `<p class="cn-empty">${!f || f.reading ? "Reading this chat's connections…" : "This chat has no connections."}</p>`;
     return;
   }
-  const cur = mp.servers[mp.sel];
-  if (cur && !actionsOf(cur).includes(mp.act)) mp.act = primary(cur);
-  box.innerHTML = mp.servers.map((r, i) => {
-    const [mark, word] = r.busy ? ["work", BUSY[r.busy] || "Working…"] : STATUS[r.status] || ["stopped", r.status];
-    const on = i === mp.sel;
-    const acts = actionsOf(r).map(a => `<button class="act" type="button" data-act="${a}"${on && a === mp.act ? ' aria-pressed="true"' : ""}>${LABEL[a]}</button>`).join(""); // always drawn, on every row
-    return `<div class="mcp-it st-${esc(r.busy ? "busy" : r.status)}" role="option" data-i="${i}" data-name="${esc(r.name)}" aria-selected="${on}">
-      <span class="n">${esc(r.name)}</span><span class="st">${ind(mark)}<span class="w">${esc(word)}</span></span><span class="f">${esc(KIND[r.kind] || KIND.other)}${r.scope ? `, ${esc(r.scope)}` : ""}</span><span class="acts">${acts}</span></div>`;
-  }).join("");
-  box.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  box.innerHTML = servers.map(r => rowHTML(mp.sid, r, !f.note)).join(""); // a terminal holds the chat: its rows, no buttons
 }
 
-function run() {
-  const r = mp.servers[mp.sel]; if (!r || !mp.act || !actionsOf(r).includes(mp.act)) return;
-  act({ t: "mcpAction", sid: mp.sid, name: r.name, action: mp.act });
-}
+/* one click handler: the header's button, the list's Close, a row's buttons */
+document.addEventListener("click", e => {
+  const t = e.target.closest?.("[data-connections], #mcp-close, #mcp-rows [data-act], #mcp-rows [data-copy]"); if (!t) return;
+  if (t.matches("[data-connections]")) { if (mcpShown()) hideMcp(); else showMcp(current); return; }
+  if (t.id === "mcp-close") { hideMcp(); return; }
+  const name = t.closest(".cr")?.dataset.name; if (!name || !mp.sid) return;
+  if (t.matches("[data-copy]")) copyWhatHappened(t);
+  else connAction(mp.sid, name, t.dataset.act);
+});
 
-/* its keys while it is shown (keys.js: the layer over the session keys) */
+/* its keys while it is shown (keys.js: the layer over the chat's keys): Esc closes; Tab, Enter and Space work its
+   buttons; a letter does nothing (no keyboard modes), and is taken so AppKit doesn't beep */
 export function mcpKey(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) { if (e.metaKey && e.shiftKey && /^Bracket(Left|Right)$/.test(e.code)) e.preventDefault(); return; }
-  const n = mp.servers.length;
-  const move = step => { if (n) { mp.sel = (mp.sel + step + n) % n; mp.act = null; draw(); } };
-  const choose = step => {
-    const r = mp.servers[mp.sel]; if (!r) return;
-    const a = actionsOf(r); if (!a.length) return;
-    const i = Math.max(0, a.indexOf(mp.act));
-    mp.act = a[Math.min(a.length - 1, Math.max(0, i + step))]; draw();
-  };
-  if (e.key === "Escape") hide();
-  else if (e.key === "Enter") run();
-  else if (e.key === "ArrowDown") move(1);
-  else if (e.key === "ArrowUp") move(-1);
-  else if (e.key === "ArrowRight" || (e.key === "Tab" && !e.shiftKey)) choose(1);
-  else if (e.key === "ArrowLeft" || (e.key === "Tab" && e.shiftKey)) choose(-1);
-  else if (e.key.length !== 1) return;
-  e.preventDefault(); e.stopPropagation(); // a letter that does nothing is still taken (keys.js: AppKit beeps)
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); hideMcp(); return; }
+  if (e.key === "Tab" || ((e.key === "Enter" || e.key === " ") && e.target.closest?.("button, a[href]"))) return;
+  if (e.key.length !== 1) return;
+  e.preventDefault(); e.stopPropagation();
 }
-/* a click outside the panel closes it */
-document.addEventListener("mousedown", e => { if (mcpShown() && !e.target.closest(".mcp-list .ol-panel")) hide(); }, true);

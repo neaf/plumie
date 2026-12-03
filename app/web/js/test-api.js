@@ -14,8 +14,8 @@ import { attachments, prompt } from "./composer.js";
 import { qstate, pendingAsk, askKey } from "./card.js";
 import { openList, openListShown } from "./open-list.js";
 import { fl, folderListShown } from "./folder-list.js";
-import { mp, mcpShown } from "./mcp-panel.js";
-import { credsAll } from "./creds-line.js";
+import { mp, mcpShown, mcpOf } from "./mcp-panel.js";
+import { trouble } from "./trouble.js";
 import { rc } from "./rules.js";
 import { findState } from "./find.js";
 import { termState } from "./term.js";
@@ -66,8 +66,10 @@ export function installTestApi({ inject, render }) {
     find: () => findState(),
     term: () => termState(), // a shell view's terminal (term.js): {id, writable, cols, rows, focused, lines}, or null
     openList: () => ({ shown: openListShown(), filter: openList.filter, totals: openList.totals }),
-    mcp: () => ({ shown: mcpShown(), sid: mp.sid, servers: copy(mp.servers), error: mp.error, note: mp.note, sel: mp.sel, action: mp.act }), // the MCP panel (R5.15)
-    creds: () => credsAll(), // the credential refresh frames, one per folder (creds-line.js)
+    /* Connections (P6): the list shown and for which chat, and that chat's last frame (servers, error, note) */
+    mcp: () => { const f = mcpOf(mp.sid); return { shown: mcpShown(), sid: mp.sid, servers: copy(f?.servers || []), error: f?.error ?? null, note: f?.note ?? null }; },
+    /* plain errors (trouble.js): Claude Code found, and the connection lines seen broken ("<sid>|<step id>") */
+    trouble: () => ({ claude: trouble.claude, broken: [...trouble.broken.keys()] }),
     rules: () => ({ ...copy({ ...rc, merged: undefined }), frame: copy(state.harnessOf(state.cur())) }), // the rules card (rules.js) and the folder's frame
     folderList: () => ({ shown: folderListShown(), fixed: fl.fixed, sid: fl.sid, filter: fl.filter, rows: fl.rows.map(r => ({ kind: r.kind, path: r.path, gone: r.gone })), sel: fl.sel, known: fl.known.length }),
     marks: () => Object.keys(MARKS), // every mark kind

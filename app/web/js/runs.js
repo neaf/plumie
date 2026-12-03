@@ -83,9 +83,6 @@ export function ownRowHTML(r, { open = null, attrs = "", at = null } = {}) {
     + `${alone ? "" : `<div class="bang-res">${preview(r)}</div>`}</div>`;
 }
 
-/* the credential refresh's run, in its dock line (creds-line.js): the same preview under its command */
-export const credsRunHTML = (r, open) => `<div class="runrow step-out" data-bg="${esc(open)}" title="Open its shell view"><div class="cmd">${esc(r.cmd)}</div>${preview(r).replace(/^<div class="step-out">|<\/div>$/g, "")}</div>`;
-
 /* your `!` run: the session's live one (session.ts BangMeta with its output), or one the transcript recorded (`sh`).
    One you typed into (`typed`, R5.13, 2026-12-01) ended as yours: its row is the band and "Ended after 4h 0m" (or
    "Stopped by you after …"), no output (Claude got one line for it, not its output); the shell view still has all of it. */
@@ -101,11 +98,4 @@ export function ownRun(cmd, run, sh) {
   if (!typed && (sh?.cut || run?.cut)) r.extra.push("Output cut at 30,000 characters");
   if (run?.error) { r.extra.push(run.error); r.extraCls = "failed"; }
   return r;
-}
-
-/* the credential refresh of the session's folder (creds.ts frame), while it runs */
-export function credsRun(f) {
-  const { out: tail, err, shown } = tailOf(f.output, "");
-  return { tool: "", kind: "shell", desc: "Refresh credentials", cmd: f.command || "the refresh command", tail, err, shown, running: true, waiting: Boolean(f.waiting), quiet: Boolean(f.quiet),
-    start: f.at || null, ms: null, end: null };
 }

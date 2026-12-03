@@ -19,7 +19,8 @@ import { want, applyRecent, recentAgain, applyOpenFolderState } from "./open-lis
 import { applyFolders, applyCompletion, applyFolderState, foldersAgain } from "./folder-list.js";
 import { renderAll } from "./keys.js";
 import { applyMcp, mcpAgain } from "./mcp-panel.js";
-import { applyCreds } from "./creds-line.js";
+import { applyClaude, troubleHooks } from "./trouble.js";
+import { applyEvents } from "./diag-copy.js";
 import { renderMemLine } from "./mem-line.js";
 import { toast } from "./toast.js";
 import { onThemeChange } from "./theme-switch.js";
@@ -139,10 +140,13 @@ function onMessage(m) {
     case "toolOutput": transcript.applyToolOutput(m); break;
     case "found": applyFound(m); break; // ⌘F's matches (find.js)
     case "recent": applyRecent(m); break;
-    case "mcp": applyMcp(m); break;
+    case "mcp": applyMcp(m); if (isCurrent(m.sid)) render("log"); break; // the list (mcp-panel.js) and the chat's connection lines (trouble.js)
+    /* plain errors (P1.2, P7.9): Claude Code there or not, and "Copy what happened"'s text */
+    case "claude": applyClaude(m); break;
+    case "events": applyEvents(m); break; // what "Copy what happened" words (diag-copy.js)
     case "harness": state.applyHarness(m); render("card"); break; // the rules line or card (rules.js)
     case "memory": state.applyMemory(m); renderMemLine(); break; // the warning line above the session list (mem-line.js)
-    case "creds": applyCreds(m); render(state.view?.startsWith("creds:") ? "conv" : "card", "rail", "header", "log"); break; // the dock's credential line (creds-line.js) a refresh's shell view goes with its run
+    /* `creds` (the credential refresh, creds.ts) isn't shown: Plumie leaves the typed sign-in refresh out (R2.3) */
     case "folders": applyFolders(m); break;
     case "completion": applyCompletion(m); break;
     case "folderState": applyFolderState(m); applyOpenFolderState(m); break;
@@ -191,6 +195,7 @@ onThemeChange(preview.previewRetheme); // bat's colours come from the backend
 installMarkTimes(); // the time a transcript row appeared, over its mark
 onGraceEnd(() => render("side", "rail")); // a finished line's grace is over: it leaves
 installTestApi({ inject: onMessage, render });
+troubleHooks({ redraw: () => render("log") }); // a line's Details opened or closed (trouble.js)
 
 /* live durations and ages tick once a second, in place */
 setInterval(() => {

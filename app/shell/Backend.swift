@@ -241,6 +241,9 @@ final class Backend {
                                             attributes: [.posixPermissions: 0o700])
     var args = [c.node, "--disable-warning=ExperimentalWarning", "--experimental-strip-types", c.backend]
     if let dir = c.harness, !dir.isEmpty { args += ["--harness", dir] }
+    // The Dock badge counts the chats that need you and the files Claude made that you haven't opened
+    // (Plumie decision 4), not subagent deliverables: the backend's --badge, inherited by a successor.
+    args += ["--badge", "needs,ready"]
     let env = ProcessInfo.processInfo.environment
     if let dir = env["PLUMIE_STATE_DIR"], !dir.isEmpty { args += ["--state-dir", stateDir.path] }
     // PLUMIE_SDK_SCRIPT=<fixture claude dir> runs the scripted SDK over that tree and its

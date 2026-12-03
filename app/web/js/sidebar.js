@@ -21,7 +21,7 @@ export function rowHTML(s) {
       <span class="r-state">${rowWord(s)}</span>
       ${s.now ? `<span class="r-now" data-line="now">${esc(s.now)}</span>` : ""}
       ${subLines(s)}
-      ${(n => n ? `<span class="r-agent r-review" data-line="review"><i class="el"></i>${ind("review")} ${n} to review</span>` : "")(s.state.review)}
+      ${(n => n ? `<span class="r-agent r-review" data-line="review"><i class="el"></i>${ind("review")} Ready for you: ${n} file${n === 1 ? "" : "s"}</span>` : "")(s.state.ready || 0)}
     </span>
     <span class="tg" aria-hidden="true"></span><span class="cap ct" aria-hidden="true"></span><span class="cap cb" aria-hidden="true"></span>
     <span class="merge-hint">+ New group</span>

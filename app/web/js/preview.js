@@ -1,21 +1,25 @@
 /* Preview: a text or source file, read-only and highlighted, over the main area (requirements R5.9).
    A file link asks the backend with `preview {path}`; a text file comes back as `preview` (bat's colours as
    escaped spans, one line per '\n'), anything else is opened by the backend as `open` would, and its reply says `opened`. HTML opens in
-   the browser; Alt-click shows its source here. Its Find, Open in app and Close are buttons; the find bar has
+   the browser, never here (Plumie P5.3: no hidden Alt-click). Its Find, Open in app and Close are buttons; the find bar has
    Previous, Next and Close. Keys while it is shown, as extras: Esc closes, ⌘F finds, Enter the next match
-   (Shift the previous), the arrows, Home and End scroll. A click outside closes it. It always opens at the top. Lines the turn changed get quiet gutter marks (a green bar for added, a red
-   mark where lines were removed); the diff is where the change itself shows. */
+   (Shift the previous), the arrows, Home and End scroll. A click outside closes it. Lines the turn changed get quiet
+   gutter marks (a green bar for added, a red mark where lines were removed). A file Claude changed, opened from its
+   line under the reply (made-files.js), says "Claude changed N lines in this file", opens at the first change, and has
+   "Details": the line-by-line comparison in place of the file, "Hide details" back (Plumie P5.3). Otherwise it
+   opens at the top. */
 import { send, request } from "./connection.js";
 import { esc } from "./format.js";
 import { themeNow } from "./theme-switch.js";
 
-export const pv = { el: null, want: null, path: null, line: 0, back: null, hits: [], at: -1 };
+/* change: the open file's changes from its file line ({count, diff, first}), kept over a retheme; null otherwise */
+export const pv = { el: null, want: null, path: null, line: 0, back: null, hits: [], at: -1, change: null };
 const PV_HTML = /\.html?$/i;
 
-/* the click handler's branch (transcript.js): true when the preview took the click */
-export function previewClick(a, e) {
+/* the click handler's branch (transcript.js, made-files.js): true when the preview took the click */
+export function previewClick(a) {
   const p = a.dataset.path;
-  if (!p || (PV_HTML.test(p) && !e.altKey)) return false;
+  if (!p || PV_HTML.test(p)) return false;
   pv.want = { path: p, back: a, ...pvChanges(a) };
   if (!request({ t: "preview", path: p, theme: themeNow() })) pv.want = null; // offline: a toast, and nothing waits
   return true;
@@ -29,18 +33,19 @@ function restored(r) {
   if (r.find) { pvOpenFind(); const q = document.getElementById("pv-q"); q.value = r.find; pvFind(r.find); }
   document.getElementById("pv-code").scrollTop = r.scroll;
 }
-/* the lines the row's diff changed, in the new file: added lines, and for a deletion the line after it.
-   The preview marks them quietly in the gutter, like an editor's change bars; it doesn't scroll to them. */
+/* the lines the file line's diff changed, in the new file: added lines, and for a deletion the line after it, marked
+   quietly in the gutter like an editor's change bars. A file line Claude changed (made-files.js) carries its diff,
+   hidden, and how many lines changed (`data-changed`): the note, the first change and Details come from them. */
 function pvChanges(a) {
-  const d = a.closest(".frow")?.nextElementSibling, added = new Set(), cut = new Set();
-  if (d && d.matches(".diff")) d.querySelectorAll(".dl.a, .dl.d").forEach(r => {
+  const fx = a.closest(".fx"), d = fx?.querySelector(".diff"), added = new Set(), cut = new Set();
+  if (d) d.querySelectorAll(".dl.a, .dl.d").forEach(r => {
     if (r.matches(".a")) { const n = +r.querySelector(".no").textContent; if (n) added.add(n); return; }
     if (r.previousElementSibling?.matches(".dl.d")) return; // one mark per run of deletions
     const before = r.previousElementSibling, n = before && before.matches(".dl.c, .dl.a") ? (+before.querySelector(".no").textContent || 0) + 1 : 1;
     cut.add(n);
   });
-  const first = Math.min(...added, ...cut);
-  return { added, cut, first: Number.isFinite(first) ? first : 0 };
+  const first = Math.min(...added, ...cut), count = +(fx?.dataset.changed || 0);
+  return { added, cut, first: Number.isFinite(first) ? first : 0, change: count && d ? { count, diff: d.outerHTML } : null };
 }
 
 function pvBuild() {
@@ -49,8 +54,10 @@ function pvBuild() {
       <div class="panel pv-panel" tabindex="-1">
         <header class="pv-head">
           <div class="pv-name"><h2 class="pv-path mono" id="pv-path"></h2><p class="c-meta" id="pv-meta"></p></div>
-          <div class="pv-acts"><button class="btn quiet" id="pv-findbtn" type="button" title="Find in this file (⌘F)">Find</button><button class="btn" id="pv-open" title="Open it with its default app">Open in app</button><button class="btn quiet" id="pv-close" title="Close (Esc)">Close</button></div>
+          <div class="pv-acts"><button class="btn quiet" id="pv-findbtn" type="button" title="Find in this file (⌘F)">Find</button><button class="btn" id="pv-open" title="Open it with its default app">Open in app</button><button class="btn" id="pv-details" type="button" aria-expanded="false" hidden>Details</button><button class="btn quiet" id="pv-close" title="Close (Esc)">Close</button></div>
         </header>
+        <p class="pv-note" id="pv-note" hidden><span id="pv-said"></span> <span class="pv-k"><i class="sw-a"></i>changed</span><span class="pv-k"><i class="sw-r"></i>removed</span></p>
+        <div class="pv-diff" id="pv-diff" hidden></div>
         <div class="composer pv-find" id="pv-find" hidden><span class="g">⌘F</span><input id="pv-q" autocomplete="off" spellcheck="false" placeholder="Find in this file" aria-label="Find in this file"><span class="pv-count" id="pv-count"></span><span class="pv-btns"><button class="btn quiet" type="button" data-pv-step="-1" title="Previous match (Shift Enter)">Previous</button><button class="btn quiet" type="button" data-pv-step="1" title="Next match (Enter)">Next</button><button class="btn quiet" type="button" data-pv-close title="Close find (Esc)">Close</button></span></div>
         <div class="pv-code" id="pv-code"><div class="pv-lines" id="pv-lines"></div></div>
         <p class="ol-keys"><kbd>⌘F</kbd> finds, <kbd>Esc</kbd> closes</p>
@@ -60,6 +67,7 @@ function pvBuild() {
   document.getElementById("pv-close").addEventListener("click", hidePreview);
   document.getElementById("pv-open").addEventListener("click", () => { if (pv.path) request({ t: "open", path: pv.path }); });
   document.getElementById("pv-findbtn").addEventListener("click", pvOpenFind);
+  document.getElementById("pv-details").addEventListener("click", () => pvDetails(document.getElementById("pv-diff").hidden));
   const q = document.getElementById("pv-q"), bar = document.getElementById("pv-find");
   q.addEventListener("input", () => pvFind(q.value));
   bar.addEventListener("mousedown", e => { if (e.target.closest("button")) e.preventDefault(); }); // the field keeps the focus
@@ -88,17 +96,40 @@ export function showPreview(m) {
   const added = want.added || new Set(), cut = want.cut || new Set();
   box.innerHTML = rows.map((h, i) => `<div class="pl${added.has(i + 1) ? " chg" : ""}${cut.has(i + 1) ? " cut" : ""}"><span class="no">${i + 1}</span><span class="tx">${h || " "}</span></div>`).join("");
   pvCloseFind(); pv.el.hidden = false;
+  pv.change = want.change || null;
+  pvNote(pv.change);
   const code = document.getElementById("pv-code");
   code.scrollLeft = 0;
-  code.scrollTop = 0; // just the file, from the top: the diff is where changes show
+  code.scrollTop = 0;
+  /* a file Claude changed opens at its first change, a few lines below the top */
+  if (pv.change && want.first) { const r = box.children[want.first - 1]; if (r) code.scrollTop = Math.max(0, r.getBoundingClientRect().top - code.getBoundingClientRect().top - 3 * r.offsetHeight); }
   pv.el.querySelector(".pv-panel").focus({ preventScroll: true });
   if (want.restore) restored(want.restore); // reopened after a reload: its find and scroll (restorePreview)
 }
 const pvSize = b => b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+/* the note over a file Claude changed, and Details for its comparison; both hidden for any other file */
+function pvNote(change) {
+  const note = document.getElementById("pv-note"), btn = document.getElementById("pv-details");
+  note.hidden = btn.hidden = !change;
+  document.getElementById("pv-said").textContent = change ? `Claude changed ${change.count} line${change.count === 1 ? "" : "s"} in this file.` : "";
+  const box = document.getElementById("pv-diff");
+  box.innerHTML = change ? change.diff : "";
+  if (box.firstElementChild) { box.firstElementChild.removeAttribute("id"); box.firstElementChild.hidden = false; }
+  pvDetails(false);
+}
+/* Details: the line-by-line comparison in place of the file (the transcript's diff markup); Hide details goes back */
+function pvDetails(on) {
+  const btn = document.getElementById("pv-details");
+  document.getElementById("pv-diff").hidden = !on;
+  document.getElementById("pv-code").hidden = on;
+  btn.textContent = on ? "Hide details" : "Details";
+  btn.setAttribute("aria-expanded", String(on));
+}
 function hidePreview() {
   if (!previewShown()) return;
-  pv.el.hidden = true; pv.path = null; pvClearHits();
+  pv.el.hidden = true; pv.path = null; pv.change = null; pvClearHits();
   document.getElementById("pv-lines").innerHTML = "";
+  pvNote(null);
   const back = pv.back; pv.back = null;
   if (back && back.isConnected) back.focus({ preventScroll: true });
 }
@@ -107,7 +138,7 @@ export function previewRetheme() {
   if (!previewShown() || !pv.path) return;
   const rows = [...document.querySelectorAll("#pv-lines .pl")], at = cls => new Set(rows.flatMap((r, i) => r.classList.contains(cls) ? [i + 1] : []));
   const find = document.getElementById("pv-find");
-  pv.want = { path: pv.path, back: pv.back, added: at("chg"), cut: at("cut"), first: 0,
+  pv.want = { path: pv.path, back: pv.back, added: at("chg"), cut: at("cut"), first: 0, change: pv.change,
     restore: { scroll: document.getElementById("pv-code").scrollTop, find: find.hidden ? "" : document.getElementById("pv-q").value } };
   send({ t: "preview", path: pv.path, theme: themeNow() });
 }

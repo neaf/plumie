@@ -15,6 +15,7 @@ import { shownBg, bgHeaderHTML, titleWithCrumb, bgLogEntries, loadEarlierOutput,
 import { ownRowHTML, ownRun } from "./runs.js";
 import { thumbsHTML } from "./images.js";
 import { previewClick } from "./preview.js";
+import { filesBlockHTML } from "./made-files.js";
 import { renderCard, resetCard, withPending, extAsk } from "./card.js";
 import { mountComposer, modelName, paintBash, unattach, openModelPicker, takeSent, closeChat, canSendNow, sendNowNow, syncActs } from "./composer.js";
 import { openFind } from "./find.js";
@@ -163,10 +164,6 @@ function objOf(t) {
   return t.obj ? esc(t.obj) : "";
 }
 /* ---------- files changed ---------- */
-function splitPath(f) {
-  const m = f.match(/^(~\/dev\/[^/]+\/\.claude\/worktrees\/[^/]+)\/(.*)$/) || f.match(/^(~\/dev\/[^/]+)\/(.*)$/) || f.match(/^(~\/\.claude\/[^/]+(?:\/[^/]+)?)\/([^/]+)$/) || f.match(/^(.*)\/([^/]+)$/);
-  return m ? [m[1], m[2]] : ["", f];
-}
 /* the digits of the largest line number in these patches, so the diff's number column fits them */
 function diffDigits(ps) {
   let max = 1;
@@ -193,13 +190,9 @@ function diffHTML(p, max = Infinity) {
   if (p.cut && max === Infinity) out.push(`<div class="dgap">⋯ diff cut at 400 lines</div>`);
   return out.join("");
 }
-/* one diff view, for a Files changed row and an expanded edit step: attrs are the row's id and hidden */
+/* one diff view, for a file line (hidden: the preview's Details, made-files.js) and an expanded edit step */
 const diffBox = (ps, attrs = "", max = Infinity) => `<div class="diff"${attrs} style="--dn:${diffDigits(ps)}ch">${ps.map(p => diffHTML(p, max)).join(`<div class="dgap">⋯ next edit</div>`)}</div>`;
 const countsHTML = (add, del) => `<span class="add">+${add}</span> <span class="del">−${del}</span>`;
-/* every file is a link: a click sends its path to the preview or to `open` (the click handler at the end),
-   so the href is only for the status bar and copying */
-const absOf = f => f.list.find(p => p.abs)?.abs || "";
-const fileUrl = f => "file://" + absOf(f).split("/").map(encodeURIComponent).join("/");
 /* The patches of a turn's steps (each an Edit's or Write's `patch`, or a Bash command's `patches`) with the files that
    have no net change left out (2026-11-27). Why such files came out as "+16 −16" or with no counts: Files changed adds up
    each step's diff of a file, and a command that undoes an earlier one (a git merge, then `git merge --abort`) records
@@ -236,33 +229,22 @@ export function netPatches(steps) {
   return left.filter(p => !none.has(p.abs || p.file));
 }
 /* patches: an Edit's or Write's, and those of a Bash command (bashEditDiff). A bare one is a file the
-   shell changed with no diff: its path shows without counts. more: files the shell changed past its list. */
-export function filesHTML(patches, key, more = 0, ts = null) { // key: stable diff ids, so an open diff stays open when the block is redrawn
+   shell changed with no diff. more: files the shell changed past its list. A line per file, unfolded, with its
+   buttons (made-files.js, Plumie P5.2); its diff rides along hidden, for the preview's marks and Details. */
+export function filesHTML(patches, key, more = 0, ts = null, s = null) { // key: stable ids, so a redraw keeps "Show N more"
   let fileSeq = 0;
   more = Math.max(0, +more || 0);
   if (!patches.length && !more) return "";
   const byFile = new Map();
   for (const p of patches) {
-    const f = byFile.get(p.file) || { file: p.file, add: 0, del: 0, created: false, list: [] };
-    f.add += p.add; f.del += p.del; f.created = f.created || p.created; f.list.push(p); byFile.set(p.file, f);
+    const f = byFile.get(p.file) || { file: p.file, abs: "", add: 0, del: 0, created: false, list: [] };
+    f.add += p.add; f.del += p.del; f.created = f.created || p.created; f.abs = f.abs || p.abs || ""; f.list.push(p); byFile.set(p.file, f);
   }
-  const roots = new Map();
-  for (const f of byFile.values()) { const [r, rel] = splitPath(f.file); (roots.get(r) || roots.set(r, []).get(r)).push({ ...f, rel }); }
-  const total = byFile.size + more;
-  let body = "";
-  for (const [root, files] of roots) {
-    body += `<div class="root">${esc(root)}</div><div class="flist">`;
-    for (const f of files) {
-      const id = esc(`diff-${key}-${fileSeq++}`), diffs = f.list.filter(p => !p.bare);
-      body += `<div class="frow"><span class="lcorner" aria-hidden="true"></span><a class="fp" href="${esc(fileUrl(f))}" data-path="${esc(absOf(f))}" target="_blank" rel="noreferrer" title="Open ${esc(f.file)}">${esc(f.rel)}</a>
-        ${diffs.length ? `<button class="fc" aria-expanded="false" aria-controls="${id}" title="Show the diff">${f.created ? `<span class="new">new </span>` : ""}${countsHTML(f.add, f.del)}</button></div>
-        ${diffBox(diffs, ` id="${id}" hidden`)}` : `<span></span></div>`}`;
-    }
-    body += `</div>`;
-  }
-  if (more) body += `<div class="root">and ${more} more file${more > 1 ? "s" : ""}</div>`;
-  /* folded by default, like a run of steps (R5.9, 2026-11-27: "Should be collapsed by default") */
-  return `<div class="ln tool files"><span class="g"${markAt(ts)}>●</span><details class="fold"><summary><span class="name">Files changed</span> <span class="dim">${total} file${total > 1 ? "s" : ""}</span> <span class="hint">(click to expand)</span></summary>${body}</details></div>`;
+  const files = [...byFile.values()].filter(f => f.abs).map(f => {
+    const diffs = f.list.filter(p => !p.bare);
+    return { ...f, diff: diffs.length ? diffBox(diffs, ` id="${esc(`diff-${key}-${fileSeq++}`)}" hidden`) : "" };
+  });
+  return filesBlockHTML(files, key, s, more + byFile.size - files.length, markAt(ts));
 }
 
 /* ---------- subagents ---------- */
@@ -311,7 +293,7 @@ export function itemsHTML(items, sessionBusy, s) {
   const flushFiles = () => {
     flush();
     const patches = netPatches(turnPatches), more = turnPatches.reduce((n, t) => n + (+t.moreFiles || 0), 0);
-    if (patches.length || more) { const key = turnPatches[0].id; out.push([`files:${key}`, filesHTML(patches, key, more, lastTs)]); }
+    if (patches.length || more) { const key = turnPatches[0].id; out.push([`files:${key}`, filesHTML(patches, key, more, lastTs, s)]); }
     turnPatches = [];
   };
   const endTurn = () => { flushFiles(); if (turnStart && lastTs && (turnMs || new Date(lastTs) > new Date(turnStart))) out.push([`done:${turnKey}`, `<div class="ln doneln"><span class="g"${markAt(lastTs)}>${ind("s_agent")}</span><div>Worked for ${took(turnMs || new Date(lastTs) - new Date(turnStart))}, done ${hhmm(lastTs)}</div></div>`]); };
@@ -718,13 +700,11 @@ conv.addEventListener("click", e => {
     else { const s = cur(), b = s && bgById(s, btn.dataset.stopBg); if (b && canStop(s, b)) stopRun(s, b); }
     return;
   }
-  const t = e.target.closest(".frow .fc, [data-earlier], [data-full], [data-agent],[data-back], [data-back-main], [data-reviewed], [data-bg], [data-unattach], [data-session], #model-label");
+  const t = e.target.closest("[data-earlier], [data-full], [data-agent],[data-back], [data-back-main], [data-reviewed], [data-bg], [data-unattach], [data-session], #model-label");
   if (!t || t.closest(".qa-card")) return;
   if (t.hasAttribute("data-earlier")) loadEarlier();
   else if (t.dataset.full) showAll(t.dataset.full);
-  else if (t.matches(".fc")) {
-    const d = document.getElementById(t.getAttribute("aria-controls")); d.hidden = !d.hidden; t.setAttribute("aria-expanded", !d.hidden);
-  } else if (t.dataset.session) { e.preventDefault(); e.stopPropagation(); showSession(t.dataset.session); }
+  else if (t.dataset.session) { e.preventDefault(); e.stopPropagation(); showSession(t.dataset.session); }
   else if (t.dataset.agent) {
     e.preventDefault(); e.stopPropagation();
     selectView(t.dataset.agent); renderConv();

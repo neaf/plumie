@@ -202,7 +202,7 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 18. **The Claude version:** chosen from a header button, with effort shown as "Thinking: Low, Medium, High" (P3.16). Why: Synopia lets the user choose it there; read-only, as the earlier draft had it, would drop a function.
 19. **Claude's built-in commands:** listed in Actions under "Built into Claude", except those a Plumie button already does (P3.14). Why: commands such as tidying up on demand stay reachable, with one way to do each thing.
 20. **Scheduled tasks have no Stop:** the user asks Claude to cancel one. Why: no documented call cancels a task, and a Stop that sends a message in the user's name would write for them.
-21. **A folder's shared connections:** they start without asking, as in Synopia today, show "Shared by this folder" and have "Turn off" (P6.5). Why: it is what Claude Code does for every Agent SDK client, the row says where it came from, and asking would mean Plumie writing Claude's settings. Pending the author's confirmation.
+21. **A folder's shared connections:** they start without asking, as in Synopia today, show "Shared by this folder" and have "Turn off" (P6.5). Why: it is what Claude Code does for every Agent SDK client, the row says where it came from, and asking would mean Plumie writing Claude's settings. The author accepted the design as recommended (2026-12-03).
 22. **No "Try again" on a failed connection's line** (P7.2). Why: Claude has already answered without the connection; after Reconnect the user says what to do next, so Plumie writes nothing for them.
 23. **No mark on the Connections button.** Why: the problem shows in the chat at the step that hit it; a mark would be a second place for the same news.
 24. **Many files under one reply:** the first 5, then "Show N more" (P5.2). Why: forty lines of buttons would push Claude's reply off the screen.
@@ -213,5 +213,4 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 
 ## 7. Open
 
-- **A folder's shared connections start without asking** (P6.5, decision 21). The risk: a folder from someone else can start a program as soon as a chat starts in it. Needs the author's confirmation.
 - **"Something else…" opens its text field on the first click** (P4.3). To check in the build: Synopia's docs don't say whether its click opens the field today.

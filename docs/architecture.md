@@ -408,7 +408,7 @@ Facts the documented surface leaves open are settled by one scripted check and r
 | FR-PLAT-19 | daemon-files.ts, log.ts, daemon.ts |
 | FR-SES-01 | sessions.ts, store.ts |
 | FR-SES-02 | sessions.ts, folders.ts, folder-list.js, fuzzy.js |
-| FR-SES-03 | sessions.ts, sdk.ts, fuzzy.js, open-list.js |
+| FR-SES-03 | sessions.ts, sdk.ts, fuzzy.js, past-chats.js |
 | FR-SES-04 | sessions.ts, session.ts, cards.ts, ui-state.ts |
 | FR-SES-05 | writer.ts, sdk.ts |
 | FR-SES-06 | transcript.ts, claude-jsonl.ts, publisher.ts |
@@ -423,7 +423,7 @@ Facts the documented surface leaves open are settled by one scripted check and r
 | FR-SES-15 | none (future) |
 | FR-SES-16 | session.ts, sessions.ts, folders.ts, sdk.ts (`forkSession`), claude-jsonl.ts (the context line), publisher.ts, composer.js, folder-list.js |
 | FR-SES-17 | folder-list.js, transcript.js |
-| FR-SES-18 | fuzzy.js, sessions.ts, open-list.js, folder-list.js, composer.js |
+| FR-SES-18 | fuzzy.js, sessions.ts, past-chats.js, folder-list.js, composer.js |
 | FR-SES-19 | folders.ts, sessions.ts, folder-list.js |
 | FR-SES-20 | agent-tools.ts, sdk.ts (`toolServer`), sessions.ts (`toolHost`), layout.ts (`placeUnder`), cards.ts, transcript.ts, publisher.ts (`started`), card.js, transcript.js, main.js |
 | FR-STATE-01 | ui-state.ts, ui-state.js |
@@ -509,7 +509,7 @@ Facts the documented surface leaves open are settled by one scripted check and r
 | FR-KEY-04 | composer.js, session.ts, sdk.ts |
 | FR-KEY-05 | composer.js, session.ts |
 | FR-KEY-06 | composer.js, keys.js |
-| FR-KEY-07 | keys.js, folder-list.js, open-list.js |
+| FR-KEY-07 | keys.js, folder-list.js, past-chats.js |
 | FR-REV-01 | status.ts, store.ts, router.ts, publisher.ts, transcript.js, rail.js |
 | FR-HAR-01 | pin.sh, build.sh, Backend.swift, main.ts, bundle.ts |
 | FR-HAR-02 | main.ts, sessions.ts, session.ts, sdk.ts, menu.ts |

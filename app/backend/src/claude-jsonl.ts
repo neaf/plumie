@@ -276,6 +276,7 @@ function reportOf(text: string): { agent: string | null; text: string } {
 // Synopia's own context line when it continues a session whose folder is gone in another folder (R3.11):
 // a `shouldQuery: false` user message, so Claude reads it with your next message and no turn starts. The
 // transcript shows it as "Continued in <to>". `to` is the folder as the page shows it, `abs` the real path.
+// The tag keeps Synopia's name: it lives in Claude Code transcripts, so both apps read each other's.
 export const MOVED_TAG = '<synopia-moved';
 const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const unescapeAttr = (s: string) => s.replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/&amp;/g, '&');

@@ -15,7 +15,7 @@ import type { BashCall } from '../src/transcript.ts';
 
 const S1 = '0d0d0d0d-1111-4222-8333-444444444444';
 const S2 = '0d0d0d0d-5555-4666-8777-888888888888';
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-detached-'));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-detached-'));
 
 // A stand-in for /bin/ps: the environment listing for `-wwxE`, the plain one for `-wwx`; every call's
 // arguments go to a file, one line each.
@@ -99,7 +99,7 @@ const proc = (pid: number, ppid: number, value: string | null | 'hidden', comman
   ({ pid, ppid, pgid, start, command, env: value !== 'hidden', value: value === 'hidden' ? null : value });
 const DAEMON = 90;
 // the daemon and its CLI (marked)
-const base = [proc(1, 0, null, '/sbin/launchd'), proc(80, 1, null, '/Applications/Plumie.app/Contents/MacOS/Plumie'), proc(DAEMON, 80, null, 'node main.ts'), proc(100, DAEMON, S1, 'claude')];
+const base = [proc(1, 0, null, '/sbin/launchd'), proc(80, 1, null, '/Applications/Synopia.app/Contents/MacOS/Synopia'), proc(DAEMON, 80, null, 'node main.ts'), proc(100, DAEMON, S1, 'claude')];
 // a Bash call; SHELL the process group of the one that started the measurement (its shell is gone)
 const call = (id: string, start: number, end: number | null, description = '', command = 'made-up command'): BashCall => ({ id, description, command, start, end });
 const SHELL = 399;

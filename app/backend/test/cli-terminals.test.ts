@@ -12,7 +12,7 @@ const START = 'Tue Nov 24 10:02:03 2026';
 // A fake ~/.claude/sessions with made-up pid files, and a fake process table. `failing` pids make
 // `ps` fail (a timeout); `asked` counts the start-time probes.
 function setup(end?: EndDeps) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-terminals-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-terminals-'));
   const dir = path.join(root, 'sessions');
   fs.mkdirSync(dir);
   const procs = new Map<number, { start: string; parent: number }>();
@@ -49,7 +49,7 @@ test('terminals: a live CLI with the same start time holds its session', async (
   assert.equal(reg.holder(SID)?.status, 'idle');
 });
 
-test('terminals: free (no Claude Code outside Plumie has it open) only after a scan, not while its ps fails', async () => {
+test('terminals: free (no Claude Code outside Synopia has it open) only after a scan, not while its ps fails', async () => {
   const s = setup();
   let changed = 0;
   s.reg.onChange(() => changed++);
@@ -73,18 +73,18 @@ test('terminals: free (no Claude Code outside Plumie has it open) only after a s
   assert.equal(s.reg.free(SID), true, 'its CLI exited');
 });
 
-test("terminals: another app's SDK child is no terminal but has the session open; Plumie's own does not count", async () => {
+test("terminals: another app's SDK child is no terminal but has the session open; Synopia's own does not count", async () => {
   const s = setup();
   s.procs.set(4300, { start: START, parent: 1 });
   s.write(4300, { entrypoint: 'sdk-ts' });
   await s.reg.scan();
   assert.equal(s.reg.holder(SID), null, 'not a terminal: nothing to take over');
   assert.equal(s.reg.free(SID), false, 'but a live process has it open');
-  const own = setup(); // Plumie's pid is 500
+  const own = setup(); // Synopia's pid is 500
   own.procs.set(4301, { start: START, parent: 500 });
   own.write(4301, { entrypoint: 'sdk-ts' });
   await own.reg.scan();
-  assert.equal(own.reg.free(SID), true, "Plumie's own process is known without its pid file");
+  assert.equal(own.reg.free(SID), true, "Synopia's own process is known without its pid file");
   own.write(4302, { spare: true });
   own.procs.set(4302, { start: START, parent: 1 });
   await own.reg.scan();
@@ -207,9 +207,9 @@ test('terminals: only interactive cli processes count, and not spare ones', asyn
   assert.equal(reg.recheck(SID), null, 'none of them counts at a recheck either');
 });
 
-test("terminals: Plumie's own children don't count (pid ancestry)", async () => {
+test("terminals: Synopia's own children don't count (pid ancestry)", async () => {
   const { reg, write, procs } = setup();
-  procs.set(600, { start: 'x', parent: 500 }); // a helper of Plumie (pid 500)
+  procs.set(600, { start: 'x', parent: 500 }); // a helper of Synopia (pid 500)
   procs.set(4242, { start: START, parent: 600 }); // a cli it started
   write(4242);
   await reg.scan();
@@ -229,7 +229,7 @@ test('terminals: a changed format is no terminal, logged once', async () => {
 });
 
 test('terminals: no sessions folder is no terminal', async () => {
-  const reg = new CliTerminals({ dir: path.join(os.tmpdir(), 'plumie-none', String(Math.random())), pollMs: 0, watch: false });
+  const reg = new CliTerminals({ dir: path.join(os.tmpdir(), 'synopia-none', String(Math.random())), pollMs: 0, watch: false });
   await reg.scan();
   assert.equal(reg.holder(SID), null);
   assert.equal(reg.recheck(SID), null);
@@ -349,7 +349,7 @@ test('end: waits for the session transcript to settle', async () => {
 });
 
 test('takeoverNote and ttyDevice', () => {
-  assert.equal(takeoverNote(SID, new Date(2026, 10, 24, 12, 4)), `Plumie took over this session at 12:04. To continue here instead: claude --resume ${SID}\n`);
+  assert.equal(takeoverNote(SID, new Date(2026, 10, 24, 12, 4)), `Synopia took over this session at 12:04. To continue here instead: claude --resume ${SID}\n`);
   assert.equal(ttyDevice('ttys004'), '/dev/ttys004');
   assert.equal(ttyDevice('pts/3'), '/dev/pts/3');
   assert.equal(ttyDevice('??'), '');

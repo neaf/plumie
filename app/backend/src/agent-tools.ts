@@ -1,7 +1,7 @@
-// Plumie's tools for agents (R3.15, FR-SES-20): the one module that owns them. Every session Plumie
-// runs gets a fresh in-process MCP server named `plumie` for its process (sdk.ts `toolServer`, through
+// Synopia's tools for agents (R3.15, FR-SES-20): the one module that owns them. Every session Synopia
+// runs gets a fresh in-process MCP server named `synopia` for its process (sdk.ts `toolServer`, through
 // session.ts startOptions); the writer's call and the menu probe get none. The model and the
-// transcript see a tool as `mcp__plumie__<name>` (docs/Agent SDK.md, "Plumie's tools for agents").
+// transcript see a tool as `mcp__synopia__<name>` (docs/Agent SDK.md, "Synopia's tools for agents").
 // A tool is one entry of TOOLS:
 //   name, description, input  what the model reads (input is a zod shape)
 //   card(input, folder)       how the permission card words a call (each call asks, cards.ts)
@@ -11,19 +11,20 @@
 // The wording and the result text live here too, so the transcript (transcript.ts) and the card
 // (cards.ts) read them from one place.
 import { z } from 'zod';
+import { APP } from './identity.ts';
 import { toolServer as sdkToolServer } from './sdk.ts';
 import type { ToolDef, ToolResult } from './sdk.ts';
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
 import { limit, MAX_TITLE } from './writer.ts';
 
-export const SERVER = 'plumie';
+export const SERVER = APP.mcpServer;
 const VERSION = '1';
 export const fullName = (tool: string): string => `mcp__${SERVER}__${tool}`;
 
 export type Started = { ok: true; sid: string } | { ok: false; error: string };
 // What the tools need from the open sessions (sessions.ts gives it).
 export type Host = {
-  // The session Plumie runs with this id (through its aliases), or null: closed, or none of Plumie's.
+  // The session Synopia runs with this id (through its aliases), or null: closed, or none of Synopia's.
   caller(id: string): { id: string; cwd: string; title: string; gone(): boolean } | null;
   // A new session in `cwd` with `prompt` as its first message, as New session and a send do (R3.3).
   // `title` ('' none) is only its first title: the writer's text until the writer writes its own.
@@ -82,7 +83,7 @@ export function startedFrom(result: string): string | null {
 const startSession: Tool = {
   name: 'start_session',
   description: 'Start a new Claude Code session in this session\'s folder, with `prompt` as its first message. '
-    + 'Plumie shows it right under this session in the sidebar; this session goes on. The user approves each call. '
+    + `${APP.name} shows it right under this session in the sidebar; this session goes on. The user approves each call. `
     + 'Use it to hand work over to a fresh session (for example after writing a handoff file the prompt names).',
   input: {
     prompt: z.string().describe('The new session\'s first message'),
@@ -101,7 +102,7 @@ const startSession: Tool = {
     const prompt = str(input.prompt);
     if (!prompt.trim()) return refuse('The prompt is empty: give the new session its first message.');
     const caller = host.caller(callerId);
-    if (!caller) return refuse('This session isn\'t one Plumie runs, so it can\'t start a session.');
+    if (!caller) return refuse(`This session isn't one ${APP.name} runs, so it can't start a session.`);
     if (caller.gone()) return refuse(`The folder ${host.tilde(caller.cwd)} no longer exists.`);
     const title = titleOf(input);
     const r = host.newSession(caller.cwd, prompt, givenTitle(input));
@@ -145,7 +146,7 @@ export function defs(host: Host, caller: () => string): ToolDef[] {
       try {
         return await t.run(args, caller(), host);
       } catch (e) {
-        return refuse(`Plumie couldn't do it: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
+        return refuse(`${APP.name} couldn't do it: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
       }
     },
   }));

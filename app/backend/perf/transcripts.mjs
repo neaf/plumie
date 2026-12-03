@@ -1,4 +1,4 @@
-// Perf batch for Plumie risks 1 and 2 (transcript memory). Prints numbers only, never content.
+// Perf batch for Synopia risks 1 and 2 (transcript memory). Prints numbers only, never content.
 // usage: node app/backend/perf/transcripts.mjs <repo> <temp stateDir> [count]  (PERF_ONLY=1,13: ranks the Open list cannot reach)
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';

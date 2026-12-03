@@ -53,7 +53,7 @@ export type CardsHooks = {
   // messages held behind it may go. Not called from abortAll.
   drained: () => void;
   now: () => number;
-  // The card's words for a call of one of Plumie's own tools (agent-tools.ts cardOf), else null.
+  // The card's words for a call of one of Synopia's own tools (agent-tools.ts cardOf), else null.
   own?: (toolName: string, input: Record<string, unknown>) => CardText | null;
 };
 
@@ -73,8 +73,8 @@ export class Cards {
   // canUseTool: never returns null; the promise settles when you answer or the signal aborts.
   park(toolName: string, input: Record<string, unknown>, options: Options): Promise<PermissionResult> {
     const o = options as Options & Record<string, unknown>;
-    // Plumie's own tools always ask and the CLI suggests no rule for them (docs/Agent SDK.md,
-    // "Plumie's tools for agents"): their "Always allow" is a session rule kept here, and a call
+    // Synopia's own tools always ask and the CLI suggests no rule for them (docs/Agent SDK.md,
+    // "Synopia's tools for agents"): their "Always allow" is a session rule kept here, and a call
     // it covers is allowed with no card.
     const own = this.hooks.own?.(toolName, input) ?? null;
     if (own && this.rules()?.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
@@ -236,7 +236,7 @@ export function alwaysText(suggestions: PermissionUpdate[], tilde: (p: string) =
   return s[0].toUpperCase() + s.slice(1) + '.';
 }
 
-// The session rules an "Always allow" adds: Plumie stores them and passes them back as
+// The session rules an "Always allow" adds: Synopia stores them and passes them back as
 // allowedTools on resume, so "for this session" holds until you close it.
 export function sessionRules(suggestions: PermissionUpdate[]): string[] {
   return suggestions.flatMap((u) => (u.type === 'addRules' && u.behavior === 'allow' && u.destination === 'session' ? u.rules.map(ruleText) : []));

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { planOpen, openTarget, OPEN } from '../src/open.ts';
 
-const dir = mkdtempSync(join(tmpdir(), 'plumie-open-'));
+const dir = mkdtempSync(join(tmpdir(), 'synopia-open-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
 const file = (name: string, mode = 0o644): string => {
   const p = join(dir, name);

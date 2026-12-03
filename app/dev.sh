@@ -32,7 +32,7 @@ if [ "$script" = 1 ]; then
 fi
 
 node --experimental-strip-types --disable-warning=ExperimentalWarning \
-  "$app/backend/src/main.ts" --no-parent --port "$port" --state-dir "$state" ${args[@]+"${args[@]}"} |
+  "$app/backend/src/main.ts" --app Plumie --no-parent --port "$port" --state-dir "$state" ${args[@]+"${args[@]}"} |
   while IFS= read -r line; do
     # the first line is {"port":…,"token":…}: the port it listens on, a --port passed on included
     token="$(printf '%s' "$line" | sed -n 's/.*"token":"\([0-9a-f]*\)".*/\1/p')"

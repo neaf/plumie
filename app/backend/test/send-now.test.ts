@@ -25,7 +25,7 @@ const DRAFT = '99999999-0000-4000-8000-00000000dd01';
 
 // One open session whose transcript holds a prompt and, with `bash`, a running foreground Bash.
 async function setup(o: { bash?: boolean } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sendnow-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sendnow-'));
   const claudeDir = path.join(root, 'claude'), cwd = path.join(root, 'scratch');
   const dir = path.join(claudeDir, 'projects', '-tmp-sendnow');
   fs.mkdirSync(dir, { recursive: true });

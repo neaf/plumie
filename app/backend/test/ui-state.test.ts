@@ -12,7 +12,7 @@ const NEW = '66666666-7777-4888-8999-aaaaaaaaaaaa';
 const png = (n: number) => { const b = Buffer.alloc(n); Buffer.from([0x89, 0x50, 0x4e, 0x47]).copy(b); return b.toString('base64'); };
 
 function setup() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-ui-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-ui-'));
   const store = openStore(dir, { minIntervalMs: 0 });
   return { dir, store, drafts: (sid: string) => path.join(dir, 'drafts', sid) };
 }

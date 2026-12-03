@@ -3,7 +3,7 @@
 // machine the only way to authenticate Claude is via the bin/cloud-login in the […] folder, regardless of the
 // project I'm working on." A session whose model sign-in expired (status.ts signed out: an authentication
 // failure the CLI retries, or a reply that failed on it) joins the one refresh. With a command saved (state.json
-// `refreshCommand`), Plumie runs it once for that expiry, shared by every session that waits on it, whatever
+// `refreshCommand`), Synopia runs it once for that expiry, shared by every session that waits on it, whatever
 // its folder: `zsh -lc <command>` from the home folder, or, when the command starts with an absolute path to a
 // script inside a git repo, from that repo's top level (a script that calls its repo's helpers by relative paths works),
 // in one pseudo-terminal for the whole run (pty.ts), so a sign-in that prints a code, opens the browser or

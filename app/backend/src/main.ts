@@ -1,4 +1,4 @@
-// The Plumie backend, a daemon the app starts detached (requirements R2.8): it owns every session's
+// The Synopia backend, a daemon the app starts detached (requirements R2.8): it owns every session's
 // process and all state, and outlives the app. This file wires the modules; daemon.ts owns the
 // lifecycle (lock, daemon.json, idle exit, updates, handover, shutdown order, crash exit). app/dev.sh
 // runs it with --no-parent: {"port":…,"token":…} as the first stdout line, no idle exit, no updates.
@@ -42,6 +42,7 @@ import { appendFor, load as loadBundle } from './bundle.ts';
 import { Assessor } from './assess.ts';
 import { Thumbs } from './thumbs.ts';
 import type { Plugin } from './sdk.ts';
+import { APP, APP_ERROR } from './identity.ts';
 import { VERSION as PROTOCOL } from '../../web/js/protocol.js';
 import type { Client, Server } from './server.ts';
 
@@ -61,6 +62,7 @@ const OPTIONS = {
   after: { type: 'string' }, // set by the daemon this one replaces: wait for its pid to go first
   harness: { type: 'string' }, // the agent-harness plugin folder (bundle.ts), from the app's config.json; dev and checks pass none
   badge: { type: 'string' }, // what the Dock badge counts, a list of needs, review, ready (status.ts parseBadge); default needs,review
+  app: { type: 'string' }, // the app's name, from its shell (identity.ts, read there); default Synopia
   // The flags of the daemons before the scripted SDK. A successor gets its old daemon's command
   // line, so the one update from such a daemon (a check's, never the app's) must start:
   // --fake is the scripted SDK with no script, --dry-open is --dry-run.
@@ -72,24 +74,28 @@ function parseFlags() {
   try {
     return parseArgs({ options: OPTIONS, strict: true }).values;
   } catch (e) {
-    process.stderr.write(`Plumie backend: ${(e as Error).message}\n`);
+    process.stderr.write(`${APP.name} backend: ${(e as Error).message}\n`);
     process.exit(EXIT.badArgs);
   }
 }
 const flags = parseFlags();
+if (APP_ERROR !== null) {
+  process.stderr.write(`${APP.name} backend: ${APP_ERROR}\n`);
+  process.exit(EXIT.badArgs);
+}
 const dryRun = flags['dry-run'] || flags['dry-open'];
 const legacyFake = flags.fake && flags['sdk-script'] === undefined;
 
 const claudeDir = expand(flags['claude-dir'] ?? '~/.claude');
-const stateDir = expand(flags['state-dir'] ?? '~/Library/Application Support/Plumie');
+const stateDir = expand(flags['state-dir'] ?? APP.stateDir);
 const port = flags.port === undefined ? 0 : Number(flags.port);
 if (!Number.isInteger(port) || port < 0 || port > 65535) {
-  process.stderr.write(`Plumie backend: bad --port ${flags.port}\n`);
+  process.stderr.write(`${APP.name} backend: bad --port ${flags.port}\n`);
   process.exit(EXIT.badArgs);
 }
 const badgeCounts = flags.badge === undefined ? undefined : parseBadge(flags.badge);
 if (badgeCounts === null) {
-  process.stderr.write(`Plumie backend: bad --badge ${flags.badge}\n`);
+  process.stderr.write(`${APP.name} backend: bad --badge ${flags.badge}\n`);
   process.exit(EXIT.badArgs);
 }
 // A test-only duration flag: a positive number of ms, else the default.
@@ -99,14 +105,14 @@ const ms = (name: 'idle-ms' | 'exit-idle-ms' | 'update-read-ms' | 'successor-ms'
 };
 if ((flags['sdk-script'] !== undefined || legacyFake) && flags['claude-dir'] === undefined) {
   // The script opens every session it finds and writes to their transcripts: keep it on a fixture tree.
-  process.stderr.write('Plumie backend: --sdk-script needs --claude-dir (a fixture tree)\n');
+  process.stderr.write(`${APP.name} backend: --sdk-script needs --claude-dir (a fixture tree)\n`);
   process.exit(EXIT.badArgs);
 }
 mkdirSync(stateDir, { recursive: true, mode: 0o700 });
 chmodSync(stateDir, 0o700); // daemon.json holds the token
 
 const log = openLog(
-  flags['state-dir'] !== undefined ? join(stateDir, 'backend.log') : join(homedir(), 'Library/Logs/Plumie/backend.log'),
+  flags['state-dir'] !== undefined ? join(stateDir, 'backend.log') : expand(APP.logFile),
 );
 
 const daemon = await startDaemon({
@@ -181,7 +187,7 @@ const transcripts = new Transcripts({
 });
 // The files Claude made (made-files.ts): which a page opened is kept with the reviewed marks.
 const madeFiles = new MadeFiles({ home, isRead: (k) => marks.has(k), markRead: (k) => marks.mark(k), changed: (sid) => publisher.changed(sid) });
-// The terminals of the runs Plumie holds a pty for (terms.ts): your `!` commands and the credential refresh.
+// The terminals of the runs Synopia holds a pty for (terms.ts): your `!` commands and the credential refresh.
 const terms = new Terms();
 const publisher = new Publisher({
   transcripts, clients: pages, home, terms,

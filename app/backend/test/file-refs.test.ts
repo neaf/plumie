@@ -9,7 +9,7 @@ import { FileRefs, absOf, sniffImage } from '../src/file-refs.ts';
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489', 'hex');
 function tree() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-refs-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-refs-')));
   const home = path.join(root, 'home'), cwd = path.join(home, 'dev', 'demo');
   fs.mkdirSync(path.join(cwd, 'docs'), { recursive: true });
   fs.mkdirSync(path.join(home, 'Documents'), { recursive: true });

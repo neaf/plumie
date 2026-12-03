@@ -21,7 +21,7 @@ function fakeControl(list: McpServerStatus[], signedIn: Set<string>) {
 }
 function setup(o: { list?: McpServerStatus[]; runner?: McpRunner; terminal?: boolean; own?: boolean } = {}) {
   const signedIn = new Set<string>();
-  const list = o.list ?? [http('figma', 'needs-auth'), { name: 'plumie', status: 'connected', scope: 'dynamic', source: 'sdk' } as McpServerStatus];
+  const list = o.list ?? [http('figma', 'needs-auth'), { name: 'synopia', status: 'connected', scope: 'dynamic', source: 'sdk' } as McpServerStatus];
   const { control, calls } = fakeControl(list, signedIn);
   const frames: Frame[] = [];
   const runs: { args: string[]; cwd: string; pty: boolean }[] = [];
@@ -55,7 +55,7 @@ test('mcp: list reads the status, through a probe when no process runs', async (
   const s = setup();
   await s.mcp.list(s.t);
   assert.equal(s.probes(), 1);
-  assert.deepEqual(s.last().servers.map((r) => [r.name, r.status]), [['figma', 'needs-auth'], ['plumie', 'connected']]);
+  assert.deepEqual(s.last().servers.map((r) => [r.name, r.status]), [['figma', 'needs-auth'], ['synopia', 'connected']]);
   assert.equal(s.last().reading, false);
   assert.equal(s.frames[0].reading, true); // the page shows it reads
   s.mcp.stop();
@@ -100,7 +100,7 @@ test('mcp: a failed sign-in is one sentence in the panel, the ack is ok', async 
   assert.ok(!s.calls.includes('reconnect figma'));
   // the same error as data on its row, until the next action on that row
   assert.deepEqual(s.last().servers.find((r) => r.name === 'figma')?.fail, { action: 'login', kind: 'failed', why: 'Authentication failed: the server refused.' });
-  assert.equal(s.last().servers.find((r) => r.name === 'plumie')?.fail, null);
+  assert.equal(s.last().servers.find((r) => r.name === 'synopia')?.fail, null);
   await s.mcp.act(s.t, 'figma', 'disable');
   assert.equal(s.last().servers.find((r) => r.name === 'figma')?.fail, null);
 });

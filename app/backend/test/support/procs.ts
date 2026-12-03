@@ -2,9 +2,9 @@
 // imports this, owns each tree it sees (`own`), and its `after` hook ends what is still there: SIGCONT first,
 // so a stopped one can die, then SIGKILL, to the owned processes and whatever runs under them now. Every
 // process is matched by pid and start, so a pid used again by another process is never signalled.
-// With PLUMIE_TEST_LEDGER set (app/check.sh) each owned process is also written there, a line of pid and
+// With SYNOPIA_TEST_LEDGER set (app/check.sh) each owned process is also written there, a line of pid and
 // start, for the leak guard (test/end/leaks.test.ts) after the whole suite.
-// Importing it drops PLUMIE_SESSION from this process's environment: a test run inside a Plumie session
+// Importing it drops SYNOPIA_SESSION from this process's environment: a test run inside a Synopia session
 // must never mark its processes as that session's (docs/macOS.md "Processes by an environment variable").
 import { after } from 'node:test';
 import fs from 'node:fs';
@@ -12,10 +12,10 @@ import { procRows, sameStart } from '../../src/macos.ts';
 import type { Row } from '../../src/macos.ts';
 import { treeOf } from '../../src/reap.ts';
 
-delete process.env.PLUMIE_SESSION;
+delete process.env.SYNOPIA_SESSION;
 
 const owned = new Map<number, string>();
-const ledger = process.env.PLUMIE_TEST_LEDGER;
+const ledger = process.env.SYNOPIA_TEST_LEDGER;
 
 // Owns these processes (a tree as `Reaper.take` gives it, or rows of a listing).
 export function own(members: { pid: number; start: string }[]): void {

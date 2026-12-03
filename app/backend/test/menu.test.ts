@@ -31,7 +31,7 @@ function client() {
 const idleFake = (commands: () => Promise<SlashCommand[]> = async () => CMDS) => fakeQuery({ commands, models: async () => MODELS });
 const fail = async (): Promise<SlashCommand[]> => { throw new Error('no'); };
 const never = () => new Promise<SlashCommand[]>(() => {});
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-menu-'));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-menu-'));
 
 test('menu: descriptions are unescaped, one row per name (Claude Code\'s own wins), __ and server-only rows dropped', () => {
   assert.equal(unescapeHtml('&lt;a&gt; &amp;lt; &quot;x&quot; &#39;y&#39;'), '<a> &lt; "x" \'y\'');

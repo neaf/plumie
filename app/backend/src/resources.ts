@@ -1,6 +1,6 @@
-// What the sessions cost the Mac, and what Plumie does about it (2026-11-30, the resource plan, options B and C;
-// the user: "First let's optimize what we can in Plumie itself"). The one owner of:
-// - the session in view (`inView`): the one the page viewed last (router.ts `view`), still when Plumie isn't the
+// What the sessions cost the Mac, and what Synopia does about it (2026-11-30, the resource plan, options B and C;
+// the user: "First let's optimize what we can in Synopia itself"). The one owner of:
+// - the session in view (`inView`): the one the page viewed last (router.ts `view`), still when Synopia isn't the
 //   front app, since you often wait on it from another app;
 // - each session's processes: its Claude Code's tree (the pid sdk.ts spawned) and the trees of the detached jobs it
 //   left (detached.ts), read with reap.ts's one tree reader (macos.ts procRows, treeOf) every TREE_MS;
@@ -11,7 +11,7 @@
 //   the warning line's `memory` frame to every page;
 // - background priority: `taskpolicy -b` for each process of a session not in view, `-B` for the one in view
 //   (macos.ts setBackground), per pid, a new one too. At the shell's serious or critical thermal state while
-//   Plumie isn't the front app, the session viewed last goes to the background as well: nobody looks at it,
+//   Synopia isn't the front app, the session viewed last goes to the background as well: nobody looks at it,
 //   and the fan says the Mac is hot.
 // Under pressure the idle end shortens (session.ts idleTime) and the writer waits (writer.ts setPaused); main.ts
 // wires both to `onPressure` and `onView`. Logs changes only.
@@ -29,7 +29,7 @@ export const SHARE = 0.5; // the sessions above this share of the Mac's memory c
 export type Kernel = 'normal' | 'warning' | 'critical';
 export type Thermal = 'nominal' | 'fair' | 'serious' | 'critical';
 // What the shell reports with each badge poll (server.ts): the kernel's memory pressure, the thermal state, and
-// whether Plumie is the front app. A backend run in a browser (dev.sh) has no shell: normal, nominal, front.
+// whether Synopia is the front app. A backend run in a browser (dev.sh) has no shell: normal, nominal, front.
 export type Host = { pressure: Kernel; thermal: Thermal; front: boolean };
 // The shell's report from the badge poll's query (server.ts): only the words it may send; the rest is left as it was.
 export function hostOf(q: URLSearchParams): Partial<Host> {
@@ -145,7 +145,7 @@ export class Resources {
     return { t: 'memory', low: this.low, total: shown(this.total), sid: this.low ? sid : null, bytes: this.low ? bytes : null };
   }
 
-  // A session that is background: every one but the one in view; that one too while Plumie isn't in front and the Mac is hot.
+  // A session that is background: every one but the one in view; that one too while Synopia isn't in front and the Mac is hot.
   private background(sid: string): boolean {
     const hot = this.hostNow.thermal === 'serious' || this.hostNow.thermal === 'critical';
     return sid !== this.inView || (hot && !this.hostNow.front);

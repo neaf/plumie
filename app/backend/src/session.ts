@@ -9,6 +9,7 @@
 // Every message to the process goes through `input`. Messages sent while a card waits are held
 // behind it (cards.ts) and go once the last card is answered, or back to the box when the turn ends.
 import { randomUUID } from 'node:crypto';
+import { APP } from './identity.ts';
 import type { SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { SessionProcess, imageError, imagesIn, pluginErrorsOf, userContent } from './sdk.ts';
 import type { Content, Cron, Image, InterruptResult, McpControl, MenuSource, Plugin, PluginError, Returned, Sdk, StartOptions } from './sdk.ts';
@@ -90,7 +91,7 @@ export type SendResult = { ok: true; sid: string } | { ok: false; error: string 
 export type NowRoute = { kind: 'send' | 'now' | 'interrupt' } | { kind: 'background' | 'wait'; ids: string[] } | { kind: 'none'; error: string };
 export const NOTHING_QUEUED = 'Nothing is queued any more.';
 export function nowRoute(o: { driven: boolean; working: boolean; cards: number; queued: number; draft: boolean; fg: { ready: string[]; early: string[] } }): NowRoute {
-  if (!o.driven) return { kind: 'none', error: 'Plumie isn\'t running this session\'s turn.' };
+  if (!o.driven) return { kind: 'none', error: `${APP.name} isn't running this session's turn.` };
   if (o.cards) return { kind: 'none', error: 'Claude is waiting for your answer above. Answer it first.' };
   if (!o.working) return o.draft ? { kind: 'send' } : { kind: 'none', error: NOTHING_QUEUED };
   if (!o.queued) return o.draft ? { kind: 'now' } : { kind: 'none', error: NOTHING_QUEUED };
@@ -127,7 +128,7 @@ export function resolveModel(choice: ModelChoice | null | undefined, transcript:
 // What a session needs from cli-terminals.ts (tests pass a fake).
 export type TerminalSource = {
   holder(sid: string): Terminal | null;
-  // no Claude Code outside Plumie has it open, by a finished scan; absent or false: not known
+  // no Claude Code outside Synopia has it open, by a finished scan; absent or false: not known
   free?(sid: string): boolean;
   recheck(sid: string): Terminal | null; // the files again, right before acting
   confirm?(sid: string): Promise<Terminal | null>; // the start check: every live pid verified afresh
@@ -160,7 +161,7 @@ export type SessionDeps = {
   onSignedOut?: (s: Session, signedOut: boolean) => void;
   // The process reports another id (init of a new session, a reset): sessions.ts moves the record.
   rekey: (s: Session, newId: string, why: 'init' | 'reset' | 'moved') => void;
-  // Plumie's tools for agents (agent-tools.ts): a fresh server for each process, given the
+  // Synopia's tools for agents (agent-tools.ts): a fresh server for each process, given the
   // session's id as it is when a tool is called.
   tools?: (caller: () => string) => Record<string, McpSdkServerConfigWithInstance>;
   terms?: Terms; // the terminals of the `!` runs (terms.ts)
@@ -203,7 +204,7 @@ export class Session {
   private contextOnly = false; // the process took only bash mode's context: its init starts no turn
   private bang: Bang | null = null; // the `!` command that runs or ran last: one at a time
   private wasSignedOut = false; // what onSignedOut last said
-  private resumed = false; // the latest turn is Plumie's resume after a credential refresh (credentialsRefreshed)
+  private resumed = false; // the latest turn is Synopia's resume after a credential refresh (credentialsRefreshed)
   private ownEnd = 0; // when a process of ours last ended (0: none yet), for feedRunning
   private askId = ''; // the tool use id of the question or plan another process asks (R6.8)
   private closed = false;
@@ -229,7 +230,7 @@ export class Session {
       count: (n) => this.status.setPending(n),
       drained: () => this.releaseHeld(),
       context: () => ({ cwd: d.tilde(this.cwd), modeBefore: d.transcripts.facts(this.id)?.modeBeforePlan || 'auto' }),
-      own: (name, input) => cardOf(name, input, d.tilde(this.cwd)), // Plumie's own tools word their card
+      own: (name, input) => cardOf(name, input, d.tilde(this.cwd)), // Synopia's own tools word their card
       tilde: d.tilde,
       now: d.now,
     });
@@ -287,7 +288,7 @@ export class Session {
 
   // The folder's credential refresh command succeeded (creds.ts, R8.2, 2026-11-26). A turn still retrying
   // takes the new credentials at its next retry. A latest main turn that already failed on them is resumed
-  // once, with Plumie's fixed message (claude-jsonl.ts RESUME_TEXT) through the normal send path, never
+  // once, with Synopia's fixed message (claude-jsonl.ts RESUME_TEXT) through the normal send path, never
   // your prompt again: only with no message of yours since and nothing queued, held or waiting on a card,
   // and not when that turn was itself the resume (no loop: it stays needs you, sign-in expired).
   credentialsRefreshed(): void {
@@ -568,12 +569,12 @@ export class Session {
       this.d.publisher.changed(this.id);
       return { ok: true, sid: this.id };
     }
-    if (!this.d.sdk.rename) return { ok: false, error: 'Plumie can\'t rename sessions here.' };
+    if (!this.d.sdk.rename) return { ok: false, error: `${APP.name} can't rename sessions here.` };
     try {
       await this.d.sdk.rename(this.id, t, this.cwd ? { dir: this.cwd } : undefined);
     } catch {
       this.d.log('session.renameFailed', { sid: this.id });
-      return { ok: false, error: 'Plumie couldn\'t rename this session.' };
+      return { ok: false, error: `${APP.name} couldn't rename this session.` };
     }
     return { ok: true, sid: this.id };
   }
@@ -899,7 +900,7 @@ export class Session {
     return this.proc?.cliPid ?? null;
   }
 
-  // The Claude Code whose tree holds the session's background work: Plumie's, else the terminal's that holds
+  // The Claude Code whose tree holds the session's background work: Synopia's, else the terminal's that holds
   // it (leftovers.ts reads that tree, and never signals it).
   get workRoot(): number | null {
     return this.pid ?? this.terminal?.pid ?? null;
@@ -922,7 +923,7 @@ export class Session {
       this.interrupting = false;
       this.status.interruptFailed(); // the next turn's result is its own, not "stopped"
       this.d.log('session.interruptFailed', { sid: this.id });
-      this.toast(`Plumie couldn't interrupt Claude: ${String((e as Error)?.message ?? e).slice(0, 200)}`, by);
+      this.toast(`${APP.name} couldn't interrupt Claude: ${String((e as Error)?.message ?? e).slice(0, 200)}`, by);
       return;
     }
     this.interrupting = false;
@@ -957,7 +958,7 @@ export class Session {
       if ((choice.effort ?? null) !== was.effort || model !== was.model) await proc.setEffort(choice.effort ?? null);
     } catch (e) {
       this.d.log('session.setModelFailed', { sid: this.id });
-      return { ok: false, error: `Plumie stored the model, but Claude didn't take it now: ${String((e as Error)?.message ?? e).slice(0, 200)}. It applies when the session starts again.` };
+      return { ok: false, error: `${APP.name} stored the model, but Claude didn't take it now: ${String((e as Error)?.message ?? e).slice(0, 200)}. It applies when the session starts again.` };
     }
     return { ok: true, sid: this.id };
   }
@@ -985,11 +986,11 @@ export class Session {
   async stopTask(toolUseId: string): Promise<SendResult> {
     const proc = this.proc, b = this.d.transcripts.get(this.id)?.getBackground(toolUseId);
     if (!b || (b.status !== 'running' && !b.leftover)) return { ok: false, error: 'That shell or monitor isn\'t running.' };
-    if (!proc || proc.done || !b.taskId) return { ok: false, error: 'Plumie can\'t stop it: no process of Plumie\'s runs this session.' };
+    if (!proc || proc.done || !b.taskId) return { ok: false, error: `${APP.name} can't stop it: no process of ${APP.name}'s runs this session.` };
     try {
       await proc.stopTask(b.taskId);
     } catch (e) {
-      return { ok: false, error: `Plumie couldn't stop it: ${String((e as Error)?.message ?? e).slice(0, 200)}` };
+      return { ok: false, error: `${APP.name} couldn't stop it: ${String((e as Error)?.message ?? e).slice(0, 200)}` };
     }
     this.d.log('session.stopTask', { sid: this.id });
     return { ok: true, sid: this.id };
@@ -1026,7 +1027,7 @@ export class Session {
     } catch {
       this.status.interruptFailed();
       this.d.log('session.sendNowFailed', { sid: this.id, route: r.kind });
-      return { ok: false, error: r.kind === 'background' ? 'Nothing could go to the background: background tasks are turned off for this session (CLAUDE_CODE_DISABLE_BACKGROUND_TASKS).' : 'Plumie couldn\'t change Claude\'s turn. Your messages stay queued.' };
+      return { ok: false, error: r.kind === 'background' ? 'Nothing could go to the background: background tasks are turned off for this session (CLAUDE_CODE_DISABLE_BACKGROUND_TASKS).' : `${APP.name} couldn't change Claude's turn. Your messages stay queued.` };
     }
     return has ? this.send(draft!.text, draft!.images, draft!.uuid, by, r.kind === 'now') : { ok: true, sid: this.id };
   }
@@ -1053,7 +1054,7 @@ export class Session {
   // Your message stays in the box (the page keeps it) until the take-over is done. A newer one
   // replaces it while it waits.
   private queueTakeover(m: Prompt): SendResult {
-    if (this.state === 'takingOver') return { ok: false, error: 'Plumie is already taking it back from the terminal.' };
+    if (this.state === 'takingOver') return { ok: false, error: `${APP.name} is already taking it back from the terminal.` };
     this.takeover = { ...m, inBox: true };
     this.status.setTakeover('waiting');
     this.d.log('takeover.queued', { sid: this.id, pid: this.terminal?.pid ?? null });
@@ -1108,7 +1109,7 @@ export class Session {
         this.state = 'yielded';
         this.status.setTakeover(null);
         this.d.log('takeover.noExit', { sid: this.id, pid: fresh.pid });
-        this.toast(`The terminal's Claude Code (pid ${fresh.pid}) didn't exit, so Plumie left it running. Your message is still in the box.`, waitingBy);
+        this.toast(`The terminal's Claude Code (pid ${fresh.pid}) didn't exit, so ${APP.name} left it running. Your message is still in the box.`, waitingBy);
         return;
       }
     }
@@ -1132,7 +1133,7 @@ export class Session {
   }
 
   // The terminals changed (sessions.ts passes this session's holder): a terminal appeared (yield),
-  // its status changed (a waiting take-over may go now), or it exited (Plumie's again, quietly).
+  // its status changed (a waiting take-over may go now), or it exited (Synopia's again, quietly).
   terminalChanged(t: Terminal | null): void {
     if (this.placeholder || this.state === 'takingOver') return;
     if (t && !this.terminal) this.yieldTo(t);

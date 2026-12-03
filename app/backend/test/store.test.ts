@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore, defaultState, ReviewedMarks, REVIEWED_MAX } from '../src/store.ts';
 
-const tmp = () => mkdtempSync(join(tmpdir(), 'plumie-store-'));
+const tmp = () => mkdtempSync(join(tmpdir(), 'synopia-store-'));
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 test('defaults when there is no state file', () => {

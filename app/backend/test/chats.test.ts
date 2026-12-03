@@ -1,4 +1,4 @@
-// New folders, chosen folders, renames and groups (generic capabilities a client asks for; Plumie's chats use them):
+// New folders, chosen folders, renames and groups (generic capabilities a client asks for; Synopia's chats use them):
 // folders.ts makeDated, newSession's `newFolder` and `first`, chooseFolder, continueSession's `newFolder`, rename,
 // the layout's intoGroup and removeGroup, `open` of a folder itself, and the page's `ui.folders` list.
 import { test } from 'node:test';
@@ -18,7 +18,7 @@ import { openStore } from '../src/store.ts';
 import type { Client } from '../src/server.ts';
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
-const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-newfolder-'));
+const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-newfolder-'));
 const AT = new Date(2026, 11, 3, 14, 5).getTime();
 
 function setup() {

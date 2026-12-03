@@ -4,6 +4,7 @@
 // this is the only module that reads them, and it fails safe. See docs/Claude Code terminals.md.
 // Process facts come from macos.ts, all async.
 import fs from 'node:fs';
+import { APP } from './identity.ts';
 import path from 'node:path';
 import type { Log, LogFields } from './log.ts';
 import { nullLog } from './log.ts';
@@ -17,7 +18,7 @@ export const SIGINT_MS = 5000; // when it asks again, with SIGINT
 export const STABLE_MS = 500; // the transcript unchanged this long before the resume
 const STABLE_CAP_MS = 5000;
 const NAME = /^\d+\.json$/; // never a `*.key` file (docs/Claude Code terminals.md#pid-files)
-const ANCESTRY = 8; // parents walked up to find Plumie's own pid
+const ANCESTRY = 8; // parents walked up to find Synopia's own pid
 const CACHE_CAP = 500;
 
 // What the terminals ask the system: tests replace it. null: the probe failed, ask again later.
@@ -33,7 +34,7 @@ export type CliTerminalsOptions = {
   dir: string; // ~/.claude/sessions
   log?: Log;
   probe?: Probe;
-  self?: number; // Plumie's pid (default process.pid)
+  self?: number; // Synopia's pid (default process.pid)
   pollMs?: number; // 0: no timer (tests call scan)
   watch?: boolean;
   end?: EndDeps; // the take-over's system calls (tests replace them)
@@ -57,7 +58,7 @@ export class CliTerminals {
   private sig = '';
   private scanned = false; // a scan of the folder finished
   private unsure = new Set<string>(); // sessions with a live pid file the last scan couldn't verify (ps failed)
-  private open = new Set<string>(); // sessions a live pid file not Plumie's names, of any kind
+  private open = new Set<string>(); // sessions a live pid file not Synopia's names, of any kind
   private scanning: Promise<void> | null = null;
   private again = false;
   private stopped = false;
@@ -98,7 +99,7 @@ export class CliTerminals {
     return this.held.get(sid) ?? null;
   }
 
-  // No Claude Code process outside Plumie has the session open, by the last scan: no live pid file
+  // No Claude Code process outside Synopia has the session open, by the last scan: no live pid file
   // names it (a terminal's or any other CLI's, such as another app's SDK child), and none waits on a
   // ps that failed. False before the first scan: not known.
   free(sid: string): boolean {
@@ -263,7 +264,7 @@ export class CliTerminals {
   }
 
   // Alive, the same start time (the CLI writes it in UTC: docs/Claude Code terminals.md#quirk-procstart-is-utc)
-  // and not one of Plumie's own. Stored per pid and start time while the pid lives, unless `fresh`.
+  // and not one of Synopia's own. Stored per pid and start time while the pid lives, unless `fresh`.
   // null: a probe failed, so nothing is stored and the next scan asks again.
   private async verify(t: Terminal, fresh: boolean): Promise<boolean | null> {
     if (!this.probe.alive(t.pid)) {
@@ -346,7 +347,7 @@ export const realEnd: EndDeps = {
 // The note left in the terminal's tab (R3.2): when, and how to go back.
 export function takeoverNote(sid: string, at: Date): string {
   const hh = String(at.getHours()).padStart(2, '0'), mm = String(at.getMinutes()).padStart(2, '0');
-  return `Plumie took over this session at ${hh}:${mm}. To continue here instead: claude --resume ${sid}\n`;
+  return `${APP.name} took over this session at ${hh}:${mm}. To continue here instead: claude --resume ${sid}\n`;
 }
 
 // The CLI's controlling terminal as a device, or '' (none, or not one we'd write to).

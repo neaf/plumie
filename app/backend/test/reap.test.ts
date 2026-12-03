@@ -154,7 +154,7 @@ test('orphans: each one\'s tree ends as a session\'s does, logged with counts on
 
 // ---------- real processes (docs/macOS.md "Process trees") ----------
 
-const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-reap-')));
+const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-reap-')));
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 // gone, or a zombie its new parent (launchd) hasn't reaped yet
 const gone = async (pid: number) => !alive(pid) || ((await procRows())?.find((x) => x.pid === pid)?.stat.startsWith('Z') ?? true);

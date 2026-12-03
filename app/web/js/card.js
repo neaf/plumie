@@ -1,12 +1,12 @@
-/* Card: the needs-you card for questions, permissions and plans, and its keys (split from prototype/app.html).
-   It renders the oldest pending request of the session (`pending` from the server), turned into the ask shape
-   the card reads, above the message box. Questions one at a time; j/k and Space, i types in place. */
+/* Card: the needs-you card for questions, permissions and plans (split from prototype/app.html). It renders the
+   oldest pending request of the session (`pending` from the server), turned into the ask shape the card reads,
+   above the message box. Questions one at a time; every choice is a click: a row picks, the last row opens its
+   field, "Add a note" opens a note's field, Send sends (Plumie P4.2, P4.3). */
 import { view, cur, mounted, agentById, bgById, requestsOf } from "./state.js";
 import { act } from "./connection.js";
 import { esc, age, still } from "./format.js";
 import { md } from "./md.js";
 import { ind } from "./marks.js";
-import { mode, setMode, paintMode } from "./mode.js";
 import * as ui from "./ui-state.js";
 import { credsHTML, wireCreds } from "./creds-line.js";
 import { rulesCardHTML, rulesLineHTML, wireRules, onRulesChange } from "./rules.js";
@@ -30,7 +30,7 @@ export function askOf(r) {
     return { ...base, cmd: o.text, startOi: 0, qs: [{ header: o.header, multi: false,
       pre: `<p class="why2 own">${esc(o.text)}</p>`,
       opts: [["Allow once", o.once], ...(r.always ? [["Always allow", r.always]] : [])],
-      otherLabel: "Deny", otherHint: "Press i to tell Claude why or what to do instead (optional)", otherPrefix: "Denied", otherEmptyOk: true, otherPlaceholder: "Why, or what to do instead (optional), Enter denies, Esc cancels" }] };
+      otherLabel: "Deny with a reason", otherHint: "Tell Claude why, or what to do instead. The reason is optional.", otherPrefix: "Denied", otherEmptyOk: true, otherPlaceholder: "Why, or what to do instead (optional); Enter denies, Esc cancels" }] };
   }
   if (r.kind === "permission") {
     const bash = r.toolName === "Bash", cmd = inp.command || inp.file_path || inp.notebook_path || inp.url || inp.pattern || r.toolName;
@@ -39,11 +39,11 @@ export function askOf(r) {
     return { ...base, cmd, startOi: r.defaultToNo ? (r.always ? 2 : 1) : 0, qs: [{ header: bash ? "Run command" : r.toolName, multi: false,
       pre: `<code class="cmd">${bash ? `<span class="ps">$ </span>` : ""}${esc(cmd)}</code><p class="why2"><span class="who">In ${esc(r.cwd || "")}.${said ? " Claude says:" : ""}</span> ${esc(why)}</p>`,
       opts: [["Allow once", bash ? "Runs this command now. Claude asks again next time." : "Allows it this time. Claude asks again next time."], ...(r.always ? [["Always allow", r.always]] : [])],
-      otherLabel: "Deny", otherHint: "Press i to tell Claude why or what to do instead (optional)", otherPrefix: "Denied", otherEmptyOk: true, otherPlaceholder: "Why, or what to do instead (optional), Enter denies, Esc cancels" }] };
+      otherLabel: "Deny with a reason", otherHint: "Tell Claude why, or what to do instead. The reason is optional.", otherPrefix: "Denied", otherEmptyOk: true, otherPlaceholder: "Why, or what to do instead (optional); Enter denies, Esc cancels" }] };
   }
   if (r.kind === "plan") return { ...base, plan: inp.plan || "", qs: [{ header: "Plan", multi: false, q: "Approve the plan above?",
     opts: [["Approve", "Claude starts with step 1 and follows the plan."]],
-    otherLabel: "Ask for changes", otherHint: "Press i and say what to change", otherPrefix: "Changes", otherPlaceholder: "What should change, Enter sends it with your answer, Esc cancels" }] };
+    otherLabel: "Ask for changes", otherHint: "Say what to change", otherPrefix: "Changes", otherPlaceholder: "What should change; Enter sends it, Esc cancels" }] };
   return { ...base, qs: (inp.questions || []).map(q => ({ q: q.question, header: q.header, multi: !!q.multiSelect, opts: (q.options || []).map(o => [o.label, o.description || ""]) })) };
 }
 /* The items with the session's pending requests as asks: a request takes the place of its tool (or the
@@ -109,39 +109,39 @@ export function qaHTML(s, a) { // exported for the escape test
     const picked = st.picks[qi] || [], own = (st.own[qi] || "").trim();
     const editing = st.target === qi && st.noteRow == null;
     const noting = st.target === qi && st.noteRow != null ? st.noteRow : -1, note = (st.notes || {})[qi] || "";
-    const otherL = q.otherLabel || "Something else", otherH = q.otherHint || "Press i to type your own answer";
-    const rows = [...q.opts.map(([l, d], oi) => ({ l, d, oi, on: picked.includes(l), noting: noting === oi, note: picked.includes(l) && !q.multi ? note : "" })), { l: otherL, d: own ? `“${own}”` : otherH, oi: q.opts.length, on: !!own || (st.otherPicked || {})[qi], other: true, editing }];
+    const otherL = q.otherLabel || "Something else…", otherH = q.otherHint || "Type your own answer";
+    const rows = [...q.opts.map(([l, d], oi) => ({ l, d, oi, on: picked.includes(l), noting: noting === oi })), { l: otherL, d: own ? `“${own}”` : otherH, oi: q.opts.length, on: !!own || (st.otherPicked || {})[qi], other: true, editing }];
+    /* "Add a note" (P4.3): one quiet button under the options once something is picked; its field opens on the picked row */
+    const notes = !a.kind && picked.length && noting < 0 && !editing
+      ? `<div class="qa-notes">${note ? `<span class="qnote">Note: ${esc(note)}</span> <button class="link" type="button" data-note>Change the note</button>` : `<button class="link" type="button" data-note>Add a note</button>`}</div>` : "";
     return `<div class="acc open">${n > 1 ? `<div class="acc-h">${mark}<span class="hd">${hd}</span></div>` : ""}<div class="acc-b">
       ${q.pre || ""}${q.q ? `<p class="qt md">${md(q.q)}</p>` : ""}<div class="opts">${rows.map(r => {
         const rec = /\(recommended\)\s*$/i.test(r.l), label = r.l.replace(/\s*\(recommended\)\s*$/i, "");
-        return `<button class="o ${r.on ? "on" : ""} ${r.oi === st.oi ? "focus" : ""} ${r.other ? "other" : ""}" data-oi="${r.oi}">
-          <span class="k">${r.oi === st.oi ? "›" : ""}</span><span class="${r.other ? "pen" : q.multi ? "box" : "radio"}"></span>
+        return `<button class="o ${r.on ? "on" : ""} ${r.other ? "other" : ""}" type="button" data-oi="${r.oi}">
+          <span class="k"></span><span class="${r.other ? "pen" : q.multi ? "box" : "radio"}"></span>
           <span class="l">${esc(label)}${rec ? `<span class="rc-t">Recommended</span>` : ""}</span>${r.editing
-            ? `<span class="d"><input class="qa-own" id="qa-own" value="${esc(own)}" placeholder="${esc(q.otherPlaceholder || "Type your answer, Enter saves, Esc cancels")}" aria-label="${esc(otherL)}"></span>`
-            : `<span class="d">${esc(r.d)}${r.noting ? `<input class="qa-own qa-note" id="qa-own" value="${esc(note)}" placeholder="Add a note to this answer, Enter saves, Esc cancels" aria-label="Note">` : r.note ? `<span class="qnote">Note: ${esc(r.note)}</span>` : ""}</span>`}</button>`; }).join("")}</div></div></div>`;
+            ? `<span class="d"><input class="qa-own" id="qa-own" value="${esc(own)}" placeholder="${esc(q.otherPlaceholder || "Type your answer; Enter saves, Esc cancels")}" aria-label="${esc(otherL)}"></span>`
+            : `<span class="d">${esc(r.d)}${r.noting ? `<input class="qa-own qa-note" id="qa-own" value="${esc(note)}" placeholder="A note to this answer; Enter saves, Esc cancels" aria-label="Note">` : ""}</span>`}</button>`; }).join("")}</div>${notes}</div></div>`;
   };
   return `<div class="qa-card" aria-label="Claude's questions">
     <div class="nd-head"><b>${ind("pause")} Needs you</b><span class="why">${askerOf(s, a.request)} ${a.kind === "permission" ? `wants to ${wantsTo(a.request)}` : a.kind === "plan" ? "wrote a plan and waits for your approval" : `asks ${n === 1 ? "a question" : `${n} questions`}`}, for ${age(a.request.since)}</span>${prog(s, a, done, n)}</div>
     <div class="qbody">${a.qs.map(item).join("")}</div>
-    <div class="nd-foot"><span class="hint"><span><kbd>j</kbd> <kbd>k</kbd> move</span><span><kbd>Space</kbd> pick</span><span><kbd>i</kbd> type</span><span><kbd>Enter</kbd> send</span></span>
-      <button class="btn ${allAnswered(st, a) ? "primary" : ""}" id="qa-send" ${allAnswered(st, a) ? "" : "disabled"}>${a.kind ? "Send" : `Send answer${n > 1 ? "s" : ""}`}</button></div>
+    <div class="nd-foot"><span class="hint"></span>
+      <button class="btn ${allAnswered(st, a) ? "primary" : ""}" type="button" id="qa-send" ${allAnswered(st, a) ? "" : "disabled"}>${a.kind ? "Send" : `Send answer${n > 1 ? "s" : ""}`}</button></div>
   </div>`;
 }
-function qaMove(s, a, how) {
-  const st = qs(s, a), n = a.qs.length;
-  if (how === "down" || how === "up") {
-    const last = a.qs[st.qi].opts.length; // "Something else" is the last row
-    if (how === "down") { if (st.oi < last) st.oi++; else if (st.qi < n - 1) { st.qi++; st.oi = 0; } }
-    else { if (st.oi > 0) st.oi--; else if (st.qi > 0) { st.qi--; st.oi = a.qs[st.qi].opts.length; } }
-  }
-  if (how === "next") { st.qi = Math.min(n - 1, st.qi + 1); st.oi = 0; }
-  if (how === "prev") { st.qi = Math.max(0, st.qi - 1); st.oi = 0; }
-  if (how === "nextOpen") { const nx = a.qs.findIndex((q, qi) => qi > st.qi && !answered(st, qi)); const any = a.qs.findIndex((q, qi) => !answered(st, qi)); st.qi = nx >= 0 ? nx : any >= 0 ? any : st.qi; if (nx >= 0 || any >= 0) st.oi = 0; }
+/* after an answer typed in a field: the next question not answered yet */
+function nextOpen(s, a) {
+  const st = qs(s, a);
+  const nx = a.qs.findIndex((q, qi) => qi > st.qi && !answered(st, qi)), any = a.qs.findIndex((q, qi) => !answered(st, qi));
+  st.qi = nx >= 0 ? nx : any >= 0 ? any : st.qi; if (nx >= 0 || any >= 0) st.oi = 0;
 }
+/* a click on a row: it picks the option; the last row ("Something else…", "Deny with a reason", "Ask for
+   changes") opens its field at once (P4.3) */
 function qaPick(s, a) {
   const st = qs(s, a); if (st.qi >= a.qs.length) return;
   const q = a.qs[st.qi];
-  if (st.oi >= q.opts.length) { st.target = st.qi; setMode("insert", false); return; } // Something else: type it in place
+  if (st.oi >= q.opts.length) { st.target = st.qi; st.noteRow = null; return; } // its field opens in place
   const l = q.opts[st.oi][0], cur = st.picks[st.qi] || [];
   delete st.own[st.qi];
   if (q.multi) st.picks[st.qi] = cur.includes(l) ? cur.filter(x => x !== l) : [...cur, l];
@@ -162,39 +162,7 @@ function answerAsk(s, a) {
     done: ok => { if (ok && qstate[key] === st) delete qstate[key]; },
     refused: "Not connected to the Plumie backend, so the answer wasn't sent. Your picks are kept.",
   });
-  if (!sent) return;
-  setMode("normal", false);
-}
-/* normal-mode keys while a card waits (keys.js); returns true when handled */
-export function qaKeys(e) {
-  const s = cur(); if (!s || view) return false;
-  const a = pendingAsk(s); if (!a) return false;
-  const st = qs(s, a);
-  const k = e.key;
-  if (k === "j" || k === "ArrowDown") qaMove(s, a, "down"); // the arrows too, as everyone expects
-  else if (k === "k" || k === "ArrowUp") qaMove(s, a, "up");
-  else if (k === " ") qaPick(s, a);
-  else if (k === "i" && st.qi < a.qs.length) {
-    const q = a.qs[st.qi];
-    if (st.oi >= q.opts.length) { st.target = st.qi; st.noteRow = null; }
-    else { const l = q.opts[st.oi][0]; if (!q.multi) { st.picks[st.qi] = [l]; delete st.own[st.qi]; } else if (!(st.picks[st.qi] || []).includes(l)) st.picks[st.qi] = [...(st.picks[st.qi] || []), l]; st.target = st.qi; st.noteRow = st.oi; }
-    setMode("insert", false);
-  }
-  else if (k === "Enter") {
-    e.preventDefault(); // before the returns below: an Enter left to WKWebView makes AppKit beep
-    const q = a.qs[st.qi];
-    if (q && st.oi >= q.opts.length) { // the last row: Deny sends (its reason is optional), else it opens the field as i does
-      if (!q.otherEmptyOk && st.own[st.qi]?.trim()) { // typed already: Enter takes that answer, as on a picked row
-        delete st.picks[st.qi]; if (allAnswered(st, a)) { answerAsk(s, a); return true; } qaMove(s, a, "nextOpen"); }
-      else if (!q.otherEmptyOk) { st.target = st.qi; st.noteRow = null; setMode("insert", false); }
-      else { if (!st.own[st.qi]) st.own[st.qi] = q.otherPrefix || q.otherLabel; delete st.picks[st.qi]; if (allAnswered(st, a)) { answerAsk(s, a); return true; } }
-    } else {
-      if (q && !q.multi) qaPick(s, a); // single choice: Enter picks the row under the cursor
-      if (allAnswered(st, a)) { answerAsk(s, a); return true; } qaMove(s, a, "nextOpen");
-    } }
-  else return false;
-  e.preventDefault(); renderCard(); paintMode(); document.getElementById("qa-own")?.focus();
-  return true;
+  return sent;
 }
 /* The dock's line when Claude needs you without a card: the sign-in expired or its credentials are being
    refreshed (creds-line.js), a red state whose request isn't here, or a turn that failed with a sentence.
@@ -217,10 +185,8 @@ function keepFields(dock) {
 /* The dock above the composer: the card for the oldest pending request, or the status line when Claude
    needs you without one, else the rules line or card (rules.js). Redrawn only when its HTML changed, so a
    half-typed answer stays. */
+/* A card never takes the keyboard from the message box (P4.2): its text fields are its only typing. */
 let lastCard = null;
-/* a question, permission or plan card that just appeared takes the keys from the message box (2026-11-27, the
-   user: "it should steal focus from the message box"): normal mode, the draft kept, once per request */
-let tookFocusFor = null;
 /* the view's frame was rebuilt (transcript.js renderConv): its dock has no card yet */
 export function resetCard() { lastCard = null; }
 onRulesChange(() => renderCard());
@@ -237,23 +203,47 @@ export function renderCard() {
   [...dock.children].forEach(el => { if (el !== composer) el.remove(); });
   if (html) composer.insertAdjacentHTML("beforebegin", html);
   if (!pa) { kept(); if (credsState(s)) wireCreds(s); else if (!ea) wireRules(s); return; }
-  if (pa.id !== tookFocusFor) { tookFocusFor = pa.id; if (mode === "insert" && document.activeElement === document.getElementById("msg")) setMode("normal"); }
-  const st = qs(s, pa);
-  conv.querySelectorAll(".acc[data-qi]").forEach(b => b.onclick = () => { st.qi = +b.dataset.qi; st.oi = 0; renderCard(); });
-  conv.querySelectorAll(".qa-card .o").forEach(b => b.onclick = () => { st.oi = +b.dataset.oi; qaPick(s, pa); if (mode !== "insert") renderCard(); });
-  document.getElementById("qa-send").onclick = () => answerAsk(s, pa);
-  const own = document.getElementById("qa-own");
-  if (own) { const q0 = pa.qs[st.target]; if (st.noteRow == null && q0.otherPrefix && own.value.startsWith(q0.otherPrefix + ": ")) own.value = own.value.slice(q0.otherPrefix.length + 2); else if (own.value === q0.otherPrefix) own.value = "";
+  const st = qs(s, pa), own = document.getElementById("qa-own"), send = document.getElementById("qa-send");
+  /* the open field's text into the answer (save) or dropped; redraw false when a click goes on to act */
+  const stop = (save, redraw = true) => {
+    if (!own || st.target == null) return;
+    const q = pa.qs[st.target];
+    if (st.noteRow != null) { if (save) { if (own.value.trim()) st.notes[st.target] = own.value.trim(); else delete st.notes[st.target]; } }
+    else if (save && own.value.trim()) { delete st.notes[st.target]; st.own[st.target] = q.otherPrefix ? `${q.otherPrefix}: ${own.value.trim()}` : own.value.trim(); delete st.picks[st.target]; }
+    else if (save && q.otherEmptyOk) { st.own[st.target] = q.otherPrefix || q.otherLabel; delete st.picks[st.target]; }
+    st.target = null; st.noteRow = null;
+    if (redraw) renderCard();
+  };
+  /* each control acts on one click; a press keeps the focus in an open field, and the click saves it first */
+  conv.querySelectorAll(".qa-card button").forEach(b => b.onmousedown = e => { if (!e.target.closest("input")) e.preventDefault(); });
+  conv.querySelectorAll(".acc[data-qi]").forEach(b => b.onclick = () => { stop(true, false); st.qi = +b.dataset.qi; st.oi = 0; renderCard(); });
+  conv.querySelectorAll(".qa-card .o").forEach(b => b.onclick = e => { if (e.target.closest("input")) return; const oi = +b.dataset.oi; if (st.target === st.qi && st.noteRow == null && oi === pa.qs[st.qi].opts.length) return; stop(true, false); st.oi = oi; qaPick(s, pa); renderCard(); });
+  conv.querySelectorAll(".qa-card [data-note]").forEach(b => b.onclick = () => {
+    const q = pa.qs[st.qi], picked = st.picks[st.qi] || [];
+    st.target = st.qi; st.noteRow = Math.max(0, q.opts.findIndex(([l]) => picked.includes(l))); renderCard();
+  });
+  /* Send: what the open field holds counts; Deny's reason is optional, so its field open is enough */
+  const ready = () => allAnswered(st, pa) || (own && st.target != null && st.noteRow == null && (pa.qs[st.target].otherEmptyOk || own.value.trim()) && pa.qs.every((q, qi) => qi === st.target || answered(st, qi)));
+  const paint = () => { const on = Boolean(ready()); send.disabled = !on; send.classList.toggle("primary", on); };
+  send.onclick = () => { stop(true, false); if (allAnswered(st, pa) && answerAsk(s, pa)) return; renderCard(); };
+  if (own) {
+    const q0 = pa.qs[st.target]; if (st.noteRow == null && q0.otherPrefix && own.value.startsWith(q0.otherPrefix + ": ")) own.value = own.value.slice(q0.otherPrefix.length + 2); else if (own.value === q0.otherPrefix) own.value = "";
     const typed = ui.takeTyping(askKey(s, pa)); if (typed != null) own.value = typed; // what it held before a reload (ui-state.js)
-    const stop = save => {
-      const q = pa.qs[st.target];
-      if (st.noteRow != null) { if (save) { if (own.value.trim()) st.notes[st.target] = own.value.trim(); else delete st.notes[st.target]; } st.target = null; st.noteRow = null; setMode("normal", false); renderCard(); return; }
-      if (save && own.value.trim()) { delete st.notes[st.target]; st.own[st.target] = q.otherPrefix ? `${q.otherPrefix}: ${own.value.trim()}` : own.value.trim(); delete st.picks[st.target]; }
-      else if (save && q.otherEmptyOk) { st.own[st.target] = q.otherPrefix || q.otherLabel; delete st.picks[st.target]; }
-      st.target = null; setMode("normal", false); renderCard(); };
-    own.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); stop(true); } if (e.key === "Escape") { e.preventDefault(); stop(false); } });
-    own.addEventListener("blur", () => { if (st.target != null) stop(true); });
+    /* Enter does the button beside it (P4.2): a note is saved; an answer is saved, then sent once every question
+       has one, else the next open question shows. Esc leaves the field without saving. */
+    own.addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        e.preventDefault(); const note = st.noteRow != null; stop(true, false);
+        if (!note && allAnswered(st, pa) && answerAsk(s, pa)) return;
+        if (!note) nextOpen(s, pa);
+        renderCard();
+      }
+      if (e.key === "Escape") { e.preventDefault(); stop(false); }
+    });
+    own.addEventListener("input", paint);
+    own.addEventListener("blur", () => { if (st.target != null && own.isConnected) stop(true); });
     own.addEventListener("click", e => e.stopPropagation());
     const end = own.value.length; own.focus(); own.setSelectionRange(end, end);
   }
+  paint();
 }

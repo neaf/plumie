@@ -8,7 +8,6 @@
 import { request, act } from "./connection.js";
 import { esc, ago } from "./format.js";
 import { match, marked } from "./fuzzy.js";
-import { setMode } from "./mode.js";
 
 /* the session asked for, until it arrives: a new one (any `new-` id) or the id opened. A refused or
    failed ack clears it, so a later frame doesn't switch the view. */
@@ -29,7 +28,7 @@ export function showOpenList() {
           <div class="composer ol-filter"><span class="g">❯</span><input id="ol-filter" autocomplete="off" spellcheck="false" placeholder="Type to find a session by title or folder" aria-label="Filter sessions" aria-controls="ol-list"></div>
           <div class="ol-list" id="ol-list" role="listbox" aria-label="Past sessions"></div>
           <p class="ol-note" id="ol-note" hidden></p>
-          <p class="ol-keys"><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>j</kbd> <kbd>k</kbd> move, <kbd>Enter</kbd> opens, <kbd>Esc</kbd> closes</p>
+          <p class="ol-keys">A click opens a session. <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Enter</kbd> opens, <kbd>Esc</kbd> closes</p>
         </div>
       </div>`);
     openList.el = document.getElementById("open-list");
@@ -48,7 +47,7 @@ export function showOpenList() {
   inp.value = openList.filter = ""; openList.sel = 0; openList.rows = []; openList.totals = null;
   openList.gone = new Map(); openList.asked = new Set(); // one check per row on screen, per opening (R3.13)
   askRecent();
-  setMode("normal"); inp.focus();
+  inp.focus();
 }
 /* the list a reload had open (ui-state.js), with its filter */
 export function restoreOpenList(filter) {
@@ -130,12 +129,12 @@ function pickRecent(i) {
 /* its keys while it is shown (keys.js: the layer over the session keys); the rest type into the filter */
 export function openListKey(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) { if (e.metaKey && e.shiftKey && /^Bracket(Left|Right)$/.test(e.code)) e.preventDefault(); return; } // the session behind it stays
-  const n = openList.rows.length, empty = !openList.filter;
+  const n = openList.rows.length;
   const move = step => { if (n) { openList.sel = (openList.sel + step + n) % n; drawOpenList(); } };
   if (e.key === "Escape") hideOpenList();
   else if (e.key === "Enter") pickRecent(openList.sel);
-  else if (e.key === "ArrowDown" || (e.key === "j" && empty)) move(1);
-  else if (e.key === "ArrowUp" || (e.key === "k" && empty)) move(-1);
+  else if (e.key === "ArrowDown") move(1);
+  else if (e.key === "ArrowUp") move(-1);
   else return;
   e.preventDefault(); e.stopPropagation();
 }

@@ -16,8 +16,10 @@ import { ownRowHTML, ownRun } from "./runs.js";
 import { thumbsHTML } from "./images.js";
 import { previewClick } from "./preview.js";
 import { renderCard, resetCard, withPending, extAsk } from "./card.js";
-import { mountComposer, modelName, paintBash, unattach, openModelPicker, takeSent } from "./composer.js";
-import { mode, setMode } from "./mode.js";
+import { mountComposer, modelName, paintBash, unattach, openModelPicker, takeSent, closeChat, canSendNow, sendNowNow, syncActs } from "./composer.js";
+import { openFind } from "./find.js";
+import { canStop, stopRun } from "./runs.js";
+import { FIND_BTN } from "./bg-view.js";
 import { syncFixed } from "./folder-list.js";
 import { fitTables, watchTables } from "./table-fit.js";
 
@@ -108,7 +110,7 @@ function stepHTML(t) {
      The command the session runs, once past 3 s (status.ts commandOf), has the shell mark on its state line, and
      the main turn's own says how to watch it (R5.6, 2026-11-27, prototype/storyboards/working-vs-running-storyboard.html) */
   const st = cur()?.state, c = running && st?.command?.id === t.id ? st.command : null;
-  const note = !running || !st?.driven ? "" : c && !c.agent ? "Output shows when it finishes · b, b sends it to the background to watch it" : "Output shows when it finishes";
+  const note = !running || !st?.driven ? "" : c && !c.agent ? "Output shows when it finishes · Send to background, under the box, lets you watch it" : "Output shows when it finishes";
   return runView({
     key: t.id, input: t.input || "", out: o ? (full !== undefined ? full : o.text || "") : null,
     truncatedTotal: o && o.cut && full === undefined ? +o.lines : 0,
@@ -453,8 +455,10 @@ const sentHTML = s => waitingOf(s).filter(q => q.queued === false).map(q => [`q:
    below the live line (what's working began before you sent them; the author, 2026-11-24), as the CLI shows
    queued input. The block ends the transcript and scrolls with it, not pinned (2026-11-25). A message Claude takes leaves the block and
    lands above the live line as your band, on Claude's side of it: the band and the line swap places, and nothing else
-   moves (2026-11-25). */
-const queuedHTML = s => { const q = queuedOf(s); return q.length ? [["queue", `<div class="qpin">${q.map(m =>
+   moves (2026-11-25). Its heading, "Claude reads this next", has the one Send now (P3.5) while Claude can take
+   them at once. */
+const queueHead = s => `<div class="q-head"><span>Claude reads ${queuedOf(s).length === 1 ? "this" : "these"} next</span>${canSendNow(s) ? `<button class="btn" type="button" data-send-now title="Claude reads every waiting message now">Send now</button>` : ""}</div>`;
+const queuedHTML = s => { const q = queuedOf(s); return q.length ? [["queue", `<div class="qpin">${queueHead(s)}${q.map(m =>
   `<div class="prompt qc" data-key="q:${esc(m.id)}"><span class="g">${ind("waiting")}</span><div class="md">${youBody(m, null)}</div></div>`).join("")}</div>`]] : []; };
 /* the "working" line closes the transcript, like the CLI's spinner line. Inside a turn it can read
    compacting, rate limited or no updates instead, and say a message you sent is queued. When it names
@@ -555,7 +559,6 @@ export function renderConv() {
       </div>`}
     </div></div>
     </div>`;
-    if (view && mode === "insert") setMode("normal", false); // nothing to type in
     resetCard(); // the new dock has no card yet (card.js)
     mountComposer(s);
     watchTables(document.getElementById("log")); // markdown tables fit their reply (table-fit.js)
@@ -572,11 +575,11 @@ export function renderHeader() {
     ? `${titleWithCrumb(s, A.description)}
         <p class="c-now">${A.finished ? `${A.stopped ? "Stopped" : "Finished"}, ${took(agentMs(A))}` : `Running, ${live(A.start, agentMs(A))}`}. ${esc(agentType(A))}${A.model ? `, model ${esc(A.model)}` : ""}${A.fork ? ", started with a copy of the session's context" : ""}</p>
         <p class="c-meta">Subagent of “${esc(s.title)}”. Its report goes back to that session.</p>
-      <div class="c-acts"><button class="btn quiet model-btn" id="model-label" title="Change the model (same as /model)">${esc(modelName())}</button></div>`
+      <div class="c-acts">${FIND_BTN}<button class="btn quiet model-btn" id="model-label" title="Change the model">${esc(modelName())}</button></div>`
     : `<h2 class="c-title" title="${esc(s.title)}">${esc(s.title)}</h2>
         <p class="c-now"${s.now ? ` title="${esc(s.now)}"` : ""}>${isEmpty(s) || !s.now ? "&nbsp;" : `Now: ${esc(s.now)}`}</p>
         <p class="c-meta">Folder <span class="mono">${esc(s.cwd)}</span>${s.gone ? ', <span class="gone">folder gone</span>' : ""}${s.prs.length ? `, PRs ${s.prs.slice(-4).map(p => `#${esc(p)}`).join(" ")}` : ""}.${s.name ? ` Tab “${esc(s.name)}”.` : ""}${s.mem ? ` <span class="c-mem">Memory ${esc(bytes(s.mem))}.</span>` : ""}</p>
-      <div class="c-acts"><button class="btn quiet model-btn" id="model-label" title="Change the model (same as /model)">${esc(modelName())}</button></div>`;
+      <div class="c-acts">${FIND_BTN}<button class="btn quiet model-btn" id="model-label" title="Change the model">${esc(modelName())}</button><button class="btn quiet" type="button" data-close-chat title="Close chat (⌘W)">Close chat</button></div>`;
   /* the subagent view's composer still sends to the main conversation, so it names the session */
   paintBash(s); // the placeholder: the message's, or bash mode's (composer.js)
 }
@@ -634,6 +637,7 @@ export function renderLog() {
   const B = shownBg(); // a shell or monitor shows its output (bg-view.js)
   patchChildren(log.querySelector(".log-inner"), B ? bgLogEntries(s, B, runView) : logEntries(s, view && agentById(s, view)));
   if (B) syncRunDock(B); // the box's place follows the run: its `!` band while it can type
+  syncActs(); // the box's buttons follow the turn, the queue and the run (composer.js)
   ui.afterLog(); // open diffs and folds stay open (ui-state.js)
   fitTables(log);
   const sent = follow && takeSent(id => log.querySelector(`[data-key="q:${CSS.escape(id)}"]`) || landedBlock(id));
@@ -696,12 +700,24 @@ function copyCode(btn) {
     clearTimeout(btn._done); btn._done = setTimeout(() => { btn.classList.remove("done"); btn.title = "Copy"; }, COPIED_MS);
   }, () => toast("Couldn't copy to the clipboard"));
 }
+/* a press on Send now, a Stop or Close chat keeps the focus where you type */
+conv.addEventListener("mousedown", e => { if (e.target.closest("[data-close-chat], [data-send-now], [data-stop-bg]")) e.preventDefault(); });
 /* one click handler for the whole view, so redrawn panels need no rebinding */
 conv.addEventListener("click", e => {
   const cp = e.target.closest("[data-copy]");
   if (cp) { e.stopPropagation(); copyCode(cp); return; }
   const rv =e.target.closest(".rail .rv"); // a "To review" card: anywhere on it but "Mark reviewed" goes to the report
   if (rv && !e.target.closest("[data-reviewed]")) { e.preventDefault(); e.stopPropagation(); toReport(rv.querySelector(".rv-open").dataset.agent); return; }
+  /* the header's Find and Close chat, the waiting messages' Send now, a run's Stop on its card in the panel */
+  const btn = e.target.closest("[data-find], [data-close-chat], [data-send-now], [data-stop-bg]");
+  if (btn) {
+    e.preventDefault(); e.stopPropagation();
+    if (btn.hasAttribute("data-find")) openFind();
+    else if (btn.hasAttribute("data-close-chat")) closeChat();
+    else if (btn.hasAttribute("data-send-now")) sendNowNow();
+    else { const s = cur(), b = s && bgById(s, btn.dataset.stopBg); if (b && canStop(s, b)) stopRun(s, b); }
+    return;
+  }
   const t = e.target.closest(".frow .fc, [data-earlier], [data-full], [data-agent],[data-back], [data-back-main], [data-reviewed], [data-bg], [data-unattach], [data-session], #model-label");
   if (!t || t.closest(".qa-card")) return;
   if (t.hasAttribute("data-earlier")) loadEarlier();

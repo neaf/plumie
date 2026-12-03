@@ -6,13 +6,12 @@
    - The card, opened in place by a click on the line or by /rules: the undecided conflicts one at a time ("1 of 2"),
      both rules quoted, why they clash, and Use Plumie's, Keep mine or a merged wording. Nothing is preselected:
      Choose stays off until you pick. With nothing undecided, /rules lists every finding to change a decision.
-   card.js puts the line or the card in the dock when no question card or status line is up; keys.js hands it
-   the keys while the card is open. */
+   card.js puts the line or the card in the dock when no question card or status line is up; every choice is a
+   click, and Esc closes the card as its Close does (keys.js). */
 import { cur, view, harnessOf } from "./state.js";
 import { act } from "./connection.js";
 import { esc } from "./format.js";
 import { ind } from "./marks.js";
-import { setMode } from "./mode.js";
 import { toast } from "./toast.js";
 
 /* the card's state, the page's only: open, for which session; list: /rules's list of every finding (row: its row
@@ -46,7 +45,7 @@ export function rulesLineHTML(s) {
 const mergedOf = c => rc.merged[c.key] ?? (c.choice === "merged" && c.text ? c.text : c.merged);
 function optsHTML(c) {
   const rows = [["Use Plumie's", "Plumie's rule applies in Plumie sessions.", "radio"], ["Keep mine", "Your rule applies in Plumie sessions.", "radio"], ["Use a merged wording", null, "pen"]];
-  return `<div class="opts">${rows.map(([l, d, sh], i) => `<button class="o${rc.sel === i ? " on" : ""}${rc.oi === i ? " focus" : ""}" data-oi="${i}"><span class="k">${rc.oi === i ? "›" : ""}</span><span class="${sh}"></span><span class="l">${l}</span><span class="d">${i === 2
+  return `<div class="opts">${rows.map(([l, d, sh], i) => `<button class="o${rc.sel === i ? " on" : ""}" type="button" data-oi="${i}"><span class="k"></span><span class="${sh}"></span><span class="l">${l}</span><span class="d">${i === 2
     ? rc.edit ? `<input class="qa-own" id="qa-own" value="${esc(mergedOf(c))}" placeholder="The wording to use, Enter saves, Esc cancels" aria-label="Merged wording">` : code(mergedOf(c))
     : esc(d)}</span></button>`).join("")}</div>`;
 }
@@ -54,8 +53,9 @@ const decideBody = c => `<p class="qt"><b>${code(c.topic)}</b></p>
   <div class="rq"><span class="rq-who">Plumie's rules</span><span class="cmd">${code(c.ours)}</span></div>
   <div class="rq"><span class="rq-who">${WHO}, line ${c.line}</span><span class="cmd">${code(c.theirs)}</span></div>
   ${c.why ? `<p class="why2">${code(c.why)}</p>` : ""}${optsHTML(c)}`;
-const HINTS = `<span><kbd>j</kbd> <kbd>k</kbd> move</span><span><kbd>Space</kbd> pick</span><span><kbd>i</kbd> edit the merged wording</span><span><kbd>Enter</kbd> choose</span><span><kbd>Esc</kbd> close</span>`;
-const foot = (choose = true) => `<div class="nd-foot"><span class="hint">${!choose ? `<span><kbd>Esc</kbd> close</span>` : rc.edit ? `<span><kbd>Enter</kbd> save</span><span><kbd>Esc</kbd> cancel</span>` : HINTS}</span>${choose ? `<button class="btn${rc.sel >= 0 ? " primary" : ""}" id="rules-choose"${rc.sel >= 0 ? "" : " disabled"}>Choose</button>` : ""}</div>`;
+/* the footer: Close always (Esc does the same), then Choose while a conflict is open; the merged wording's field
+   opens with a click on its row and has its own Enter and Esc */
+const foot = (choose = true) => `<div class="nd-foot"><span class="hint">${rc.edit ? `<span><kbd>Enter</kbd> save</span><span><kbd>Esc</kbd> cancel</span>` : ""}</span><button class="btn quiet" type="button" id="rules-close" title="Close (Esc)">Close</button>${choose ? `<button class="btn${rc.sel >= 0 ? " primary" : ""}" type="button" id="rules-choose"${rc.sel >= 0 ? "" : " disabled"}>Choose</button>` : ""}</div>`;
 const card = (label, head, sub, prog, body, choose) => `<div class="qa-card rules-card" aria-label="${label}"><div class="nd-head rules-head"><b>${head}</b><span class="why">${sub}</span>${prog}</div><div class="qbody">${body}</div>${foot(choose)}</div>`;
 const note = (body, sub = "For this session") => card("Rules", "Rules", sub, "", `<p class="rules-none">${body}</p>`, false);
 
@@ -114,10 +114,10 @@ export function openRules() {
   const s = cur(); if (!s || view) return;
   const f = harnessOf(s), n = undecided(f).length;
   Object.assign(rc, { open: true, sid: s.id, list: n === 0, row: 0, key: null, oi: 0, sel: -1, edit: false, n, done: 0, sending: false });
-  setMode("normal");
   redraw();
 }
-export function closeRules() { if (!rc.open) return; rc.open = false; rc.edit = false; setMode("normal", false); redraw(); }
+/* Close and Esc (keys.js) */
+export function closeRules() { if (!rc.open) return; rc.open = false; rc.edit = false; redraw(); }
 
 function choose(s) {
   const f = harnessOf(s), c = f && current(f);
@@ -142,48 +142,36 @@ function choose(s) {
 }
 
 function startEdit() { rc.oi = 2; rc.sel = 2; rc.edit = true; redraw(); }
-function stopEdit(c, value, save) {
+function stopEdit(c, value, save, again = true) {
   if (!rc.edit) return;
   rc.edit = false;
   if (save && value.trim()) rc.merged[c.key] = value.trim();
-  setMode("normal", false);
-  redraw();
+  if (again) redraw();
+}
+/* a row of /rules's list: that finding's decide view */
+function openRow(f, i) {
+  const r = (f?.conflicts || [])[i]; if (!r) return;
+  rc.row = i; rc.key = r.key; rc.oi = rc.sel = r.choice ? CHOICES.indexOf(r.choice) : 0; if (!r.choice) rc.sel = -1; redraw();
 }
 
-/* normal-mode keys while the card is open (keys.js); true when handled */
-export function rulesKeys(e) {
-  const s = cur(); if (!shown(s) || !document.querySelector("#conv .rules-card")) return false; // a question card or status line has the dock
-  const f = harnessOf(s), c = f && current(f), k = e.key;
-  const rows = rc.list && !c ? (f?.conflicts || []).length : 0;
-  if (k === "Escape") closeRules();
-  else if (k === "j" || k === "ArrowDown") { if (c) rc.oi = Math.min(2, rc.oi + 1); else if (rows) rc.row = Math.min(rows - 1, rc.row + 1); redraw(); }
-  else if (k === "k" || k === "ArrowUp") { if (c) rc.oi = Math.max(0, rc.oi - 1); else if (rows) rc.row = Math.max(0, rc.row - 1); redraw(); }
-  else if (k === " ") { if (c) { rc.sel = rc.oi; redraw(); } }
-  else if (k === "i") { if (c) startEdit(); }
-  else if (k === "Enter") {
-    if (c) choose(s);
-    else if (rows) { const r = f.conflicts[rc.row]; rc.key = r.key; rc.oi = rc.sel = r.choice ? CHOICES.indexOf(r.choice) : 0; if (!r.choice) rc.sel = -1; redraw(); }
-  }
-  else return false; // any other key does what it does in the session (x, x; n; o)
-  e.preventDefault();
-  return true;
-}
-
-/* after card.js put the line or the card in the dock: the pointer's ways in, and the merged wording's field */
+/* after card.js put the line or the card in the dock: every way in is a click. A row picks its choice; "Use a
+   merged wording" opens its field at once; Choose sends, Close closes. A press keeps the focus in the open field,
+   and a click saves what it holds first. */
 export function wireRules(s) {
   document.getElementById("rules-line")?.addEventListener("click", openRules);
   if (!shown(s)) return;
   const f = harnessOf(s), c = f && current(f);
-  const conv = document.getElementById("conv");
-  conv.querySelectorAll(".rules-card .o").forEach(b => b.onclick = () => { if (rc.edit) return; rc.oi = rc.sel = +b.dataset.oi; redraw(); });
-  conv.querySelectorAll(".rules-card .acc[data-row]").forEach(b => b.onclick = () => { rc.row = +b.dataset.row; rulesKeys({ key: "Enter", preventDefault() {} }); });
-  const btn = document.getElementById("rules-choose"); if (btn) btn.onclick = () => choose(s);
-  const own = document.getElementById("qa-own");
+  const conv = document.getElementById("conv"), own = document.getElementById("qa-own");
+  const save = () => { if (own && c) stopEdit(c, own.value, true, false); };
+  conv.querySelectorAll(".rules-card button").forEach(b => b.onmousedown = e => { if (!e.target.closest("input")) e.preventDefault(); });
+  conv.querySelectorAll(".rules-card .o").forEach(b => b.onclick = e => { if (e.target.closest("input")) return; if (rc.edit && +b.dataset.oi === 2) return; save(); const i = +b.dataset.oi; if (i === 2) startEdit(); else { rc.oi = rc.sel = i; redraw(); } });
+  conv.querySelectorAll(".rules-card .acc[data-row]").forEach(b => b.onclick = () => openRow(f, +b.dataset.row));
+  const btn = document.getElementById("rules-choose"); if (btn) btn.onclick = () => { save(); choose(s); redraw(); };
+  const close = document.getElementById("rules-close"); if (close) close.onclick = () => closeRules();
   if (own && c) {
     own.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); stopEdit(c, own.value, true); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); stopEdit(c, own.value, false); } });
-    own.addEventListener("blur", () => stopEdit(c, own.value, true));
+    own.addEventListener("blur", () => { if (own.isConnected) stopEdit(c, own.value, true); });
     own.addEventListener("click", e => e.stopPropagation());
-    setMode("insert", false);
     const end = own.value.length; own.focus(); own.setSelectionRange(end, end);
   }
 }

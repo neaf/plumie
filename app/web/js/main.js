@@ -14,14 +14,13 @@ import { applyPathState } from "./path-links.js";
 import * as transcript from "./transcript.js";
 import { applyOutput, applyTerm } from "./bg-view.js";
 import { renderCard, qstate } from "./card.js";
-import { syncPrompt, syncTakeover, syncGone, restoreTexts } from "./composer.js";
+import { syncPrompt, syncTakeover, syncGone, restoreTexts, focusBox } from "./composer.js";
 import { want, applyRecent, recentAgain, applyOpenFolderState } from "./open-list.js";
 import { applyFolders, applyCompletion, applyFolderState, foldersAgain } from "./folder-list.js";
 import { renderAll } from "./keys.js";
 import { applyMcp, mcpAgain } from "./mcp-panel.js";
 import { applyCreds } from "./creds-line.js";
 import { renderMemLine } from "./mem-line.js";
-import { setMode } from "./mode.js";
 import { toast } from "./toast.js";
 import { onThemeChange } from "./theme-switch.js";
 import { onGraceEnd } from "./tween.js";
@@ -61,7 +60,7 @@ function onMessage(m) {
       const had = store.sessions.has(m.id) || store.sessions.has(m.replaces);
       if (m.replaces) renamed(m.replaces, m.id);
       state.applySession(m);
-      if (!had && want.new && m.id.startsWith("new-")) { want.new = false; state.select(m.id); setMode("insert", false); renderAll(); break; }
+      if (!had && want.new && m.id.startsWith("new-")) { want.new = false; state.select(m.id); renderAll(); focusBox(); break; } // a new session: its box has the focus
       if (want.open === m.id) { want.open = null; state.select(m.id); renderAll(); break; } // opened from the Open list
       if (!state.current) state.pickCurrent();
       syncPrompt(); syncTakeover(); syncGone(); // the turn ended under the "Interrupt?" or "Send to background?" prompt

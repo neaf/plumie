@@ -15,7 +15,7 @@ import { request, send } from "./connection.js";
 import { esc, lineHTML, markAt, live, took, hhmm } from "./format.js";
 import { ind } from "./marks.js";
 import { bgState } from "./runs.js";
-import { feed, mountTerm, unmountTerm, keepStream, termOn, focusTerm, sendKeys, scrollTerm, termTop, termEnd } from "./term.js";
+import { feed, mountTerm, unmountTerm, keepStream, termOn, focusTerm } from "./term.js";
 
 /* "<sid>|<tool use id>" -> { text, from, to, total, lost }: the part of the output the page has, [from, to)
    of total (bytes for a shell, events for a monitor). Only the view on screen's (leaveRuns). */
@@ -126,8 +126,10 @@ export function bgHeaderHTML(s, b, modelLabel) {
   return `${titleWithCrumb(s, title, b.creds ? "Refresh credentials" : title)}
         <p class="c-now">${now}. ${kindWord(b)}, started ${b.creds ? "by Plumie " : ""}${hhmm(b.start)}.</p>
         <p class="c-meta">${hears} ${b.kind === "monitor" ? "Monitor" : "Shell"} ${whose}</p>
-      <div class="c-acts"><button class="btn quiet model-btn" id="model-label" title="Change the model (same as /model)">${esc(modelLabel)}</button></div>`;
+      <div class="c-acts">${FIND_BTN}<button class="btn quiet model-btn" id="model-label" title="Change the model">${esc(modelLabel)}</button></div>`;
 }
+/* every view's header has Find (P3.10): the find bar over what the view shows, as ⌘F (find.js) */
+export const FIND_BTN = `<button class="btn quiet" type="button" data-find title="Find (⌘F)">Find</button>`;
 
 /* The log's blocks, [key, html] as transcript.js patches them: earlier output, the run (its command, then
    its output under the drawn guide, runView's), and the live line while it runs or how it ended. */
@@ -177,7 +179,7 @@ function stepLogEntries(s, b, runView) {
   const o = t?.out, full = stepFull.get(key);
   if (o?.cut && full === undefined && stepAsked !== key && request({ t: "toolOutput", sid: s.id, agent: null, toolUseId: b.toolUseId })) stepAsked = key;
   const text = full ?? o?.text ?? "";
-  const note = s.state.driven ? "Output shows when it finishes. b, b sends it to the background, where its output shows as it comes." : "";
+  const note = s.state.driven ? "Output shows when it finishes. Send to background, below, shows its output as it comes." : "";
   const run = running ? `<div class="step-out"><div class="cmd">${esc(b.command)}</div>${note ? `<div class="res note"><span class="lcorner" aria-hidden="true"></span><span class="note">${esc(note)}</span></div>` : ""}</div>`
     : st === "failed" ? runView({ input: b.command, err: text }) : runView({ input: b.command, out: text });
   const out = [["run", `<div class="ln tool bg-run ${running ? "running" : st === "failed" ? "failed" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${lineHTML(`<span class="name">Bash</span>(`, esc(b.description || b.command.split("\n")[0]), ")")}</div>${PS}${run}</div>`]];
@@ -219,11 +221,12 @@ function ownLogEntries(s, b, runView) {
   return out;
 }
 
-/* The box's place in the shell view of your running `!` command or the refresh (R5.13, R7.2, 2026-11-27): the
-   terminal's mode, in the message box's mode style (R9.2): in normal mode at half strength, in insert mode the
-   band's fill with bash mode's pink edge and `!`. A click there types to the command, as one in the terminal. */
+/* The box's place in the shell view of your running `!` command or the refresh (R5.13, R7.2, 2026-11-27): bash
+   mode's `!` band, which says that typing goes to the command. A click there, or any key typed in the view
+   (keys.js), types to it, as one in the terminal; while the terminal has the keys the band has the box's fill and
+   bash mode's pink edge. The row's Stop stops the run (composer.js). */
 export const typesTo = b => ptyLive(b);
-export const runDockHTML = () => `<div class="composer bash term-mode" data-term-mode><span class="g">!</span><p class="tm-say"><span class="tm-n"><kbd>i</kbd> or a click types to the command. <kbd>Esc</kbd> sends it Esc.</span><span class="tm-i">Every key goes to the command, <kbd>Ctrl</kbd>-<kbd>C</kbd> too. <kbd>Esc</kbd> for normal mode.</span></p></div>`;
+export const runDockHTML = () => `<div class="composer bash term-mode" data-term-mode><span class="g">!</span><p class="tm-say">Typing goes to the command, <kbd>Esc</kbd> and <kbd>Ctrl</kbd>-<kbd>C</kbd> too.</p></div>`;
 /* After each redraw of the log (renderLog calls it): the dock follows the run, its mode line while it takes keys,
    the plain line once it ended; the terminal is drawn into its box. */
 export function syncRunDock(b) {
@@ -242,17 +245,4 @@ function syncTerm(b) {
     onKeys: d => { if (s) send({ t: "termInput", sid: s.id, bg: id, data: d }); },
     onSize: (cols, rows) => { if (s && (b.own || b.creds)) send({ t: "termSize", sid: s.id, bg: id, cols, rows }); } });
 }
-document.addEventListener("click", e => { if (e.target.closest?.("[data-term-mode]")) focusTerm(); });
-/* i or a in the shell view: the terminal takes the keys (keys.js); false when the view has none that does */
-export const focusRunInput = () => focusTerm();
-/* A key in normal mode in a shell view with a terminal (keys.js, after a prompt's keys): Esc goes to the program as
-   ESC (2026-11-27, the user: "Esc in normal mode sends esc sequence to terminal"), and the view stays in normal
-   mode; j/k scroll its scrollback, g/G go to its top (then earlier output) or its end. True when taken. */
-export function termKey(e) {
-  const t = termOn(); if (!t || e.metaKey || e.ctrlKey || e.altKey) return false;
-  const b = shownBg();
-  if (e.key === "Escape") { if (!ptyLive(b)) return false; e.preventDefault(); sendKeys("\x1b"); return true; }
-  const k = { j: () => scrollTerm(3), k: () => scrollTerm(-3), G: () => termEnd(), g: () => { if (termTop()) loadEarlierOutput(); } }[e.key];
-  if (!k) return false;
-  e.preventDefault(); k(); return true;
-}
+document.addEventListener("click", e => { if (e.target.closest?.("[data-term-mode]") && !e.target.closest("button")) focusTerm(); });

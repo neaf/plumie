@@ -1,5 +1,5 @@
-/* Composer: the message box, pasted images, the slash menu and the model picker (split from prototype/app.html),
-   bash mode, the box's one prompt line (Esc, b, x, f) and the terminal-held line. mountComposer runs once per
+/* Composer: the message box, pasted images, the Actions list and the model picker (split from prototype/app.html),
+   bash mode, the box's row of buttons and its one question (Close chat), and the terminal-held line. mountComposer runs once per
    session view (transcript.js renderConv), so data never resets what you type. */
 import { store, cur, current, view, mounted, queuedOf, requestsOf } from "./state.js";
 import { act } from "./connection.js";
@@ -7,7 +7,6 @@ import { esc, modelLabel } from "./format.js";
 import { thumbHTML } from "./images.js";
 import * as ui from "./ui-state.js";
 import { closeStops, closeSession } from "./sidebar.js";
-import { setMode } from "./mode.js";
 import { toast } from "./toast.js";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES } from "./protocol.js";
 import { rank, marked } from "./fuzzy.js";
@@ -15,7 +14,7 @@ import { showFolderList } from "./folder-list.js";
 import { showMcp } from "./mcp-panel.js";
 import { openRules } from "./rules.js";
 import { shownBg } from "./bg-view.js";
-import { bgState } from "./runs.js";
+import { canStop, stopRun } from "./runs.js";
 
 /* pasted images: { id, n (its [Image #n] tag in the text), mediaType, url (an object URL, for the thumbnail), data (its data: URL, for sending) } */
 export const attachments = [];
@@ -58,62 +57,81 @@ function unaliased(text) {
   const m = /^(\s*)\/([^\s/]+)(?=\s|$)/.exec(text), to = m && MENU().aliases?.[m[2]];
   return to ? `${m[1]}/${to}${text.slice(m[0].length)}` : text;
 }
-/* /mcp: the panel; /rules: the rules card (rules.js). The box empties as after a send */
-function runOwn(ta, name) {
+/* /mcp: the panel; /rules: the rules card (rules.js). What you typed stays in the box */
+function runOwn(name) {
   const s = cur(); if (!s) return;
-  ta.value = ""; ta.style.height = "auto"; ta.dispatchEvent(new Event("input")); ui.changed();
   if (name === "rules") openRules(); else showMcp(s.id);
 }
-function attachSlash(ta, onModel) {
+/* ---------- the Actions list (P3.14) and the model picker, one list above the box ----------
+   Actions opens from the box's Actions button only, with its own find field and Close; typing `/` in the box is
+   just text. Picking an action puts it in the box as a piece with Remove (the chip, below); Plumie's own commands
+   open their panel at once. The header's model button opens the model picker in the same place. Esc closes
+   either (keys.js escapeBox). */
+let menu = null; // the box's list: { close(refocus), shown() }
+function attachMenu(ta, onModel) {
   const box = document.getElementById("slash");
   let mode = null, items = [], ats = [], sel = 0, eff = null; // eff: the effort level picked on the selected model row; ats: each row's matched letters
   const fill = hits => { items = hits.map(h => h.row); ats = hits.map(h => h.at); };
-  const close = () => { box.hidden = true; mode = null; };
+  const shown = () => !box.hidden;
+  const close = (refocus = false) => {
+    if (box.hidden) return false;
+    box.hidden = true; mode = null; box.innerHTML = ""; syncActs();
+    if (refocus) ta.focus();
+    return true;
+  };
+  const rows = () => box.querySelector(".rows");
   const draw = () => {
-    if (!items.length) { box.innerHTML = `<div class="head">${mode === "model" ? "No matching model" : "No matching command"}</div>`; box.hidden = false; return; }
-    box.innerHTML = (mode === "model" ? `<div class="head">Choose a model for this session${items.some(m => (m.effort || []).length) ? ", ← → for the effort" : ""}</div>` : "") + items.slice(0, 40).map((it, i) => mode === "model"
+    const r = rows(); if (!r) return;
+    if (!items.length) { r.innerHTML = `<div class="empty">${mode === "model" ? "No models to choose from yet" : "No matching action"}</div>`; return; }
+    r.innerHTML = items.slice(0, 40).map((it, i) => mode === "model"
       ? `<div class="it" role="option" data-i="${i}" aria-selected="${i === sel}"><span class="n">${it.value === modelValue() ? "❯ " : "  "}${marked(it.name, ats[i])}</span><span class="d">${esc(it.description || "")}</span>${i === sel && (it.effort || []).length ? effortRow(it) : ""}</div>`
-      : `<div class="it" role="option" data-i="${i}" aria-selected="${i === sel}"><span class="n">/${marked(it.name, ats[i])}${it.hint ? ` <span class="h">${esc(it.hint)}</span>` : ""}</span><span class="d">${esc(it.description)}</span></div>`).join("");
-    box.hidden = false;
-    box.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-    box.querySelectorAll(".it").forEach(el => el.onmousedown = e => {
+      : `<div class="it" role="option" data-i="${i}" aria-selected="${i === sel}"><span class="n">${marked(it.name, ats[i])}${it.hint ? ` <span class="h">${esc(it.hint)}</span>` : ""}</span><span class="d">${esc(it.description)}</span></div>`).join("");
+    r.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+    r.querySelectorAll(".it").forEach(el => el.onmousedown = e => {
       e.preventDefault(); const lv = e.target.closest("[data-eff]");
       if (lv && +el.dataset.i === sel) eff = lv.dataset.eff; else if (+el.dataset.i !== sel) { sel = +el.dataset.i; eff = effortFor(items[sel]); }
       pick();
     });
     /* in the model picker the pointer moves the selection, so the effort row follows it and can be clicked */
-    if (mode === "model") box.querySelectorAll(".it").forEach(el => el.onmousemove = () => { const i = +el.dataset.i; if (i !== sel) { sel = i; eff = effortFor(items[sel]); draw(); } });
+    if (mode === "model") r.querySelectorAll(".it").forEach(el => el.onmousemove = () => { const i = +el.dataset.i; if (i !== sel) { sel = i; eff = effortFor(items[sel]); draw(); } });
   };
   /* the effort levels of the selected model, a second row of choices; the chosen one is boxed */
   const effortFor = m => { const s = cur(), lv = m?.effort || []; return s?.effort && lv.includes(s.effort) ? s.effort : null; };
   const effortRow = m => `<span class="eff" role="radiogroup" aria-label="Effort"><span class="eff-l">Effort</span>${m.effort.map(l =>
     `<span class="eff-o" role="radio" data-eff="${esc(l)}" aria-checked="${l === eff}">${esc(l)}</span>`).join("")}</span>`;
-  const update = () => {
-    if (mode === "model") { // typing after "/model " filters the models
-      if (!ta.value.startsWith("/model ")) { close(); return; }
-      fill(rank(MENU().models, ta.value.slice(7), m => m.name || m.value)); sel = 0; eff = effortFor(items[sel]); draw();
-      return;
-    }
-    if (ta.dataset.bash) { close(); return; } // bash mode: no slash menu
-    const m = ta.value.match(/^\/(\S*)$/);
-    if (!m) { close(); return; }
-    mode = "cmd"; fill(commandsFor(m[1])); sel = 0; draw();
+  /* the list's frame: its head (the find field or the title) and Close, then its rows */
+  const frame = head => {
+    box.innerHTML = `<div class="head">${head}<button class="btn quiet" type="button" data-menu-close>Close</button></div><div class="rows" role="listbox"></div>`;
+    box.hidden = false;
+    const c = box.querySelector("[data-menu-close]");
+    c.onmousedown = e => e.preventDefault(); c.onclick = () => close(true);
   };
   const pick = () => {
-    const it = items[sel];
-    if (!it) { if (mode === "cmd" && ta.value.trim() === "/model") openModels(); return; } // a menu without the /model row
-    if (mode === "model") { close(); ta.value = ""; onModel(it, (it.effort || []).includes(eff) ? eff : null); return; }
+    const it = items[sel]; if (!it) return;
+    if (mode === "model") { close(true); onModel(it, (it.effort || []).includes(eff) ? eff : null); return; }
     if (it.name === "model") { openModels(); return; }
-    if (OWN.some(o => o.name === it.name)) { close(); runOwn(ta, it.name); return; }
-    ta.value = `/${it.name} `; close(); ta.focus();
+    if (OWN.some(o => o.name === it.name)) { close(); runOwn(it.name); return; }
+    close(true); setAction(ta, it.name);
+  };
+  const openActions = () => {
+    mode = "cmd"; frame(`<input id="act-q" autocomplete="off" spellcheck="false" placeholder="Find an action" aria-label="Find an action">`);
+    const q = document.getElementById("act-q");
+    q.addEventListener("input", () => { fill(commandsFor(q.value)); sel = 0; draw(); });
+    q.addEventListener("keydown", menuKey);
+    q.addEventListener("blur", () => setTimeout(() => { if (mode === "cmd" && !box.contains(document.activeElement) && document.activeElement !== ta) close(); }, 120));
+    fill(commandsFor("")); sel = 0; draw(); syncActs();
+    q.focus();
   };
   const openModels = () => {
-    mode = "model"; items = MENU().models; ats = []; sel = Math.max(0, items.findIndex(m => m.value === modelValue())); eff = effortFor(items[sel]); ta.value = "/model "; draw();
+    mode = "model"; frame(`<span class="title">Choose a model for this session</span>`);
+    items = MENU().models; ats = []; sel = Math.max(0, items.findIndex(m => m.value === modelValue())); eff = effortFor(items[sel]); draw(); syncActs();
+    ta.focus();
   };
   ta.openModels = openModels;
-  ta.addEventListener("input", update);
-  /* while the menu shows it has the box's keys; first of the box's listeners, so its Esc and Enter come first */
-  ta.addEventListener("keydown", e => {
+  ta.openActions = () => { if (mode === "cmd") close(true); else openActions(); };
+  /* while the list shows it has the arrows, Tab and Enter of its field (the Actions find field, or the box for the
+     model picker); first of the box's listeners, so its Enter comes before the send's */
+  function menuKey(e) {
     if (box.hidden) return;
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !items.length) { e.preventDefault(); e.stopImmediatePropagation(); }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length; if (mode === "model") eff = effortFor(items[sel]); draw(); }
@@ -123,9 +141,40 @@ function attachSlash(ta, onModel) {
       eff = i < 0 ? lv[step > 0 ? 0 : lv.length - 1] : lv[Math.min(lv.length - 1, Math.max(0, i + step))]; draw();
     }
     else if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) { e.preventDefault(); e.stopImmediatePropagation(); pick(); }
-    else if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); close(); if (ta.value.startsWith("/model")) ta.value = ""; }
+  }
+  ta.addEventListener("keydown", e => { if (mode === "model") menuKey(e); });
+  ta.addEventListener("blur", () => setTimeout(() => { if (mode === "model" && document.activeElement !== ta && !box.contains(document.activeElement)) close(); }, 120)); // the model button refocuses it
+  menu = { close, shown };
+}
+
+/* ---------- a picked action: a piece in the box with Remove (P3.14) ----------
+   The box holds its name apart from your words (ta.dataset.action); it goes as `/<name> <your words>`, as the CLI
+   runs it. A draft, a refused send or a message an interrupt gave back that starts with `/<name> ` for one of the
+   session's commands becomes the piece again (the same way a leading `!` is bash mode); typing `/` by hand stays text. */
+const isAction = name => MENU().commands.some(c => c.name === name) && !OWN.some(o => o.name === name) && name !== "model";
+function setAction(ta, name) {
+  if (name) ta.dataset.action = name; else delete ta.dataset.action;
+  renderPicked(); syncActs(); ui.changed();
+  ta.focus();
+}
+function renderPicked() {
+  const ta = document.getElementById("msg"), el = ta?.closest(".composer")?.querySelector(".picked"); if (!el) return;
+  const name = ta.dataset.action;
+  el.innerHTML = name ? `<span class="chip act"><span class="k">Action</span> <b>${esc(name)}</b> <button class="link" type="button" data-unpick>Remove</button></span>` : "";
+}
+/* the box's message as it goes: the action, then your words */
+const boxText = ta => (ta.dataset.action ? `/${ta.dataset.action} ` : "") + ta.value;
+function mountPicked(ta) {
+  const box = ta.closest(".composer");
+  box.insertAdjacentHTML("afterbegin", `<div class="picked"></div>`);
+  box.querySelector(".picked").addEventListener("click", e => { if (e.target.closest("[data-unpick]")) setAction(ta, null); });
+  ta.addEventListener("input", () => {
+    if (ta.dataset.action || ta.dataset.bash || (ta.bashBefore ?? "") !== "") return;
+    const m = /^\/([^\s/]+)(?: |$)/.exec(ta.value); if (!m || !isAction(m[1])) return;
+    ta.value = ta.value.slice(m[0].length); ta.dataset.action = m[1]; ta.bashBefore = ta.value;
+    renderPicked(); ui.changed();
   });
-  ta.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== ta) close(); }, 120)); // the model button refocuses it
+  renderPicked();
 }
 
 /* ---------- pasted images and their [Image #N] tags, as in the Claude Code CLI (R5.13) ---------- */
@@ -184,16 +233,16 @@ function markUntagged() {
 let shown = [];
 const flying = new Set();
 const free = list => { for (const a of list) if (!attachments.includes(a) && !flying.has(a) && !ui.held(a.url)) URL.revokeObjectURL(a.url); };
-/* the pasted images as thumbnails (images.js), each with a ✕ on hover */
+/* the pasted images as thumbnails (images.js), each with Remove under it, always drawn (P3.2) */
 function renderAttachments() {
   free(shown); shown = attachments.slice();
   const box = conv().querySelector(".composer .attach"); if (!box) return;
   box.classList.add("thumbs");
-  box.innerHTML = attachments.map((a, i) => `<figure class="thumb-wrap" data-n="${a.n || 0}">${thumbHTML(a.url, 0, 0, `Pasted image ${a.n || i + 1}`)}<button class="unattach" data-unattach="${i}" aria-label="Remove pasted image ${a.n || i + 1}" title="Remove">✕</button></figure>`).join("");
-  markUntagged();
+  box.innerHTML = attachments.map((a, i) => `<figure class="thumb-wrap" data-n="${a.n || 0}">${thumbHTML(a.url, 0, 0, `Pasted image ${a.n || i + 1}`)}<button class="unattach link" type="button" data-unattach="${i}" aria-label="Remove pasted image ${a.n || i + 1}">Remove</button></figure>`).join("");
+  markUntagged(); syncActs();
 }
-/* the box's text as a draft keeps it: with the `!` of bash mode */
-const boxValue = ta => (ta.dataset.bash ? "!" : "") + ta.value;
+/* the box's text as a draft keeps it: with the `!` of bash mode, or the picked action */
+const boxValue = ta => (ta.dataset.bash ? "!" : "") + boxText(ta);
 ui.useBox({ attachments, value: boxValue, render: renderAttachments });
 /* the header's model button and /model open the same picker */
 export function openModelPicker() {
@@ -201,30 +250,29 @@ export function openModelPicker() {
   ta.focus(); ta.openModels?.();
 }
 
-/* ---------- the box's one prompt line (R9.4-R9.6, R9.8): Esc, Esc interrupts (in a run's shell view it stops that
-   run, 2026-11-26); b, b sends to the background; x, x closes; f, f sends the queued messages now ----------
-   The first key asks in the box, the same key again does it; any other key or a click dismisses it, and
-   another prompt's first key replaces it. A view switch, the turn's end or the steps' end take it away too. */
-let ask = null; // { kind: "interrupt" | "stop" | "background" | "close" | "now", sid, bg }
+/* ---------- the box's buttons (P3.1, P3.3, P3.5, P3.15) ----------
+   A row under the box: Actions on the left; on the right "Send to background" while Claude's foreground command
+   or subagent runs, Stop while Claude works (beside Send, which stays), and Send. A view with no box (a subagent,
+   a shell or monitor) has the row in the box's place with what acts on what it shows: Stop for a run that can be
+   stopped, or for Claude's turn in its foreground step's view. Each acts on one click; only Close chat asks, in
+   the box, and only when closing would stop work. A view switch takes the question away. */
+let ask = null; // the box's one question: { kind: "close", sid }
 export const prompt = () => ask?.kind || null;
-const AGAIN = { interrupt: "Escape", stop: "x", background: "b", close: "x", now: "f" };
 /* a running turn, or one waiting on a card; never for a session another process runs. Your `!` command keeps
    running: it stops in its shell view (2026-11-26) */
 const canInterrupt = s => Boolean(s) && s.state.driven && !termPid(s) && (s.state.light === "green" || s.state.light === "red" && s.state.status === "waiting");
-/* the run whose shell view is shown and that x, x stops there (R9.6, 2026-11-27: x closes what you look at; in
-   the main view the session): your `!` command, the refresh, a detached process (SIGTERM, then SIGKILL, 2026-11-30),
-   or Claude's background shell or monitor in a session Plumie drives. Esc in a terminal goes to the program, and Ctrl-C in insert mode interrupts it (bg-view.js).
-   Claude's foreground step is the turn: its view asks "Interrupt?" on Esc. A subagent's leftover shell or monitor
-   (ended, no process, the CLI still lists it, 2026-12-01) stops too: the stop closes the CLI's bookkeeping */
-const stoppable = s => { const b = shownBg(); return b && !b.step && (bgState(b) === "running" || b.leftover) && (b.own || b.creds || b.detached || (s.state.driven && !termPid(s))) ? b : null; };
+/* the run whose shell view is shown and that its Stop stops (runs.js canStop): your `!` command, the refresh, a
+   detached process, or Claude's background shell or monitor in a session Plumie drives. Claude's foreground step
+   is the turn: its view's Stop stops the turn. */
+const stoppable = s => { const b = shownBg(); return b && canStop(s, b) ? b : null; };
 /* the main conversation's steps that can go: a running foreground Bash or Agent (the backend's `fg`), in a
    running turn of a session Plumie drives */
-const bgSteps = s => !s || !s.state.driven || termPid(s) || view || s.state.light !== "green" ? [] : s.items.filter(it => it.k === "tool" && it.fg && it.state === "running");
-/* the box's draft as a message: text or a tagged image, not a `!` command (that runs, it isn't sent) */
-const draftIn = ta => Boolean(ta) && !ta.dataset.bash && Boolean(ta.value.trim() || attachments.some(a => tagged(a, ta.value)));
-/* f, f: the main turn of a session Plumie drives runs, no card waits (it comes first), and messages are queued
-   or a draft is in the box; the backend picks how the turn changes (session.ts nowRoute) */
-const canSendNow = s => Boolean(s) && s.state.driven && !termPid(s) && !view && s.state.light === "green" && !requestsOf(s).length
+const bgSteps = s => !s || !s.state.driven || termPid(s) || (view && !shownBg()?.step) || s.state.light !== "green" ? [] : s.items.filter(it => it.k === "tool" && it.fg && it.state === "running"); // its foreground step's shell view too
+/* the box's draft as a message: text, an action or a tagged image, not a `!` command (that runs, it isn't sent) */
+const draftIn = ta => Boolean(ta) && !ta.dataset.bash && Boolean(ta.value.trim() || ta.dataset.action || attachments.some(a => tagged(a, ta.value)));
+/* Send now: the main turn of a session Plumie drives runs, no card waits (it comes first), and messages are
+   queued or a draft is in the box; the backend picks how the turn changes (session.ts nowRoute) */
+export const canSendNow = s => Boolean(s) && s.state.driven && !termPid(s) && !view && s.state.light === "green" && !requestsOf(s).length
   && (queuedOf(s).length > 0 || draftIn(document.getElementById("msg")));
 function askInBox(kind, html) {
   const box = conv().querySelector(".dock .composer"); if (!box) return false;
@@ -233,77 +281,102 @@ function askInBox(kind, html) {
   const p = box.querySelector(".int-ask") || box.appendChild(Object.assign(document.createElement("p"), { className: "int-ask" }));
   p.setAttribute("role", "alert"); p.innerHTML = html;
   box.classList.add("asking");
+  syncActs();
   return true;
 }
 function dismiss() {
   ask = null;
-  document.getElementById("log")?.classList.remove("bg-asking", "now-asking");
   conv().querySelectorAll(".composer.asking").forEach(b => b.classList.remove("asking"));
+  syncActs();
 }
-/* the first Esc */
-export function askInterrupt() {
+/* Stop, and Esc when nothing nearer is open (keys.js): the turn stops at once, with no question; the messages it
+   hadn't read come back to the box (restoreTexts). False when there is no turn to stop here. */
+export function stopClaude() {
   const s = cur();
-  if (view && !shownBg()?.step) return false; // a subagent's or an ended run's view: nothing of its own to stop
-  return canInterrupt(s) && askInBox("interrupt", `<b>Interrupt?</b> <kbd>Esc</kbd> again to stop. Any other key to keep working.`);
-}
-/* the first b: the steps that can go are marked in the transcript; false when nothing can go */
-export function askBackground() {
-  const log = document.getElementById("log");
-  if (!log || !bgSteps(cur()).length || !askInBox("background", `<b>Send to background?</b> <kbd>b</kbd> again. Any other key to keep it in front.`)) return false;
-  log.classList.add("bg-asking");
+  if (view && !shownBg()?.step) return false; // a subagent's or a run's view: its own Stop is the row's
+  if (!canInterrupt(s)) return false;
+  act({ t: "interrupt", sid: s.id });
   return true;
 }
-/* the first f: the queued bands that will go are marked; false when there is nothing to send */
-export function askNow() {
-  const log = document.getElementById("log");
-  if (!log || !canSendNow(cur()) || !askInBox("now", `<b>Send all now?</b> <kbd>f</kbd> again. Any other key to keep them queued.`)) return false;
-  log.classList.add("now-asking");
-  return true;
-}
-/* the first x: with what will stop; a session another process drives is only removed from Plumie */
-export function askClose() {
-  const s = cur(); if (!s) return false;
-  const b = stoppable(s);
-  if (b) { const what = b.own || b.creds ? "command" : b.detached ? "process" : b.kind === "monitor" ? "monitor" : "shell"; if (!askInBox("stop", `<b>Stop this ${what}?</b> <kbd>x</kbd> again to stop it. Any other key to keep it running.`)) return false; ask.bg = b.toolUseId; return true; }
-  if (view && shownBg()) return false; // an ended run's view: nothing to stop, and x doesn't close the session from here
+/* Stop in the shell view of a run that can be stopped */
+function stopShown() { const s = cur(), b = s && stoppable(s); if (b) stopRun(s, b); }
+/* Send to background: backgroundTasks() on the session's process; the backend says so only when nothing moved */
+function toBackground() { const s = cur(); if (bgSteps(s).length) act({ t: "background", sid: s.id }); }
+/* Send now, on the waiting messages' heading (transcript.js) */
+export function sendNowNow() { const s = cur(); if (canSendNow(s)) sendNow(s); }
+/* Close chat (the header's button, ⌘W): at once when nothing would stop, else one question in the box with
+   Close and Cancel. A session another process drives is only removed from Plumie, at once. The session keeps
+   its place and comes back from the Open list. */
+export function closeChat() {
+  const s = cur(); if (!s) return;
   const other = !s.state.driven || Boolean(termPid(s)), stops = other ? "" : closeStops(s);
-  return askInBox("close", other
-    ? `<b>Remove it from Plumie?</b> <kbd>x</kbd> again. Its other process keeps running.`
-    : `<b>Close this session?</b> <kbd>x</kbd> again. Any other key to keep it.${stops ? ` ${esc(stops)}` : ""}`);
+  if (!stops) { dismiss(); closeSession(s); return; }
+  askInBox("close", `<b>Close this chat?</b> Claude stops working on it. ${esc(stops)} <span class="ask-acts"><button class="btn" type="button" data-ask="yes">Close</button><button class="btn quiet" type="button" data-ask="no">Cancel</button></span>`);
 }
-/* the second key: interrupt (the foreground turn only), background (backgroundTasks() on the session's
-   process; the backend says so only when nothing moved), or close (the header's `close`: the session keeps
-   its place and comes back from the Open list) */
 function confirm() {
   const a = ask; dismiss();
   const s = cur(); if (!a || a.sid !== current || !s) return;
-  if (a.kind === "interrupt" && canInterrupt(s)) act({ t: "interrupt", sid: s.id });
-  else if (a.kind === "stop") { const b = stoppable(s); if (b && b.toolUseId === a.bg) act(b.own ? { t: "bangStop", sid: s.id, bg: b.toolUseId } : b.detached ? { t: "detachedStop", sid: s.id, bg: b.toolUseId } : b.creds ? { t: "credsCancel", sid: s.id } : { t: "stopTask", sid: s.id, bg: b.toolUseId }, { done: (ok, error) => { if (!ok && error) toast(error); } }); }
-  else if (a.kind === "background" && bgSteps(s).length) act({ t: "background", sid: s.id });
-  else if (a.kind === "close") closeSession(s);
-  else if (a.kind === "now" && canSendNow(s)) sendNow(s);
+  if (a.kind === "close") closeSession(s);
 }
-/* a key while the prompt shows (keys.js); true when it took the key */
-export function promptKey(e) {
-  if (!ask) return false;
-  if (/^(Shift|Meta|Control|Alt|CapsLock)$/.test(e.key)) return true;
-  e.preventDefault();
-  if (e.key === AGAIN[ask.kind]) confirm();
-  else if (e.key === "Escape") dismiss(); // Esc under another prompt only cancels it (2026-11-27), never asks to interrupt
-  else if (!((e.key === "Escape" && askInterrupt()) || (e.key === "b" && askBackground()) || (e.key === "x" && askClose()) || (e.key === "f" && askNow()))) dismiss();
+/* Esc (keys.js): the Actions or model list, then the box's question, then a take-back from the terminal; true
+   when one of them closed */
+export function escapeBox() {
+  if (menu?.close(true)) return true;
+  if (ask) { dismiss(); focusBox(); return true; }
+  if (takeoverWait && takeoverWait.sid === current) { cancelTakeBack(); return true; }
+  return false;
+}
+/* typing goes to the box (keys.js): false when this view has none to type in */
+export function focusBox() {
+  const ta = document.getElementById("msg");
+  if (!ta || cur()?.gone || ta.closest(".composer.asking")) return false;
+  if (document.activeElement !== ta) ta.focus({ preventScroll: true });
   return true;
 }
-/* each session or items frame (main.js): the turn ended, the steps finished or the view changed under the prompt */
+/* each session or items frame (main.js): the view changed under the question, and the buttons follow the state */
 export function syncPrompt() {
-  if (!ask) return;
-  const s = cur(), log = document.getElementById("log");
-  if (ask.sid !== current || !conv().querySelector(".composer.asking")
-    || ask.kind === "interrupt" && !canInterrupt(s)
-    || ask.kind === "stop" && stoppable(s)?.toolUseId !== ask.bg
-    || ask.kind === "background" && (!bgSteps(s).length || !log?.classList.contains("bg-asking"))
-    || ask.kind === "now" && (!canSendNow(s) || !log?.classList.contains("now-asking"))) dismiss();
+  if (ask && (ask.sid !== current || !conv().querySelector(".composer.asking"))) dismiss();
+  syncActs();
 }
-document.addEventListener("mousedown", () => { if (ask) dismiss(); }, true);
+document.addEventListener("mousedown", e => { if (ask && !e.target.closest?.(".int-ask")) dismiss(); }, true);
+document.addEventListener("click", e => {
+  const b = e.target.closest?.(".int-ask [data-ask]"); if (!b) return;
+  if (b.dataset.ask === "yes") confirm(); else { dismiss(); focusBox(); }
+});
+
+/* the row, drawn once per box; each frame shows or hides its buttons from the state */
+const ROW = `<div class="c-row"><button class="btn" type="button" data-box="actions" aria-haspopup="listbox" title="Your actions and Claude's commands">Actions</button><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden title="Stop Claude (Esc)">Stop</button><button class="btn primary" type="button" data-box="send" disabled title="Send (Enter)">Send</button></div>`;
+const VROW = `<div class="c-row"><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden>Stop</button></div>`;
+export function syncActs() {
+  const box = conv()?.querySelector(".dock .composer"); if (!box) return;
+  const s = cur(), ta = document.getElementById("msg");
+  let row = box.querySelector(":scope > .c-row");
+  if (!row) { box.insertAdjacentHTML("beforeend", ta ? ROW : VROW); row = box.querySelector(":scope > .c-row"); }
+  const show = (k, on) => { const b = row.querySelector(`[data-box="${k}"]`); if (b) b.hidden = !on; return b; };
+  if (ta) {
+    show("bg", bgSteps(s).length > 0);
+    show("stop", canInterrupt(s));
+    const send = show("send", true); send.disabled = !(draftIn(ta) || (ta.dataset.bash && ta.value.trim()));
+    send.textContent = ta.dataset.bash ? "Run" : "Send";
+    const a = show("actions", true); a.disabled = Boolean(ta.dataset.bash); a.setAttribute("aria-expanded", String(Boolean(menu?.shown())));
+  } else {
+    const b = s && stoppable(s), step = Boolean(shownBg()?.step) && canInterrupt(s);
+    show("bg", bgSteps(s).length > 0);
+    const stop = show("stop", Boolean(b || step));
+    stop.title = b ? `Stop this ${b.own || b.creds ? "command" : b.detached ? "process" : b.kind === "monitor" ? "monitor" : "shell"}` : "Stop Claude (Esc)";
+  }
+  box.classList.toggle("has-acts", Boolean(row.querySelector("button:not([hidden])")));
+}
+/* the row's clicks, one handler for the page (the box is rebuilt with each view); a press keeps the focus where it was */
+document.addEventListener("mousedown", e => { if (e.target.closest?.(".dock .c-row [data-box]")) e.preventDefault(); });
+document.addEventListener("click", e => {
+  const b = e.target.closest?.(".dock .c-row [data-box]"); if (!b || b.disabled) return;
+  const k = b.dataset.box, ta = document.getElementById("msg"), s = cur();
+  if (k === "send" && ta && s) sendMsg(s, ta);
+  else if (k === "stop") { if (ta || shownBg()?.step) stopClaude(); else stopShown(); }
+  else if (k === "bg") toBackground();
+  else if (k === "actions" && ta) ta.openActions?.();
+});
 
 /* ---------- what didn't go comes back to its session's box, before what you typed since ----------
    Messages an interrupt cancelled (the server's `restore`), and a send or `!` command the backend refused
@@ -353,6 +426,7 @@ function imagesOf(going) {
 }
 function clearBox(ta) {
   ta.value = ""; ta.style.height = "auto";
+  delete ta.dataset.action; renderPicked();
   attachments.length = 0; renderAttachments();
   ui.flush(); // the sent draft is gone from the backend at once, its images too
 }
@@ -360,15 +434,16 @@ function clearBox(ta) {
 function sendMsg(s, ta) {
   if (ta.dataset.bash) { runBang(s, ta); return; }
   const going = attachments.filter(a => tagged(a, ta.value)); // an image whose tag was deleted stays behind
-  if (!ta.value.trim() && !going.length) return;
-  if (ta.value.trim() === "/model" && !going.length) { openModelPicker(); return; } // typed in full: the picker, not a message
-  const own = OWN.find(o => ta.value.trim() === `/${o.name}`);
-  if (own && !going.length) { runOwn(ta, own.name); return; } // Plumie's panel or card, not a message (R5.15, R5.17)
-  const sending = unaliased(ta.value); // before the R5.16 check: the alias names a row the session runs
+  const v = boxText(ta); // a picked action goes first, as `/<name> `
+  if (!v.trim() && !going.length) return;
+  if (v.trim() === "/model" && !going.length) { ta.value = ""; delete ta.dataset.action; renderPicked(); ta.dispatchEvent(new Event("input")); ui.changed(); openModelPicker(); return; } // typed in full: the picker, not a message
+  const own = OWN.find(o => v.trim() === `/${o.name}`);
+  if (own && !going.length) { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); runOwn(own.name); return; } // Plumie's panel or card, not a message (R5.15, R5.17)
+  const sending = unaliased(v); // before the R5.16 check: the alias names a row the session runs
   const only = terminalOnly(sending);
   if (only) { toast(`/${only} works only in a terminal`); return; } // the box keeps it (R5.16)
   const images = imagesOf(going); if (!images) return;
-  const text = ta.value, held = Boolean(termPid(cur())) || takeoverWait?.sid === s.id;
+  const text = v, held = Boolean(termPid(cur())) || takeoverWait?.sid === s.id;
   const done = ok => {
     if (held) { if (!ok && takeoverWait?.sid === s.id && takeoverWait.text === text) { takeoverWait = null; syncTakeover(); } return; }
     for (const a of going) flying.delete(a);
@@ -392,14 +467,14 @@ export function takeSent(shown) {
   const s = sent; sent = null; return s;
 }
 
-/* f, f (R9.8): one `sendNow`; the draft goes with it as a send's would (its band shows as queued), and comes
-   back to the box when the backend couldn't do it */
+/* Send now (R9.8, P3.5): one `sendNow`; the draft goes with it as a send's would (its band shows as queued), and
+   comes back to the box when the backend couldn't do it */
 function sendNow(s) {
   const ta = document.getElementById("msg");
   if (!draftIn(ta)) { act({ t: "sendNow", sid: s.id }); return; }
   const going = attachments.filter(a => tagged(a, ta.value));
   const images = imagesOf(going); if (!images) return;
-  const text = ta.value, uuid = newUuid();
+  const text = boxText(ta), uuid = newUuid();
   const done = ok => { for (const a of going) flying.delete(a); if (ok) free(going); else giveBack(s.id, [text], going); };
   if (!act({ t: "sendNow", sid: s.id, draft: { text: unaliased(text), images, uuid } }, { done, refused: KEPT })) return;
   for (const a of going) flying.add(a);
@@ -411,19 +486,21 @@ function sendNow(s) {
 export function mountComposer(s) {
   const ta = document.getElementById("msg");
   ask = null; // switching sessions or views cancels a prompt
-  if (!ta) return; // a subagent, shell or monitor view has no box (R5.12); the draft waits for Main conversation
+  menu = null;
+  if (!ta) { syncActs(); return; } // a subagent, shell or monitor view has no box (R5.12): only its row; the draft waits for Main conversation
+  ta.closest(".composer").classList.add("msgbox");
   renderAttachments();
   /* a pick is stored per session (the backend's session message updates the header) and applied to a running process (setModel, the effort through applyFlagSettings) */
-  attachSlash(ta, (m, effort) => {
+  attachMenu(ta, (m, effort) => {
     act({ t: "setModel", sid: s.id, model: m.value, effort }); // the header shows it once stored; a running CLI also writes "/model …" to the transcript
   });
-  /* Enter sends, Shift+Enter breaks the line; Esc goes back to normal mode (the menu above takes the first one) */
+  /* Enter sends, Shift+Enter breaks the line (the list above takes Enter while it shows); Esc is keys.js's */
   ta.addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMsg(s, ta); }
-    else if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); if (takeoverWait?.sid === s.id) cancelTakeBack(); setMode("normal"); }
   });
+  mountPicked(ta);
   mountBash(s, ta);
-  ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(240, ta.scrollHeight) + "px"; markUntagged(); });
+  ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(240, ta.scrollHeight) + "px"; markUntagged(); syncActs(); });
   /* the whole box is the touch target: a press anywhere in it that isn't on a control focuses the field,
      with the caret at the end when it lands outside the text */
   const box = ta.closest(".composer");
@@ -444,13 +521,14 @@ export function mountComposer(s) {
   takeReturned(s.id);
   mountTakeover(s, ta);
   mountGone(s, ta);
+  syncActs();
 }
 
 /* ---------- its folder is gone (R3.11): the box's one line instead of the field ----------
-   Enter in normal mode (keys.js) or a click on the line opens "Continue in a folder" (folder-list.js). */
+   Its button (or Enter, keys.js) opens "Continue in a folder" (folder-list.js). */
 function mountGone(s, ta) {
   const box = ta.closest(".composer");
-  box.insertAdjacentHTML("beforeend", `<p class="gone-line" role="status">This folder no longer exists. <b>Enter</b> picks a folder to continue in.</p>`);
+  box.insertAdjacentHTML("beforeend", `<p class="gone-line" role="status">This folder no longer exists. <button class="btn" type="button" data-gone>Continue in a folder</button></p>`);
   box.querySelector(".gone-line").addEventListener("mousedown", e => { e.preventDefault(); e.stopPropagation(); const c = cur(); if (c?.gone) showFolderList({ sid: c.id }); });
   syncGone();
 }
@@ -459,7 +537,7 @@ export function syncGone() {
   if (!s || !box) return;
   const gone = Boolean(s.gone);
   box.classList.toggle("gone", gone);
-  if (gone && document.activeElement === ta) { ta.blur(); setMode("normal"); }
+  if (gone && document.activeElement === ta) ta.blur();
 }
 
 /* ---------- bash mode (R5.13): `!` as the first character runs a shell command, as in the Claude Code CLI ----------
@@ -480,7 +558,8 @@ export function paintBash(s) {
   ta.setAttribute("aria-label", on ? "Shell command" : "Message");
   /* while messages wait for the turn (R5.5) the empty box says how many; the queue above the box shows which */
   const waiting = queuedOf(s).length;
-  ta.placeholder = on ? `Run a shell command in ${s.cwd}` : waiting ? `${waiting} waiting for Claude's next step` : `Message ${s.title}, / for commands`;
+  ta.placeholder = on ? `Run a shell command in ${s.cwd}` : waiting ? `${waiting} waiting for Claude's next step` : `Message ${s.title}`;
+  syncActs();
 }
 function mountBash(s, ta) {
   ta.addEventListener("beforeinput", () => { ta.bashBefore = ta.value; });
@@ -517,7 +596,7 @@ function cancelTakeBack() {
 }
 function mountTakeover(s, ta) {
   ta.closest(".composer").insertAdjacentHTML("beforeend", `<p class="term-line"></p><p class="term-wait" role="status"></p>`);
-  ta.addEventListener("input", () => { if (takeoverWait?.sid === s.id && ta.value !== takeoverWait.text) cancelTakeBack(); });
+  ta.addEventListener("input", () => { if (takeoverWait?.sid === s.id && boxText(ta) !== takeoverWait.text) cancelTakeBack(); });
   syncTakeover();
 }
 /* each session message: the line, the mark, and the box emptied once the message went to Claude */
@@ -528,7 +607,7 @@ export function syncTakeover() {
   if (w && d.takeover) w.seen = true;
   else if (w && (w.seen || !pid)) {
     if (!pid && s.state.light === "green") { // it went, as after any send
-      if (ta.value === w.text) clearBox(ta);
+      if (boxText(ta) === w.text) clearBox(ta);
       takeoverWait = null;
     } else if (w.seen) takeoverWait = null; // it didn't: the text stays, and the toast said why
   }

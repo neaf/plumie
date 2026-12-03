@@ -10,7 +10,6 @@ import { tweens } from "./sidebar.js";
 import * as ui from "./ui-state.js";
 import { renderLog } from "./transcript.js";
 import { pv, previewShown } from "./preview.js";
-import { mode } from "./mode.js";
 import { attachments, prompt } from "./composer.js";
 import { qstate, pendingAsk, askKey } from "./card.js";
 import { openList, openListShown } from "./open-list.js";
@@ -39,7 +38,9 @@ export function installTestApi({ inject, render }) {
     readiness,
     current: () => state.current, // the shown session's id
     view: () => state.view, // the subagent shown, null for the main conversation
-    mode: () => mode, // "normal" | "insert"
+    focused: () => document.activeElement?.id || null, // where typing goes: "msg" (the message box), "qa-own" (a card's field), "tf-q", "term-in", …
+    buttons: () => [...document.querySelectorAll(".dock .c-row [data-box]:not([hidden])")].map(b => ({ k: b.dataset.box, label: b.textContent, disabled: b.disabled })), // the box's row: actions, bg, stop, send
+    action: () => document.getElementById("msg")?.dataset.action || null, // the action picked into the box (composer.js)
     mounted: () => state.mounted, // "<sid>|<agent>" of the view on screen
     restoring: () => ui.isRestoring(), // a restored view still waits for its items
     cur: () => copy(state.cur()),
@@ -58,7 +59,7 @@ export function installTestApi({ inject, render }) {
     anchor: () => copy(ui.anchor(document.getElementById("log"))), // the log's scroll anchor: {id, off}, at the end {bottom: true, id, off} (the last block on screen)
     from: (sid, agent) => ui.from(sid, agent), // the oldest item id that view had loaded, or null
     attachments: () => attachments.map(a => ({ id: a.id, n: a.n, mediaType: a.mediaType, url: a.url, data: a.data })), // pasted images
-    prompt: () => prompt(), // the Esc, b or x prompt shown: "interrupt" | "background" | "close" | null
+    prompt: () => prompt(), // the box's question shown: "close" (Close chat that would stop work) | null
     card: sid => { const s = state.store.sessions.get(sid ?? state.current), a = s && pendingAsk(s); return a ? copy(qstate[askKey(s, a)]) : null; },
     cards: () => copy(qstate), // every card's state, by "<sid>:<request id>"
     preview: () => ({ shown: previewShown(), path: pv.path }),

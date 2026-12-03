@@ -1,13 +1,12 @@
 /* Preview: a text or source file, read-only and highlighted, over the main area (requirements R5.9).
    A file link asks the backend with `preview {path}`; a text file comes back as `preview` (bat's colours as
    escaped spans, one line per '\n'), anything else is opened by the backend as `open` would, and its reply says `opened`. HTML opens in
-   the browser; Alt-click shows its source here. Keys while it is shown: Esc closes, j/k scroll a line, g/G
-   top and bottom, / or Cmd+F find, Enter or n the next match (Shift or N the previous). A click outside
-   closes it. It always opens at the top. Lines the turn changed get quiet gutter marks (a green bar for added, a red
+   the browser; Alt-click shows its source here. Its Find, Open in app and Close are buttons; the find bar has
+   Previous, Next and Close. Keys while it is shown, as extras: Esc closes, ⌘F finds, Enter the next match
+   (Shift the previous), the arrows, Home and End scroll. A click outside closes it. It always opens at the top. Lines the turn changed get quiet gutter marks (a green bar for added, a red
    mark where lines were removed); the diff is where the change itself shows. */
 import { send, request } from "./connection.js";
 import { esc } from "./format.js";
-import { setMode } from "./mode.js";
 import { themeNow } from "./theme-switch.js";
 
 export const pv = { el: null, want: null, path: null, line: 0, back: null, hits: [], at: -1 };
@@ -50,18 +49,24 @@ function pvBuild() {
       <div class="panel pv-panel" tabindex="-1">
         <header class="pv-head">
           <div class="pv-name"><h2 class="pv-path mono" id="pv-path"></h2><p class="c-meta" id="pv-meta"></p></div>
-          <div class="pv-acts"><button class="btn" id="pv-open" title="Open it with its default app">Open in app</button><button class="btn quiet" id="pv-close" title="Close (Esc)">Close</button></div>
+          <div class="pv-acts"><button class="btn quiet" id="pv-findbtn" type="button" title="Find in this file (⌘F)">Find</button><button class="btn" id="pv-open" title="Open it with its default app">Open in app</button><button class="btn quiet" id="pv-close" title="Close (Esc)">Close</button></div>
         </header>
-        <div class="composer pv-find" id="pv-find" hidden><span class="g">/</span><input id="pv-q" autocomplete="off" spellcheck="false" placeholder="Find in this file" aria-label="Find in this file"><span class="pv-count" id="pv-count"></span></div>
+        <div class="composer pv-find" id="pv-find" hidden><span class="g">⌘F</span><input id="pv-q" autocomplete="off" spellcheck="false" placeholder="Find in this file" aria-label="Find in this file"><span class="pv-count" id="pv-count"></span><span class="pv-btns"><button class="btn quiet" type="button" data-pv-step="-1" title="Previous match (Shift Enter)">Previous</button><button class="btn quiet" type="button" data-pv-step="1" title="Next match (Enter)">Next</button><button class="btn quiet" type="button" data-pv-close title="Close find (Esc)">Close</button></span></div>
         <div class="pv-code" id="pv-code"><div class="pv-lines" id="pv-lines"></div></div>
-        <p class="ol-keys"><kbd>j</kbd> <kbd>k</kbd> scroll, <kbd>g</kbd> <kbd>G</kbd> top and bottom, <kbd>/</kbd> finds, <kbd>n</kbd> next match, <kbd>Esc</kbd> closes</p>
+        <p class="ol-keys"><kbd>⌘F</kbd> finds, <kbd>Esc</kbd> closes</p>
       </div>
     </div>`);
   pv.el = document.getElementById("preview");
   document.getElementById("pv-close").addEventListener("click", hidePreview);
   document.getElementById("pv-open").addEventListener("click", () => { if (pv.path) request({ t: "open", path: pv.path }); });
-  const q = document.getElementById("pv-q");
+  document.getElementById("pv-findbtn").addEventListener("click", pvOpenFind);
+  const q = document.getElementById("pv-q"), bar = document.getElementById("pv-find");
   q.addEventListener("input", () => pvFind(q.value));
+  bar.addEventListener("mousedown", e => { if (e.target.closest("button")) e.preventDefault(); }); // the field keeps the focus
+  bar.addEventListener("click", e => {
+    const b = e.target.closest("[data-pv-step], [data-pv-close]"); if (!b || b.disabled) return;
+    if (b.dataset.pvStep) pvStep(+b.dataset.pvStep); else { bar.hidden = true; pv.el.querySelector(".pv-panel").focus(); }
+  });
 }
 export const previewShown = () => Boolean(pv.el && !pv.el.hidden);
 
@@ -83,7 +88,6 @@ export function showPreview(m) {
   const added = want.added || new Set(), cut = want.cut || new Set();
   box.innerHTML = rows.map((h, i) => `<div class="pl${added.has(i + 1) ? " chg" : ""}${cut.has(i + 1) ? " cut" : ""}"><span class="no">${i + 1}</span><span class="tx">${h || " "}</span></div>`).join("");
   pvCloseFind(); pv.el.hidden = false;
-  setMode("normal");
   const code = document.getElementById("pv-code");
   code.scrollLeft = 0;
   code.scrollTop = 0; // just the file, from the top: the diff is where changes show
@@ -190,13 +194,13 @@ export function previewKey(e) {
   else if (e.metaKey || e.ctrlKey || e.altKey) done = false; // copy and the rest keep their default
   else if (e.key === "Escape") { if (inFind) { document.getElementById("pv-find").hidden = true; pv.el.querySelector(".pv-panel").focus(); } else hidePreview(); }
   else if (inFind) { if (e.key === "Enter") pvStep(e.shiftKey ? -1 : 1); else done = false; }
-  else if (e.key === "j" || e.key === "ArrowDown") code.scrollBy({ top: row() });
-  else if (e.key === "k" || e.key === "ArrowUp") code.scrollBy({ top: -row() });
-  else if (e.key === "g" || e.key === "Home") code.scrollTop = 0;
-  else if (e.key === "G" || e.key === "End") code.scrollTop = code.scrollHeight;
-  else if (e.key === "/") pvOpenFind();
-  else if (e.key === "n" || e.key === "Enter") pvStep(1);
-  else if (e.key === "N") pvStep(-1);
+  else if (e.target.closest?.("button") && (e.key === "Enter" || e.key === " ")) done = false; // the focused button's own
+  else if (e.key === "ArrowDown") code.scrollBy({ top: row() });
+  else if (e.key === "ArrowUp") code.scrollBy({ top: -row() });
+  else if (e.key === "Home") code.scrollTop = 0;
+  else if (e.key === "End") code.scrollTop = code.scrollHeight;
+  else if (e.key === "Enter") pvStep(e.shiftKey ? -1 : 1);
+  else if (e.key.length === 1) {} // a letter does nothing here, and is still taken: one left to WKWebView makes AppKit beep
   else done = false;
   if (done) e.preventDefault();
 }

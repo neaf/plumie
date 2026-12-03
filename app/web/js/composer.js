@@ -10,7 +10,6 @@ import { closeStops, closeSession } from "./sidebar.js";
 import { toast } from "./toast.js";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES } from "./protocol.js";
 import { rank, marked } from "./fuzzy.js";
-import { showFolderList } from "./folder-list.js";
 import { showMcp } from "./mcp-panel.js";
 import { openRules } from "./rules.js";
 import { shownBg } from "./bg-view.js";
@@ -524,12 +523,12 @@ export function mountComposer(s) {
   syncActs();
 }
 
-/* ---------- its folder is gone (R3.11): the box's one line instead of the field ----------
-   Its button (or Enter, keys.js) opens "Continue in a folder" (folder-list.js). */
+/* ---------- its folder is gone (R3.11, Plumie P7.8): the box's one line instead of the field ----------
+   Its button opens the folder list to continue in (folder-list.js, which handles its click); the chat stays readable. */
 function mountGone(s, ta) {
   const box = ta.closest(".composer");
-  box.insertAdjacentHTML("beforeend", `<p class="gone-line" role="status">This folder no longer exists. <button class="btn" type="button" data-gone>Continue in a folder</button></p>`);
-  box.querySelector(".gone-line").addEventListener("mousedown", e => { e.preventDefault(); e.stopPropagation(); const c = cur(); if (c?.gone) showFolderList({ sid: c.id }); });
+  box.insertAdjacentHTML("beforeend", `<p class="gone-line" role="status">This chat's folder was moved or deleted. <button class="btn" type="button" data-gone>Continue in another folder</button></p>`);
+  box.querySelector(".gone-line").addEventListener("mousedown", e => { e.preventDefault(); e.stopPropagation(); }); // the field doesn't take the focus
   syncGone();
 }
 export function syncGone() {
@@ -558,7 +557,7 @@ export function paintBash(s) {
   ta.setAttribute("aria-label", on ? "Shell command" : "Message");
   /* while messages wait for the turn (R5.5) the empty box says how many; the queue above the box shows which */
   const waiting = queuedOf(s).length;
-  ta.placeholder = on ? `Run a shell command in ${s.cwd}` : waiting ? `${waiting} waiting for Claude's next step` : `Message ${s.title}`;
+  ta.placeholder = on ? `Run a shell command in ${s.cwd}` : waiting ? `${waiting} waiting for Claude's next step` : "Ask Claude…";
   syncActs();
 }
 function mountBash(s, ta) {

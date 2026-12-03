@@ -12,8 +12,10 @@ import { renderLog } from "./transcript.js";
 import { pv, previewShown } from "./preview.js";
 import { attachments, prompt } from "./composer.js";
 import { qstate, pendingAsk, askKey } from "./card.js";
-import { openList, openListShown } from "./open-list.js";
-import { fl, folderListShown } from "./folder-list.js";
+import { openList, pastChatsShown } from "./past-chats.js";
+import { fl, folderListShown, rows as folderRows } from "./folder-list.js";
+import { renaming, groupListShown } from "./chat-head.js";
+import { rowState } from "./sidebar.js";
 import { mp, mcpShown } from "./mcp-panel.js";
 import { credsAll } from "./creds-line.js";
 import { rc } from "./rules.js";
@@ -65,11 +67,14 @@ export function installTestApi({ inject, render }) {
     preview: () => ({ shown: previewShown(), path: pv.path }),
     find: () => findState(),
     term: () => termState(), // a shell view's terminal (term.js): {id, writable, cols, rows, focused, lines}, or null
-    openList: () => ({ shown: openListShown(), filter: openList.filter, totals: openList.totals }),
+    pastChats: () => ({ shown: pastChatsShown(), filter: openList.filter, totals: openList.totals, rows: openList.rows.map(r => ({ id: r.id, title: r.title })) }), // Past chats (P8.3)
     mcp: () => ({ shown: mcpShown(), sid: mp.sid, servers: copy(mp.servers), error: mp.error, note: mp.note, sel: mp.sel, action: mp.act }), // the MCP panel (R5.15)
     creds: () => credsAll(), // the credential refresh frames, one per folder (creds-line.js)
     rules: () => ({ ...copy({ ...rc, merged: undefined }), frame: copy(state.harnessOf(state.cur())) }), // the rules card (rules.js) and the folder's frame
-    folderList: () => ({ shown: folderListShown(), fixed: fl.fixed, sid: fl.sid, filter: fl.filter, rows: fl.rows.map(r => ({ kind: r.kind, path: r.path, gone: r.gone })), sel: fl.sel, known: fl.known.length }),
+    /* where the chat works (folder-list.js, P2.3): the list over the box, its mode ("choose" or "continue") and the added folders */
+    folderList: () => ({ shown: folderListShown(), sid: fl.sid, mode: fl.mode, error: fl.error, rows: copy(folderRows()), added: [...fl.added] }),
+    head: () => ({ renaming: renaming(), groupList: groupListShown() }), // the header's Rename field and group list (chat-head.js)
+    row: sid => { const s = state.store.sessions.get(sid); return s ? (({ word, mark, tone }) => ({ word, mark, tone }))(rowState(s)) : null; }, // a row's word and mark (P8.2)
     marks: () => Object.keys(MARKS), // every mark kind
     mark: (kind, size) => ind(kind, size), // a mark's markup
     /* renders on demand, as a server message would: for checks that a render keeps something */

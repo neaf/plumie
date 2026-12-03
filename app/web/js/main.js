@@ -15,8 +15,10 @@ import * as transcript from "./transcript.js";
 import { applyOutput, applyTerm } from "./bg-view.js";
 import { renderCard, qstate } from "./card.js";
 import { syncPrompt, syncTakeover, syncGone, restoreTexts, focusBox } from "./composer.js";
-import { want, applyRecent, recentAgain, applyOpenFolderState } from "./open-list.js";
-import { applyFolders, applyCompletion, applyFolderState, foldersAgain } from "./folder-list.js";
+import { want, applyRecent, recentAgain, applyOpenFolderState } from "./past-chats.js";
+import { applyFolderState, foldersAgain } from "./folder-list.js";
+import { applyPicked, pickAgain } from "./folder-pick.js";
+import { onNewChat } from "./new-chat.js";
 import { renderAll } from "./keys.js";
 import { applyMcp, mcpAgain } from "./mcp-panel.js";
 import { applyCreds } from "./creds-line.js";
@@ -44,7 +46,7 @@ function onMessage(m) {
   switch (m.t) {
     case "hello": {
       state.applyHello(m); ui.applyHello(m.ui); state.pickCurrent(); // the stored ui state first: no default view flashes
-      transcript.clearAsked(); recentAgain(); foldersAgain(); mcpAgain(); // requests sent before a drop get no reply: ask again
+      transcript.clearAsked(); recentAgain(); foldersAgain(); mcpAgain(); pickAgain(); // requests sent before a drop get no reply: ask again
       showUpdate(m.update);
       state.applyMemory({ low: false, total: 0 }); renderMemLine(); // a `memory` frame follows hello while memory is low
       /* a reconnect onto the view on screen: it keeps its log until its reset comes, so the log never blanks
@@ -74,7 +76,9 @@ function onMessage(m) {
       break;
     }
     case "removed": {
-      if (state.applyRemoved(m)) renderAll(); else render("side");
+      /* a closed chat on screen: the next one in the list shows, the one above when it was last (P3.15) */
+      const i = sidebar.KEYS.indexOf(m.id), next = i < 0 ? null : sidebar.KEYS[i + 1] ?? sidebar.KEYS[i - 1] ?? null;
+      if (state.applyRemoved(m)) { if (next && store.sessions.has(next)) state.select(next); renderAll(); } else render("side");
       break;
     }
     case "items": {
@@ -127,7 +131,7 @@ function onMessage(m) {
     }
     case "layout": {
       state.applyLayout(m);
-      render("side");
+      render("side", "header"); // the header names the chat's group (chat-head.js)
       break;
     }
     case "menu": {
@@ -143,9 +147,8 @@ function onMessage(m) {
     case "harness": state.applyHarness(m); render("card"); break; // the rules line or card (rules.js)
     case "memory": state.applyMemory(m); renderMemLine(); break; // the warning line above the session list (mem-line.js)
     case "creds": applyCreds(m); render(state.view?.startsWith("creds:") ? "conv" : "card", "rail", "header", "log"); break; // the dock's credential line (creds-line.js) a refresh's shell view goes with its run
-    case "folders": applyFolders(m); break;
-    case "completion": applyCompletion(m); break;
-    case "folderState": applyFolderState(m); applyOpenFolderState(m); break;
+    case "picked": applyPicked(m); break; // the folder picker's dev fallback (folder-pick.js)
+    case "folderState": applyFolderState(m); applyOpenFolderState(m); break; // the folder list's and Past chats' checks
     case "preview": preview.showPreview(m); break;
     case "pathState": applyPathState(m); break;
     case "restore": restoreTexts(m.sid, m.texts, m.images); break;
@@ -182,6 +185,7 @@ function runHooks(m) {
 
 ui.useLog(transcript.renderLog, transcript.loadEarlier);
 sidebar.onPick(renderAll); // a row's click shows its session
+onNewChat(() => { renderAll(); focusBox(); }); // New chat showing the empty chat there is (new-chat.js)
 /* a start_session step's link (R3.15): the session it started, or, once closed, opened again from the Open list's route */
 transcript.onSession(sid => {
   if (store.sessions.has(sid)) { state.select(sid); renderAll(); return; }

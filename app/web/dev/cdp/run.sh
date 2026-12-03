@@ -26,7 +26,7 @@
 #   app/web/dev/cdp/run.sh queued  the pane as one panel and messages sent during a turn (R5, R5.5): the box as the last row under its line with its row of buttons, the band edge whole and edge to edge, clock bands under "Claude reads these next" and Send now below the live line, pinned when scrolled up, the box counts them, they land with nothing moving, a send scrolls to the end only from the end, an interrupt puts one back in the box, long tokens wrap, with shots
 #   app/web/dev/cdp/run.sh bang    bash mode (R5.13) and its run row (R7.1, 2026-11-26): ! as the first character enters it and Send reads Run, Backspace leaves it, output, stderr and exit in a 3-line row with no field, the row opens the shell view, no card for an instant command and one after 3 s, Esc reaches the command only in its focused terminal, the ! band's click or a letter focuses it, its row's Stop stops it, a command that waits for Enter is needs you (row, red card, sidebar) and takes the Enter in the shell view's ! band, with shots
 #   app/web/dev/cdp/run.sh close  Close chat and ⌘W (R3.6, P3.15): at once when nothing would stop, else the question in the box with what stops, Close and Cancel, cancel by a click, a switch or Esc, back from the Open list in its group, not driven removed at once, with a shot
-#   app/web/dev/cdp/run.sh folders  New session and Open session in any folder (R3.3, R3.11-R3.14, R9.7): the footer's buttons, the folder list, Tab, the create row, gone folders and Continue in a folder as a fork, the matcher in the folder, Open and Actions lists, no open session and a letter into the fixed list's filter, with shots
+#   app/web/dev/cdp/run.sh chats   chats and folders (Plumie P1.1, P2, P7.8, P8): the rows' words, New chat and ⌘N's one empty chat, Works in and Change, the folder list over the box, Add a folder… through the dev fallback (<state>/pick-folder), the dated folder made by the first message, Open folder, Rename, Move to group… and New group…, a group's Edit (rename, Move up, Remove group), Past chats with its search, Close chat showing the next chat, a missing folder continued in another, an empty chat once none is left, with shots
 #   app/web/dev/cdp/run.sh viewswitch  back from a subagent the view renders once (R3.9): one view message, one reset, no other range first, on the earlier transcript
 #   app/web/dev/cdp/run.sh scroll  what you last saw stays put, with a "New since" line above what came (R3.9, R5.12d): away on another session, in a subagent and a shell view, the window hidden, a reload; the line between the last seen and the first unseen item, nothing moves, it stays until you leave; it follows the bottom while you look, with shots
 #   app/web/dev/cdp/run.sh tables  markdown tables in a reply 1000px and 640px wide (R5.10): short cells on one line, numbers right, stated alignment, 11px, rules between rows, inside the reply or scrolling in their box, prose still wraps a long token, with shots
@@ -50,7 +50,7 @@ set -uo pipefail
 # never a Plumie session's mark on a check's processes: run from inside one, they'd show as its detached runs
 unset PLUMIE_SESSION
 here="$(cd "$(dirname "$0")" && pwd)"
-SUITES=(dnd gap grouporder keys menu states earlier csp files steps preview tween images rail motion extcard restore background dark close titles queued bang viewswitch folders tables copy scroll stream agenttools sendnow mcp creds find harness schedule detached resources memory)
+SUITES=(dnd gap grouporder keys menu states earlier csp files steps preview tween images rail motion extcard restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools sendnow mcp creds find harness schedule detached resources memory)
 name="${1:-}"
 
 # Each run's time limit in seconds: past it the run stops its check and its teardown runs, and it fails with
@@ -124,6 +124,8 @@ fix="$(cd "$here/../../../backend/test/fixtures/claude" && pwd)"
 [ "$name" = rail ] && fix="$fix-rail"
 state="$(mktemp -d "${TMPDIR:-/tmp}/plumie-cdp-state.XXXXXX")"
 profile="$(mktemp -d "${TMPDIR:-/tmp}/plumie-cdp-chrome.XXXXXX")"
+# new chats make their folders here, never in ~/Plumie (cdp.mjs hands it to the page as the app's shell does)
+export PLUMIE_CHATS_DIR="$state/Plumie"
 # under run.sh all: the folders a process of this run names, for a sweep if this run has to be SIGKILLed
 [ -n "${PLUMIE_CDP_DIRS:-}" ] && printf '%s\n' "--state-dir $state" "--user-data-dir=$profile" > "$PLUMIE_CDP_DIRS"
 
@@ -151,7 +153,7 @@ limit="${PLUMIE_CDP_LIMIT:-$(limitOf "$name")}"
 ( exec 3>&2 2>/dev/null; sleep "$limit" && { echo "FAIL timeout: $name ran past ${limit}s" >&3; kill -TERM $$; } ) & dog=$!
 
 if [ "$name" = viewswitch ]; then fix="$state/claude"; node "$here/earlier.mjs" make "$fix" || exit 1; fi
-if [ "$name" = earlier ] || [ "$name" = images ] || [ "$name" = background ] || [ "$name" = close ] || [ "$name" = titles ] || [ "$name" = queued ] || [ "$name" = bang ] || [ "$name" = folders ] || [ "$name" = scroll ] || [ "$name" = stream ] || [ "$name" = agenttools ] || [ "$name" = sendnow ] || [ "$name" = mcp ] || [ "$name" = creds ] || [ "$name" = find ] || [ "$name" = harness ] || [ "$name" = schedule ] || [ "$name" = detached ] || [ "$name" = memory ]; then fix="$state/claude"; node "$here/$name.mjs" make "$fix" || exit 1; fi
+if [ "$name" = earlier ] || [ "$name" = images ] || [ "$name" = background ] || [ "$name" = close ] || [ "$name" = titles ] || [ "$name" = queued ] || [ "$name" = bang ] || [ "$name" = chats ] || [ "$name" = scroll ] || [ "$name" = stream ] || [ "$name" = agenttools ] || [ "$name" = sendnow ] || [ "$name" = mcp ] || [ "$name" = creds ] || [ "$name" = find ] || [ "$name" = harness ] || [ "$name" = schedule ] || [ "$name" = detached ] || [ "$name" = memory ]; then fix="$state/claude"; node "$here/$name.mjs" make "$fix" || exit 1; fi
 dry=(); if [ "$name" = preview ]; then fix="$state/claude"; dry=(--dry-run); node "$here/preview.mjs" make "$fix" || exit 1; fi
 # the menu check runs with the invented harness plugin (FR-HAR-03): its skill's row, and a typed bare name sent as it
 [ "$name" = menu ] && dry=(--harness "$(cd "$here/../../../backend/test/fixtures/harness" && pwd)")
@@ -165,8 +167,8 @@ if [ "$fix" != "$state/claude" ]; then cp -R "$fix" "$state/claude" || exit 1; f
 if [ "$name" = rail ]; then node "$here/rail.mjs" make "$fix" "$state/tasks" || exit 1; fi
 
 # the made-up sessions' sandbox folders under /tmp exist, as a real session's folder does (a missing one reads
-# "Folder gone", R3.11); the folders check keeps its gone one gone
-[ "$name" = folders ] || node "$here/sandboxes.mjs" "$fix" || exit 1
+# "Folder moved or deleted", R3.11); the chats check keeps its moved one missing
+[ "$name" = chats ] || node "$here/sandboxes.mjs" "$fix" || exit 1
 PLUMIE_CHROME_PORT="$("$here/chrome.sh" "$profile")" || exit 1
 export PLUMIE_CHROME_PORT
 port=0 # the backend picks a free port; a restart reuses it
@@ -179,7 +181,7 @@ runCheck "$here/$name.mjs" "$(cat "$state/url")" "$state" "$fix"; code=$?
 case $name in
   menu) echo "picker shot: $state/menu-picker.png" ;; earlier) echo "link shot: $state/earlier-link.png" ;;
   states) echo "shots: $state/states-*.png" ;; files) echo "shot: $state/files-changed.png" ;; steps) echo "shots: $state/steps*.png" ;;
-  gap|grouporder|extcard|preview|images|rail|background|dark|close|titles|queued|bang|folders|tables|copy|scroll|agenttools|sendnow|mcp|creds|find|harness|schedule|detached|resources) echo "shots: $state/$name-*.png" ;;
+  gap|grouporder|extcard|preview|images|rail|background|dark|close|titles|queued|bang|chats|tables|copy|scroll|agenttools|sendnow|mcp|creds|find|harness|schedule|detached|resources) echo "shots: $state/$name-*.png" ;;
 esac
 if [ "$name" = dnd ]; then stop; start; runCheck "$here/dnd.mjs" "$(cat "$state/url")" "$state" after-restart || code=1; fi
 # the detached check's second phase, always: the job left running is found again after the restart, and it kills what it started

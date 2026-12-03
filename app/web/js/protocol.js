@@ -5,7 +5,7 @@
    `ack {id, ok, error}` back, to the page that sent it.
 
    Field types: "str", "num", "bool", "obj", "arr", "any"; a trailing "?" also takes a missing field or null. */
-export const VERSION = 9; // 4 had the openItems frame (tried and reverted, 2026-11-27); 6: terminals (`term`, `termInput`, `termSize`); 7: `menu.aliases`; 8: the rules card (`harness`); 9: memory (`session.mem`, `memory`)
+export const VERSION = 10; // 4 had the openItems frame (tried and reverted, 2026-11-27); 6: terminals (`term`, `termInput`, `termSize`); 7: `menu.aliases`; 8: the rules card (`harness`); 9: memory (`session.mem`, `memory`); 10: new folders and groups (`newFolder`, `first`, `chooseFolder`, `rename`, `moveToGroup`, `removeGroup`, `openFolder`, `pickFolder`/`picked`, `ui.folders`)
 
 /* page to backend */
 export const PAGE = {
@@ -27,8 +27,13 @@ export const PAGE = {
   listFolders: {},
   completeFolder: { path: "str" },
   checkFolders: { paths: "arr", chosen: "bool?" },
+  /* a folder picker for a page with no native one (dev and checks; the app's shell has its own): answered by
+     `picked` from the backend's fallback (main.ts, <state>/pick-folder) */
+  pickFolder: {},
   preview: { path: "str", theme: "str?" },
   open: { path: "str?", url: "str?" },
+  /* the session's folder itself, opened in Finder (`open` on a folder shows it in the one above) */
+  openFolder: { sid: "str" },
   /* inline-code paths in a reply (R5.9, path-links.js): resolved against the session's folder and home, answered by `pathState` */
   resolvePaths: { sid: "str", paths: "arr" },
   /* /mcp (R5.15): the session's MCP servers, read now; answered by `mcp` */
@@ -44,9 +49,17 @@ export const PAGE = {
   /* f, f (R9.8): send the queued messages now; `draft` the box's message as a send's {text, images, uuid}, if any */
   sendNow: { id: "str?", sid: "str", draft: "obj?" },
   close: { id: "str?", sid: "str" },
-  /* a folder as the page shows it (`~/…` or absolute); `create`: mkdir -p it first, the create row's */
-  newSession: { id: "str?", cwd: "str", create: "bool?" },
-  continueSession: { id: "str?", sid: "str", cwd: "str", create: "bool?" },
+  /* a folder as the page shows it (`~/…` or absolute); `create`: mkdir -p it first, the create row's. `newFolder`:
+     the session works in a new folder of its own made inside `cwd`, named by the date and time (folders.ts
+     makeDated): for newSession with its first message (no folder until then), for continueSession now. `first`:
+     the new session goes first under Not in a group, not last */
+  newSession: { id: "str?", cwd: "str", create: "bool?", newFolder: "bool?", first: "bool?" },
+  continueSession: { id: "str?", sid: "str", cwd: "str", create: "bool?", newFolder: "bool?" },
+  /* a new session's folder before its first message: one that is there, or with `newFolder` the folder its own new
+     folder will be made in */
+  chooseFolder: { id: "str?", sid: "str", cwd: "str", newFolder: "bool?" },
+  /* the session's own title (renameSession), which the written titles no longer replace */
+  rename: { id: "str?", sid: "str", title: "str" },
   openSession: { id: "str?", sid: "str" },
   cancelTakeover: { id: "str?", sid: "str" },
   setModel: { id: "str?", sid: "str", model: "str", effort: "str?" },
@@ -60,6 +73,10 @@ export const PAGE = {
   ownGroup: { id: "str?", sid: "str", group: "str", name: "str?", before: "str?" },
   moveGroup: { id: "str?", group: "str", before: "str?" },
   renameGroup: { id: "str?", group: "str", name: "str" },
+  /* a session into a group ("others": Not in a group) at the place its start gives it, newest first; a group
+     removed, its sessions to Not in a group */
+  moveToGroup: { id: "str?", sid: "str", group: "str" },
+  removeGroup: { id: "str?", group: "str" },
   /* /mcp (R5.15): one server's action: login, logout, reconnect, enable, disable, or cancel (kills a running sign-in) (mcp.ts); its outcome comes as `mcp` */
   mcpAction: { id: "str?", sid: "str", name: "str", action: "str" },
   /* the credential refresh of the session's folder (creds.ts, 2026-11-26): save its command and run it now (empty
@@ -88,7 +105,7 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024;
 
 /* the page's frames that are actions: the router acks each one that has an id */
-export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "reviewed", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "credsSave", "credsCancel", "bangStop", "stopTask", "detachedStop", "harness"]);
+export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "reviewed", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "credsSave", "credsCancel", "bangStop", "stopTask", "detachedStop", "harness", "chooseFolder", "rename", "moveToGroup", "removeGroup"]);
 
 /* backend to page */
 export const SERVER = {
@@ -138,6 +155,8 @@ export const SERVER = {
   recent: { filter: "str", sessions: "arr", total: "num?", folders: "num?", matched: "num?", error: "bool?" },
   /* the known folders ({path, sessions, lastUsed}), newest first */
   folders: { rows: "arr", error: "bool?" },
+  /* the dev fallback of the folder picker (router.ts pickFolder): the folder chosen, or none with why */
+  picked: { path: "str?", error: "str?" },
   /* the child folders of `path`, the folder typed so far */
   completion: { path: "str", names: "arr", error: "str?" },
   /* per path asked: {path, gone} */

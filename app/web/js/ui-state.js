@@ -15,8 +15,8 @@ import { send, TOKEN } from "./connection.js";
 import { pv, previewShown, restorePreview } from "./preview.js";
 import { viewer, showViewer, imageUrl } from "./images.js";
 import { themePref, themeSet } from "./theme-switch.js";
-import { openList, openListShown, restoreOpenList } from "./open-list.js";
-import { fl, folderListShown, restoreFolderList } from "./folder-list.js";
+import { openList, pastChatsShown, restorePastChats } from "./past-chats.js";
+import { fl, folderListShown, restoreFolderList, setAdded } from "./folder-list.js";
 import { esc, hhmm } from "./format.js";
 import { outEnds, lineAt } from "./bg-view.js";
 
@@ -25,7 +25,7 @@ const drafts = new Map(); // sid -> { text, cursor, atts } for the sessions not 
 const stored = new Set(); // pasted image ids the backend has as files
 let sentTop = {}, sentSess = {}; // what the backend has, as JSON per field
 let uiLoaded = false, timer = null, firstChange = 0, restoring = null, typing = null, afterFirst = null, lastShown = null;
-const TOP = ["current", "view", "openList", "folderList", "preview", "viewer", "theme"];
+const TOP = ["current", "view", "openList", "folderList", "preview", "viewer", "theme", "folders"];
 const sess = sid => (uiS[sid] ||= { scroll: {}, earlier: {}, diffs: new Set(), folds: new Set() });
 const viewKey = () => view || "";
 /* the steps opened by a click, "<sid>|<view>|<item id>" (transcript.js): a redraw and a reload keep them */
@@ -50,6 +50,7 @@ export function applyHello(u) {
   const first = !uiLoaded; uiLoaded = true;
   if (!first) { sentTop = {}; sentSess = {}; changed(); return; } // a reconnect: this page's state is the newer, send all of it
   themeSet(u && typeof u === "object" ? u.theme : null); // the stored theme, or the system's (theme-switch.js)
+  setAdded(u && typeof u === "object" ? u.folders : null, changed); // the folders you added to the folder list (folder-list.js)
   if (!u || typeof u !== "object") return;
   const has = sid => typeof sid === "string" && store.sessions.has(sid);
   if (!location.hash && has(u.current)) select(u.current, u.view);
@@ -84,7 +85,7 @@ export function applyHello(u) {
 export function afterRender() {
   const u = afterFirst; afterFirst = null; if (!u) return;
   if (u.folderList && typeof u.folderList.filter === "string") restoreFolderList(u.folderList);
-  if (u.openList && typeof u.openList.filter === "string") restoreOpenList(u.openList.filter);
+  if (u.openList && typeof u.openList.filter === "string") restorePastChats(u.openList.filter); // Past chats, stored under its old name
   if (u.preview && u.preview.path) restorePreview(u.preview);
   if (u.viewer && Array.isArray(u.viewer.srcs) && u.viewer.srcs.length)
     showViewer(u.viewer.srcs.map(s => s.replace("/api/image?", `/api/image?token=${encodeURIComponent(TOKEN)}&`)), +u.viewer.i || 0, Array.isArray(u.viewer.froms) ? u.viewer.froms.map(String) : []);
@@ -419,9 +420,9 @@ export function changed() {
 function top() {
   const code = document.getElementById("pv-code"), find = document.getElementById("pv-find");
   return {
-    current, view: view || null, theme: themePref(),
-    openList: openListShown() ? { filter: openList.filter } : null,
-    folderList: folderListShown() && !fl.fixed ? { filter: fl.filter, sid: fl.sid } : null,
+    current, view: view || null, theme: themePref(), folders: [...fl.added],
+    openList: pastChatsShown() ? { filter: openList.filter } : null,
+    folderList: folderListShown() ? { filter: "", sid: fl.sid } : null, // the folder list over the box (no filter since Plumie P2.3)
     preview: previewShown() && pv.path ? { path: pv.path, scroll: Math.round(code.scrollTop), find: find && !find.hidden ? document.getElementById("pv-q").value : "" } : null,
     viewer: viewer ? (keep => keep.length ? { srcs: keep.map(k => viewer.srcs[k].replace(/([?&])token=[^&]*&?/, "$1")), froms: keep.map(k => viewer.froms[k] || ""), i: Math.max(0, keep.indexOf(viewer.i)) } : null)(viewer.srcs.map((s, k) => k).filter(k => viewer.srcs[k].startsWith("/api/image?"))) : null,
   };

@@ -94,7 +94,7 @@ check('still in bash mode while text is left to delete', b.bash && b.value === '
 await shot('bang-mode.png');
 await key('Backspace', { code: 'Backspace', vk: 8 });
 b = await box();
-check('Backspace on the empty box leaves the mode', !b.bash && b.mark === '❯' && b.ph === 'Message Read the demo notes.' && (await sendBtn()) === 'Send|true|false', JSON.stringify([b, await sendBtn()]));
+check('Backspace on the empty box leaves the mode', !b.bash && b.mark === '❯' && b.ph === 'Ask Claude…' && (await sendBtn()) === 'Send|true|false', JSON.stringify([b, await sendBtn()]));
 await key('i', { code: 'KeyI', vk: 73 });
 await key('!', { code: 'Digit1', shift: true, vk: 49 });
 b = await box();
@@ -267,7 +267,7 @@ await shot('bang-order.png');
 await sendText('Keep going.');
 await c.until(`__plumie.cur().state.status === 'busy' && __plumie.cur().items.some(i => i.k === 'you' && i.text === 'Keep going.')`, 3000);
 const midRun = runCmd('echo mid');
-check('a ! that ends during a turn is queued: "Thinking, 1 queued" in the sidebar, no queued band', await c.until(`__plumie.cur().state.detail?.queued === 1 && /^Thinking, 1 queued/.test(document.querySelector('.row[aria-current="true"] .r-state')?.textContent || '')`, 2500)
+check('a ! that ends during a turn is queued: the backend counts it, the row says Working, no queued band', await c.until(`__plumie.cur().state.detail?.queued === 1 && __plumie.cur().state.word === 'Thinking' && /^Working/.test(document.querySelector('.row[aria-current="true"] .r-state')?.textContent || '')`, 2500)
   && (await ev(`!(__plumie.cur().outbox || []).length && !document.querySelector('#log .queued')`)), await ev(`JSON.stringify({ st: __plumie.cur().state, row: document.querySelector('.row[aria-current="true"] .r-state')?.textContent })`));
 check('then the turn takes it in: one row', await midRun, await ev(`JSON.stringify(__plumie.cur().items.slice(-4).map(i => [i.k, i.cmd || i.text]))`));
 check('not a queued message: no prompt of its tags, none waiting', await ev(`!__plumie.cur().items.some(i => i.k === 'you' && /^<bash-/.test(i.text || '')) && !(__plumie.cur().outbox || []).length`));

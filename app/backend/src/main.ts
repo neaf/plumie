@@ -26,7 +26,7 @@ import { reaper } from './reap.ts';
 import { endOrphans } from './orphans.ts';
 import { Mcp, cliRunner } from './mcp.ts';
 import { loadBat } from './preview.ts';
-import { Router } from './router.ts';
+import { Router, PICK_NONE } from './router.ts';
 import { loadLoginEnv } from './login-env.ts';
 import { Writer } from './writer.ts';
 import { Menus } from './menu.ts';
@@ -268,7 +268,14 @@ const mcp = new Mcp({ runner: scripted?.mcpRunner ?? cliRunner, probe: (cwd) => 
 // Page frames (router.ts): checked, one module acts, actions acked.
 const fileRefs = new FileRefs({ home });
 const thumbs = new Thumbs();
-const router = new Router({ sessions, transcripts, publisher, menus, mcp, creds, terms, detached, store, marks, bat, home, log, dryRun, fileRefs, assessor: assessor ?? undefined, resources });
+// A folder picker for a page with no native one (dev and checks, docs/WKWebView and AppKit.md "The folder picker"):
+// the first line of <state>/pick-folder is the folder chosen; with no file there is none.
+const pickFolder = (): { path?: string; error?: string } => {
+  let line = '';
+  try { line = readFileSync(join(stateDir, 'pick-folder'), 'utf8').split('\n')[0].trim(); } catch { /* none */ }
+  return line ? { path: expand(line) } : { error: PICK_NONE };
+};
+const router = new Router({ sessions, transcripts, publisher, menus, mcp, creds, terms, detached, store, marks, bat, home, log, dryRun, fileRefs, assessor: assessor ?? undefined, resources, pickFolder });
 
 try {
   server = await startServer({

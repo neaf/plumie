@@ -36,7 +36,7 @@ await system('dark');
 check('the system turns dark: the page follows at once, without a reload', await until(`document.documentElement.dataset.theme === 'dark'`, 1000), await theme());
 check('in dark mode the switch is a sun labelled Light mode', (await label()) === 'Light mode|Light mode|none|block', await label());
 check('the switch has no border and no background', await ev(`(s => s.borderTopWidth === '0px' && s.backgroundColor === 'rgba(0, 0, 0, 0)')(getComputedStyle(document.getElementById('theme')))`));
-check('the switch sits at the left of Open session and New session', await ev(`(() => { const t = document.getElementById('theme').getBoundingClientRect(), o = document.getElementById('open').getBoundingClientRect(); return t.right <= o.left && Math.abs((t.top + t.bottom) - (o.top + o.bottom)) < 2; })()`));
+check('the switch sits in the sidebar\'s foot, under Past chats', await ev(`(() => { const t = document.getElementById('theme').getBoundingClientRect(), o = document.getElementById('past-chats').getBoundingClientRect(); return t.top >= o.bottom && !!document.getElementById('theme').closest('.side-foot'); })()`));
 
 /* ---------- a choice sticks: stored, and kept over a reload against the system ---------- */
 await clickSwitch(false);
@@ -73,7 +73,7 @@ const LIGHT = `(() => {
   return out.slice(0, 8);
 })()`;
 const KEY = ['body', '.side', '.conv', '.panel', '.log', '.dock', '.dock .status', '.composer', '.rail', '.main-row', '.card', '.md pre', '.ln.files .diff', '.dl.a', '.dl.d', '.dl .no', '.prompt', '.toast',
-  '.open-list', '.ol-panel', '.ol-it[aria-selected="true"]', '.slash', '.slash .it[aria-selected="true"]', '.preview', '.pv-panel', '.pl .no', '.viewer', '.nd-head', '.qo', '.o', '.row[aria-current="true"]'];
+  '.open-list', '.past-panel', '#past-view .search', '.pc[aria-selected="true"]', '.fl-card', '.fo', '.wk', '.slash', '.slash .it[aria-selected="true"]', '.preview', '.pv-panel', '.pl .no', '.viewer', '.nd-head', '.qo', '.o', '.row[aria-current="true"]'];
 const keyBgs = () => ev(`(${JSON.stringify(KEY)}).flatMap(s => [...document.querySelectorAll(s)].slice(0, 3).map(e => [s, getComputedStyle(e).backgroundColor])).filter(([, b]) => b !== 'rgba(0, 0, 0, 0)')`);
 const lightKeys = (list) => list.filter(([, b]) => { const [r, g, bl] = b.match(/[\d.]+/g).map(Number); return (r + g + bl) / 3 > 110; });
 const failed = [];
@@ -103,12 +103,12 @@ sampled += await sample('Actions list'); await shot('slash');
 await clickOn(c, '#slash [data-menu-close]'); await sleep(100);
 check('its Close closes it', await ev(`!!document.getElementById('slash').hidden`));
 await ev(`document.activeElement.blur()`);
-await ev(`document.getElementById('open').click()`); await sleep(400);
-check('the Open list opens', await ev(`document.getElementById('open-list')?.hidden === false`));
-sampled += await sample('Open list'); await shot('open-list');
+await ev(`document.getElementById('past-chats').click()`); await sleep(400);
+check('Past chats opens', await ev(`document.getElementById('past-view')?.hidden === false`));
+sampled += await sample('Past chats'); await shot('past-chats');
 
-await c.key('Escape', { code: 'Escape', vk: 27 }); // the filter has focus: Esc closes the list
-check('Esc closes the Open list', (await ev(`__plumie.openList().shown`)) === false);
+await c.key('Escape', { code: 'Escape', vk: 27 }); // the search has focus: Esc closes it
+check('Esc closes Past chats', (await ev(`__plumie.pastChats().shown`)) === false);
 await ev(`__plumie.inject({ t: 'toast', text: 'A toast in dark mode' })`); await sleep(100);
 sampled += await sample('toast');
 const img = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#4493F8"/></svg>');
@@ -170,7 +170,7 @@ check('the switch is instant: light at once (the slate frame #2E3E52)', await ev
 check('light: the same depth, hard-edged inside, soft only under the main panels', depthOk(await ev(DEPTH)), await ev(DEPTH));
 // the same states in light, for the side-by-side review
 for (const sid of sids) { await ev(`document.querySelector('#groups .row[data-id="${sid}"]').click()`); await sleep(500); await shot(sid.slice(0, 8)); }
-await ev(`document.getElementById('open').click()`); await sleep(300); await shot('open-list');
+await ev(`document.getElementById('past-chats').click()`); await sleep(300); await shot('past-chats');
 await c.key('Escape', { code: 'Escape', vk: 27 });
 await clickSwitch(true); // follows the system again
 console.log('shots: ' + shots.length + ' in ' + stateDir);

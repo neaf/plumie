@@ -1186,3 +1186,100 @@ body { background: none; image-rendering: auto; }
 .btn.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 -1px 0 rgba(0, 0, 0, .18); }
 .kind { box-shadow: inset 0 -1px 0 var(--lo); }
 .md pre > .copy { box-shadow: var(--bevel); }
+
+/* =====================================================================================================
+   Chats and folders (Plumie P1.1, P2, P7.8, P8; prototype/plumie/chats-storyboard.html): New chat and Past chats
+   in the sidebar, the empty chat's mark box, a group's Edit, the header's Works in and group lines, Rename, Move
+   to group…, the folder list over the box, and Past chats in the card's place. Depth by hard edges only.
+   ===================================================================================================== */
+.btn.sm { padding: 2.5px 10px; font-size: 11.5px; }
+.btn.sm.quiet { padding: 2.5px 8px; }
+/* New chat at the top, Past chats under the list: the sidebar's pills on the frame */
+.side-head .new-chat { margin-left: auto; }
+.side-head .conn + .new-chat { margin-left: 9px; }
+.side-past { padding: 5px 12.5px 9px; }
+.side-head .btn, .side-past .btn { background: #E8EEF5; border-color: #E8EEF5; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(16, 28, 44, .14), 0 1px 0 rgba(6, 12, 20, .45); }
+.side-head .btn:hover, .side-past .btn:hover { background: #FFFFFF; border-color: #FFFFFF; }
+.side-past .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); box-shadow: none; padding-left: 8px; padding-right: 8px; }
+.side-past .btn.quiet:hover, .side-past .btn[aria-pressed="true"] { background: var(--frame-2); color: var(--frame-ink); }
+/* a row's note: its folder was moved or deleted (P7.8) */
+.r-note { font-size: 11px; line-height: 1.35; color: var(--amber); }
+.side .r-note { color: var(--frame-amber); }
+/* a group's heading: its Edit, quiet on the frame */
+.side .g-edit-btn { color: var(--frame-ink-2); flex: none; }
+.side .g-edit-btn:hover { background: var(--frame-2); color: var(--frame-ink); }
+/* without groups the list is flat: no heading (P8.9) */
+.tree.others.flat { margin-top: 4px; }
+.tree.others.flat .row { padding-left: 12.5px; }
+.tree.others.flat .row .tg { display: none; }
+/* a group's Edit (P8.4): its name as a field, its buttons, where its chats go */
+.g-edit { margin: 0 9px 4px 10px; padding: 6px 7px 7px; border: 1px solid var(--frame-line); border-radius: 6px; background: var(--frame-3); display: grid; gap: 6px; }
+.g-edit .g-input { width: 100%; box-sizing: border-box; color: var(--ink); }
+.g-edit .acts { display: flex; gap: 5px; flex-wrap: wrap; }
+.g-edit .btn { background: #E8EEF5; border-color: #E8EEF5; color: #1F2328; }
+.g-edit .btn.primary { background: #1F883D; border-color: #1A7F37; color: #fff; }
+.g-edit .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); box-shadow: none; }
+.g-edit .btn.quiet:hover:not(:disabled) { background: var(--frame-2); color: var(--frame-ink); }
+.g-edit .note { font-size: 11px; color: var(--frame-ink-3); }
+
+/* the header: Works in and the group, each with its link; the title as a field while you rename */
+.c-meta b { color: var(--ink); font-weight: 500; }
+.c-meta .link { margin-left: 2px; }
+.c-meta .warn { color: var(--amber); font-weight: 500; }
+.c-head > .c-edit { display: flex; gap: 6px; align-items: center; min-width: 0; overflow: visible; }
+.c-edit .fld { flex: 1 1 160px; min-width: 0; font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); border: 1px solid var(--link); border-radius: 4px; padding: 1px 6px; background: var(--panel); box-shadow: 0 0 0 2px var(--sel); outline: none; }
+.c-slot:empty { display: none; }
+.c-slot { display: contents; }
+/* Move to group…: a short list under the header's lines */
+.headpop { grid-column: 1 / -1; margin-top: 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--raise); box-shadow: var(--bevel); }
+
+/* the folder list and "Works in" over the box (P2.3): rows raised by hard edges, the picked one blue */
+.dock-own:empty { display: none; }
+.fl-card { border-top: 1px solid var(--line); background: var(--raise); box-shadow: inset 0 -1px 0 var(--lo); }
+.fl-h { display: flex; align-items: baseline; gap: 1ch; padding: 6.5px 12.5px; font-size: 12px; border-bottom: 1px solid var(--line-2); box-shadow: inset 0 1px 0 var(--hi); }
+.headpop .fl-h { border-radius: 7px 7px 0 0; }
+.fl-h b { font-weight: 700; }
+.fl-b { padding: 8px 12.5px 10px; display: grid; gap: 7px; }
+.fl-b .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.fo-list { display: grid; gap: 4px; }
+.fo { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 0 6px 0 0; border: 1px solid var(--line); border-radius: 5.5px; background: var(--panel); box-shadow: var(--bevel); font-size: 12px; }
+.fo.on { border-color: var(--link); background: var(--sel); box-shadow: none; }
+.fo-pick { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 12px minmax(0, 1fr); column-gap: 8px; align-items: center; padding: 4px 6px 4px 9px; min-width: 0; cursor: pointer; }
+.fo-pick:focus-visible { outline: 2px solid var(--link); outline-offset: -1px; border-radius: 5px; }
+.fo-pick:disabled { cursor: default; }
+.fo .n { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.fo .n small { font-weight: 400; color: var(--ink-3); font-size: 11px; margin-left: 6px; }
+.fo.gone .n { color: var(--faint); }
+.fo.gone .n small { color: var(--amber); }
+.fo.hint { background: none; box-shadow: none; border-style: dashed; }
+.fo.hint .n { color: var(--ink-3); font-weight: 400; padding: 4px 9px; }
+.fo.hint .fo-pick .n { padding: 0; color: var(--link); }
+.fo .radio { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--faint); position: relative; box-sizing: border-box; }
+.fo.on .radio { border-color: var(--link); }
+.fo.on .radio::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: var(--link); }
+.fo.gone .radio { border-style: dashed; }
+.fo .btn.sm { padding: 1px 8px; font-size: 11px; }
+.gp-new { display: flex; gap: 6px; align-items: center; }
+.gp-new .fld, .fl-b .fld { flex: 1 1 140px; min-width: 0; font: inherit; font-size: 12px; font-weight: 500; color: var(--ink); border: 1px solid var(--link); border-radius: 4px; padding: 2px 6px; background: var(--panel); box-shadow: 0 0 0 2px var(--sel); outline: none; }
+.fl-err { margin: 0; font-size: 11.5px; color: var(--red); }
+.wk { display: flex; align-items: center; gap: 7px; padding: 6px 14.5px; border-top: 1px solid var(--line-2); background: var(--raise); font-size: 11.5px; color: var(--ink-3); box-shadow: inset 0 1px 0 var(--hi); }
+.wk b { color: var(--ink); font-weight: 500; }
+
+/* Past chats in the card's place (P8.3): the search, then one line per chat, Done's check, title, folder, day */
+.past-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.past-panel > .c-head { flex: none; border-bottom: 1px solid var(--line-2); }
+#past-view .search { margin: 10px 14.5px 6px; border: 1px solid var(--line); border-radius: 6px; padding: 4px 9px; font: inherit; font-size: 12.5px; color: var(--ink); background: var(--panel); box-shadow: inset 0 1px 0 var(--lo); outline: none; }
+#past-view .search:focus { border-color: var(--link); box-shadow: 0 0 0 2px var(--sel); }
+.pcs { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8.5px 8px; font-size: 12px; }
+.pc { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; column-gap: 10px; align-items: center; padding: 5px 6px; border-bottom: 1px solid var(--line-2); cursor: pointer; }
+.pc:last-child { border-bottom: 0; }
+.pc:hover { background: var(--sub); }
+.pc[aria-selected="true"] { background: var(--sel); border-radius: 5px; }
+.pc > .ind { font-size: 11px; justify-self: center; }
+.pc .t { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc .f, .pc .d { color: var(--ink-3); font-size: 11px; white-space: nowrap; }
+.pc .f.gone { color: var(--amber); }
+.pc .d { font-variant-numeric: tabular-nums; min-width: 6ch; text-align: right; }
+.pcs .none { color: var(--ink-3); padding: 8px 6px; margin: 0; }
+.pc-note { margin: 0; padding: 5px 14.5px 7px; font-size: 11px; color: var(--ink-3); border-top: 1px solid var(--line-2); }
+.pc-note[hidden] { display: none; }

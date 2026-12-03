@@ -12,30 +12,34 @@ const c = await connect();
 const { ev, check } = c;
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 760, deviceScaleFactor: 2, mobile: false });
 await c.load(url, `document.querySelectorAll('#groups .row').length >= ${want0}`); // every row in
-const row = (p) => ev(`(() => { const r = document.querySelector('.row[data-id^="${p}"]'); return r && { state: r.dataset.state, word: r.querySelector('.r-state').textContent.trim(), mark: r.querySelector('.r-side').innerHTML }; })()`);
+// a row: its tone, its words and its mark (Plumie's, P8.2), and the backend's state word it names (status.ts)
+const row = (p) => ev(`(() => { const r = document.querySelector('.row[data-id^="${p}"]'), s = __plumie.data().find(x => x.id.startsWith('${p}')); return r && { state: r.dataset.state, word: r.querySelector('.r-state')?.textContent.trim() ?? '', mark: r.querySelector('.r-side').innerHTML, backend: s?.state.word ?? '' }; })()`);
 const want = [
-  // the mark shows only what the agent does, never the queue: the plain arc; the count is in the words (R8.2, 2026-12-02)
-  ['a1a1', 'green', /^Thinking, 1 queued$/, 'class="k rot"', 'Your message is queued'],
-  ['b2b2', 'green', /^Compacting context$/, 'class="cr"', 'Summing up the conversation'],
-  ['c3c3', 'amber', /^Retrying, attempt 3 of 10, in \d+s$/, 'class="rl"', 'Rate limited (HTTP 429) · retrying in'],
-  ['d4d4', 'red', /^Needs you, sign-in expired, \d+ min$/, 'class="bars"', null],
-  ['e5e5', 'grey', /^No updates for 1[56] min$/, 'arc frozen', 'the session may be gone'],
+  // [prefix, row tone, the backend's word, the row's words, the row's mark, the live line]. The row says Working for any
+  // running turn, with the turning mark; what it does stays on the live line (Plumie P8.2). The mark shows only what
+  // the agent does, never the queue (R8.2, 2026-12-02)
+  ['a1a1', 'green', /^Thinking$/, /^Working$/, 'class="k rot"', 'Your message is queued'],
+  ['b2b2', 'green', /^Compacting$/, /^Working$/, 'class="k rot"', 'Summing up the conversation'],
+  ['c3c3', 'green', /^Retrying, attempt 3 of 10$/, /^Working$/, 'class="k rot"', 'Rate limited (HTTP 429) · retrying in'],
+  ['d4d4', 'red', /^Needs you, sign-in expired$/, /^Needs you, \d+ min$/, 'class="bars"', null],
+  ['e5e5', 'green', /^No updates$/, /^Working$/, 'class="k rot"', 'the session may be gone'],
   // its main turn is over and its background subagents run, and the scripted writer says the user waits on them:
-  // "Waiting", the still agent mark, no live line; the panel's Main conversation card counts what runs and says the same
-  // word, and only the sub-lines move (R8.2, 2026-11-30)
-  ['f6f6', 'grey', /^Waiting$/, 'r="4.8"', false],
+  // "Waiting for Claude", the still ring, no live line; the panel's Main conversation card counts what runs and says
+  // "Waiting", and only the sub-lines move (R8.2, 2026-11-30)
+  ['f6f6', 'grey', /^Waiting$/, /^Waiting for Claude$/, 'r="4.8"', false],
   // the author's mix: a turned-down tool earlier, a subagent, a shell and a monitor running, and its main turn open in
-  // another process with a foreground Bash waiting for days: running a command, the moving shell mark (2026-11-27)
-  ['f7f7', 'green', /^Running a command, \d+h \d+m$/, 'class="k bounce"', /^Running Bash\(Run the tests\) \d+h \d+m$/],
+  // another process with a foreground Bash waiting for days: running a command, Working on the row (2026-11-27)
+  ['f7f7', 'green', /^Running a command$/, /^Working$/, 'class="k rot"', /^Running Bash\(Run the tests\) \d+h \d+m$/],
 ];
 // before the writer's first answer (20 s after the sessions open) f6f6 reads your turn: no answer is your turn (2026-11-30)
 const f6early = await row('f6f6');
 check('f6f6: before the writer answers, your turn with the still square', f6early?.state === 'amber' && /^Your turn, /.test(f6early?.word ?? '') && (f6early?.mark ?? '').includes('<rect'), JSON.stringify(f6early));
 let n = 0;
-for (const [p, state, word, mark, line] of want) {
-  if (p === 'f6f6') await c.until(`document.querySelector('.row[data-id^="f6f6"] .r-state')?.textContent.trim() === 'Waiting'`, 40000);
+for (const [p, state, backend, word, mark, line] of want) {
+  if (p === 'f6f6') await c.until(`document.querySelector('.row[data-id^="f6f6"] .r-state')?.textContent.trim() === 'Waiting for Claude'`, 40000);
   const r = await row(p);
   check(`${p}: row state ${state}`, r?.state === state, JSON.stringify(r?.state));
+  check(`${p}: the backend's word`, backend.test(r?.backend ?? ''), JSON.stringify(r?.backend));
   check(`${p}: row word`, word.test(r?.word ?? ''), JSON.stringify(r?.word));
   check(`${p}: row mark`, (r?.mark ?? '').includes(mark), (r?.mark ?? '').slice(0, 120));
   await ev(`document.querySelector('.row[data-id^="${p}"]').click()`); await sleep(1000);
@@ -43,7 +47,7 @@ for (const [p, state, word, mark, line] of want) {
     // the sidebar's, the Main conversation card's and the live line's marks: none in the queue's blue
     const q = await ev(`(() => { const s = document.querySelector('.row[data-id^="a1a1"] .r-state'), marks = [...document.querySelectorAll('.row[data-id^="a1a1"] .r-side .ind, .rail .main-row > .ind, #log .liveln > .g .ind')];
       return { marks: marks.length, blue: marks.filter(e => e.innerHTML.includes('mk-0550AE')).length, sw: s.scrollWidth, cw: s.clientWidth }; })()`);
-    check(`${p}: no mark has a queued centre with a message queued, and "1 queued" is whole on the line`, q.marks >= 2 && q.blue === 0 && q.sw <= q.cw, JSON.stringify(q));
+    check(`${p}: no mark has a queued centre with a message queued, and the row's word is whole on the line`, q.marks >= 2 && q.blue === 0 && q.sw <= q.cw, JSON.stringify(q));
   }
   if (line === false) {
     const f6 = await ev(`(() => { const r = document.querySelector('.row[data-id^="${p}"]'), moving = e => e ? e.getAnimations({ subtree: true }).filter(a => a.playState === 'running').length : -1;

@@ -13,6 +13,7 @@ export const DRAFT_SESSION_MAX = 20 * 1024 * 1024;
 const BLOB_MAX = 64 * 1024; // a card's state, as JSON
 const TEXT_MAX = 1024 * 1024; // a draft's text
 const LIST_MAX = 2000;
+export const FOLDERS_MAX = 100;
 
 // where a view was: a block and the pixels into it, `bottom` when it was at its end (then the last block on
 // screen); `seen`, the furthest item you saw (its block's key, "run@<offset>" in a shell's output) and `seenAt`
@@ -39,6 +40,7 @@ export type UiState = {
   preview?: { path: string; scroll: number; find: string } | null;
   viewer?: { srcs: string[]; froms?: string[]; i: number } | null;
   theme?: 'light' | 'dark' | null; // the page's theme choice; null follows the system
+  folders?: string[]; // folders the page keeps a list of, as it shows them (a page's own folder list), at most FOLDERS_MAX
   sessions: Record<string, UiSession>;
 };
 
@@ -114,6 +116,7 @@ function cleanTop(v: Record<string, unknown>, out: UiState): void {
   if ('view' in v) out.view = str(v.view, 256) ? v.view : null;
   if (v.mode === 'normal' || v.mode === 'insert') out.mode = v.mode;
   if ('theme' in v) out.theme = v.theme === 'light' || v.theme === 'dark' ? v.theme : null;
+  if ('folders' in v) out.folders = [...new Set(strList(v.folders) ?? [])].slice(0, FOLDERS_MAX);
   if ('openBg' in v) out.openBg = str(v.openBg, 256) ? v.openBg : null;
   if ('openList' in v) out.openList = isObj(v.openList) && str(v.openList.filter, 1024) ? { filter: v.openList.filter } : null;
   if ('folderList' in v) {

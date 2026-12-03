@@ -4,7 +4,7 @@
 import Cocoa
 import WebKit
 
-final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate {
+final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
   let web: WKWebView
   private var origin: (host: String, port: Int)?
 
@@ -15,6 +15,9 @@ final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate {
     super.init()
     web.navigationDelegate = self
     web.uiDelegate = self
+    // "Add a folder…" (Plumie P2.3): the page's `window.webkit.messageHandlers.pickFolder.postMessage({})` resolves
+    // with the chosen folder's path, or null (folder-pick.js). Handlers outlive removeAllUserScripts.
+    web.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "pickFolder")
     syncChrome()
   }
 
@@ -34,7 +37,13 @@ final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate {
     // page gets it here and formats every time with it.
     let hours = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: Locale.current) ?? "h"
     let clock24 = hours.contains("H") || hours.contains("k")
+    // The chats folder, when PLUMIE_CHATS_DIR names one (a run that must not write to ~/Plumie): the page reads it
+    // (folder-list.js chatsDir), as a JSON string.
+    let chats = ProcessInfo.processInfo.environment["PLUMIE_CHATS_DIR"].flatMap { dir in
+      (try? JSONEncoder().encode(dir)).flatMap { String(data: $0, encoding: .utf8) }
+    }
     let js = "window.PLUMIE_CLOCK24 = \(clock24);"
+      + (chats.map { "window.PLUMIE_CHATS_DIR = \($0);" } ?? "")
       + "document.documentElement.classList.add('in-app');"
       + "document.documentElement.classList.toggle('fullscreen', \(fullscreen));"
       + "document.documentElement.style.setProperty('--titlebar', '\(fullscreen ? 0 : Int(titlebar))px');"
@@ -98,5 +107,27 @@ final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate {
                for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
     PageView.openOutside(action.request.url)
     return nil
+  }
+
+  // MARK: WKScriptMessageHandlerWithReply
+
+  /// "Add a folder…": the Mac folder picker as a sheet on the window, folders only. The reply is the folder's
+  /// path, or nil when cancelled; only messages from the backend's page are answered.
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                             replyHandler: @escaping (Any?, String?) -> Void) {
+    guard message.name == "pickFolder", let url = message.frameInfo.request.url, isBackend(url) else {
+      return replyHandler(nil, "refused")
+    }
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.allowsMultipleSelection = false
+    panel.canCreateDirectories = true
+    panel.prompt = "Choose"
+    panel.message = "Choose a folder for Claude to work in."
+    let done: (NSApplication.ModalResponse) -> Void = { response in
+      replyHandler(response == .OK ? panel.url?.path : nil, nil)
+    }
+    if let window = web.window { panel.beginSheetModal(for: window, completionHandler: done) } else { done(panel.runModal()) }
   }
 }

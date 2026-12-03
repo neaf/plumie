@@ -80,7 +80,8 @@ const K = keyTable(key);
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
 const shot = (name) => shotTo(c, path.join(stateDir, `creds-${name}-${theme}.png`));
 await c.load(url, `document.querySelectorAll('#groups .row').length >= 5`);
-const word = (sid) => ev(`document.querySelector('.row[data-id="${sid}"] .r-state')?.textContent.trim() ?? ''`);
+// a chat's state word, the backend's (status.ts); its row says it in Plumie's words (Working, Needs you, P8.2)
+const word = (sid) => ev(`__plumie.data().find(s => s.id === '${sid}')?.state.word ?? ''`);
 const pick = async (sid) => { await ev(`document.querySelector('.row[data-id="${sid}"]').click()`); return until(`__plumie.current() === '${sid}' && !!__plumie.mounted()`, 4000); };
 const dock = () => ev(`document.querySelector('.dock .status')?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`);
 const live = () => ev(`document.querySelector('.liveln')?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`);
@@ -88,16 +89,16 @@ const field = (id) => ev(`document.getElementById('${id}')?.value ?? null`);
 const typeInto = async (id, text) => { await ev(`document.getElementById('${id}').focus()`); await c.cdp('Input.insertText', { text }); };
 
 // 1. a retry that isn't about the sign-in: the attempt in the sidebar, the CLI's sentence and the countdown in the live line
-check('retry: sidebar word', await until(`/^Retrying, attempt 4 of 10, in \\d+s$/.test(document.querySelector('.row[data-id="${R1}"] .r-state')?.textContent.trim() ?? '')`, 6000), JSON.stringify(await word(R1)));
+check('retry: the attempt in the state, the row says Working', await until(`/^Retrying, attempt 4 of 10$/.test(__plumie.data().find(s => s.id === '${R1}')?.state.word ?? '') && document.querySelector('.row[data-id="${R1}"] .r-state')?.textContent.trim() === 'Working'`, 6000), JSON.stringify(await word(R1)));
 await pick(R1);
 await until(`!!document.querySelector('.liveln')`, 4000);
 const ln = await live();
 check('retry: live line has the word, the sentence and the countdown', /Retrying, attempt 4 of 10 Service Unavailable · retrying in \d+s/.test(ln), JSON.stringify(ln));
-check('retry: amber dashes', await ev(`!!document.querySelector('.row[data-id="${R1}"] .r-side .rl')`));
+check('retry: the row\'s turning mark; the amber dashes stay on the live line', await ev(`!!document.querySelector('.row[data-id="${R1}"] .r-side .rot') && !!document.querySelector('#log .liveln .rl')`));
 await shot('retry');
 
 // 2. two sessions signed out: needs you, the sentence, the guessed command (the repo's script by its absolute path)
-check('expired: both rows need you', await until(`['${A1}', '${A2}'].every(id => /^Needs you, sign-in expired, /.test(document.querySelector('.row[data-id="' + id + '"] .r-state')?.textContent.trim() ?? ''))`, 6000), JSON.stringify([await word(A1), await word(A2)]));
+check('expired: both rows need you', await until(`['${A1}', '${A2}'].every(id => /^Needs you, sign-in expired$/.test(__plumie.data().find(s => s.id === id)?.state.word ?? ''))`, 6000), JSON.stringify([await word(A1), await word(A2)]));
 check('expired: the red pause mark', await ev(`!!document.querySelector('.row[data-id="${A1}"] .r-side .bars')`));
 await pick(A1);
 check('expired: dock line', await until(`!!document.getElementById('creds-cmd')`, 4000));
@@ -123,12 +124,12 @@ const typeRun = async (text) => {
   await K.enter();
   check('refresh: what you type goes to its terminal as typed', await until(`__plumie.sent('termInput').map(m => m.data).join('') === ${JSON.stringify(text + '\r')}`, 3000), JSON.stringify(await ev(`__plumie.sent('termInput')`)));
 };
-check('expired: the turn in another folder whose credential retries ran out waits on the same refresh', await until(`/^Needs you, sign-in expired, /.test(document.querySelector('.row[data-id="${F1}"] .r-state')?.textContent.trim() ?? '') && __plumie.creds().length === 1 && ['${A1}', '${A2}', '${F1}'].every(id => __plumie.creds()[0].sids.includes(id))`, 8000), JSON.stringify([await word(F1), await ev('__plumie.creds()')]));
+check('expired: the turn in another folder whose credential retries ran out waits on the same refresh', await until(`/^Needs you, sign-in expired$/.test(__plumie.data().find(s => s.id === '${F1}')?.state.word ?? '') && __plumie.creds().length === 1 && ['${A1}', '${A2}', '${F1}'].every(id => __plumie.creds()[0].sids.includes(id))`, 8000), JSON.stringify([await word(F1), await ev('__plumie.creds()')]));
 await ev(`document.querySelector('[data-creds="save"]').click()`);
 check('refresh: it runs, one run for the machine, from its script\'s repo', await until(`__plumie.creds().length === 1 && __plumie.creds()[0].phase === 'running' && __plumie.creds()[0].root === ${JSON.stringify(X)}`, 6000), JSON.stringify(await ev('__plumie.creds()')));
 check('refresh: the dock line keeps one line, with the run\'s preview under it: its command and the code its helper printed by a relative path', await until(`(() => { const r = document.querySelector('.dock .status.creds .runrow'); return !!r && r.querySelector('.cmd').textContent === ${JSON.stringify(LOGIN)} && /WXYZ-0001/.test(r.textContent); })()`, 6000), JSON.stringify(await dock()));
 check('refresh: no field and no Cancel in the dock any more', await ev(`!document.getElementById('creds-in') && !document.querySelector('[data-creds="cancel"]')`));
-check('refresh: it prints a prompt and waits: both rows need you again', await until(`['${A1}', '${A2}'].every(id => /^Needs you, sign-in expired, /.test(document.querySelector('.row[data-id="' + id + '"] .r-state')?.textContent.trim() ?? ''))`, 6000), JSON.stringify([await word(A1), await word(A2)]));
+check('refresh: it prints a prompt and waits: both rows need you again', await until(`['${A1}', '${A2}'].every(id => /^Needs you, sign-in expired$/.test(__plumie.data().find(s => s.id === id)?.state.word ?? ''))`, 6000), JSON.stringify([await word(A1), await word(A2)]));
 const pv = await preview();
 check('refresh: the dock line says so, and the preview reads "Waits for input" in red', /^Needs you, sign-in expired/.test(await dock()) && !!pv && pv.waits && /^Waits for input, \d+s$/.test(pv.st) && /Press Enter when you are done/.test(pv.out), JSON.stringify([await dock(), pv]));
 check('refresh: its card has the lock, red, "waits for input"', await until(`(() => { const r = document.querySelector('.rail .now [data-bg^="creds:"]'); return !!r && !!r.querySelector('.who.lock .lock') && r.classList.contains('waits') && /shell, waits for input/.test(r.textContent); })()`, 4000), await ev(`document.querySelector('.rail')?.textContent || 'no panel'`));
@@ -136,7 +137,7 @@ await shot('running');
 await pick(A2);
 check('refresh: the other session shows the same run', await until(`/Press Enter when you are done/.test(document.querySelector('.dock .status.creds .runrow')?.textContent ?? '')`, 4000), JSON.stringify(await dock()));
 await typeRun('ok');
-check('refresh: exit 0 clears both', await until(`['${A1}', '${A2}'].every(id => /^Retrying, attempt \\d+ of 10/.test(document.querySelector('.row[data-id="' + id + '"] .r-state')?.textContent.trim() ?? ''))`, 8000), JSON.stringify([await word(A1), await word(A2)]));
+check('refresh: exit 0 clears both', await until(`['${A1}', '${A2}'].every(id => /^Retrying, attempt \\d+ of 10/.test(__plumie.data().find(s => s.id === id)?.state.word ?? ''))`, 8000), JSON.stringify([await word(A1), await word(A2)]));
 check('refresh: its shell view goes with the run, and the dock line closed', await until(`__plumie.view() === null && !document.querySelector('.dock .status.creds')`, 4000), JSON.stringify([await ev('__plumie.view()'), await dock()]));
 
 // 4. the turn that shared the run and had failed on the credentials: Plumie resumes it, once, with its own quiet line
@@ -158,7 +159,7 @@ await K.enter();
 check('auto: it runs with no Save', await until(`__plumie.creds().some(f => f.phase === 'running' && f.sids.includes('${A3}'))`, 6000), JSON.stringify(await ev('__plumie.creds()')));
 check('auto: its output shows, run from the script\'s repo', await until(`/WXYZ-0001/.test(document.querySelector('.dock .status.creds .runrow')?.textContent ?? '') && __plumie.creds()[0]?.root === ${JSON.stringify(X)}`, 6000), JSON.stringify(await dock()));
 await typeRun('done');
-check('auto: exit 0 clears it', await until(`/^Retrying, attempt 1 of 10/.test(document.querySelector('.row[data-id="${A3}"] .r-state')?.textContent.trim() ?? '')`, 8000), JSON.stringify(await word(A3)));
+check('auto: exit 0 clears it', await until(`/^Retrying, attempt 1 of 10/.test(__plumie.data().find(s => s.id === '${A3}')?.state.word ?? '')`, 8000), JSON.stringify(await word(A3)));
 
 // 6. an expiry in a third folder: the machine's command runs by itself and exits 1, which brings the editable
 // line back with its sentence and the command; a command saved there with a relative path runs from the home folder
@@ -179,7 +180,7 @@ await K.enter();
 const failed = `The refresh command ended with exit code 1: Error: the invented profile is not set up.`;
 check('fail: a relative command runs from the home folder; its sentence', await until(`(document.querySelector('.dock .status.creds')?.textContent ?? '').includes(${JSON.stringify(failed)}) && __plumie.creds()[0]?.root === ${JSON.stringify(H)}`, 8000), JSON.stringify([await dock(), await ev('__plumie.creds()')]));
 check('fail: the saved command editable again', (await field('creds-cmd')) === 'bin/fail-login', JSON.stringify(await field('creds-cmd')));
-check('fail: needs you again', /^Needs you, sign-in expired, /.test(await word(B1)), JSON.stringify(await word(B1)));
+check('fail: needs you again', /^Needs you, sign-in expired$/.test(await word(B1)), JSON.stringify(await word(B1)));
 await shot('failed');
 c.print();
 c.close();

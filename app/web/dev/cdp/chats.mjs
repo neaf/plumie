@@ -1,0 +1,231 @@
+// Chats and folders (Plumie P1.1, P2.1-P2.6, P7.8, P8.1-P8.4, P8.9), on a made-up fixture with the scripted SDK.
+// usage: node chats.mjs make <claude-dir>   writes the fixture and its state (run.sh does this first)
+//        node chats.mjs <url> <state-dir> <claude-dir>
+// Checks, acting through the buttons and window.__plumie: the sidebar's rows in Plumie's words, flat with no group;
+// New chat at the top makes one empty chat ("New chat", an empty mark box, no word, "Works in: a new folder for this
+// chat" with Change, "Ask Claude…"), and New chat or ⌘N again shows it; Change opens the folder list over the box,
+// Cancel closes it, "Add a folder…" without a picker says so, with the dev fallback's folder it is added and picked,
+// "A new folder for this chat" picks back; the first message makes the dated folder in the chats folder, the header
+// then reads "Works in <name>" with Open folder; Rename with Save and Cancel; Move to group… with New group…, an
+// existing group and Not in a group's heading; a group's Edit: rename, Move up, Remove group; Past chats in the card's
+// place, its search with no match and a match, a past chat opened back; Close chat shows the next chat; a missing
+// folder: the row's note, the header's word, the box's line, Continue in another folder through the folder list,
+// "Continued in <name>"; closing every chat leaves an empty one. Writes chats-*.png.
+import fs from 'node:fs';
+import path from 'node:path';
+import { records, keyTable, spySent, serverSend, clickOn, writeScript, shot as shotTo } from './helpers.mjs';
+
+const G = 'c4a7c4a7-0000-4000-8000-0000000000a1'; // open, in "garden"
+const L = 'c4a7c4a7-0000-4000-8000-0000000000a2'; // open, in "lisbon"
+const B = 'c4a7c4a7-0000-4000-8000-0000000000a3'; // open, its folder "Book club" moved away
+const P = 'c4a7c4a7-0000-4000-8000-0000000000a4'; // closed: a past chat
+const ago = (days) => (s) => new Date(Date.now() - days * 86_400_000 + s * 1000).toISOString();
+const REPLY = [{ after: 200, append: [{ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'Here is the summary.' }] } }] },
+  { message: { type: 'result', subtype: 'success', is_error: false, result: '', num_turns: 1 } }, { message: { type: 'system', subtype: 'session_state_changed', state: 'idle' } }];
+
+if (process.argv[2] === 'make') {
+  const claude = process.argv[3], state = path.dirname(claude), fx = path.join(state, 'fx');
+  for (const d of ['garden', 'lisbon', 'letters', 'Recipes']) fs.mkdirSync(path.join(fx, d), { recursive: true });
+  const write = (cwd, sid, days, body) => {
+    const dir = path.join(claude, 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'));
+    fs.mkdirSync(dir, { recursive: true });
+    const f = path.join(dir, `${sid}.jsonl`);
+    fs.writeFileSync(f, body);
+    const t = new Date(Date.now() - days * 86_400_000); fs.utimesSync(f, t, t);
+  };
+  const chat = (dir, sid, days, ask, answer) => { const cwd = path.join(fx, dir), { you, said } = records(cwd, ago(days)); write(cwd, sid, days, you(sid, `${sid}-u`, 0, ask) + said(sid, `${sid}-a`, 1, answer)); };
+  chat('garden', G, 1, 'Garden club notes: one-page summary', 'Here is a one-page summary.');
+  chat('lisbon', L, 2, 'Lisbon trip, four days in April', 'I have a plan with a day trip.');
+  chat('Book club', B, 3, 'Book club reading list', 'The list is in reading-list.md.');
+  chat('letters', P, 5, 'Cover letter for the library job', 'Here is the second draft.');
+  writeScript(claude, 'chats.mjs: made up', {}, { onSend: REPLY });
+  const at = Date.now();
+  fs.writeFileSync(path.join(state, 'state.json'), JSON.stringify({ version: 1, open: [
+    { id: G, cwd: path.join(fx, 'garden'), openedAt: at - 3000, closedAt: null },
+    { id: L, cwd: path.join(fx, 'lisbon'), openedAt: at - 2000, closedAt: null },
+    { id: B, cwd: path.join(fx, 'Book club'), openedAt: at - 1000, closedAt: null },
+    { id: P, cwd: path.join(fx, 'letters'), openedAt: at - 9000, closedAt: at - 8000 },
+  ], layout: { groups: [], others: [B, L, G] } }));
+  process.exit(0);
+}
+
+const { connect, sleep } = await import('./cdp.mjs');
+const [url, state] = process.argv.slice(2);
+const fx = path.join(state, 'fx'), PICK = path.join(state, 'pick-folder');
+const c = await connect();
+const { ev, check, key, until } = c;
+await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
+await c.load(`${url}#${G.slice(0, 8)}`, `__plumie.current() === '${G}' && !!__plumie.mounted() && __plumie.data().length === 3`);
+const sent = await spySent(c);
+const K = keyTable(key);
+const cmdN = () => key('n', { meta: true, code: 'KeyN', vk: 78 });
+const type = (text) => c.cdp('Input.insertText', { text });
+const shot = (name) => shotTo(c, `${state}/chats-${name}.png`);
+// an element's words as read: each button's label its own word
+const text = (sel) => ev(`(e => { if (!e) return ''; const q = e.cloneNode(true); q.querySelectorAll('button, small').forEach(b => b.prepend(' ')); return q.textContent.replace(/\\s+/g, ' ').trim(); })(document.querySelector(${JSON.stringify(sel)}))`);
+const rowText = (sid) => text(`.row[data-id="${sid}"] .r-state`);
+const fl = () => ev('__plumie.folderList()');
+const L8 = () => ev('JSON.stringify(__plumie.layout())');
+
+// ---------- the list: Plumie's words, flat while there is no group ----------
+check('rows read "Your turn" with how long, the grey square', /^Your turn, /.test(await rowText(G)) && JSON.stringify(await ev(`__plumie.row('${G}')`)) === JSON.stringify({ word: 'Your turn', mark: 'stopped', tone: 'amber' }), await rowText(G));
+check('no group: no "Not in a group" heading', (await ev(`!document.querySelector('#groups .th')`)) && (await ev(`document.querySelectorAll('#groups .row').length`)) === 3);
+check('New chat sits at the top of the sidebar, Past chats under the list', (await text('.side-head #new')) === 'New chat' && (await text('.side-past #past-chats')) === 'Past chats');
+
+// ---------- New chat: one empty chat ----------
+await clickOn(c, '#new');
+check('New chat makes an empty chat and shows it, the box focused', await until(`__plumie.cur()?.id.startsWith('new-') && __plumie.focused() === 'msg'`), JSON.stringify(await ev('[__plumie.current(), __plumie.focused()]')));
+const N = await ev('__plumie.current()');
+check('its row: "New chat", an empty mark box, no word, at the top', (await text(`.row[data-id="${N}"] .r-title`)) === 'New chat'
+  && (await ev(`(r => !r.querySelector('.r-state') && !r.querySelector('.r-side .ind'))(document.querySelector('.row[data-id="${N}"]'))`))
+  && (await ev(`document.querySelector('#groups .row').dataset.id`)) === N);
+check('its header: the title "New chat", no folder line yet', (await text('.c-head .c-title')) === 'New chat' && !(await ev(`!!document.querySelector('.c-head .c-works')`)));
+check('"Works in: a new folder for this chat" with Change over the box, "Ask Claude…"', (await text('#works')) === 'Works in: a new folder for this chat Change'
+  && (await ev(`document.getElementById('msg').placeholder`)) === 'Ask Claude…');
+await shot('empty');
+await clickOn(c, '#new'); await cmdN(); await sleep(150);
+check('New chat and ⌘N again show the same chat, no second one', (await ev('__plumie.current()')) === N && (await sent('newSession')).length === 1 && (await ev(`__plumie.data().filter(s => s.id.startsWith('new-')).length`)) === 1);
+check('it asked for a new folder of its own in the chats folder, first in the list', (m => path.normalize(m.cwd) === path.join(state, 'Plumie') && m.newFolder === true && m.first === true)((await sent('newSession'))[0]), JSON.stringify(await sent('newSession')));
+
+// ---------- Change: the folder list over the box ----------
+await clickOn(c, '[data-fl-change]');
+check('Change opens the folder list: a new folder picked, none added yet', await until(`__plumie.folderList().shown`)
+  && (await text('#fl-card .fl-h')) === 'Where this chat works' && (await ev(`document.querySelector('#fl-card .fo.on .n').textContent`)) === 'A new folder for this chat'
+  && (await text('#fl-card .fo.hint')) === 'No folders added yet.' && (await text('#works')) === 'Works in: a new folder for this chat');
+await clickOn(c, '[data-fl-cancel]');
+check('Cancel closes it', !(await fl()).shown && !(await ev(`!!document.getElementById('fl-card')`)));
+await clickOn(c, '[data-fl-change]'); await until(`__plumie.folderList().shown`);
+await clickOn(c, '[data-fl-add]');
+check('Add a folder… with no picker says so, the list stays', await until(`/folder picker/.test(document.querySelector('#fl-card .fl-err')?.textContent || '')`) && (await fl()).shown);
+fs.writeFileSync(PICK, `${fx}/Recipes\n`);
+await clickOn(c, '[data-fl-add]');
+check('with the fallback\'s folder: added, picked for this chat, the list closed', await until(`!__plumie.folderList().shown && /Recipes$/.test(__plumie.cur().cwd)`)
+  && JSON.stringify((await fl()).added) === JSON.stringify([`${fx}/Recipes`]) && (await sent('chooseFolder')).at(-1)?.cwd === `${fx}/Recipes`
+  && (await text('#works')) === 'Works in: Recipes Change', JSON.stringify([await fl(), await sent('chooseFolder')]));
+check('the list is kept as the page\'s ui state', await until(`__plumie.sent('ui').some(m => JSON.stringify(m.patch.folders) === ${JSON.stringify(JSON.stringify([`${fx}/Recipes`]))})`, 3000));
+fs.rmSync(PICK);
+await clickOn(c, '[data-fl-change]');
+check('the list now has it, picked, with Remove from list', await until(`__plumie.folderList().rows.length === 1`)
+  && (await ev(`document.querySelector('#fl-card .fo.on .n').textContent`)) === 'Recipes' && (await text('#fl-card .fo.on [data-fl-remove]')) === 'Remove from list');
+await shot('folders');
+await clickOn(c, '[data-fl-pick="new"]');
+check('"A new folder for this chat" picks back', await until(`__plumie.cur().cwd === '' && !__plumie.folderList().shown`) && (await text('#works')) === 'Works in: a new folder for this chat Change');
+
+// ---------- the first message: its own dated folder ----------
+await ev(`document.getElementById('msg').focus()`);
+await type('Turn these notes into a summary.');
+await K.enter();
+check('the first message makes the chat\'s folder in the chats folder', await until(`!!__plumie.cur()?.cwd && !__plumie.cur().id.startsWith('new-')`, 8000)
+  && fs.readdirSync(path.join(state, 'Plumie')).some((n) => /^\d{4}-\d\d-\d\d \d\d\.\d\d$/.test(n)), JSON.stringify(await ev('__plumie.cur()?.cwd')));
+const S = await ev('__plumie.current()'), dated = fs.readdirSync(path.join(state, 'Plumie'))[0];
+check('the header reads "Works in <its name>" with Open folder; the line over the box is gone', await until(`!document.getElementById('works')`)
+  && (await text('.c-head .c-works')) === `Works in ${dated} Open folder` && (await text('.c-head .c-group')) === 'Not in a group Move to group…');
+check('the row works, then reads "Your turn"', await until(`/^Your turn/.test(document.querySelector('.row[data-id="${S}"] .r-state')?.textContent || '')`, 8000), await rowText(S));
+await clickOn(c, '.c-head [data-h="open-folder"]');
+check('Open folder asks to open the chat\'s folder', await until(`__plumie.sent('openFolder').some(m => m.sid === '${S}')`));
+
+// ---------- Rename ----------
+await clickOn(c, '.c-head [data-h="rename"]');
+check('Rename turns the title into a field with Save and Cancel, focused', await until(`__plumie.head().renaming && document.activeElement?.id === 'title-input'`)
+  && (await text('.c-head .c-edit')) === 'Save Cancel');
+await K.esc();
+check('Esc cancels it', !(await ev('__plumie.head().renaming')) && !(await sent('rename')).length);
+await clickOn(c, '.c-head [data-h="rename"]');
+await ev(`document.getElementById('title-input').select()`);
+await type('Garden summary, December');
+await clickOn(c, '.c-head [data-h="rename-save"]');
+check('Save renames it: the header and the row', await until(`document.querySelector('.c-head .c-title')?.textContent === 'Garden summary, December' && document.querySelector('.row[data-id="${S}"] .r-title')?.textContent === 'Garden summary, December'`, 8000)
+  && (await sent('rename')).at(-1)?.title === 'Garden summary, December', await text('.c-head .c-title'));
+
+// ---------- Move to group… ----------
+await clickOn(c, '.c-head [data-h="groups"]');
+check('Move to group… lists Not in a group, picked, and New group…', await until(`__plumie.head().groupList`)
+  && (await ev(`[...document.querySelectorAll('#group-list .fo .n')].map(n => n.textContent).join('|')`)) === 'Not in a group|New group…' && (await text('#group-list .fo.on .n')) === 'Not in a group');
+await clickOn(c, '#group-list [data-h="group-new"]');
+await until(`document.activeElement?.id === 'gp-input'`);
+await type('Holidays');
+await clickOn(c, '#group-list [data-h="group-save"]');
+check('New group… with Save: a group of this chat; Not in a group\'s heading shows', await until(`__plumie.layout().groups.some(g => g.name === 'Holidays' && g.ids.includes('${S}'))`)
+  && await until(`[...document.querySelectorAll('#groups .g-name')].map(n => n.textContent).join('|') === 'Holidays|Not in a group'`) && (await text('.c-head .c-group')) === 'Group Holidays Move to group…', await L8());
+await clickOn(c, `.row[data-id="${L}"]`);
+await until(`__plumie.current() === '${L}'`);
+await clickOn(c, '.c-head [data-h="groups"]');
+await until(`__plumie.head().groupList`);
+await clickOn(c, '#group-list [data-gp-pick]:not([data-gp-pick="others"])');
+check('picking a group moves the chat into it, by start order', await until(`(g => g && g.ids.join() === '${S},${L}')(__plumie.layout().groups.find(g => g.name === 'Holidays'))`) && !(await ev('__plumie.head().groupList')), await L8());
+await clickOn(c, `.row[data-id="${G}"]`);
+await until(`__plumie.current() === '${G}'`);
+await clickOn(c, '.c-head [data-h="groups"]'); await until(`__plumie.head().groupList`);
+await clickOn(c, '#group-list [data-h="group-new"]'); await until(`document.activeElement?.id === 'gp-input'`);
+await type('Home'); await until(`document.getElementById('gp-input')?.value === 'Home' && document.activeElement?.id === 'gp-input'`); await K.enter();
+check('Enter saves a new group too', await until(`__plumie.layout().groups.map(g => g.name).join() === 'Holidays,Home'`), await L8() + JSON.stringify([await sent('ownGroup'), await ev('[__plumie.current(), __plumie.head(), document.activeElement?.id]'), await ev('__plumie.received("ack").slice(-3)')]));
+await shot('groups');
+
+// ---------- a group's Edit ----------
+const editOf = (name) => `[...document.querySelectorAll('#groups .group')].find(g => g.querySelector('.g-name')?.textContent === '${name}')`;
+await ev(`${editOf('Home')}.querySelector('[data-g="edit"]').click()`);
+check('Edit opens the name field with Save, Cancel, Move up, Move down, Remove group', await until(`document.activeElement?.id === 'g-input'`)
+  && (await ev(`[...document.querySelectorAll('.g-edit button')].map(b => b.textContent + (b.disabled ? '-' : '')).join('|')`)) === 'Save|Cancel|Move up|Move down-|Remove group'
+  && /Remove group moves its chat to Not in a group\./.test(await text('.g-edit .note')));
+await shot('edit');
+await clickOn(c, '.g-edit [data-g="up"]');
+check('Move up puts it first', await until(`__plumie.layout().groups.map(g => g.name).join() === 'Home,Holidays'`), await L8());
+await ev(`${editOf('Holidays')}.querySelector('[data-g="edit"]').click()`);
+await until(`document.activeElement?.id === 'g-input'`);
+await ev(`document.getElementById('g-input').select()`); await type('Spring trip');
+await clickOn(c, '.g-edit [data-g="save"]');
+check('Save renames the group', await until(`__plumie.layout().groups.map(g => g.name).join() === 'Home,Spring trip'`), await L8());
+await ev(`${editOf('Home')}.querySelector('[data-g="edit"]').click()`);
+await clickOn(c, '.g-edit [data-g="remove"]');
+check('Remove group: its chat goes to Not in a group, nothing closes', await until(`__plumie.layout().groups.map(g => g.name).join() === 'Spring trip' && __plumie.layout().others.includes('${G}')`)
+  && (await ev('__plumie.data().length')) === 4, await L8());
+
+// ---------- Past chats ----------
+await clickOn(c, '#past-chats');
+check('Past chats opens in the card\'s place, with its search focused', await until(`__plumie.pastChats().shown && __plumie.pastChats().rows.length === 1 && document.activeElement?.id === 'pc-q'`)
+  && (await text('#past-view .c-title')) === 'Past chats' && (await text('#pc-back')) === 'Back to chat');
+check('a past chat: Done\'s check, its title, its folder\'s name, its day', (await ev(`!!document.querySelector('#pc-list .pc .ind .chk')`)) && (await text('#pc-list .pc .t')) === 'Cover letter for the library job' && (await text('#pc-list .pc .f')) === 'letters');
+check('it covers the chat: nothing of the chat under it shows through', await ev(`[...document.querySelectorAll('#conv .c-row button, #conv .c-head button')].every(b => { const r = b.getBoundingClientRect(); if (!r.width) return true; const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !e || !!e.closest('#past-view'); })`),
+  await ev(`[...document.querySelectorAll('#conv .c-row button')].map(b => { const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return (e && (e.id || e.className)) + ''; }).join()`));
+check('no part of it fades out: none of the rail\'s Past list (its mask) applies', (await ev(`getComputedStyle(document.getElementById('past-view')).maskImage`)) === 'none' && (await ev(`document.querySelectorAll('[id="past"]').length`)) <= 1);
+await shot('past');
+await type('zzz');
+check('no match: one plain line, the field keeps its text', await until(`document.querySelector('#pc-list .none')?.textContent === 'No past chats match “zzz”.'`) && (await ev(`document.getElementById('pc-q').value`)) === 'zzz');
+await ev(`(() => { const i = document.getElementById('pc-q'); i.value = ''; i.dispatchEvent(new Event('input')); })()`);
+await type('cover');
+await until(`__plumie.pastChats().filter === 'cover' && document.querySelectorAll('#pc-list .pc').length === 1`);
+await clickOn(c, '#pc-list .pc');
+check('opening it: back in the list and shown, Past chats closed', await until(`__plumie.current() === '${P}' && !__plumie.pastChats().shown && !!document.querySelector('.row[data-id="${P}"]')`), JSON.stringify(await ev('__plumie.pastChats()')));
+await clickOn(c, '#past-chats'); await until(`__plumie.pastChats().shown`);
+await clickOn(c, '#pc-back');
+check('Back to chat closes it', !(await ev('__plumie.pastChats().shown')) && (await ev('__plumie.current()')) === P);
+
+// ---------- Close chat: the next chat in the list shows ----------
+const keys = await ev(`[...document.querySelectorAll('#groups .row')].map(r => r.dataset.id)`), at = keys.indexOf(P), next = keys[at + 1] ?? keys[at - 1];
+await clickOn(c, '.c-head [data-close-chat]');
+check('Close chat on a chat with nothing running closes it at once; the next one shows', await until(`!__plumie.data().some(s => s.id === '${P}') && __plumie.current() === '${next}'`), JSON.stringify({ keys, now: await ev('__plumie.current()') }));
+
+// ---------- a missing folder ----------
+await clickOn(c, `.row[data-id="${B}"]`);
+check('a moved folder: the row says so, the header marks it, the box is one line with one button', await until(`__plumie.current() === '${B}' && __plumie.cur().gone === true`)
+  && (await text(`.row[data-id="${B}"] .r-note`)) === 'Folder moved or deleted' && (await text('.c-head .c-works')) === 'Works in Book club moved or deleted'
+  && (await text('.gone-line')) === "This chat's folder was moved or deleted. Continue in another folder", await text('.gone-line'));
+check('the chat stays readable', (await ev(`document.getElementById('log').textContent.includes('reading-list.md')`)));
+await clickOn(c, '.gone-line [data-gone]');
+check('Continue in another folder opens the same folder list, to continue', await until(`__plumie.folderList().shown && __plumie.folderList().mode === 'continue'`)
+  && (await text('#fl-card .fl-h')) === 'Continue in a folder' && (await ev(`[...document.querySelectorAll('#fl-card .fo .n')].map(n => n.textContent).join('|')`)) === 'A new folder for this chat|Recipes');
+await shot('gone');
+fs.mkdirSync(path.join(fx, 'Archive', 'Book club'), { recursive: true });
+fs.writeFileSync(PICK, `${fx}/Archive/Book club\n`);
+await clickOn(c, '[data-fl-add]');
+check('a folder from the picker continues it there: its row and history kept, "Continued in Book club"', await until(`!__plumie.cur().gone && /Archive\\/Book club$/.test(__plumie.cur().cwd) && !document.querySelector('.composer.gone')`, 8000)
+  && await until(`[...document.querySelectorAll('#log .retitle.moved')].some(e => e.textContent === 'Continued in Book club')`)
+  && (await sent('continueSession')).at(-1)?.cwd === `${fx}/Archive/Book club`, JSON.stringify(await sent('continueSession')));
+fs.rmSync(PICK);
+
+// ---------- no chat left: an empty one ----------
+const ids = await ev(`__plumie.data().map(s => s.id)`);
+await serverSend(url, ...ids.map((sid) => ({ t: 'close', sid })));
+check('with every chat closed an empty chat shows', await until(`__plumie.data().length === 1 && __plumie.cur()?.id.startsWith('new-') && !!document.getElementById('works')`, 8000), JSON.stringify(await ev('__plumie.data().map(s => s.id)')));
+await sleep(50);
+c.print(); c.close();

@@ -1,0 +1,769 @@
+<!-- Design history, not the spec: docs/plumie-requirements.md (P1, P2, P3.15, P7.8, P8) wins where it differs from this storyboard. All data in it is invented. The window parts are drawn with the tokens and rules of prototype/app.html (the restyle and depth of 2026-12-02); classes starting sb- are the page's own. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plumie: starting a chat, folders and the list of chats. Storyboard</title>
+<style>
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 400; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 500; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Medium.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 700; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Bold.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono NL"; font-weight: 400; font-display: block; src: url("../../app/web/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Regular.ttf") format("truetype"); }
+@font-face { font-family: "JetBrains Mono NL"; font-weight: 700; font-display: block; src: url("../../app/web/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Bold.ttf") format("truetype"); }
+
+/* ---------- tokens: prototype/app.html, restyle and depth (2026-12-02) ---------- */
+:root {
+  --frame: #2E3E52; --frame-2: #37495E; --frame-3: #3C4F65; --frame-line: #46596F; --frame-guide: #63778E;
+  --frame-ink: #E8EEF5; --frame-ink-2: #B4C1D0; --frame-ink-3: #A7B4C4;
+  --frame-red: #FF8A80; --frame-amber: #E8BC4E; --frame-green: #5FDB6E; --frame-blue: #79B8FF;
+  --frame-arcbg: #2A5640;
+  --panel: #FFFFFF; --sub: #F5F7FA; --line: #D3DAE3; --line-2: #E5E9EF; --band: #EFF3F8;
+  --ink: #1F2328; --ink-2: #4B535C; --ink-3: #6E7781; --faint: #8C959F;
+  --k-red: #CF222E; --k-amber: #9A6700; --k-green: #1A7F37; --k-link: #0550AE; --k-arcbg: #C6E9D0; --k-sq: #6E7781;
+  --sel: #DDF4FF; --sel-line: #54AEFF; --red-bg: #FFEBE9; --red-line: #FFCECB;
+  --card-depth: 0 2px 16px rgba(6, 12, 20, .30), 0 16px 32px -18px rgba(6, 12, 20, .70);
+  --raise: #F8FAFC; --raise-2: #EEF2F6; --hi: rgba(255, 255, 255, .9); --lo: rgba(16, 28, 44, .10);
+  --bevel: inset 0 1px 0 var(--hi), inset 0 -1px 0 var(--lo);
+  --fpill: #E8EEF5; --fpill-ink: #1F2328; --fpill-sh: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(16, 28, 44, .14), 0 1px 0 rgba(6, 12, 20, .45);
+  --grain: url("../../app/web/img/grain.png") 0 0 / 128px 128px;
+  --sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --mono: "JetBrains Mono NL", ui-monospace, Menlo, monospace;
+  /* the macOS folder picker, drawn plainly */
+  --mac: #ECECEC; --mac-2: #F6F6F6; --mac-side: #E3E3E6; --mac-line: #C9C9CC; --mac-ink: #1D1D1F; --mac-ink-2: #6E6E73; --mac-sel: #0A64D2;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --frame: #161D26; --frame-2: #1F2833; --frame-3: #232D39; --frame-line: #2C3744; --frame-guide: #4D5B6B;
+  --frame-ink: #E6EDF3; --frame-ink-2: #B4C1D0; --frame-ink-3: #9AA8B8;
+  --frame-red: #FF7B72; --frame-amber: #E3B341; --frame-green: #56D364; --frame-blue: #6CB6FF; --frame-arcbg: #1F4D2C;
+  --panel: #242D38; --sub: #29333F; --line: #4A5666; --line-2: #36414E; --band: #2B3746;
+  --ink: #E6EDF3; --ink-2: #C5CED8; --ink-3: #A3AEBA; --faint: #94A1AF;
+  --k-red: #FF7B72; --k-amber: #E3B341; --k-green: #56D364; --k-link: #6CB6FF; --k-arcbg: #1F4D2C; --k-sq: #A3AEBA;
+  --sel: #1F3B5C; --sel-line: #4493F8; --red-bg: #4A2A2D; --red-line: #7A3B3E;
+  --card-depth: inset 0 1px 0 rgba(255, 255, 255, .05), 0 2px 16px rgba(0, 0, 0, .65), 0 16px 32px -18px rgba(0, 0, 0, .85);
+  --raise: #2A3441; --raise-2: #313C4A; --hi: rgba(255, 255, 255, .07); --lo: rgba(0, 0, 0, .32);
+  --fpill: #2A3542; --fpill-ink: #E6EDF3; --fpill-sh: inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 -1px 0 rgba(0, 0, 0, .32), 0 1px 0 rgba(0, 0, 0, .45);
+  --mac: #2B2B2D; --mac-2: #1E1E20; --mac-side: #323235; --mac-line: #48484C; --mac-ink: #F2F2F7; --mac-ink-2: #A1A1A6; --mac-sel: #0A64D2;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--grain), var(--frame); color: var(--ink); font: 400 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+
+/* ---------- the page: one light card on the slate ---------- */
+.sb-main { max-width: 1420px; margin: 20px auto; padding: 28px 30px 40px; background: var(--panel); border-radius: 12px; box-shadow: var(--card-depth); }
+.sb-main h1 { font-size: 26px; line-height: 1.2; margin: 0 0 6px; }
+.sb-main > h2 { font-size: 19px; margin: 52px 0 6px; display: flex; align-items: center; gap: 12px; }
+.sb-main > h2::after, section > h2::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
+section > h2 { font-size: 19px; margin: 52px 0 6px; display: flex; align-items: center; gap: 12px; }
+h3 { font-size: 15px; margin: 28px 0 6px; }
+p { margin: 0 0 10px; max-width: 80ch; color: var(--ink-2); }
+.sb-lede { color: var(--ink); }
+code { font-family: var(--mono); font-size: 12.5px; }
+kbd { font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: var(--panel); }
+a { color: var(--k-link); }
+.sb-top { display: flex; align-items: flex-start; gap: 24px; }
+.sb-top > div:first-child { flex: 1; }
+.sb-btns { display: flex; gap: 8px; flex: none; }
+.sb-btns button { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 13px; font-size: 13px; cursor: pointer; box-shadow: var(--bevel); }
+.sb-btns button:hover { background: var(--sub); }
+nav { margin: 14px 0 0; font-size: 13.5px; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.sb-sum { display: grid; grid-template-columns: 1.15fr 1fr .95fr; gap: 30px; margin-top: 6px; }
+.sb-sum h3 { margin-top: 10px; }
+.sb-sum ul, .sb-sum ol { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 13.5px; }
+.sb-sum li { margin: 0 0 9px; }
+.sb-sum li b { color: var(--ink); }
+.sb-id { font-family: var(--mono); font-size: 12px; color: var(--ink); white-space: nowrap; }
+
+.sb-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: start; margin-top: 10px; }
+.sb-opts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sb-opt h4 { margin: 12px 0 0; font-size: 14px; }
+.sb-v { display: block; font-size: 12.5px; color: var(--ink-3); font-weight: 500; }
+.sb-v.rec { color: var(--k-green); font-weight: 700; }
+.sb-opt p { font-size: 13px; margin: 2px 0 0; }
+.sb-opt.is-rec .win, .sb-opt.is-rec .crop { outline: 1px solid var(--k-green); outline-offset: 3px; }
+
+.sb-flow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 24px; margin: 12px 0 0; padding: 0; list-style: none; counter-reset: st; align-items: start; }
+.sb-flow > li { counter-increment: st; min-width: 0; }
+.sb-do { display: flex; gap: 10px; align-items: baseline; margin: 0 0 8px; font-size: 13.5px; color: var(--ink); max-width: none; }
+.sb-do::before { content: counter(st); flex: none; width: 21px; height: 21px; border-radius: 50%; background: var(--ink); color: var(--panel); font-size: 12px; font-weight: 700; line-height: 21px; text-align: center; }
+.sb-see { margin: 8px 0 0; font-size: 13px; }
+.sb-cap { font-size: 13px; margin: 8px 0 0; max-width: 100ch; }
+table.sb-t { border-collapse: collapse; margin: 10px 0 0; font-size: 13.5px; }
+.sb-t th, .sb-t td { border-bottom: 1px solid var(--line-2); padding: 6px 18px 6px 0; text-align: left; vertical-align: middle; }
+.sb-t th { font-weight: 500; color: var(--ink-3); }
+.sb-t td.mk { font-size: 0; }
+.sb-t .gs { filter: grayscale(1); }
+.sb-rej li { margin-bottom: 7px; color: var(--ink-2); max-width: 100ch; }
+.sb-rej li b { color: var(--ink); }
+footer { margin-top: 48px; padding-top: 12px; border-top: 1px solid var(--line-2); font-size: 12.5px; color: var(--ink-3); }
+
+/* ======================= the window, drawn with app.html's parts ======================= */
+.win { position: relative; display: grid; grid-template-columns: 270px minmax(0, 1fr); background: var(--grain), var(--frame); border-radius: 10px; overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); font: 400 13px/1.5 var(--sans); color: var(--ink); text-align: left; }
+.win button { cursor: default; }
+.crop { position: relative; background: var(--grain), var(--frame); border-radius: 10px; padding: 10px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); font: 400 13px/1.5 var(--sans); overflow: hidden; }
+.crop.side-only { padding: 0 0 0 0; width: 280px; }
+.crop .thread { height: 100%; }
+
+/* sidebar on the frame */
+.side { position: relative; z-index: 0; display: flex; flex-direction: column; min-height: 0; color: var(--frame-ink);
+  --red: var(--frame-red); --amber: var(--frame-amber); --green: var(--frame-green); --link: var(--frame-blue); --arcbg: var(--frame-arcbg); --sq: var(--frame-ink-3); --guide: var(--frame-guide); }
+.side-head { display: flex; align-items: center; gap: 9px; padding: 12.5px 12.5px 9px; }
+.side-head h1 { font-size: 15.5px; margin: 0; color: #F4F7FB; }
+.side-head .fbtn { margin-left: auto; }
+.side-scroll { flex: 1; min-height: 0; overflow: hidden; padding-bottom: 6px; }
+.side-past { padding: 4px 12.5px 8px; }
+.side-foot { border-top: 1px solid var(--frame-line); padding: 8px 12.5px; display: flex; gap: 6px; }
+.fbtn { background: var(--fpill); border: 1px solid var(--fpill); color: var(--fpill-ink); border-radius: 999px; padding: 3.5px 12px; font-size: 12px; font-weight: 500; box-shadow: var(--fpill-sh); white-space: nowrap; }
+.fbtn.quiet { background: none; border-color: var(--frame-line); color: var(--frame-ink-2); box-shadow: none; }
+.fbtn.sm { padding: 0 8px; font-size: 11px; line-height: 17px; }
+.fbtn.dots { padding: 0 6px; font-size: 11px; line-height: 15px; letter-spacing: 1px; }
+.tree { margin-top: 12px; }
+.tree:first-child { margin-top: 4px; }
+.th { display: flex; align-items: center; gap: 8px; padding: 0 12px; min-height: 19px; }
+.g-name { font-weight: 700; font-size: 12.5px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #F4F7FB; }
+.others .g-name { color: var(--frame-ink-3); }
+.g-edit { margin: 0 8px 4px 10px; padding: 6px 7px 7px; border: 1px solid var(--frame-line); border-radius: 6px; background: var(--frame-3); display: grid; gap: 6px; }
+.g-edit .fld { background: var(--panel); color: var(--ink); border: 1px solid var(--sel-line); border-radius: 4px; padding: 1px 6px; font-size: 12px; font-weight: 700; }
+.g-edit .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.g-edit .note { font-size: 11px; color: var(--frame-ink-3); }
+.row { all: unset; box-sizing: border-box; position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 8px; align-items: start;
+  width: calc(100% - 6px); margin-left: 6px; padding: 9px 12.5px 10px 22px; }
+.flat .row { padding-left: 6.5px; }
+.row:hover { background: var(--frame-2); }
+.r-side { order: -1; width: 20px; height: 20px; margin-top: -2px; border: 1px solid var(--guide); border-radius: 6px; background: var(--frame-3); display: flex; align-items: center; justify-content: center; }
+.r-main { min-width: 0; display: grid; gap: 1px; }
+.r-title { font-weight: 500; font-size: 12px; line-height: 1.3; color: #DCE4ED; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-state { font-size: 11px; line-height: 1.3; font-weight: 500; color: var(--frame-ink-3); }
+.row[data-state="red"] .r-state { color: var(--red); }
+.row[data-state="amber"] .r-state { color: var(--amber); }
+.row[data-state="green"] .r-state { color: var(--green); }
+.r-now { font-size: 11px; color: var(--frame-ink-3); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-note { font-size: 11px; color: var(--amber); line-height: 1.35; }
+.r-ready { font-size: 11px; color: var(--link); line-height: 1.35; }
+.r-dots { position: absolute; right: 10px; top: 8px; }
+.row:has(.r-dots) .r-main { padding-right: 26px; }
+/* tree guides, as app.html */
+.tg { position: absolute; left: 17px; top: -1px; bottom: -1px; width: 11px; pointer-events: none; }
+.tree:not(.others) .row { padding-left: 34px; }
+.tree:not(.others) .row .tg::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--guide); }
+.tree:not(.others) .row:last-child .tg::before { bottom: auto; height: 18.5px; border-bottom: 1px solid var(--guide); width: 11px; }
+.tree:not(.others) .row:not(:last-child) .tg::after { content: ""; position: absolute; left: 0; top: 17.5px; width: 11px; border-top: 1px solid var(--guide); }
+.others .row { padding-left: 12.5px; }
+/* the open chat: a tab of the card's white, under the card's shadow */
+.row[aria-current="true"] { background: var(--panel); border-radius: 10px 0 0 10px;
+  --red: var(--k-red); --amber: var(--k-amber); --green: var(--k-green); --link: var(--k-link); --arcbg: var(--k-arcbg); --sq: var(--k-sq); }
+.row[aria-current="true"] .r-title { color: var(--ink); font-weight: 700; }
+.row[aria-current="true"] .r-now { color: var(--ink-2); }
+.row[aria-current="true"] .r-state { color: var(--ink-3); }
+.row[aria-current="true"][data-state="red"] .r-state { color: var(--red); }
+.row[aria-current="true"][data-state="amber"] .r-state { color: var(--amber); }
+.row[aria-current="true"][data-state="green"] .r-state { color: var(--green); }
+.row[aria-current="true"] .r-side { background: var(--panel); border-color: #8C959F; }
+.tree .row[aria-current="true"] .tg::before, .tree .row[aria-current="true"] .tg::after { border-color: #8C959F; }
+
+/* status marks (app.html, R8.1 and R8.2): 1em box; running marks move linearly and never stop */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes see { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.42); } }
+.ind { display: inline-grid; place-items: center; width: 1em; height: 1em; font-size: 11px; line-height: 0; flex: none; vertical-align: middle; }
+.ind > * { grid-area: 1 / 1; }
+.ind svg { width: 1em; height: 1em; display: block; overflow: visible; }
+.ind .arc { width: 1em; height: 1em; border-radius: 50%; border: .17em solid var(--arcbg, var(--k-arcbg)); border-top-color: var(--green, var(--k-green)); border-right-color: var(--green, var(--k-green)); animation: spin .75s linear infinite; }
+.ind .bars { display: flex; gap: .2em; height: .84em; align-items: center; }
+.ind .bars i { display: block; width: .27em; height: 100%; background: var(--red, var(--k-red)); border-radius: .05em; animation: see 1.1s linear infinite; }
+.ind .bars i + i { animation-delay: -.55s; }
+.ind .sq { width: .66em; height: .66em; border-radius: .1em; background: var(--sq, var(--k-sq)); }
+.ind .sq.red { background: var(--red, var(--k-red)); }
+.ind .chk { width: .32em; height: .6em; border: solid var(--sq, var(--k-sq)); border-width: 0 .16em .16em 0; transform: translateY(-.07em) rotate(45deg); }
+.ind .wait circle { stroke: var(--green, var(--k-green)); }
+.ind .wait circle.c { fill: var(--green, var(--k-green)); stroke: none; }
+body.reduced .ind *, body.reduced .ind *::before { animation: none !important; }
+body.reduced .ind .arc { border-color: var(--green, var(--k-green)); }
+@media (prefers-reduced-motion: reduce) { .ind *, .ind *::before { animation: none !important; } .ind .arc { border-color: var(--green, var(--k-green)); } }
+
+/* the conversation card on the frame */
+.conv { position: relative; z-index: 1; display: flex; padding: 10px 10px 10px 0; min-height: 0; min-width: 0; }
+.thread { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border-radius: 10px; box-shadow: var(--card-depth);
+  --red: var(--k-red); --amber: var(--k-amber); --green: var(--k-green); --link: var(--k-link); --arcbg: var(--k-arcbg); --sq: var(--k-sq); }
+.c-head { flex: none; padding: 10px 14px; border-bottom: 1px solid var(--line-2); display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: flex-start; position: relative; }
+.c-tt { flex: 1 1 200px; min-width: 0; }
+.c-title { font-size: 17px; font-weight: 700; margin: 0; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-now { color: var(--ink-2); margin: 0; font-size: 13px; max-width: none; }
+.c-meta { color: var(--ink-3); font-size: 11px; margin: 2px 0 0; display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; max-width: none; }
+.c-meta b { color: var(--ink-2); font-weight: 500; }
+.c-meta .warn { color: var(--amber); font-weight: 500; }
+.c-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.c-edit { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.c-edit .fld { flex: 1 1 160px; font-size: 15px; font-weight: 700; border: 1px solid var(--sel-line); border-radius: 4px; padding: 1px 6px; background: var(--panel); box-shadow: 0 0 0 2px var(--sel); min-width: 0; }
+.btn { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4.5px 13px; font-size: 12px; font-weight: 500; box-shadow: var(--bevel); white-space: nowrap; color: var(--ink); }
+.btn.sm { padding: 2.5px 10px; font-size: 11.5px; }
+.btn.primary { background: #1F883D; border-color: #1A7F37; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 -1px 0 rgba(0, 0, 0, .18); }
+:root[data-theme="dark"] .btn.primary { background: #238636; border-color: #2EA043; }
+.btn.quiet { border-color: transparent; background: none; box-shadow: none; color: var(--ink-2); }
+.btn:disabled { opacity: .45; box-shadow: none; }
+.link { background: none; border: 0; padding: 0; color: var(--link); text-decoration: underline; text-underline-offset: 2.5px; font-size: 11.5px; }
+
+/* the transcript: Synopia's plain monospace */
+.log { flex: 1 1 0; min-height: 0; overflow: hidden; padding: 11px 16px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.45; font-variant-ligatures: none; }
+.ln { display: grid; grid-template-columns: 2ch minmax(0, 1fr); margin: 0 0 11px; }
+.ln > .g { color: var(--ink); position: relative; }
+.ln.tool > .g { color: #2DA44E; }
+.ln > .g > .ind { position: absolute; font-size: 10px; left: calc(.5ch - 5px); top: calc(.725em - 5px); }
+.ln .name { font-weight: 700; }
+.dim { color: var(--ink-3); }
+.md p { margin: 0 0 .7em; color: var(--ink); max-width: none; }
+.md ul { margin: 0 0 .7em; padding-left: 2ch; list-style: none; }
+.md ul > li::before { content: "- "; margin-left: -2ch; }
+.prompt { display: grid; grid-template-columns: 2ch minmax(0, 1fr); background: var(--band); border-left: 2.5px solid var(--link); margin: 3.5px -16px 11px; padding: 3.5px 16px 3.5px 13.5px; }
+.prompt > .g { color: var(--link); }
+.frow { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-top: 3px; font-family: var(--sans); }
+.frow .fp { font-family: var(--mono); font-size: 12px; color: var(--link); }
+.frow .fk { font-size: 11px; color: var(--ink-3); margin-right: 2px; }
+.frow .gone { font-size: 11px; color: var(--amber); }
+.doneln { color: var(--ink-3); margin: 0 0 12px; }
+.quietln { color: var(--ink-3); margin: 0 0 11px; display: flex; align-items: center; gap: 1ch; }
+.quietln::before, .quietln::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
+.liveln { display: grid; grid-template-columns: 2ch minmax(0, 1fr); margin: 0 0 11px; }
+.liveln b { color: var(--green); }
+.liveln > .g { position: relative; }
+.liveln > .g > .ind { position: absolute; font-size: 10px; left: calc(.5ch - 5px); top: calc(.725em - 5px); }
+
+/* the dock: a line or card above the box, between 1px lines */
+.dock { flex: none; }
+.wk { font-family: var(--sans); display: flex; align-items: center; gap: 7px; padding: 6px 14px; border-top: 1px solid var(--line-2); background: var(--raise); font-size: 11.5px; color: var(--ink-3); box-shadow: inset 0 1px 0 var(--hi); }
+.wk b { color: var(--ink); font-weight: 500; }
+.composer { display: grid; grid-template-columns: 2ch minmax(0, 1fr); padding: 9px 14px 9px 13.5px; border-top: 1px solid var(--line-2); border-left: 2.5px solid var(--link); background: var(--band); }
+.composer > .g { font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--link); }
+.ta { font-family: var(--mono); font-size: 12px; line-height: 1.45; min-height: 3lh; color: var(--ink); }
+.ta.ph { color: var(--faint); }
+.ta .cur { display: inline-block; width: 1px; height: 1.2em; background: var(--ink); vertical-align: -3px; margin-left: 1px; }
+.attach { grid-column: 2; display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 4px; }
+.chip { display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 5.5px; padding: 1px 3px 1px 8px; background: var(--panel); font-size: 11.5px; box-shadow: var(--bevel); }
+.chip .link { font-size: 11px; }
+.c-row { grid-column: 2; display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+.c-row .send { margin-left: auto; }
+.card { border-top: 1px solid var(--line); background: var(--raise); box-shadow: inset 0 -1px 0 var(--lo); }
+.card-h { display: flex; align-items: baseline; gap: 1ch; padding: 6.5px 12.5px; font-size: 12px; border-bottom: 1px solid var(--line-2); box-shadow: inset 0 1px 0 var(--hi); }
+.card-h b { font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+.card-h .r { margin-left: auto; }
+.card-h.need { background: var(--red-bg); border-bottom-color: var(--red-line); }
+.card-h.need b { color: var(--red); }
+.card-b { padding: 8px 12.5px 10px; display: grid; gap: 7px; }
+.card-b .say { font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--ink); margin: 0; max-width: none; }
+.card-b .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.card-b .acts .link { margin-left: 4px; }
+.card-b .note { font-size: 11px; color: var(--ink-3); margin: 0; }
+/* the folder list, in place above the box */
+.fo { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 4px 6px 4px 9px; border: 1px solid var(--line); border-radius: 5.5px; background: var(--panel); box-shadow: var(--bevel); font-size: 12px; }
+.fo.on { border-color: var(--link); background: var(--sel); box-shadow: none; }
+.fo .n { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fo .n small { font-weight: 400; color: var(--ink-3); font-size: 11px; margin-left: 6px; }
+.fo.gone .n { color: var(--faint); }
+.fo.gone .n small { color: var(--amber); }
+.fo.hint .n { color: var(--ink-3); font-weight: 400; }
+.radio { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--faint); position: relative; box-sizing: border-box; }
+.fo.on .radio { border-color: var(--link); }
+.fo.on .radio::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: var(--link); }
+.fo.gone .radio { border-style: dashed; }
+.fo .btn.sm { padding: 1px 8px; font-size: 11px; }
+.fo-list { display: grid; gap: 4px; }
+.headpop { flex-basis: 100%; border: 1px solid var(--line); border-radius: 7px; background: var(--raise); box-shadow: var(--bevel); }
+.headpop .card-h { border-radius: 7px 7px 0 0; }
+.headpop .fld, .card-b .fld { font-size: 12px; font-weight: 500; border: 1px solid var(--sel-line); border-radius: 4px; padding: 1px 6px; background: var(--panel); box-shadow: 0 0 0 2px var(--sel); }
+/* Past chats, in the conversation card */
+.search { margin: 10px 14px 6px; border: 1px solid var(--line); border-radius: 6px; padding: 4px 9px; font-size: 12.5px; color: var(--ink); background: var(--panel); box-shadow: inset 0 1px 0 var(--lo); }
+.search.ph { color: var(--faint); }
+.pcs { padding: 0 8px 8px; font-size: 12px; }
+.pc { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; column-gap: 10px; align-items: center; padding: 5px 6px; border-bottom: 1px solid var(--line-2); }
+.pc:last-child { border-bottom: 0; }
+.pc .t { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc .f, .pc .d { color: var(--ink-3); font-size: 11px; white-space: nowrap; }
+.pc .d { font-variant-numeric: tabular-nums; }
+.pc.hl { background: var(--sel); border-radius: 5px; }
+.pc .w { font-size: 11px; color: var(--ink-3); }
+.pcs .none { color: var(--ink-3); padding: 8px 6px; }
+.empty-main { padding: 26px 22px; display: grid; gap: 10px; align-content: start; }
+.empty-main p { color: var(--ink); margin: 0; font-size: 14px; }
+.empty-main .acts { display: flex; gap: 8px; }
+.banner { display: flex; gap: 8px; align-items: center; padding: 6px 14px; border-bottom: 1px solid var(--line-2); background: var(--raise); font-size: 12px; box-shadow: inset 0 -1px 0 var(--lo); }
+.banner b { color: var(--amber); font-weight: 700; }
+
+/* the macOS folder picker, plainly: a sheet from the window's top */
+.picker { position: absolute; z-index: 5; top: 0; left: 50%; transform: translateX(-50%); width: 470px; background: var(--mac); color: var(--mac-ink); border-radius: 0 0 10px 10px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .45), 0 0 0 1px rgba(0, 0, 0, .25); font: 12px/1.4 -apple-system, "SF Pro Text", system-ui, sans-serif; overflow: hidden; }
+.pk-bar { display: flex; align-items: center; justify-content: center; padding: 7px 10px; border-bottom: 1px solid var(--mac-line); }
+.pk-bar span { border: 1px solid var(--mac-line); border-radius: 5px; padding: 1px 22px 1px 8px; background: var(--mac-2); position: relative; }
+.pk-bar span::after { content: ""; position: absolute; right: 8px; top: 7px; border: 4px solid transparent; border-top-color: var(--mac-ink-2); }
+.pk-body { display: grid; grid-template-columns: 120px minmax(0, 1fr); height: 180px; }
+.pk-side { background: var(--mac-side); padding: 6px 0; border-right: 1px solid var(--mac-line); }
+.pk-side .h { color: var(--mac-ink-2); font-size: 10.5px; font-weight: 600; padding: 2px 10px; }
+.pk-side .i { padding: 2px 10px 2px 14px; }
+.pk-side .i.on { background: rgba(127, 127, 127, .22); border-radius: 4px; margin: 0 4px; padding-left: 10px; }
+.pk-list { background: var(--mac-2); padding: 4px 0; }
+.pk-list .i { padding: 2px 12px; display: flex; gap: 7px; align-items: center; }
+.pk-list .i::before { content: ""; width: 14px; height: 11px; border-radius: 2px; background: #5AA9F0; flex: none; }
+.pk-list .i.on { background: var(--mac-sel); color: #fff; }
+.pk-foot { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--mac-line); }
+.pk-foot span { border: 1px solid var(--mac-line); border-radius: 5px; padding: 1px 10px; background: var(--mac-2); }
+.pk-foot span.l { margin-right: auto; }
+.pk-foot span.go { background: var(--mac-sel); color: #fff; border-color: var(--mac-sel); }
+
+@media (max-width: 1100px) { .sb-sum, .sb-opts, .sb-opts.two, .sb-flow { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<main class="sb-main">
+
+<div class="sb-top">
+  <div>
+    <h1>Plumie: starting a chat, choosing its folder, and the list of chats</h1>
+    <p>What a new user sees from the first launch to the first message sent, how they use a folder of their own, and how they find, rename, close, reopen and group their chats with visible buttons only. Each scenario compares options where the choice is real, then walks the recommended flow. Every chat, folder, name and time here is invented.</p>
+  </div>
+  <div class="sb-btns"><button id="theme" type="button">Dark mode</button><button id="motion" type="button">Preview reduced motion</button></div>
+</div>
+<nav>
+  <a href="#summary">Summary</a><a href="#picture">The design in one picture</a><a href="#s1">1. First launch</a><a href="#s2">2. A folder of your own</a>
+  <a href="#s3">3. The list of chats</a><a href="#s4">4. Groups without dragging</a><a href="#s5">5. A folder that has gone missing</a>
+  <a href="#keys">Mac shortcuts</a><a href="#edges">Edge cases</a><a href="#rejected">Rejected</a>
+</nav>
+
+<h2 id="summary">Summary</h2>
+<div class="sb-sum">
+  <div>
+    <h3>Recommended</h3>
+    <ul>
+      <li><b>An empty chat is the title "New chat" and the message box, at the bottom where it always sits.</b> Above the box one line says "Works in: a new folder for this chat" with "Change". No tips, no sample prompts, no setup screen.</li>
+      <li><b>The empty chat has its own row, "New chat", in the list.</b> Its mark box is empty until the first message. Pressing "New chat" again while it is empty shows the same chat, so empty chats never pile up.</li>
+      <li><b>"Change" opens the folder list in place, above the box.</b> It lists "A new folder for this chat", the folders you added, each with "Remove from list", and "Add a folder…", which opens the Mac folder picker. Every new chat starts with a new folder again.</li>
+      <li><b>Once the first message is sent, the folder moves to the header:</b> "Works in Book club" with "Open folder". It can't change after that.</li>
+      <li><b>Each row in the list shows its mark, its title, its status word and what Claude is doing now.</b> The words are Working, Needs you, Waiting for Claude, Your turn, Stopped and Failed. Past chats use Done.</li>
+      <li><b>The chat's header holds the chat's own buttons:</b> Rename, Find, Connections and Close chat, plus "Open folder" and "Move to group…" in its two small lines. Close chat asks first only when it would stop Claude.</li>
+      <li><b>Groups are made from a chat:</b> "Move to group…" lists the groups, "Not in a group" and "New group…". Each group heading has one "Edit" button, which renames the group or removes it.</li>
+      <li><b>"Past chats" sits under the list.</b> It opens in the conversation card with a search field. Opening a past chat puts it back in its old group.</li>
+      <li><b>A missing folder is named, not hidden.</b> The chat stays readable, and "Continue in another folder" opens the same folder list.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Requirement changes</h3>
+    <ul>
+      <li><span class="sb-id">P1.1</span>: the empty chat is the title "New chat", the "Works in" line and the box at the bottom, with the placeholder "Ask Claude…". Its row reads "New chat" with an empty mark box and no status word.</li>
+      <li><span class="sb-id">P2.1</span>: "New chat" while an empty chat exists shows that chat instead of making a second one.</li>
+      <li><span class="sb-id">P2.2, P5.6</span>: "Works in: … Change" sits above the box until the first message. After it, the header's first small line reads "Works in &lt;name&gt;" with "Open folder", which replaces the header's own "Open folder" button.</li>
+      <li><span class="sb-id">P2.3</span>: the list opens in place above the box. Every new chat starts with "A new folder for this chat"; the last folder used isn't remembered. When two added folders share a name, each adds "in &lt;its parent folder&gt;". Adding a folder replaces a missing one of the same name.</li>
+      <li><span class="sb-id">P2.5</span>: "Rename" turns the title into a field with "Save" and "Cancel". Claude stops rewriting a title you renamed.</li>
+      <li><span class="sb-id">New P2.6</span>: <code>~/Plumie/</code> and the chat's folder are made when the first message is sent, again if they were deleted. Nothing is asked.</li>
+      <li><span class="sb-id">P3.15</span>: Close chat asks only when it would stop something (Working, Waiting for Claude, Needs you, a scheduled task). Otherwise it closes at once, and the next chat in the list shows.</li>
+      <li><span class="sb-id">P7.8</span>: "Find it…" goes. A missing folder in the list is dimmed, reads "Moved or deleted", has only "Remove from list" and can't be picked. "Continue in another folder" keeps the row, title and group, and the transcript reads "Continued in &lt;name&gt;".</li>
+      <li><span class="sb-id">P8.1, P8.2</span>: the row says "Working" for any running turn; "Thinking" and the steps stay on the chat's live line. Marks: Working turning arc, Needs you two red bars seesawing, Waiting for Claude still green ring, Your turn and Stopped grey square, Failed red square, Done grey check.</li>
+      <li><span class="sb-id">P8.3</span>: "Past chats" is a button under the list and opens in the conversation card, with "Back to chat".</li>
+      <li><span class="sb-id">P8.4</span> replaced: "Move to group…" in the header's second small line, and "Edit" on each group heading (Save, Cancel, Remove group). No "…" buttons. Removing a group moves its chats to "Not in a group".</li>
+      <li><span class="sb-id">New P8.9</span>: the "Not in a group" heading shows only once a group exists. In each group, rows keep the order their chats started, newest at the top.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Open questions</h3>
+    <ol>
+      <li><b>Where does "Done" show?</b> Recommended: only in Past chats, as a grey check on a chat you closed. An open chat that finished is "Your turn". Marking an open chat as done would need a new "seen" state.</li>
+      <li><b>Should dragging rows stay as an extra?</b> Recommended: no. "Move to group…" is the one way to group, and rows keep the order their chats started, so no chat moves unless you move it. The cost: you can't reorder chats inside a group.</li>
+      <li><b>Should Close chat skip the question when nothing would stop?</b> Recommended: yes. Nothing is lost, because Past chats reopens the chat with its whole history. The draft's P3.15 asks every time.</li>
+    </ol>
+  </div>
+</div>
+
+<h2 id="picture">The design in one picture</h2>
+<p class="sb-lede">A Tuesday afternoon, 3 December 2026: seven chats open in two groups, 23 past chats. "Garden club notes" is on screen. Look first at the list: the red bars on "Lisbon, 4 days in April" are the one chat that needs you.</p>
+<div data-f="picture"></div>
+<p class="sb-cap">The whole window. Every action is a word on a button: "New chat" at the top of the list, "Edit" on each group heading, "Past chats" under the list, "Help" and "Copy what happened" at the foot, and the chat's own buttons in its header.</p>
+
+<section id="s1">
+  <h2>1. First launch, through the first message sent</h2>
+  <p class="sb-lede">Someone installs Plumie on 3 December 2026, with Claude Code already installed and signed in. They have notes from a garden club meeting in a file and want a one-page summary.</p>
+
+  <h3>Where the box sits in an empty chat</h3>
+  <div class="sb-opts">
+    <div class="sb-opt is-rec"><div data-f="o1a"></div><h4>At the bottom, as in every chat</h4><span class="sb-v rec">Recommended</span><p>The box never moves, so the first message looks the way every later one does.</p></div>
+    <div class="sb-opt"><div data-f="o1b"></div><h4>In the middle of the empty card</h4><span class="sb-v">Not recommended</span><p>The box jumps to the bottom once you send, and the middle invites a welcome line or tips.</p></div>
+  </div>
+
+  <h3>Whether the empty chat has a row</h3>
+  <div class="sb-opts">
+    <div class="sb-opt is-rec"><div data-f="o1c"></div><h4>A "New chat" row with an empty mark box</h4><span class="sb-v rec">Recommended</span><p>The list always shows the chat on screen, and pressing "New chat" again finds it.</p></div>
+    <div class="sb-opt"><div data-f="o1d"></div><h4>No row until the first message</h4><span class="sb-v">Not recommended</span><p>The list is blank on the first launch, and a half-written message has no row to go back to.</p></div>
+  </div>
+
+  <h3>Recommended flow</h3>
+  <ol class="sb-flow">
+    <li><p class="sb-do">Open Plumie for the first time.</p><div data-f="f1_1"></div><p class="sb-see">An empty chat, ready to type in. The line above the box says where Claude will work. Send is dimmed until there is text.</p></li>
+    <li><p class="sb-do">Press "Attach", pick <code>meeting-notes.txt</code>, then type the message.</p><div data-f="f1_2"></div><p class="sb-see">The file shows by name with "Remove". Send is ready. Enter sends too.</p></li>
+    <li><p class="sb-do">Press "Send".</p><div data-f="f1_3"></div><p class="sb-see">The message is in the chat and Claude is "Thinking". Plumie made the folder <code>2026-12-03 14.05</code>, which now shows in the header with "Open folder". "Stop" replaces "Send". The row turns and reads "Working".</p></li>
+    <li><p class="sb-do">Wait about a minute.</p><div data-f="f1_4"></div><p class="sb-see">Claude wrote the title and the reply. The new file has "Open", "Show in Finder" and "Copy file". The row reads "Your turn" and "1 ready for you".</p></li>
+  </ol>
+</section>
+
+<section id="s2">
+  <h2>2. Starting a chat in a folder of your own</h2>
+  <p class="sb-lede">The same person keeps a "Book club" folder in Documents and wants Claude to work there. Plumie never shows a path and never asks them to type one: they add the folder once with the Mac folder picker, then pick it from the list.</p>
+
+  <h3>How "Change" offers folders</h3>
+  <div class="sb-opts">
+    <div class="sb-opt is-rec"><div data-f="o2a"></div><h4>A short list in place, with "Add a folder…"</h4><span class="sb-v rec">Recommended</span><p>Folders you use again are one click, and "A new folder for this chat" stays one click away.</p></div>
+    <div class="sb-opt"><div data-f="o2b"></div><h4>The Mac folder picker straight away</h4><span class="sb-v">Not recommended</span><p>You browse to the same folder every time, and nothing leads back to "a new folder for this chat".</p></div>
+  </div>
+
+  <h3>What the next chat starts in</h3>
+  <div class="sb-opts">
+    <div class="sb-opt is-rec"><div data-f="o2c"></div><h4>Always a new folder</h4><span class="sb-v rec">Recommended</span><p>One rule you can count on. A chat lands in Book club only when you pick Book club.</p></div>
+    <div class="sb-opt"><div data-f="o2d"></div><h4>The folder you picked last</h4><span class="sb-v">Not recommended</span><p>A chat about something else quietly lands in Book club, and Claude can change files there.</p></div>
+  </div>
+
+  <h3>Recommended flow</h3>
+  <ol class="sb-flow">
+    <li><p class="sb-do">Press "New chat".</p><div data-f="f2_1"></div><p class="sb-see">A new empty chat at the top of the list. It would work in a new folder.</p></li>
+    <li><p class="sb-do">Press "Change".</p><div data-f="f2_2"></div><p class="sb-see">The list opens above the box. No folders are added yet, so it holds the new-folder choice and "Add a folder…".</p></li>
+    <li><p class="sb-do">Press "Add a folder…", go to Documents, select "Book club".</p><div data-f="f2_3"></div><p class="sb-see">The Mac folder picker, as in any Mac app. Picking a folder here gives Plumie access to it with no extra macOS question.</p></li>
+    <li><p class="sb-do">Press "Choose".</p><div data-f="f2_4"></div><p class="sb-see">The list closes. The line reads "Works in: Book club". Book club is now in the list for later chats.</p></li>
+    <li><p class="sb-do">Type a message and press "Send".</p><div data-f="f2_5"></div><p class="sb-see">The chat works in Book club. The folder shows in the header with "Open folder", and "Change" is gone for this chat.</p></li>
+    <li><p class="sb-do">The next day: press "New chat", then "Change".</p><div data-f="f2_6"></div><p class="sb-see">The new chat starts with a new folder again. Book club and Recipes are listed, each with "Remove from list". One click on "Book club" picks it and closes the list.</p></li>
+  </ol>
+</section>
+
+<section id="s3">
+  <h2>3. The list of chats</h2>
+  <p class="sb-lede">A week later, six chats are open and none are grouped yet. One needs an answer, one runs, one waits on a helper, and the others are finished, stopped or failed. The Dock icon shows a red "1" for the chat that needs you.</p>
+
+  <h3>The marks</h3>
+  <p>Synopia's marks, unchanged. The greyscale column shows that the shape alone tells them apart; only running marks move.</p>
+  <table class="sb-t" id="marks"></table>
+
+  <h3>When Close chat asks first</h3>
+  <div class="sb-opts">
+    <div class="sb-opt is-rec"><div data-f="o3a"></div><h4>Only when closing would stop Claude</h4><span class="sb-v rec">Recommended</span><p>A finished chat closes with one click; the question comes only when there is something to lose.</p></div>
+    <div class="sb-opt"><div data-f="o3b"></div><h4>Every time (the draft's P3.15)</h4><span class="sb-v">Not recommended</span><p>The question also shows on finished chats, where Past chats already brings everything back.</p></div>
+  </div>
+
+  <h3>Recommended flow</h3>
+  <ol class="sb-flow">
+    <li><p class="sb-do">Look at the list.</p><div data-f="f3_1"></div><p class="sb-see">Each row: mark, title, status word with how long, and what Claude is doing now. "Lisbon" needs you.</p></li>
+    <li><p class="sb-do">Press the "Lisbon, 4 days in April" row.</p><div data-f="f3_2"></div><p class="sb-see">Claude's ask is a card above the box, in one plain sentence. The raw command waits under "Details".</p></li>
+    <li><p class="sb-do">Press "Allow once".</p><div data-f="f3_3"></div><p class="sb-see">The card goes and Claude works on. The row reads "Working"; the red "1" leaves the Dock.</p></li>
+    <li><p class="sb-do">Press "Rename" in the header.</p><div data-f="f3_4"></div><p class="sb-see">The title becomes a field with "Save" and "Cancel". Enter saves, Esc cancels.</p></li>
+    <li><p class="sb-do">Type "Lisbon trip, April 10 to 13" and press "Save".</p><div data-f="f3_5"></div><p class="sb-see">The title changes in the header and the row. Claude no longer rewrites it.</p></li>
+    <li><p class="sb-do">Open "School newsletter for December", which is working, and press "Close chat".</p><div data-f="f3_6"></div><p class="sb-see">Closing would stop Claude, so a card asks first: "Close" or "Cancel". ⌘W does the same as the button.</p></li>
+    <li><p class="sb-do">Open "Cover letter for the library job", which is stopped, and press "Close chat".</p><div data-f="f3_7"></div><p class="sb-see">Nothing was running, so it closes at once. The chat next to it in the list shows; here the one above, since it was last.</p></li>
+    <li><p class="sb-do">Press "Past chats" under the list.</p><div data-f="f3_8"></div><p class="sb-see">Past chats opens in the card: newest first, each with its folder and date. Type in the search field to find older ones.</p></li>
+    <li><p class="sb-do">Press "Cover letter for the library job".</p><div data-f="f3_9"></div><p class="sb-see">The chat is back in the list with its whole history, where it was. Claude picks it up on the next message.</p></li>
+  </ol>
+</section>
+
+<section id="s4">
+  <h2>4. Groups without dragging</h2>
+  <p class="sb-lede">The trip now has two chats, "Lisbon trip" and "Packing list", and they should sit together. Making, renaming and removing a group, and moving a chat into one, all work by pressing buttons.</p>
+
+  <h3>Where the group buttons live</h3>
+  <div class="sb-opts">
+    <div class="sb-opt is-rec"><div data-f="o4a"></div><h4>"Edit" on each heading, "Move to group…" in the chat's header (drawn in the flow below)</h4><span class="sb-v rec">Recommended</span><p>Each button has a word on it, and the list holds one button per group, not one per row.</p></div>
+    <div class="sb-opt"><div data-f="o4b"></div><h4>A "…" button on every row and heading (the draft's P8.4)</h4><span class="sb-v">Not recommended</span><p>Nine identical "…" buttons with no word, and the actions hide in a menu.</p></div>
+    <div class="sb-opt"><div data-f="o4c"></div><h4>An "Arrange chats" page</h4><span class="sb-v">Not recommended</span><p>A second place for the list, and a page you have to leave to see your chats again.</p></div>
+  </div>
+
+  <h3>Recommended flow</h3>
+  <ol class="sb-flow">
+    <li><p class="sb-do">In "Lisbon trip", press "Move to group…" in the header.</p><div data-f="f4_1"></div><p class="sb-see">A short list opens under the header: "Not in a group" is picked, and "New group…" is the only other choice so far.</p></li>
+    <li><p class="sb-do">Press "New group…", type "Holidays", press "Save".</p><div data-f="f4_2"></div><p class="sb-see">The group name is a field in the same list. Enter saves.</p></li>
+    <li><p class="sb-do">Look at the list.</p><div data-f="f4_3"></div><p class="sb-see">"Holidays" holds "Lisbon trip". The other chats sit under "Not in a group", a heading that appears now that a group exists.</p></li>
+    <li><p class="sb-do">Open "Packing list", press "Move to group…", press "Holidays".</p><div data-f="f4_4"></div><p class="sb-see">The list closes and the row moves under "Holidays", in the order the chats started.</p></li>
+    <li><p class="sb-do">Press "Edit" on the "Holidays" heading.</p><div data-f="f4_5"></div><p class="sb-see">The heading opens: the name as a field, "Save", "Cancel" and "Remove group", with a line saying where the chats go.</p></li>
+    <li><p class="sb-do">To rename: type "Spring trip", press "Save". To remove: press "Remove group".</p><div data-f="f4_6"></div><p class="sb-see">Drawn: after "Remove group". The two chats move to "Not in a group" and nothing closes. With no group left, the heading "Not in a group" goes too.</p></li>
+  </ol>
+</section>
+
+<section id="s5">
+  <h2>5. A folder that has gone missing</h2>
+  <p class="sb-lede">The user moved "Book club" from Documents into an "Archive" folder. The chat "Book club reading list" still points to the old place. Plumie notices when the chat is opened or sent to, and says so in the row.</p>
+
+  <h3>What a missing folder in the list offers</h3>
+  <div class="sb-opts">
+    <div class="sb-opt is-rec"><div data-f="o5a"></div><h4>"Moved or deleted" and "Remove from list"</h4><span class="sb-v rec">Recommended</span><p>"Add a folder…" stays the one way to add a folder; adding the moved folder replaces the missing one.</p></div>
+    <div class="sb-opt"><div data-f="o5b"></div><h4>Also "Find it…" (the draft's P7.8)</h4><span class="sb-v">Not recommended</span><p>A second button that opens the same Mac folder picker as "Add a folder…".</p></div>
+  </div>
+
+  <h3>Recommended flow</h3>
+  <ol class="sb-flow">
+    <li><p class="sb-do">Press the "Book club reading list" row.</p><div data-f="f5_1"></div><p class="sb-see">The row reads "Folder moved or deleted". The chat stays readable. The header marks the folder, and the box is replaced by one line with one button.</p></li>
+    <li><p class="sb-do">Press "Continue in another folder".</p><div data-f="f5_2"></div><p class="sb-see">The same folder list as for a new chat. Book club is dimmed and reads "Moved or deleted", so it can't be picked.</p></li>
+    <li><p class="sb-do">Press "Add a folder…", go to Archive, select "Book club", press "Choose".</p><div data-f="f5_3"></div><p class="sb-see">The Mac folder picker, as in scenario 2.</p></li>
+    <li><p class="sb-do">Look at the chat.</p><div data-f="f5_4"></div><p class="sb-see">The chat goes on in the moved folder, with its row, title and group kept. A quiet line marks the move, and the box is back. The missing entry is replaced in the list.</p></li>
+  </ol>
+</section>
+
+<section id="keys">
+  <h2>Mac shortcuts</h2>
+  <p>Every task on this page works with the mouse alone. These standard Mac keys are extras that do exactly what their button does; no single-letter key does anything.</p>
+  <table class="sb-t">
+    <tr><th>Button</th><th>Key</th></tr>
+    <tr><td>New chat</td><td><kbd>⌘N</kbd></td></tr>
+    <tr><td>Send</td><td><kbd>Enter</kbd> (<kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line)</td></tr>
+    <tr><td>Stop</td><td><kbd>Esc</kbd> while Claude works</td></tr>
+    <tr><td>Find</td><td><kbd>⌘F</kbd></td></tr>
+    <tr><td>Close chat</td><td><kbd>⌘W</kbd></td></tr>
+    <tr><td>Save and Cancel in a name field (Rename, New group…, Edit)</td><td><kbd>Enter</kbd> and <kbd>Esc</kbd></td></tr>
+    <tr><td>Cancel in the folder list</td><td><kbd>Esc</kbd></td></tr>
+  </table>
+</section>
+
+<section id="edges">
+  <h2>Edge cases</h2>
+  <div class="sb-opts">
+    <div class="sb-opt"><div data-f="e1"></div><h4>Claude Code isn't installed</h4><p>The main area says so in one sentence and offers "How to install Claude Code" and "Try again" (P1.2). The empty chat comes back once it is found.</p></div>
+    <div class="sb-opt"><div data-f="e2"></div><h4>Signed out of Claude</h4><p>A line over the chat with "How to sign in" and "Try again" (P1.3). The draft stays in the box.</p></div>
+    <div class="sb-opt"><div data-f="e3"></div><h4>Two added folders with the same name</h4><p>Each adds the folder it sits in, so they can be told apart without a path.</p></div>
+    <div class="sb-opt"><div data-f="e4"></div><h4>A file from a missing folder</h4><p>"Open" on a file that is gone says so on its line; the rest of the chat still works.</p></div>
+    <div class="sb-opt"><div data-f="e5"></div><h4>No past chat matches the search</h4><p>One plain line, and the search field keeps its text.</p></div>
+    <div class="sb-opt"><div data-f="e6"></div><h4>A long title, and a new chat's own folder deleted</h4><p>A long title ends in "…" in the row; the header shows it whole. A chat whose dated folder was deleted gets the same line as scenario 5. A new chat makes <code>~/Plumie/</code> again without asking.</p></div>
+  </div>
+</section>
+
+<section id="rejected">
+  <h2>Rejected</h2>
+  <ul class="sb-rej">
+    <li><b>Asking for a folder on the first launch.</b> A setup step before the first message; a new folder per chat needs no answer.</li>
+    <li><b>A field to type a folder path.</b> Paths are a developer's word, and the Mac folder picker already finds any folder (decision 10).</li>
+    <li><b>A "Folders" page in settings to manage added folders.</b> A second place for the same list; "Remove from list" sits on each folder where you pick it.</li>
+    <li><b>Sample prompts, tips or a welcome line in an empty chat.</b> Leading the user is out (principle 7).</li>
+    <li><b>Rename by double-clicking the title, or right-click menus on rows.</b> Hidden controls (principle 2).</li>
+    <li><b>An "Edit list" mode for the sidebar.</b> A mode (principle 3), and every row grows buttons at once.</li>
+    <li><b>"Move up" and "Move down" buttons to order chats.</b> Two more buttons per row for a rare need; start order is stable and needs none.</li>
+    <li><b>Marking an open chat "Done" after you read its reply.</b> A new "seen" state and a new mechanism; "Your turn" already says Claude finished.</li>
+    <li><b>Closing without any question, even while Claude works.</b> One click would stop work in progress with no warning.</li>
+  </ul>
+</section>
+
+<footer>Plumie design storyboard: starting a chat, folders and the list of chats, 3 December 2026. Drawn with the look of Synopia's prototype/app.html. All content is invented.</footer>
+</main>
+
+<script>
+/* ---------- parts ---------- */
+const MK = {
+  work: '<i class="arc"></i>',
+  need: '<span class="bars"><i></i><i></i></span>',
+  wait: '<svg class="wait" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="4.8" stroke-width="1.8"/><circle class="c" cx="6" cy="6" r="1.8"/></svg>',
+  turn: '<i class="sq"></i>', stop: '<i class="sq"></i>', fail: '<i class="sq red"></i>', done: '<i class="chk"></i>'
+};
+const ind = k => MK[k] ? `<span class="ind" aria-hidden="true">${MK[k]}</span>` : "";
+const ST = { work: ["green", "Working"], need: ["red", "Needs you"], wait: ["grey", "Waiting for Claude"], turn: ["amber", "Your turn"],
+  stop: ["amber", "Stopped"], fail: ["red", "Failed"], done: ["grey", "Done"], none: ["grey", ""] };
+
+function row(r, o = {}) {
+  const [c, w] = ST[r.s];
+  const state = r.s === "none" ? "" : `<span class="r-state">${r.word || w}${r.ago ? ", " + r.ago : ""}</span>`;
+  return `<div class="row" role="button" data-state="${c}" aria-current="${!!r.cur}"><span class="r-side" title="${w}">${ind(r.s)}</span><span class="r-main"><span class="r-title">${r.t}</span>${state}${r.now ? `<span class="r-now">${r.now}</span>` : ""}${r.note ? `<span class="r-note">${r.note}</span>` : ""}${r.ready ? `<span class="r-ready">${r.ready} ready for you</span>` : ""}</span><span class="tg"></span>${o.dots ? '<span class="fbtn dots r-dots">…</span>' : ""}</div>`;
+}
+function head(g, o) {
+  if (g.editing) return `<div class="g-edit"><span class="fld">${g.editing}</span><div class="acts"><button class="fbtn sm">Save</button><button class="fbtn sm quiet">Cancel</button><button class="fbtn sm quiet">Remove group</button></div><span class="note">Remove group moves its ${g.rows.length} chats to Not in a group.</span></div>`;
+  const btn = g.others || o.noEdit ? "" : o.dots ? '<span class="fbtn dots">…</span>' : '<button class="fbtn sm">Edit</button>';
+  return `<div class="th"><span class="g-name">${g.name}</span>${btn}</div>`;
+}
+function side(o) {
+  let body = "";
+  if (o.flat) body = `<div class="flat">${o.flat.map(r => row(r, o)).join("")}</div>`;
+  if (o.groups) body = o.groups.map(g => `<div class="tree${g.others ? " others" : ""}">${head(g, o)}${g.rows.map(r => row(r, o)).join("")}</div>`).join("");
+  return `<aside class="side"><div class="side-head"><h1>Plumie</h1><button class="fbtn">New chat</button></div><div class="side-scroll">${body}</div>${o.past === false ? "" : '<div class="side-past"><button class="fbtn quiet">Past chats</button></div>'}<div class="side-foot"><button class="fbtn quiet">Help</button><button class="fbtn quiet">Copy what happened</button></div></aside>`;
+}
+const ACTS = ["Rename", "Find", "Connections", "Close chat"];
+function thread(o) {
+  const title = o.edit ? `<div class="c-edit"><span class="fld">${o.edit}</span><button class="btn sm primary">Save</button><button class="btn sm">Cancel</button></div>` : `<h2 class="c-title">${o.title}</h2>`;
+  return `<section class="thread">${o.banner || ""}<header class="c-head"><div class="c-tt">${title}${o.now ? `<p class="c-now">${o.now}</p>` : ""}${(o.meta || []).map(m => `<p class="c-meta">${m}</p>`).join("")}</div>${o.acts === null ? "" : `<div class="c-acts">${(o.acts || ACTS).map(a => `<button class="btn sm">${a}</button>`).join("")}</div>`}${o.pop || ""}</header>${o.body !== undefined ? o.body : `<div class="log">${o.log || ""}</div>`}<div class="dock">${o.dock || ""}</div></section>`;
+}
+const win = (o) => `<div class="win" style="height:${o.h || 440}px">${o.side}<main class="conv">${o.main}</main>${o.over || ""}</div>`;
+const crop = (main, h) => `<div class="crop" style="height:${h}px">${main}</div>`;
+const sideCrop = (s, h) => `<div class="win" style="height:${h}px;width:300px;grid-template-columns:270px 30px">${s}<main class="conv"><section class="thread"></section></main></div>`;
+
+const fMeta = (name, gone) => gone ? `Works in <b>${name}</b> <span class="warn">moved or deleted</span>` : `Works in <b>${name}</b> <button class="link">Open folder</button>`;
+const gMeta = g => `${g ? `Group <b>${g}</b>` : "Not in a group"} <button class="link">Move to group…</button>`;
+const works = (name, change = true) => `<div class="wk">Works in: <b>${name || "a new folder for this chat"}</b>${change ? '<button class="link">Change</button>' : ""}</div>`;
+function composer(o = {}) {
+  const ta = o.text ? `<div class="ta">${o.text}<span class="cur"></span></div>` : `<div class="ta ph">Ask Claude…</div>`;
+  const chips = o.chips ? `<div class="attach">${o.chips.map(c => `<span class="chip">${c}<button class="link">Remove</button></span>`).join("")}</div>` : "";
+  const send = o.stop ? '<button class="btn sm send">Stop</button>' : `<button class="btn sm primary send"${o.text ? "" : " disabled"}>Send</button>`;
+  return `<div class="composer"><span class="g">❯</span>${ta}${chips}<div class="c-row"><button class="btn sm">Attach</button><button class="btn sm">Actions</button>${send}</div></div>`;
+}
+const prompt = (t, att) => `<div class="prompt"><span class="g">❯</span><div>${t}${att ? `<div class="dim">Attached: ${att}</div>` : ""}</div></div>`;
+const claude = h => `<div class="ln"><span class="g">●</span><div class="md">${h}<button class="link">Copy</button></div></div>`;
+const step = t => `<div class="ln tool"><span class="g">●</span><div>${t} <button class="link">Show steps</button></div></div>`;
+const live = (w, rest) => `<div class="liveln"><span class="g">${ind("work")}</span><div><b>${w}</b>${rest ? " " + rest : ""}</div></div>`;
+const files = (list, gone) => `<div class="ln tool"><span class="g">●</span><div><span class="name">Made ${list.length} file${list.length > 1 ? "s" : ""}</span>${list.map(([n, k]) => `<div class="frow"><span class="fp">${n}</span><span class="fk">${k}</span><button class="btn sm">Open</button><button class="btn sm">Show in Finder</button><button class="btn sm">Copy file</button>${gone ? '<span class="gone">This file was moved or deleted</span>' : ""}</div>`).join("")}</div></div>`;
+const done = t => `<div class="doneln">${t}</div>`;
+function folderList(o) {
+  const items = o.items.map(f => {
+    if (f.hint) return `<div class="fo hint"><span></span><span class="n">${f.hint}</span><span></span></div>`;
+    return `<div class="fo${f.on ? " on" : ""}${f.gone ? " gone" : ""}"><span class="radio"></span><span class="n">${f.n}${f.sub ? `<small>${f.sub}</small>` : ""}${f.gone ? "<small>Moved or deleted</small>" : ""}</span>${f.rm ? '<button class="btn sm quiet">Remove from list</button>' : f.find ? '<span style="display:flex;gap:4px"><button class="btn sm">Find it…</button><button class="btn sm quiet">Remove from list</button></span>' : "<span></span>"}</div>`;
+  }).join("");
+  return `<div class="card"><div class="card-h"><b>${o.title || "Where this chat works"}</b></div><div class="card-b"><div class="fo-list">${items}</div><div class="acts"><button class="btn sm">Add a folder…</button><button class="btn sm quiet">Cancel</button></div></div></div>`;
+}
+function picker(loc, list, sel, side = "Documents") {
+  return `<div class="picker"><div class="pk-bar"><span>${loc}</span></div><div class="pk-body"><div class="pk-side"><div class="h">Favourites</div>${["Desktop", "Documents", "Downloads", "Archive"].map(s => `<div class="i${s === side ? " on" : ""}">${s}</div>`).join("")}</div><div class="pk-list">${list.map(i => `<div class="i${i === sel ? " on" : ""}">${i}</div>`).join("")}</div></div><div class="pk-foot"><span class="l">New Folder</span><span>Cancel</span><span class="go">Choose</span></div></div>`;
+}
+
+/* ---------- invented chats ---------- */
+const GARDEN_T = "Garden club notes: one-page summary";
+const MSG1 = "Turn these meeting notes into a one-page summary with the decisions at the top.";
+const LOG_GARDEN = prompt(MSG1, "meeting-notes.txt") + step("Read 1 file, made 1 file") +
+  claude("<p>Here is a one-page summary. The three decisions are at the top:</p><ul><li>The plant swap moves to 12 April.</li><li>Yearly dues stay at 15.</li><li>The seed table gets two volunteers per month.</li></ul>") +
+  files([["summary.md", "document"]]) + done("Worked for 48 s");
+const R = {
+  garden: { t: GARDEN_T, s: "turn", ago: "1 min", now: "Wrote summary.md from your notes", ready: 1 },
+  gardenOld: { t: GARDEN_T, s: "turn", ago: "2 days", now: "Wrote summary.md from your notes" },
+  lisbon: { t: "Lisbon, 4 days in April", s: "need", ago: "3 min", now: "Wants to change 2 files" },
+  lisbonW: { t: "Lisbon, 4 days in April", s: "work", now: "Writing the day-by-day plan" },
+  lisbonR: { t: "Lisbon trip, April 10 to 13", s: "work", now: "Writing the day-by-day plan" },
+  lisbonT: { t: "Lisbon trip, April 10 to 13", s: "turn", ago: "1 h", now: "Wrote itinerary.md and prices.md" },
+  news: { t: "School newsletter for December", s: "work", now: "Writing the events section" },
+  budget: { t: "Family budget 2027", s: "wait", now: "A helper is checking last year's bills" },
+  photos: { t: "Photo names by date", s: "fail", ago: "1 h", now: "Stopped while renaming the March photos" },
+  cover: { t: "Cover letter for the library job", s: "stop", ago: "2 h", now: "Second draft, shorter opening" },
+  packing: { t: "Packing list", s: "turn", ago: "20 min", now: "Made a list for four days" },
+  book: { t: "Book club reading list", s: "turn", ago: "5 days", now: "Sorted the list by length" },
+  empty: { t: "New chat", s: "none" }
+};
+const cur = r => ({ ...r, cur: true });
+const LIST3 = [R.lisbon, R.news, R.budget, R.garden, R.photos, R.cover];
+
+/* ---------- frames ---------- */
+const F = {};
+F.picture = () => win({ h: 660,
+  side: side({ groups: [
+    { name: "Home", rows: [R.budget, R.photos] },
+    { name: "Spring trip", rows: [R.lisbon, R.packing] },
+    { name: "Not in a group", others: true, rows: [R.news, cur({ ...R.garden, ago: "4 min" }), R.cover] }] }),
+  main: thread({ title: GARDEN_T, now: "Wrote summary.md from your notes", meta: [fMeta("2026-12-03 14.05"), gMeta(null)],
+    log: LOG_GARDEN, dock: composer() }) });
+
+/* scenario 1 */
+const EMPTY = (o = {}) => thread({ title: "New chat", acts: ["Connections"], log: "", dock: works() + composer(o) });
+F.o1a = () => crop(EMPTY(), 300);
+F.o1b = () => crop(thread({ title: "New chat", acts: ["Connections"], body: `<div class="log" style="display:grid;place-items:center"><div style="width:100%;border:1px solid var(--line-2);border-radius:7px;overflow:hidden">${works()}${composer()}</div></div>` }), 300);
+F.o1c = () => sideCrop(side({ flat: [cur(R.empty)] }), 300);
+F.o1d = () => sideCrop(side({ flat: [] }), 300);
+F.f1_1 = () => win({ side: side({ flat: [cur(R.empty)] }), main: EMPTY() });
+F.f1_2 = () => win({ side: side({ flat: [cur(R.empty)] }), main: EMPTY({ text: MSG1, chips: ["meeting-notes.txt"] }) });
+F.f1_3 = () => win({ side: side({ flat: [cur({ t: "New chat", s: "work", now: "Reading your file" })] }),
+  main: thread({ title: "New chat", meta: [fMeta("2026-12-03 14.05"), gMeta(null)], log: prompt(MSG1, "meeting-notes.txt") + live("Thinking"), dock: composer({ stop: true }) }) });
+F.f1_4 = () => win({ side: side({ flat: [cur(R.garden)] }),
+  main: thread({ title: GARDEN_T, now: "Wrote summary.md from your notes", meta: [fMeta("2026-12-03 14.05"), gMeta(null)], log: LOG_GARDEN, dock: composer() }) });
+
+/* scenario 2 */
+const S2 = [cur(R.empty), R.garden];
+F.o2a = () => crop(thread({ title: "New chat", acts: ["Connections"], log: "", dock: folderList({ items: [{ n: "A new folder for this chat", on: true }, { n: "Book club", rm: true }, { n: "Recipes", rm: true }] }) + works() + composer() }), 330);
+F.o2b = () => `<div class="win" style="height:330px;grid-template-columns:0 minmax(0,1fr)"><aside></aside><main class="conv" style="padding-left:10px">${thread({ title: "New chat", acts: ["Connections"], log: "", dock: works() + composer() })}</main>${picker("Documents", ["Book club", "Recipes", "School letters", "Taxes 2026"], "")}</div>`;
+F.o2c = () => crop(thread({ title: "New chat", acts: ["Connections"], log: "", dock: works() + composer() }), 250);
+F.o2d = () => crop(thread({ title: "New chat", acts: ["Connections"], log: "", dock: works("Book club") + composer() }), 250);
+F.f2_1 = () => win({ side: side({ flat: S2 }), main: EMPTY() });
+F.f2_2 = () => win({ side: side({ flat: S2 }), main: thread({ title: "New chat", acts: ["Connections"], log: "", dock: folderList({ items: [{ n: "A new folder for this chat", on: true }, { hint: "No folders added yet." }] }) + works() + composer() }) });
+F.f2_3 = () => win({ side: side({ flat: S2 }), main: thread({ title: "New chat", acts: ["Connections"], log: "", dock: folderList({ items: [{ n: "A new folder for this chat", on: true }, { hint: "No folders added yet." }] }) + works() + composer() }),
+  over: picker("Documents", ["Book club", "Recipes", "School letters", "Taxes 2026"], "Book club") });
+F.f2_4 = () => win({ side: side({ flat: S2 }), main: thread({ title: "New chat", acts: ["Connections"], log: "", dock: works("Book club") + composer() }) });
+const MSG2 = "Make a reading list from the books in this folder, shortest first.";
+F.f2_5 = () => win({ side: side({ flat: [cur({ t: "New chat", s: "work", now: "Looking at the files in Book club" }), R.garden] }),
+  main: thread({ title: "New chat", meta: [fMeta("Book club"), gMeta(null)], log: prompt(MSG2) + live("Reading 6 files"), dock: composer({ stop: true }) }) });
+F.f2_6 = () => win({ h: 470, side: side({ flat: [cur(R.empty), { ...R.book, ago: "1 day" }, R.gardenOld] }),
+  main: thread({ title: "New chat", acts: ["Connections"], log: "", dock: folderList({ items: [{ n: "A new folder for this chat", on: true }, { n: "Book club", rm: true }, { n: "Recipes", rm: true }] }) + works() + composer() }) });
+
+/* scenario 3 */
+const LOG_LIS = prompt("Plan four days in Lisbon in April for two adults, with one day trip. Keep it under 900 euros, not counting flights.") +
+  step("Searched the web 6 times, read 9 pages") + claude("<p>I have a plan with a day trip to Sintra. I'll write it into two files: the day-by-day plan and a price table.</p>");
+const NEED = `<div class="card"><div class="card-h need"><b>${ind("need")} Needs you</b><span>for 3 min</span></div><div class="card-b"><p class="say">Claude wants to make 2 files in this chat's folder: itinerary.md and prices.md.</p><div class="acts"><button class="btn sm">Allow once</button><button class="btn sm">Allow for this chat</button><button class="btn sm">Don't allow</button><button class="link">Details</button></div></div></div>`;
+const LISM = [fMeta("2026-12-02 09.40"), gMeta(null)];
+F.f3_1 = () => sideCrop(side({ flat: LIST3.map((r, i) => i === 3 ? cur({ ...r, ready: 0, ago: "40 min" }) : r) }), 470);
+F.f3_2 = () => win({ h: 470, side: side({ flat: LIST3.map((r, i) => i === 0 ? cur(r) : r) }), main: thread({ title: "Lisbon, 4 days in April", now: "Wants to change 2 files", meta: LISM, log: LOG_LIS, dock: NEED + composer() }) });
+F.f3_3 = () => win({ h: 470, side: side({ flat: [cur(R.lisbonW), ...LIST3.slice(1)] }), main: thread({ title: "Lisbon, 4 days in April", now: "Writing the day-by-day plan", meta: LISM, log: LOG_LIS + `<div class="dim" style="margin:0 0 11px">You allowed it once.</div>` + live("Writing itinerary.md"), dock: composer({ stop: true }) }) });
+F.f3_4 = () => win({ h: 470, side: side({ flat: [cur(R.lisbonW), ...LIST3.slice(1)] }), main: thread({ edit: "Lisbon, 4 days in April", now: "Writing the day-by-day plan", meta: LISM, acts: null, log: LOG_LIS + live("Writing itinerary.md"), dock: composer({ stop: true }) }) });
+F.f3_5 = () => win({ h: 470, side: side({ flat: [cur(R.lisbonR), ...LIST3.slice(1)] }), main: thread({ title: "Lisbon trip, April 10 to 13", now: "Writing the day-by-day plan", meta: LISM, log: LOG_LIS + live("Writing itinerary.md"), dock: composer({ stop: true }) }) });
+const CLOSEQ = `<div class="card"><div class="card-h"><b>Close this chat?</b><span>Claude stops working on it.</span></div><div class="card-b"><div class="acts"><button class="btn sm">Close</button><button class="btn sm">Cancel</button></div></div></div>`;
+const LOG_NEWS = prompt("Write the December newsletter from these notes: the concert on the 12th, the book fair, and the new pickup times.", "december-notes.txt") + step("Read 1 file") + live("Writing the events section");
+const L3b = [R.lisbonT, R.news, R.budget, R.garden, R.photos, R.cover];
+F.f3_6 = () => win({ h: 470, side: side({ flat: L3b.map((r, i) => i === 1 ? cur(r) : r) }), main: thread({ title: "School newsletter for December", now: "Writing the events section", meta: [fMeta("2026-12-03 10.15"), gMeta(null)], log: LOG_NEWS, dock: CLOSEQ + composer({ stop: true }) }) });
+F.f3_7 = () => win({ h: 470, side: side({ flat: [...L3b.slice(0, 4), cur(R.photos)] }), main: thread({ title: "Photo names by date", now: "Stopped while renaming the March photos", meta: [fMeta("Holiday photos"), gMeta(null)],
+  log: prompt("Rename the photos in this folder by the date they were taken.") + step("Renamed 212 files") + `<div class="ln"><span class="g" style="color:var(--red)">●</span><div><b style="color:var(--red)">Failed:</b> Claude stopped after 212 of 540 files. <button class="btn sm">Try again</button> <button class="link">Details</button></div></div>`, dock: composer() }) });
+const PAST = [
+  ["done", "Cover letter for the library job", "2026-11-30 16.20", "Today"],
+  ["done", "Birthday party shopping list", "2026-11-28 11.02", "28 Nov"],
+  ["done", "Soup recipes for the week", "Recipes", "26 Nov"],
+  ["fail", "Scan the old letters", "2026-11-20 19.45", "20 Nov"],
+  ["done", "Car insurance comparison", "2026-11-18 08.30", "18 Nov"],
+  ["done", "Thank-you notes after the move", "2026-11-11 21.10", "11 Nov"]];
+const pastBody = (rows, q, hl) => `<div class="search${q ? "" : " ph"}">${q || "Search past chats"}</div><div class="pcs">${rows.length ? rows.map(([s, t, f, d], i) => `<div class="pc${i === hl ? " hl" : ""}">${ind(s)}<span class="t">${t}</span><span class="f">${f}</span><span class="d">${d}</span></div>`).join("") : `<div class="none">No past chats match "${q}".</div>`}</div>`;
+const pastThread = (rows, q, hl) => thread({ title: "Past chats", now: "23 chats you closed, newest first", acts: ["Back to chat"], body: pastBody(rows, q, hl) });
+F.f3_8 = () => win({ h: 470, side: side({ flat: L3b.slice(0, 4) }), main: pastThread(PAST) });
+F.f3_9 = () => win({ h: 470, side: side({ flat: [...L3b.slice(0, 4), cur({ ...R.cover, s: "turn", ago: "2 h", word: "Your turn" })] }), main: thread({ title: "Cover letter for the library job", now: "Second draft, shorter opening", meta: [fMeta("2026-11-30 16.20"), gMeta(null)],
+  log: prompt("Make the opening shorter and mention the reading club I ran.") + claude("<p>Here is the second draft. The opening is now two sentences and names the reading club in the first one.</p>") + files([["cover-letter-v2.docx", "document"]]) + done("Worked for 31 s"), dock: composer() }) });
+F.o3a = () => crop(thread({ title: "School newsletter for December", acts: null, meta: [fMeta("2026-12-03 10.15")], log: live("Writing the events section"), dock: CLOSEQ + composer({ stop: true }) }), 280);
+F.o3b = () => crop(thread({ title: "Cover letter for the library job", acts: null, meta: [fMeta("2026-11-30 16.20")], log: done("Worked for 31 s"), dock: CLOSEQ + composer() }), 280);
+
+/* scenario 4 */
+const L4 = [R.lisbonT, R.packing, R.news, R.budget, R.garden];
+const groupPop = (items, field) => `<div class="headpop"><div class="card-h"><b>Move to group</b></div><div class="card-b"><div class="fo-list">${items.map(([n, on]) => `<div class="fo${on ? " on" : ""}"><span class="radio"></span><span class="n">${n}</span><span></span></div>`).join("")}${field ? `<div class="acts"><span class="fld">${field}</span><button class="btn sm primary">Save</button><button class="btn sm">Cancel</button></div>` : '<div class="fo hint"><span></span><span class="n">New group…</span><span></span></div>'}</div>${field ? "" : '<div class="acts"><button class="btn sm quiet">Cancel</button></div>'}</div></div>`;
+const LISLOG = prompt("Plan four days in Lisbon in April for two adults, with one day trip.") + files([["itinerary.md", "document"], ["prices.md", "document"]]) + done("Worked for 3 min");
+const lisThread = (meta, pop) => thread({ title: "Lisbon trip, April 10 to 13", now: "Wrote itinerary.md and prices.md", meta: [fMeta("2026-12-02 09.40"), meta], pop, log: LISLOG, dock: composer() });
+F.f4_1 = () => win({ h: 470, side: side({ flat: L4.map((r, i) => i === 0 ? cur(r) : r) }), main: lisThread(gMeta(null), groupPop([["Not in a group", true]])) });
+F.f4_2 = () => win({ h: 470, side: side({ flat: L4.map((r, i) => i === 0 ? cur(r) : r) }), main: lisThread(gMeta(null), groupPop([["Not in a group", true]], "Holidays")) });
+const G43 = [{ name: "Holidays", rows: [cur(R.lisbonT)] }, { name: "Not in a group", others: true, rows: [R.packing, R.news, R.budget, R.garden] }];
+F.f4_3 = () => win({ h: 470, side: side({ groups: G43 }), main: lisThread(gMeta("Holidays")) });
+const PACKLOG = prompt("Make a packing list for four days in Lisbon in April.") + files([["packing-list.md", "document"]]) + done("Worked for 22 s");
+const packThread = (g) => thread({ title: "Packing list", now: "Made a list for four days", meta: [fMeta("2026-12-02 18.05"), gMeta(g)], log: PACKLOG, dock: composer() });
+F.f4_4 = () => win({ h: 470, side: side({ groups: [{ name: "Holidays", rows: [cur(R.packing), R.lisbonT] }, { name: "Not in a group", others: true, rows: [R.news, R.budget, R.garden] }] }), main: packThread("Holidays") });
+F.f4_5 = () => win({ h: 470, side: side({ groups: [{ name: "Holidays", editing: "Holidays", rows: [cur(R.packing), R.lisbonT] }, { name: "Not in a group", others: true, rows: [R.news, R.budget, R.garden] }] }), main: packThread("Holidays") });
+F.f4_6 = () => win({ h: 470, side: side({ flat: [cur(R.packing), R.lisbonT, R.news, R.budget, R.garden] }), main: packThread(null) });
+const G4 = { groups: [{ name: "Holidays", rows: [cur(R.packing), R.lisbonT] }, { name: "Not in a group", others: true, rows: [R.news, R.budget, R.garden] }] };
+F.o4a = () => sideCrop(side(G4), 360);
+F.o4b = () => sideCrop(side({ ...G4, dots: true }), 360);
+F.o4c = () => crop(thread({ title: "Arrange chats", acts: ["Done"], body: `<div class="pcs" style="padding-top:8px">${[["Packing list", "Holidays"], ["Lisbon trip, April 10 to 13", "Holidays"], ["School newsletter for December", "Not in a group"], ["Family budget 2027", "Not in a group"], [GARDEN_T, "Not in a group"]].map(([t, g]) => `<div class="pc" style="grid-template-columns:minmax(0,1fr) auto"><span class="t">${t}</span><button class="btn sm">${g}</button></div>`).join("")}</div>` }), 360);
+
+/* scenario 5 */
+const BOOKLOG = prompt(MSG2) + step("Read 6 files, made 1 file") + claude("<p>The list is in reading-list.md, shortest first. The shortest is 180 pages, the longest 610.</p>") + files([["reading-list.md", "document"]]) + done("Worked for 1 min");
+const GONE = `<div class="card"><div class="card-b" style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><p class="say">This chat's folder was moved or deleted.</p><button class="btn sm">Continue in another folder</button></div></div>`;
+const L5 = r => [R.lisbonT, R.news, cur(r), R.garden];
+const bookGone = { ...R.book, note: "Folder moved or deleted" };
+F.f5_1 = () => win({ h: 470, side: side({ flat: L5(bookGone) }), main: thread({ title: "Book club reading list", now: "Sorted the list by length", meta: [fMeta("Book club", true), gMeta(null)], acts: ["Rename", "Find", "Close chat"], log: BOOKLOG, dock: GONE }) });
+const LIST5 = [{ n: "A new folder for this chat", on: true }, { n: "Book club", gone: true, rm: true }, { n: "Recipes", rm: true }];
+F.f5_2 = () => win({ h: 470, side: side({ flat: L5(bookGone) }), main: thread({ title: "Book club reading list", meta: [fMeta("Book club", true), gMeta(null)], acts: ["Rename", "Find", "Close chat"], log: BOOKLOG, dock: folderList({ title: "Continue in a folder", items: LIST5 }) }) });
+F.f5_3 = () => win({ h: 470, side: side({ flat: L5(bookGone) }), main: thread({ title: "Book club reading list", meta: [fMeta("Book club", true), gMeta(null)], acts: ["Rename", "Find", "Close chat"], log: BOOKLOG, dock: folderList({ title: "Continue in a folder", items: LIST5 }) }),
+  over: picker("Archive", ["Book club", "Old school letters", "Taxes 2024"], "Book club", "Archive") });
+F.f5_4 = () => win({ h: 470, side: side({ flat: L5({ ...R.book, ago: "now" }) }), main: thread({ title: "Book club reading list", now: "Sorted the list by length", meta: [fMeta("Book club"), gMeta(null)], log: BOOKLOG + `<div class="quietln">Continued in Book club</div>`, dock: composer() }) });
+F.o5a = () => crop(thread({ title: "Book club reading list", acts: null, meta: [fMeta("Book club", true)], log: "", dock: folderList({ title: "Continue in a folder", items: LIST5 }) }), 280);
+F.o5b = () => crop(thread({ title: "Book club reading list", acts: null, meta: [fMeta("Book club", true)], log: "", dock: folderList({ title: "Continue in a folder", items: [LIST5[0], { n: "Book club", gone: true, find: true }, LIST5[2]] }) }), 280);
+
+/* edge cases */
+F.e1 = () => crop(thread({ title: "", acts: null, body: `<div class="empty-main"><p>Plumie works through Claude Code, which isn't installed on this Mac.</p><div class="acts"><button class="btn sm">How to install Claude Code</button><button class="btn sm">Try again</button></div></div>` }), 250);
+F.e2 = () => crop(thread({ title: "New chat", acts: ["Connections"], banner: `<div class="banner"><b>You're signed out of Claude.</b><button class="btn sm">How to sign in</button><button class="btn sm">Try again</button></div>`, log: "", dock: works() + composer({ text: "Can you check my essay for spelling?" }) }), 250);
+F.e3 = () => crop(thread({ title: "New chat", acts: null, log: "", dock: folderList({ items: [{ n: "A new folder for this chat", on: true }, { n: "Photos", sub: "in Pictures", rm: true }, { n: "Photos", sub: "in Archive", rm: true }] }) }), 250);
+F.e4 = () => crop(thread({ title: "Book club reading list", acts: null, meta: [fMeta("Book club", true)], log: files([["reading-list.md", "document"]], true) }), 250);
+F.e5 = () => crop(pastThread([], "tax"), 250);
+F.e6 = () => sideCrop(side({ flat: [cur({ t: "Ideas for the community garden's spring fundraiser and the volunteer rota", s: "turn", ago: "8 min", now: "Listed six ideas with rough costs" }), { t: "Notes from the parents' meeting", s: "turn", ago: "3 days", now: "Made notes.md", note: "Folder moved or deleted" }], past: false }), 250);
+
+document.querySelectorAll("[data-f]").forEach(el => { el.outerHTML = F[el.dataset.f](); });
+
+/* the marks table, colour and greyscale */
+const MROWS = [["work", "Working", "Claude is doing a turn: thinking, reading, writing. Moves."], ["need", "Needs you", "Claude asks a question or permission. Moves."],
+  ["wait", "Waiting for Claude", "The turn is over and a helper or command still runs for it."], ["turn", "Your turn", "Claude finished; it's up to you."],
+  ["stop", "Stopped", "You pressed Stop."], ["fail", "Failed", "The turn ended on an error."], ["done", "Done", "In Past chats: a chat you closed."]];
+document.getElementById("marks").innerHTML = `<tr><th>Mark</th><th>Greyscale</th><th>On the frame</th><th>Word</th><th>When</th></tr>` + MROWS.map(([k, w, d]) =>
+  `<tr><td class="mk" style="font-size:16px">${ind(k).replace('class="ind"', 'class="ind" style="font-size:16px"')}</td><td class="mk gs">${ind(k).replace('class="ind"', 'class="ind" style="font-size:16px"')}</td><td class="mk"><span class="side" style="display:inline-flex;padding:4px 8px;border-radius:6px;background:var(--grain),var(--frame)">${ind(k)}</span></td><td>${w}</td><td>${d}</td></tr>`).join("");
+
+/* theme: ?theme=light|dark wins (for headless screenshots), then the button, then the system */
+const root = document.documentElement, tb = document.getElementById("theme");
+const mq = matchMedia("(prefers-color-scheme: dark)");
+let picked = new URLSearchParams(location.search).get("theme");
+const apply = () => { const dark = picked ? picked === "dark" : mq.matches; root.dataset.theme = dark ? "dark" : "light"; tb.textContent = dark ? "Light mode" : "Dark mode"; };
+mq.addEventListener("change", apply);
+tb.onclick = () => { picked = root.dataset.theme === "dark" ? "light" : "dark"; apply(); };
+apply();
+const mo = document.getElementById("motion");
+mo.onclick = () => { const on = document.body.classList.toggle("reduced"); mo.textContent = on ? "Preview motion" : "Preview reduced motion"; };
+const mark = () => { root.dataset.h = root.scrollHeight; };
+mark();
+document.fonts.ready.then(mark);
+</script>
+</body>
+</html>

@@ -1,0 +1,841 @@
+<!-- Design history, not the spec: docs/plumie-requirements.md (section P4) wins where they differ. All content in it is invented. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plumie: how Claude's asks look and work</title>
+<script>
+  /* ?theme=light|dark wins (for headless screenshots), then the button, then the system */
+  (function () {
+    const p = new URLSearchParams(location.search).get("theme");
+    document.documentElement.dataset.theme = p || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  })();
+</script>
+<style>
+  /* the app's bundled fonts, by a relative path; nothing loads from the network */
+  @font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 400; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Regular.woff2") format("woff2"); }
+  @font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 500; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Medium.woff2") format("woff2"); }
+  @font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 700; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Bold.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono NL"; font-weight: 400; font-display: block; src: url("../../app/web/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Regular.ttf") format("truetype"); }
+  @font-face { font-family: "JetBrains Mono NL"; font-weight: 700; font-display: block; src: url("../../app/web/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Bold.ttf") format("truetype"); }
+
+  /* ---------- tokens, copied from prototype/app.html (the restyle and depth of 2026-12-02) ---------- */
+  :root {
+    --mark-period: 2s;
+    --canvas: #EDEFF2; --panel: #FFFFFF; --sub: #F5F7FA; --line: #D3DAE3; --line-2: #E5E9EF; --band: #EFF3F8;
+    --ink: #1F2328; --ink-2: #4B535C; --ink-3: #6E7781; --faint: #8C959F;
+    --red: #CF222E; --amber: #9A6700; --green: #1A7F37; --link: #0550AE;
+    --dot-red: #CF222E; --dot-amber: #D4A72C; --dot-green: #2DA44E; --dot-off: #AFB8C1;
+    --sel: #DDF4FF; --blue-line: #54AEFF; --red-bg: #FFEBE9; --red-line: #FFCECB;
+    --frame: #2E3E52; --frame-2: #37495E; --frame-3: #3C4F65; --frame-line: #46596F; --frame-guide: #63778E;
+    --frame-ink: #E8EEF5; --frame-ink-2: #B4C1D0; --frame-ink-3: #A7B4C4;
+    --frame-red: #FF8A80; --frame-amber: #E8BC4E; --frame-green: #5FDB6E; --frame-blue: #79B8FF;
+    --card-depth: 0 2px 16px rgba(6, 12, 20, .30), 0 16px 32px -18px rgba(6, 12, 20, .70);
+    --raise: #F8FAFC; --raise-2: #EEF2F6; --hi: rgba(255, 255, 255, .9); --lo: rgba(16, 28, 44, .10);
+    --bevel: inset 0 1px 0 var(--hi), inset 0 -1px 0 var(--lo);
+    --grain: url("../../app/web/img/grain.png") 0 0 / 128px 128px;
+    --sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+    --mono: "JetBrains Mono NL", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --frame: #161D26; --frame-2: #1F2833; --frame-3: #232D39; --frame-line: #2C3744; --frame-guide: #4D5B6B;
+    --frame-ink: #E6EDF3; --frame-ink-2: #B4C1D0; --frame-ink-3: #9AA8B8;
+    --frame-red: #FF7B72; --frame-amber: #E3B341; --frame-green: #56D364; --frame-blue: #6CB6FF;
+    --canvas: #1B232D; --panel: #242D38; --sub: #29333F; --line: #4A5666; --line-2: #36414E; --band: #2B3746;
+    --ink: #E6EDF3; --ink-2: #C5CED8; --ink-3: #A3AEBA; --faint: #94A1AF;
+    --red: #FF7B72; --amber: #E3B341; --green: #56D364; --link: #6CB6FF;
+    --dot-red: #FF7B72; --dot-amber: #E3B341; --dot-green: #3FB950; --dot-off: #5E6A78;
+    --sel: #1F3B5C; --blue-line: #4493F8; --red-bg: #4A2A2D; --red-line: #7A3B3E;
+    --card-depth: inset 0 1px 0 rgba(255, 255, 255, .05), 0 2px 16px rgba(0, 0, 0, .65), 0 16px 32px -18px rgba(0, 0, 0, .85);
+    --raise: #2A3441; --raise-2: #313C4A; --hi: rgba(255, 255, 255, .07); --lo: rgba(0, 0, 0, .32);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--canvas); color: var(--ink); font: 400 14.5px/1.5 var(--sans); }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 2.5px; padding: 0 3.5px; background: var(--panel); color: var(--ink-2); line-height: 1.4; white-space: nowrap; }
+  code { font-family: var(--mono); font-size: .88em; font-variant-ligatures: none; }
+
+  /* ---------- the storyboard page ---------- */
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 0 40px 48px; }
+  .top { padding: 36px 0 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; }
+  .top h1 { font-size: 30px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -.01em; }
+  .top p { margin: 0; color: var(--ink-2); max-width: 80ch; }
+  .tools { display: flex; gap: 8px; }
+  .theme { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 12.5px; cursor: pointer; box-shadow: var(--bevel); }
+  .toc { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 13.5px; }
+  a { color: var(--link); }
+  h2 { font-size: 21px; line-height: 1.25; margin: 60px 0 6px; }
+  h3 { font-size: 16px; margin: 30px 0 4px; }
+  .lede { margin: 0 0 16px; color: var(--ink-2); max-width: 82ch; }
+
+  .sum { display: grid; grid-template-columns: 1.15fr 1fr .9fr; gap: 36px; margin: 26px 0 0; }
+  .sum h3 { margin: 0 0 8px; }
+  .sum ul { margin: 0; padding-left: 1.2em; }
+  .sum li { margin: 0 0 8px; color: var(--ink-2); font-size: 14px; }
+  .sum li b { color: var(--ink); }
+  .id { font-family: var(--mono); font-size: 12px; color: var(--ink); white-space: nowrap; }
+
+  .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 10px 0 0; align-items: start; }
+  .choices.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .choice h4 { margin: 12px 0 1px; font-size: 14.5px; }
+  .choice .rec { display: block; font-size: 12.5px; font-weight: 500; color: var(--green); }
+  .choice .no { display: block; font-size: 12.5px; font-weight: 500; color: var(--ink-3); }
+  .choice p { margin: 2px 0 0; color: var(--ink-2); font-size: 13.5px; }
+  .choice.is-rec .crop, .choice.is-rec .app { outline: 1px solid var(--green); outline-offset: 3px; }
+
+  .flow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 40px; margin: 12px 0 0; padding: 0; list-style: none; counter-reset: st; align-items: start; }
+  .flow > li { counter-increment: st; min-width: 0; }
+  .flow .do { display: flex; gap: 10px; align-items: baseline; margin: 0 0 8px; font-size: 13.5px; }
+  .flow .do::before { content: counter(st); flex: none; width: 21px; height: 21px; border-radius: 50%; background: var(--ink); color: var(--panel); font-size: 12px; font-weight: 700; line-height: 21px; text-align: center; }
+  .flow .see { margin: 8px 0 0; color: var(--ink-2); font-size: 13.5px; }
+  .flow.one { grid-template-columns: minmax(0, 1fr); }
+
+  .cap { font-size: 12.5px; color: var(--ink-3); margin: 0 0 6px; }
+  table.t { border-collapse: collapse; margin: 10px 0 0; font-size: 13.5px; }
+  .t th, .t td { border-bottom: 1px solid var(--line-2); padding: 6px 22px 6px 0; text-align: left; vertical-align: top; }
+  .t th { font-weight: 500; color: var(--ink-3); }
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; margin: 10px 0 0; padding: 0; list-style: none; }
+  .rules li { padding: 9px 0 10px; border-top: 1px solid var(--line); }
+  .rules b { display: block; }
+  .rules span { color: var(--ink-2); font-size: 14px; }
+  .rejected li { margin: 0 0 7px; color: var(--ink-2); }
+  .rejected b { color: var(--ink); }
+  footer { margin: 60px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12.5px; }
+  @media (max-width: 1000px) { .sum, .choices, .choices.two, .flow, .rules { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ---------- frames: the app's frame, sidebar and conversation card (prototype/app.html) ---------- */
+  .app, .crop { background: var(--grain), var(--frame); image-rendering: pixelated; font: 400 13px/1.5 var(--sans); color: var(--ink); border-radius: 10px; overflow: hidden; }
+  .app > *, .crop > * { image-rendering: auto; }
+  .app { display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+  .crop { padding: 10px; }
+  .btn { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 500; font-family: var(--sans); line-height: 1.45; box-shadow: var(--bevel); white-space: nowrap; cursor: pointer; color: var(--ink); }
+  .btn.primary { background: #1F883D; border-color: #1A7F37; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 -1px 0 rgba(0, 0, 0, .18); }
+  :root[data-theme="dark"] .btn.primary { background: #238636; border-color: #2EA043; }
+  .btn[disabled] { opacity: .45; box-shadow: none; cursor: default; }
+  .btn.quiet { border-color: transparent; background: none; box-shadow: none; color: var(--link); padding-left: 6px; padding-right: 6px; }
+  .btn.sm { font-size: 11.5px; padding: 2px 10px; }
+
+  /* sidebar, on the frame */
+  .side { color: var(--frame-ink); display: flex; flex-direction: column; min-height: 0; position: relative; z-index: 0; }
+  .side-head { display: flex; align-items: center; padding: 12.5px 12.5px 9px; }
+  .side-head h1 { font-size: 15.5px; margin: 0; color: #F4F7FB; }
+  .side-head .btn { margin-left: auto; }
+  .side .btn { background: #E8EEF5; border-color: #E8EEF5; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(16, 28, 44, .14), 0 1px 0 rgba(6, 12, 20, .45); }
+  :root[data-theme="dark"] .side .btn { background: #2A3542; border-color: #3A4756; color: var(--frame-ink); box-shadow: var(--bevel), 0 1px 0 rgba(0, 0, 0, .45); }
+  .side .btn.quiet, :root[data-theme="dark"] .side .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); box-shadow: none; }
+  .side-scroll { flex: 1; padding-top: 6px; }
+  .side-foot { border-top: 1px solid var(--frame-line); padding: 8px 9px; display: flex; flex-wrap: wrap; gap: 2px; }
+  .row { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 8px; padding: 9px 12.5px 10px; width: calc(100% - 6px); margin-left: 6px; }
+  .r-side { width: 20px; height: 20px; margin-top: -2px; border: 1px solid var(--frame-guide); border-radius: 6px; background: var(--frame-3); display: flex; align-items: center; justify-content: center; }
+  .r-main { min-width: 0; display: grid; gap: 1px; }
+  .r-title { font-weight: 500; font-size: 12px; line-height: 1.3; color: #DCE4ED; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .r-state { font-size: 11px; line-height: 1.3; font-weight: 500; }
+  .r-now { font-size: 11px; color: var(--frame-ink-3); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row[data-state="red"] .r-state { color: var(--frame-red); }
+  .row[data-state="amber"] .r-state { color: var(--frame-amber); }
+  .row[data-state="green"] .r-state { color: var(--frame-green); }
+  .side .ind { --red: var(--frame-red); --ink-3: var(--frame-ink-3); --green: var(--frame-green); --arc-bg: #2A5640; }
+  .row[aria-current="true"] { background: var(--panel); border-radius: 10px 0 0 10px; }
+  .row[aria-current="true"] .r-title { color: var(--ink); font-weight: 700; }
+  .row[aria-current="true"] .r-now { color: var(--ink-2); }
+  .row[aria-current="true"][data-state="red"] .r-state { color: var(--red); }
+  .row[aria-current="true"][data-state="green"] .r-state { color: var(--green); }
+  .row[aria-current="true"][data-state="amber"] .r-state { color: var(--amber); }
+  .row[aria-current="true"] .r-side { background: var(--panel); border-color: #8C959F; }
+  :root:not([data-theme="dark"]) .row[aria-current="true"] .ind { --red: #CF222E; --ink-3: #6E7781; --green: #1A7F37; --arc-bg: #C6E9D0; }
+
+  /* the conversation card */
+  .conv { padding: 10px 10px 10px 0; min-height: 0; display: flex; position: relative; z-index: 1; }
+  .panel { background: var(--panel); border-radius: 10px; box-shadow: var(--card-depth); min-width: 0; }
+  .thread { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .crop .thread.cut { border-top-left-radius: 0; border-top-right-radius: 0; }
+  .c-head { flex: none; border-bottom: 1px solid var(--line-2); padding: 11px 14.5px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14.5px; align-items: start; }
+  .c-title { font-size: 17px; font-weight: 700; margin: 0; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c-now { color: var(--ink-2); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c-acts { grid-row: 1 / 3; grid-column: 2; display: flex; gap: 6px; align-items: center; }
+  .log { flex: 1 1 0; min-height: 0; overflow: hidden; padding: 11px 16px 12.5px; display: flex; flex-direction: column; justify-content: flex-end; }
+  .crop .log { flex: none; padding-top: 9px; }
+  .log, .qbody, .composer .tx { font-family: var(--mono); font-size: 12px; line-height: 1.45; font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
+  .ln { display: grid; grid-template-columns: 2ch minmax(0, 1fr); margin: 0 0 11px; flex: none; }
+  .ln > .g { position: relative; user-select: none; }
+  .ln > .g > .ind { position: absolute; font-size: 10px; left: calc(.5ch - 5px); top: calc(.725em - 5px); }
+  .ln.tool > .g { color: var(--dot-green); }
+  .ln .dim { color: var(--ink-3); }
+  .ln p { margin: 0 0 .85em; } .ln p:last-child { margin: 0; }
+  .ln code { color: var(--link); font-size: 1em; }
+  .ln .btn { font-size: 11px; padding: 0 9px; margin-left: 1.5ch; vertical-align: 1px; }
+  .ln.wait { margin-bottom: 0; } .ln.wait b { color: var(--red); }
+  .ln.live { margin-bottom: 0; } .ln.live b { color: var(--green); }
+  .ln.gone b { color: var(--ink-3); }
+  .opt-line { color: var(--ink-3); white-space: pre-wrap; }
+  .prompt { display: grid; grid-template-columns: 2ch minmax(0, 1fr); background: var(--band); border-left: 2.5px solid var(--link); margin: 3.5px -16px 11px; padding: 3.5px 16px 3.5px 13.5px; flex: none; }
+  .prompt > .g { color: var(--link); }
+  .prompt p { margin: 0; }
+  .prompt .dim { color: var(--ink-3); }
+
+  /* the message box: Plumie's own buttons on its right (Attach, Actions, Send; P3.1, P3.2, P3.14) */
+  .dock { flex: none; }
+  .composer { display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto; column-gap: 0; padding: 9px 12px 9px 16px; border-top: 1px solid var(--line-2); align-items: start; }
+  .composer > .g { font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--link); }
+  .composer .tx { min-height: calc(3 * 12px * 1.45); }
+  .composer .ph { color: var(--faint); }
+  .composer .c-btns { display: flex; gap: 6px; padding-left: 12px; }
+  .caret { display: inline-block; width: 1px; height: 1.2em; background: var(--ink); vertical-align: -.25em; margin-left: 1px; }
+
+  /* ---------- marks (app.html; one speed for every moving mark) ---------- */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes see { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.42); } }
+  .ind { display: inline-grid; place-items: center; width: 1em; height: 1em; position: relative; flex: none; vertical-align: middle; line-height: 0; font-size: 11px; --arc-bg: #C6E9D0; }
+  :root[data-theme="dark"] .ind { --arc-bg: #1F4D2C; }
+  .ind > * { grid-area: 1 / 1; }
+  .ind .arc { width: 1em; height: 1em; border-radius: 50%; border: .17em solid var(--arc-bg); border-top-color: var(--green); border-right-color: var(--green); animation: spin var(--mark-period) linear infinite; }
+  .ind .bars { display: flex; gap: .2em; height: .84em; align-items: center; }
+  .ind .bars i { display: block; width: .27em; height: 100%; background: var(--red); border-radius: .05em; animation: see var(--mark-period) linear infinite; }
+  .ind .bars i + i { animation-delay: calc(var(--mark-period) / -2); }
+  .ind .bars.still i { animation: none; }
+  .ind .sq { width: .66em; height: .66em; border-radius: .1em; background: var(--ink-3); }
+  .ind .sq.red { background: var(--red); }
+  .ind .chk { width: .32em; height: .6em; border: solid var(--ink-3); border-width: 0 .16em .16em 0; transform: translateY(-.07em) rotate(45deg); }
+  .reduced .ind * { animation: none !important; }
+  .reduced .ind .arc { border-color: var(--green); }
+  @media (prefers-reduced-motion: reduce) { .ind * { animation: none !important; } .ind .arc { border-color: var(--green); } }
+
+  /* ---------- the Needs you card (app.html .qa-card), with Plumie's buttons ---------- */
+  .qa-card { border-top: 1px solid var(--line); background: var(--raise); box-shadow: inset 0 -1px 0 var(--lo); }
+  .nd-head { display: flex; align-items: baseline; gap: 1ch; padding: 6.5px 12.5px; background: var(--red-bg); border-bottom: 1px solid var(--red-line); font-size: 12px; box-shadow: inset 0 1px 0 var(--hi); }
+  .nd-head b { color: var(--red); font-weight: 700; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .nd-head .why { color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nd-head.plain { background: var(--sub); border-bottom-color: var(--line-2); }
+  .nd-head.plain b { color: var(--ink-2); }
+  .nd-head .prog { margin-left: auto; color: var(--ink-2); font-size: 11.5px; white-space: nowrap; }
+  .qbody { padding: 9px 12.5px 9px; }
+  .qbody .qt { margin: 0 0 7px; max-width: 110ch; }
+  .qbody .hint { color: var(--ink-3); }
+  /* option rows: no keyboard cursor column; the mark, the label, the description */
+  .opts { display: grid; grid-template-columns: 20px max-content minmax(0, 1fr); column-gap: 1.2ch; row-gap: 2px; margin: 0 0 0 -.6ch; }
+  .o { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 1.2ch; align-items: baseline; padding: 3px .6ch; border-radius: 4px; border: 1px solid transparent; cursor: pointer; }
+  .o > .l { font-weight: 700; white-space: nowrap; padding-right: 1.4ch; }
+  .o > .l .rc-t { display: block; font: 500 10.5px/1.35 var(--sans); color: var(--green); }
+  .o > .d { color: var(--ink-3); font-size: 11.5px; min-width: 0; }
+  .o.on { background: var(--sel); border-color: var(--blue-line); }
+  .o.on > .l { color: var(--link); }
+  .o.on > .d { color: var(--ink-2); }
+  .o.other > .l { font-weight: 400; color: var(--ink-2); }
+  .o.other.on > .l { font-weight: 700; color: var(--link); }
+  .o.ro { cursor: default; }
+  .radio, .box, .pen { width: 11px; height: 11px; border: 1.5px solid var(--faint); display: inline-block; vertical-align: -1px; position: relative; }
+  .o > .radio, .o > .box, .o > .pen { margin-right: .8ch; }
+  .radio { border-radius: 50%; }
+  .o.on > .radio { border-color: var(--link); }
+  .o.on > .radio::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: var(--link); }
+  .box { border-radius: 2.5px; }
+  .o.on > .box { border-color: var(--link); background: var(--link); }
+  .o.on > .box::after { content: ""; position: absolute; left: 2.5px; top: 0; width: 3px; height: 6px; border: solid var(--panel); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .pen { border-radius: 50%; border-style: dashed; }
+  .o.on > .pen { border-style: solid; border-color: var(--link); background: radial-gradient(circle, var(--link) 0 2px, transparent 2.5px); }
+  /* a text field in the card: mono like Claude's words, the blue ring of a focused field */
+  .field { display: block; width: 100%; max-width: 90ch; border: 1px solid var(--line); border-radius: 4px; padding: 2px 7px; background: var(--panel); color: var(--ink); min-height: 1.45em; font-family: var(--mono); font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+  .field.focus { border-color: var(--blue-line); box-shadow: 0 0 0 2px var(--sel); }
+  .field .ph { color: var(--faint); }
+  .o .field { margin-top: 0; }
+  .fl { display: block; font: 500 11.5px/1.4 var(--sans); color: var(--ink-2); margin: 8px 0 3px; }
+  .note-row { margin: 6px 0 0 calc(11px + 1.2ch); }
+  .note-row .btn { margin-left: -6px; }
+  /* one line per question not on screen; plain text, not a button (Back and Next move) */
+  .acc { display: grid; grid-template-columns: 1.6ch 14ch minmax(0, 1fr); column-gap: 1.2ch; align-items: baseline; padding: 2px .6ch; }
+  .acc .hd { font-weight: 700; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acc .ans { color: var(--link); font-weight: 700; min-width: 0; }
+  .acc .ans .nt { font-weight: 400; color: var(--ink-2); }
+  .acc .miss { color: var(--ink-3); }
+  .am { text-align: center; color: var(--faint); }
+  .am.ok { color: var(--green); } .am.cur { color: var(--link); }
+  .acc-open { margin: 3px 0; }
+  .acc-open > .acc .hd { color: var(--link); }
+  .acc-b { margin-left: 2.8ch; padding: 3px 0 6px; }
+  .solo .acc-b { margin-left: 0; }
+  /* permission: Plumie's sentence in the sans, Claude's words in the mono */
+  .lead { font: 700 13px/1.4 var(--sans); margin: 0 0 4px; color: var(--ink); }
+  .why2 { color: var(--ink-2); margin: 0 0 6px; max-width: 104ch; }
+  .why2 .who { color: var(--ink-3); }
+  .disc { font: 500 11.5px/1.4 var(--sans); }
+  .disc::before { content: ""; display: inline-block; width: 0; height: 0; border-style: solid; border-width: 4px 0 4px 6px; border-color: transparent transparent transparent currentColor; margin-right: 6px; vertical-align: 0; }
+  .disc.open::before { border-width: 6px 4px 0 4px; border-color: currentColor transparent transparent transparent; vertical-align: 1px; }
+  .details { margin: 4px 0 2px; display: grid; gap: 4px; }
+  .cmd { display: block; padding: 4px 9px; background: var(--sub); border: 1px solid var(--line-2); border-radius: 5px; color: var(--ink); white-space: pre-wrap; max-width: 104ch; }
+  .cmd .ps { color: var(--ink-3); user-select: none; }
+  .kv { color: var(--ink-2); } .kv .k { color: var(--ink-3); }
+  /* plan */
+  .plan-h { font: 700 12px/1.4 var(--sans); color: var(--ink-2); margin: 0 0 4px; display: flex; gap: 1ch; }
+  .plan-h span { font-weight: 400; color: var(--ink-3); margin-left: auto; }
+  .plan-box { border: 1px solid var(--line-2); border-radius: 5px; background: var(--panel); padding: 7px 10px; overflow-y: auto; position: relative; }
+  /* the scroll bar, always drawn (drawn here as a track beside the box, so the screenshot shows it) */
+  .plan-wrap { position: relative; }
+  .plan-wrap.scrolls .plan-box { padding-right: 20px; scrollbar-width: none; }
+  .plan-wrap.scrolls .plan-box::-webkit-scrollbar { display: none; }
+  .plan-wrap .track { position: absolute; top: 1px; bottom: 1px; right: 1px; width: 10px; background: var(--sub); border-left: 1px solid var(--line-2); border-radius: 0 4px 4px 0; }
+  .plan-wrap .thumb { position: absolute; left: 2px; right: 2px; border-radius: 3px; background: var(--faint); }
+  .plan-box .md h4 { margin: 0 0 .4em; font-size: 1em; }
+  .plan-box .md p { margin: 0 0 .7em; } .plan-box .md p:last-child { margin: 0; }
+  .plan-box .md ol { margin: 0 0 .7em; padding-left: 3ch; } .plan-box .md li { margin: 0 0 .35em; }
+  .plan-box .md code { color: var(--link); font-size: 1em; }
+  .plan-box .sb { position: absolute; right: 2px; width: 5px; border-radius: 3px; background: var(--faint); opacity: .6; }
+  /* footer: Plumie's words and buttons */
+  .nd-foot { display: flex; align-items: center; gap: 14px; padding: 7px 12.5px 8px; font-size: 11.5px; color: var(--ink-3); border-top: 1px solid var(--line-2); }
+  .nd-foot .fb { margin-left: auto; display: flex; gap: 6px; }
+  .nd-foot .left { display: flex; gap: 14px; flex-wrap: wrap; min-width: 0; }
+  .nd-foot .left b { color: var(--ink-2); font-weight: 500; }
+  .nd-foot.ro { color: var(--ink-2); }
+  .nd-err { display: flex; align-items: center; gap: 8px; padding: 6px 12.5px; border-top: 1px solid var(--red-line); background: var(--red-bg); color: var(--ink); font-size: 12px; }
+  .nd-err .ind { font-size: 10px; }
+  .nd-err .fb { margin-left: auto; display: flex; gap: 6px; }
+  .nd-err .why { color: var(--ink-2); }
+  /* the sheet option (not recommended) */
+  .sheet-dim { position: relative; }
+  .sheet-dim::after { content: ""; position: absolute; inset: 0; background: rgba(16, 24, 34, .38); }
+  .sheet { position: relative; z-index: 2; margin: -2px 24px 0; border-radius: 0 0 10px 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, .35); overflow: hidden; }
+
+  /* the Dock tile with its badge */
+  .docktile { display: inline-grid; place-items: center; width: 58px; height: 58px; border-radius: 13px; background: var(--grain), #2E3E52; image-rendering: pixelated; position: relative; box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 2px 6px rgba(0,0,0,.35); }
+  .docktile i { width: 30px; height: 24px; border-radius: 5px; background: #fff; display: block; image-rendering: auto; }
+  .docktile b { position: absolute; top: -6px; right: -7px; min-width: 21px; height: 21px; border-radius: 11px; background: #FF3B30; color: #fff; font: 700 12px/21px var(--sans); text-align: center; padding: 0 6px; image-rendering: auto; }
+  .dockrow { display: flex; align-items: center; gap: 16px; margin: 12px 0 0; color: var(--ink-2); font-size: 13.5px; }
+
+  .edges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 40px; margin-top: 12px; }
+  .edges h4 { margin: 0 0 6px; font-size: 14.5px; }
+  .edges p { margin: 8px 0 0; color: var(--ink-2); font-size: 13.5px; }
+  @media (max-width: 1000px) { .edges { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div>
+    <h1>How Claude's asks look and work in Plumie</h1>
+    <p>Questions, permissions and plans: what the card shows, which buttons it has, and what happens when an ask comes from another chat, sits in another app or fails to send. Each scenario compares the options where the choice is real, then walks the recommended flow. Every chat, file and answer here is invented.</p>
+    <ul class="toc">
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#picture">The design in one picture</a></li>
+      <li><a href="#s1">1. A question set</a></li>
+      <li><a href="#s2">2. A permission</a></li>
+      <li><a href="#s3">3. A plan</a></li>
+      <li><a href="#s4">4. Elsewhere</a></li>
+      <li><a href="#s5">5. A send that fails</a></li>
+      <li><a href="#keys">Clicks and keys</a></li>
+      <li><a href="#edges">Edge cases</a></li>
+      <li><a href="#rules">Rules</a></li>
+      <li><a href="#rejected">Rejected</a></li>
+    </ul>
+  </div>
+  <div class="tools">
+    <button class="theme" id="theme" type="button">Dark mode</button>
+    <button class="theme" id="motion" type="button">Preview reduced motion</button>
+  </div>
+</header>
+
+<section id="summary" class="sum">
+  <div>
+    <h3>Recommended</h3>
+    <ul>
+      <li><b>One card above the message box, built the same for every ask.</b> A red “Needs you” header names the ask, Claude's words are in the chat's monospace, Plumie's in the sans, and every action is a labelled button in the card's footer.</li>
+      <li><b>Questions one at a time, the others as lines.</b> Each question not on screen is one line with its answer or “Not answered”. “Back” and “Next” move; “Send answers” turns green once all are answered, and the footer names the ones still open.</li>
+      <li><b>A pick is a click on its row.</b> A round mark picks one, a square mark picks any. “Something else…” opens a text field in its row at once. “Add a note” sits under the options once something is picked.</li>
+      <li><b>A permission is one click.</b> Plumie's sentence leads, Claude's reason follows in Claude's words, and “Details” shows the command, the folder and what “Allow for this chat” remembers. “Don't allow” opens an optional reason with “Don't allow” and “Back”.</li>
+      <li><b>The plan is on the card.</b> “Claude's plan” scrolls inside the card, which takes at most 60% of the chat's height, so “Approve” and “Ask for changes” stay on screen.</li>
+      <li><b>An ask in another chat never moves you.</b> That chat's sidebar row turns “Needs you” and the Dock badge counts it; nothing else changes.</li>
+      <li><b>An ask another app holds is shown, not answered.</b> The card is read-only, says to answer it there, and goes when the answer arrives.</li>
+      <li><b>A failed send keeps your answers.</b> The card stays with one red line, “Send again” and “Copy what happened”. If Claude stopped first, “Put answers in the message box” keeps them for a normal message.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Requirement changes</h3>
+    <ul>
+      <li><span class="id">P4.1</span>: the header's right end reads “1 of 2 asks” when a chat has several; a question set's own count moves to the footer (“Question 2 of 3”). The window never switches chats on its own.</li>
+      <li><span class="id">P4.2</span>: the card's text fields are its only typing; Enter in one does the button beside it (“Next”, “Send answers”, “Don't allow”, “Send changes”), Esc does “Back” or leaves the field.</li>
+      <li><span class="id">P4.3</span>: lines of questions not on screen are plain text, not buttons; “Back” and “Next” are the one way to move. “Add a note” is one quiet button under the options, not on the chosen row. Text typed after “Something else…” is the answer as typed, with no save step.</li>
+      <li><span class="id">P4.4</span>: the three buttons act on one click, no pick-then-Send. Claude's reason shows under Plumie's sentence as “Claude's reason: …”. Details adds what “Allow for this chat” remembers and that closing the chat forgets it.</li>
+      <li><span class="id">P4.5</span>: the card takes at most 60% of the chat's height and the plan scrolls inside it. “Ask for changes” opens a field with “Send changes” and “Back”. Green marks only the buttons named Send.</li>
+      <li><span class="id">P4.6</span>: the card reads “Claude asked this in another app. Answer it there.” with no button; “Continue here” goes from the card and stays on the chat's own line (P7.7).</li>
+      <li><span class="id">New P4.10</span>: a send that fails keeps the card and its picks, with “Your answers weren't sent.”, “Send again” and “Copy what happened”.</li>
+      <li><span class="id">New P4.11</span>: when the ask closed before the answer arrived, the card reads “Claude stopped before your answers arrived.” with “Put answers in the message box” and “Close”.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Open questions</h3>
+    <ul>
+      <li><b>“Allow for this chat” or “Always allow”?</b> Recommended: “Allow for this chat”, as in the draft. The rule is forgotten when the chat closes, and “Always” says the opposite.</li>
+      <li><b>A message sent from the box while a card waits.</b> Recommended: it waits as “Claude reads this next” and goes to Claude after the ask is answered, so the card stays the one place to answer. Not checked: one scripted Agent SDK run must show whether such a message waits or reaches Claude at once.</li>
+      <li><b>One “Approve”, or Claude Code's two approvals?</b> Claude Code also asks whether Claude may then change files without asking. Recommended: one “Approve” that returns to the chat's own permission setting, as Synopia does; the second choice is a setting, and the draft keeps settings read-only.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="picture">
+  <h2>The design in one picture</h2>
+  <p class="lede">The busiest case: four chats, two of them need you. In “Recipe booklet for the reunion” Claude asked three questions and, behind them, a helper waits for a permission. The first question is answered; the second, which allows several picks, is open with a note being typed. Look first at the footer: where you are, what is still open, and the three buttons. The window is 1280 by 800.</p>
+  <div id="pic"></div>
+</section>
+
+<section id="s1">
+  <h2>1. A question set</h2>
+  <p class="lede">Claude asks three questions before laying out a recipe booklet: page size (pick one), sections (pick any) and photos (pick one). Claude can ask one to four questions, each with two to four options, and marks one “Recommended” when it has a preference. Today in Synopia the card is driven by keys (<kbd>j</kbd> <kbd>k</kbd> <kbd>Space</kbd> <kbd>i</kbd>); in Plumie every step is a click.</p>
+  <h3>How the questions share the card</h3>
+  <div class="choices" id="c1"></div>
+  <h3>Recommended flow</h3>
+  <p class="cap">Crops of the chat's bottom at real size, with the card narrowed to the column. Questions use one card height whichever is open.</p>
+  <ol class="flow" id="f1"></ol>
+</section>
+
+<section id="s2">
+  <h2>2. A permission</h2>
+  <p class="lede">Claude wants to make smaller copies of 24 photos with a command. Plumie writes the first sentence from a fixed sentence per kind of step (decision 3 in the draft), so Claude can't describe a command as something it isn't. Claude's own reason follows, marked as Claude's.</p>
+  <h3>How you decide</h3>
+  <div class="choices" id="c2"></div>
+  <h3>Recommended flow</h3>
+  <ol class="flow" id="f2"></ol>
+</section>
+
+<section id="s3">
+  <h2>3. A plan</h2>
+  <p class="lede">Claude wrote a seven-step plan for the booklet, 41 lines long, and waits for approval. Today in Synopia the plan is Claude's last message and the card holds only the decision, so a long plan means scrolling the chat back. In Plumie the plan has to be readable on the card itself.</p>
+  <h3>Where the plan is read</h3>
+  <div class="choices" id="c3"></div>
+  <h3>Recommended flow</h3>
+  <ol class="flow" id="f3"></ol>
+</section>
+
+<section id="s4">
+  <h2>4. An ask elsewhere</h2>
+  <p class="lede">You are reading the March issue of “Bike club newsletter” while “Recipe booklet for the reunion” works on its own. Claude there asks three questions.</p>
+  <h3>How you learn about it</h3>
+  <p class="cap">Whole windows at a third of their size; the recommended flow below shows them full size.</p>
+  <div class="choices" id="c4"></div>
+  <h3>Recommended flow</h3>
+  <ol class="flow one" id="f4"></ol>
+  <div class="dockrow"><span class="docktile"><i></i><b>2</b></span><span>The Dock badge counts every ask waiting and every new file “Ready for you” (P4.1, P5.5). Here: the recipe questions and the watering question from another app.</span></div>
+
+  <h3>An ask another app holds</h3>
+  <p class="lede">“Garden watering schedule” is open in another app, which runs its own Claude, and that Claude asks which days the drip line runs. Plumie sees the question in the chat's history but can't answer it: the answer has to reach the Claude that asked.</p>
+  <div class="choices" id="c4b"></div>
+  <ol class="flow" id="f4b"></ol>
+</section>
+
+<section id="s5">
+  <h2>5. A send that fails</h2>
+  <p class="lede">You answered all three recipe questions and pressed “Send answers”. Two things can go wrong: Plumie can't reach Claude right now, or Claude stopped (you pressed “Stop”, or Claude ended) before the answers arrived.</p>
+  <h3>When Plumie can't reach Claude</h3>
+  <div class="choices" id="c5"></div>
+  <ol class="flow" id="f5"></ol>
+  <h3>When Claude stopped first</h3>
+  <div class="choices" id="c5b"></div>
+  <ol class="flow" id="f5b"></ol>
+</section>
+
+<section id="keys">
+  <h2>Clicks and keys</h2>
+  <p class="lede">Plumie is driven by the mouse; the keys below are standard Mac extras, never the only way. Counts leave out typing.</p>
+  <table class="t">
+    <tr><th>You want to</th><th>Clicks</th><th>Keys that do the same</th></tr>
+    <tr><td>Answer the three recipe questions (one pick, three picks, one pick)</td><td>8: A5, Next, three sections, Next, a photo option, Send answers</td><td><kbd>Tab</kbd> moves between rows and buttons, <kbd>Space</kbd> presses</td></tr>
+    <tr><td>Answer one question with your own words</td><td>2: Something else…, Send answer</td><td><kbd>Enter</kbd> in the field sends</td></tr>
+    <tr><td>Allow a command once, or for this chat</td><td>1</td><td></td></tr>
+    <tr><td>Refuse it with a reason</td><td>2: Don't allow, Don't allow</td><td><kbd>Enter</kbd> in the reason field refuses, <kbd>Esc</kbd> goes back</td></tr>
+    <tr><td>Approve a plan</td><td>1</td><td></td></tr>
+    <tr><td>Ask for changes to a plan</td><td>2: Ask for changes, Send changes</td><td><kbd>Enter</kbd> sends, <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line, <kbd>Esc</kbd> goes back</td></tr>
+    <tr><td>Answer an ask in another chat</td><td>1 more: its row in the sidebar</td><td></td></tr>
+  </table>
+</section>
+
+<section id="edges">
+  <h2>Edge cases</h2>
+  <div class="edges" id="eg"></div>
+</section>
+
+<section id="rules">
+  <h2>Rules</h2>
+  <ul class="rules">
+    <li><b>One card, one place to answer.</b><span>The chat ends with one “Waiting for you” line and never repeats the question.</span></li>
+    <li><b>Every action is a labelled button.</b><span>Option rows are the one other click target, each with its round or square mark drawn.</span></li>
+    <li><b>Nothing moves on its own.</b><span>A pick never jumps to the next question; the window never switches chats.</span></li>
+    <li><b>Claude's words in the mono, Plumie's in the sans.</b><span>Questions, options, reasons and plans are Claude's; the header, sentences on permissions, the footer and buttons are Plumie's.</span></li>
+    <li><b>Green marks only the buttons named Send.</b><span>Deciding buttons (Allow once, Don't allow, Approve) are equal, so none is pushed.</span></li>
+    <li><b>Red means needs you, blue means picked.</b><span>“Recommended” is a green word under the label; a failed send is one red line in the card.</span></li>
+    <li><b>Raw details only behind “Details”.</b><span>Commands, file names and what a permission remembers sit there.</span></li>
+    <li><b>The card never takes the keyboard.</b><span>Typing goes to the message box unless you clicked into a card's field.</span></li>
+  </ul>
+</section>
+
+<section id="rejected">
+  <h2>Rejected</h2>
+  <ul class="rejected">
+    <li><b>Picking a single-choice option moves to the next question.</b> A misclick moves you on, and Synopia rejected the same jump for <kbd>Space</kbd>.</li>
+    <li><b>Question lines that open when clicked, as well as Back and Next.</b> Two ways to move between questions.</li>
+    <li><b>Answering in the message box.</b> Two places to answer; the card would have to guess which question a message answers.</li>
+    <li><b>“Allow once” as the green default.</b> It pushes allowing, and a default would need a key to press it.</li>
+    <li><b>A Mac notification for every ask.</b> A new mechanism that asks for a macOS permission; the sidebar and the Dock badge already tell you.</li>
+    <li><b>Claude's sentence as the lead of a permission.</b> Claude can be wrong about what a command does (decision 3).</li>
+    <li><b>Numbers or letters to pick.</b> Single-letter keys do nothing in Plumie.</li>
+    <li><b>Retrying a failed send by itself.</b> An answer could reach Claude twice, and nothing on screen would say what happened.</li>
+  </ul>
+</section>
+
+<footer>Plumie design storyboard: Claude's asks, 2026-12-03. Look from Synopia's prototype/app.html. All content is invented.</footer>
+</div>
+
+<script>
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const md = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+const $ = id => document.getElementById(id);
+const IND = {
+  need: '<span class="ind" aria-hidden="true"><span class="bars"><i></i><i></i></span></span>',
+  needStill: '<span class="ind" aria-hidden="true"><span class="bars still"><i></i><i></i></span></span>',
+  work: '<span class="ind" aria-hidden="true"><i class="arc"></i></span>',
+  turn: '<span class="ind" aria-hidden="true"><i class="sq"></i></span>',
+  fail: '<span class="ind" aria-hidden="true"><i class="sq red"></i></span>',
+  done: '<span class="ind" aria-hidden="true"><i class="chk"></i></span>'
+};
+const B = (label, cls = "", dis = false) => `<button class="btn ${cls}" type="button" tabindex="-1"${dis ? " disabled" : ""}>${label}</button>`;
+
+/* ---------- chrome ---------- */
+const CHATS = {
+  recipe: { t: "Recipe booklet for the reunion", st: "red", s: "Needs you, 2 min", now: "Asks 3 questions", m: "need" },
+  bike: { t: "Bike club newsletter", st: "green", s: "Working", now: "Writing the ride calendar", m: "work" },
+  garden: { t: "Garden watering schedule", st: "red", s: "Needs you, 6 min", now: "Asked in another app", m: "need" },
+  tax: { t: "Receipts sorted by month", st: "amber", s: "Your turn, 1 h", now: "Sorted 214 receipts into 12 folders", m: "turn" }
+};
+const sideRow = (c, cur, extra = "") => `<div class="row ${extra}" data-state="${c.st}"${cur ? ' aria-current="true"' : ""}><span class="r-side">${IND[c.m]}</span><div class="r-main"><div class="r-title">${esc(c.t)}</div><div class="r-state">${esc(c.s)}</div><div class="r-now">${esc(c.now)}</div></div></div>`;
+const side = (rows, cur, flash) => `<aside class="side"><div class="side-head"><h1>Plumie</h1>${B("New chat")}</div>
+  <div class="side-scroll">${rows.map(k => sideRow(CHATS[k], k === cur, k === flash ? "flash" : "")).join("")}</div>
+  <div class="side-foot">${B("Past chats", "quiet sm")}${B("Help", "quiet sm")}${B("Copy what happened", "quiet sm")}</div></aside>`;
+const head = (title, now) => `<header class="c-head"><h2 class="c-title">${esc(title)}</h2><p class="c-now">Now: ${esc(now)}</p>
+  <div class="c-acts">${["Rename", "Find", "Connections", "Open folder", "Close chat"].map(l => B(l, "sm")).join("")}</div></header>`;
+const composer = (text = "", focus = false) => `<div class="composer"><span class="g">❯</span><div class="tx">${text ? esc(text) + (focus ? '<span class="caret"></span>' : "") : (focus ? '<span class="caret" style="margin:0 2px 0 0"></span>' : "") + '<span class="ph">Ask Claude…</span>'}</div>
+  <div class="c-btns">${B("Attach", "sm")}${B("Actions", "sm")}${B("Send", text ? "sm primary" : "sm", !text)}</div></div>`;
+const app = ({ w = 1280, h = 800, rows, cur, flash, title, now, log, dock }) =>
+  `<div class="app" style="width:${w}px;height:${h}px">${side(rows, cur, flash)}<div class="conv"><div class="thread panel">${head(title, now)}<div class="log">${log}</div><div class="dock">${dock}</div></div></div></div>`;
+const crop = (log, dock) => `<div class="crop"><div class="thread panel cut">${log ? `<div class="log">${log}</div>` : ""}<div class="dock">${dock}</div></div></div>`;
+
+/* ---------- transcript ---------- */
+const you = lines => `<div class="prompt"><span class="g">❯</span><div>${lines.map(l => `<p>${l}</p>`).join("")}</div></div>`;
+const claude = t => `<div class="ln"><span class="g">●</span><div>${t.split("\n\n").map(p => `<p>${md(p)}</p>`).join("")}</div></div>`;
+const steps = t => `<div class="ln tool"><span class="g">●</span><div>${esc(t)}${B("Show steps")}</div></div>`;
+const wait = t => `<div class="ln wait"><span class="g">${IND.need}</span><div><b>Waiting for you:</b> <span class="dim">${esc(t)}</span></div></div>`;
+const live = t => `<div class="ln live"><span class="g">${IND.work}</span><div><b>Working</b> <span class="dim">${esc(t)}</span></div></div>`;
+const RECIPE_LOG = [
+  you(["Make a printable booklet from the recipes in recipes.docx and the photos in the photos folder."]),
+  claude("I found 18 recipes in `recipes.docx` and 24 photos. Before I lay out the booklet, three choices are yours."),
+  steps("Read 2 files, looked at 24 photos")
+].join("");
+
+/* ---------- the questions (invented) ---------- */
+const Q = [
+  { h: "Page size", q: "Which page size should the booklet use?",
+    o: [["A5", "Half an A4 sheet. Prints two pages per sheet and folds into a booklet.", true], ["A4", "One recipe per full page, with larger photos."], ["Letter", "The US page size, for relatives printing there."]] },
+  { h: "Sections", multi: true, q: "Which sections should the booklet have?",
+    o: [["Starters", "5 recipes"], ["Mains", "8 recipes"], ["Desserts", "4 recipes"], ["Drinks", "1 recipe"]] },
+  { h: "Photos", q: "Where should the photos go?",
+    o: [["Next to each recipe", "Each recipe with a photo gets it beside the steps.", true], ["A photo page per section", "Recipes stay text only; each section opens with its photos."], ["No photos", "The smallest file, the quickest to print."]] }
+];
+const OWN3 = "One family photo on the cover, none inside";
+const NOTE2 = "Put the two soups under Starters";
+const ansText = (q, i, st) => { const p = st.picks[i] || [], a = p.filter(x => x >= 0).map(x => q.o[x][0]); if (p.includes(-1) && st.own[i]) a.push(st.own[i]); return a.join(", "); };
+const answered = (st, i) => (st.picks[i] || []).some(x => x >= 0) || ((st.picks[i] || []).includes(-1) && !!st.own[i]);
+/* st: { cur, picks: {i: [optIndex, -1 for Something else]}, own: {i: text}, note: {i: text}, noteOpen: i, ownFocus: i, ro } */
+function qBody(qs, st) {
+  const n = qs.length;
+  return qs.map((q, i) => {
+    const ok = answered(st, i);
+    if (i !== st.cur) {
+      const note = st.note[i] ? ` <span class="nt">(note: ${esc(st.note[i])})</span>` : "";
+      return `<div class="acc"><span class="am ${ok ? "ok" : ""}">${ok ? "✓" : "○"}</span><span class="hd">${esc(q.h)}</span><span class="${ok ? "ans" : "miss"}">${ok ? esc(ansText(q, i, st)) + note : "Not answered"}</span></div>`;
+    }
+    const picks = st.picks[i] || [];
+    const rows = q.o.map(([l, d, rec], oi) => `<div class="o ${picks.includes(oi) ? "on" : ""} ${st.ro ? "ro" : ""}"><span class="${q.multi ? "box" : "radio"}"></span><span class="l">${esc(l)}${rec ? '<span class="rc-t">Recommended</span>' : ""}</span><span class="d">${esc(d)}</span></div>`).join("");
+    const ownOn = picks.includes(-1);
+    const ownField = ownOn ? `<span class="field ${st.ownFocus === i ? "focus" : ""}">${esc(st.own[i] || "")}${st.ownFocus === i ? '<span class="caret"></span>' : ""}</span>` : "";
+    const other = st.ro ? "" : `<div class="o other ${ownOn ? "on" : ""}"><span class="${q.multi ? "box" : "pen"}" ${q.multi ? "" : ""}></span><span class="l">Something else…</span><span class="d">${ownField}</span></div>`;
+    let note = "";
+    if (!st.ro && picks.length) {
+      note = st.noteOpen === i
+        ? `<div class="note-row"><span class="fl">Note for Claude</span><span class="field focus">${esc(st.note[i] || "")}<span class="caret"></span></span></div>`
+        : st.note[i] ? `<div class="note-row"><span class="fl">Note for Claude</span><span class="field">${esc(st.note[i])}</span></div>`
+        : `<div class="note-row">${B("Add a note", "quiet sm")}</div>`;
+    }
+    const hint = q.multi ? ' <span class="hint">Pick any.</span>' : "";
+    return `<div class="acc-open">${n > 1 ? `<div class="acc"><span class="am cur">●</span><span class="hd">${esc(q.h)}</span><span></span></div>` : ""}<div class="acc-b">
+      <p class="qt">${md(q.q)}${hint}</p><div class="opts">${rows}${other}</div>${note}</div></div>`;
+  }).join("");
+}
+function qCard(qs, st, opt = {}) {
+  const n = qs.length, open = qs.map((q, i) => answered(st, i) ? null : q.h).filter(Boolean);
+  const all = open.length === 0;
+  const why = opt.why || `Claude asks ${n === 1 ? "a question" : n + " questions"}, for ${opt.min || 1} min`;
+  const left = n > 1 ? `<span><b>Question ${st.cur + 1} of ${n}</b></span><span>${all ? "All answered" : "Still to answer: " + esc(open.join(", "))}</span>` : "";
+  let fb;
+  if (opt.sending) fb = `${n > 1 ? B("Back", "sm", true) + B("Next", "sm", true) : ""}<button class="btn sm" tabindex="-1" style="cursor:default">${IND.work.replace('class="ind"', 'class="ind" style="font-size:10px;margin-right:6px;vertical-align:-1px"')}Sending…</button>`;
+  else fb = `${n > 1 ? B("Back", "sm", st.cur === 0) + B("Next", "sm", st.cur === n - 1) : ""}${B(n > 1 ? "Send answers" : "Send answer", all ? "sm primary" : "sm", !all)}`;
+  const foot = opt.err ? "" : st.ro ? `<div class="nd-foot ro">${opt.roText}</div>` : `<div class="nd-foot"><span class="left">${left}</span><span class="fb">${fb}</span></div>`;
+  const hd = opt.plain ? `<div class="nd-head plain"><b>${IND.turn} ${opt.plain}</b>` : `<div class="nd-head"><b>${IND.need} Needs you</b>`;
+  return `<div class="qa-card">${hd}<span class="why">${why}</span>${opt.asks ? `<span class="prog">${opt.asks}</span>` : ""}</div>
+    <div class="qbody ${n === 1 ? "solo" : ""}">${qBody(qs, st)}</div>${opt.err || ""}${foot}</div>`;
+}
+const S0 = { cur: 0, picks: {}, own: {}, note: {} };
+const S = o => Object.assign({ cur: 0, picks: {}, own: {}, note: {} }, o);
+const ALL = S({ cur: 2, picks: { 0: [0], 1: [0, 1, 2], 2: [-1] }, own: { 2: OWN3 }, note: { 1: NOTE2 } });
+
+/* ---------- permission ---------- */
+const PERM = {
+  lead: "Claude wants to run a command in this chat's folder.",
+  why: "Make smaller copies of the 24 photos so the booklet file stays under 20 MB.",
+  cmd: "magick mogrify -path photos/small -resize 1200x -quality 85 photos/*.jpg",
+  folder: "2026-12-03 14.05",
+  remembers: "commands that start with magick mogrify, until you close this chat"
+};
+function pCard(p, o = {}) {
+  const det = o.details
+    ? `${B("Hide details", "quiet sm disc open")}<div class="details"><code class="cmd">${p.noPs ? "" : '<span class="ps">$ </span>'}${esc(p.cmd)}</code>
+       <div class="kv"><span class="k">Folder:</span> ${esc(p.folder)}</div>${p.remembers ? `<div class="kv"><span class="k">“Allow for this chat” remembers:</span> ${esc(p.remembers)}</div>` : ""}</div>`
+    : B("Details", "quiet sm disc");
+  const reason = o.deny ? `<span class="fl">Why, or what Claude should do instead (you can leave this empty)</span><span class="field focus">${esc(o.reason || "")}<span class="caret"></span></span>` : "";
+  const body = `<p class="lead">${esc(p.lead)}</p>${p.why ? `<p class="why2"><span class="who">Claude's reason:</span> ${md(p.why)}</p>` : ""}<div style="margin-left:-6px">${det}</div>${reason}`;
+  const fb = o.deny ? B("Back", "sm") + B("Don't allow", "sm") : B("Allow once", "sm") + B("Allow for this chat", "sm") + B("Don't allow", "sm");
+  return `<div class="qa-card"><div class="nd-head"><b>${IND.need} Needs you</b><span class="why">${esc(o.why || "Claude asks for permission, for 1 min")}</span>${o.asks ? `<span class="prog">${o.asks}</span>` : ""}</div>
+    <div class="qbody">${body}</div><div class="nd-foot"><span class="left"></span><span class="fb">${fb}</span></div></div>`;
+}
+
+/* ---------- plan ---------- */
+const PLAN = `<h4>Recipe booklet: A5, three sections, one cover photo</h4>
+<ol>
+<li>Copy the 17 recipes for Starters, Mains and Desserts from <code>recipes.docx</code> into a new <code>booklet.docx</code>, in that order. The one drinks recipe stays out.</li>
+<li>Move the two soups to Starters, as your note asked.</li>
+<li>Set the pages to A5 with 15 mm margins: the recipe's name as its title, the ingredients as a list, the steps numbered.</li>
+<li>Put the family photo on the cover, full width, under the title “Family recipes, summer 2027”.</li>
+<li>Add a contents page after the cover, with page numbers.</li>
+<li>Save a print copy as <code>booklet.pdf</code>: two A5 pages on each A4 sheet, in booklet order, so the stack folds in the middle.</li>
+<li>Check the PDF: each recipe on one page and no step cut off. I'll list any recipe that runs over instead of shrinking its text.</li>
+</ol>
+<p>Not in this plan: printing. I won't send anything to a printer.</p>`;
+function planCard(o = {}) {
+  const h = o.h || 250;
+  const box = o.fit
+    ? `<div class="plan-h">Claude's plan</div><div class="plan-box"><div class="md">${o.plan}</div></div>`
+    : `<div class="plan-h">Claude's plan<span>${o.end ? "End of the plan" : "Scroll for more"}</span></div>
+    <div class="plan-wrap scrolls"><div class="plan-box" style="height:${h}px"${o.end ? " data-end" : ""}><div class="md">${o.plan || PLAN}</div></div><span class="track"><i class="thumb"></i></span></div>`;
+  const change = o.change != null ? `<span class="fl">What should Claude change?</span><span class="field focus">${esc(o.change)}<span class="caret"></span></span>` : "";
+  const fb = o.change != null ? B("Back", "sm") + B("Send changes", o.change ? "sm primary" : "sm", !o.change) : B("Ask for changes", "sm") + B("Approve", "sm");
+  return `<div class="qa-card"><div class="nd-head"><b>${IND.need} Needs you</b><span class="why">${esc(o.why || "Claude wrote a plan and waits for your approval, for 3 min")}</span></div>
+    <div class="qbody">${o.noBox ? (o.inner || "") : box}${change}</div><div class="nd-foot"><span class="left">${o.left || ""}</span><span class="fb">${fb}</span></div></div>`;
+}
+const PLAN_LOG = [you(["Page size: A5", "Sections: Starters, Mains, Desserts <span class=\"dim\">(note: Put the two soups under Starters)</span>", "Photos: " + esc(OWN3)]), steps("Read 1 file, looked at 1 photo")].join("");
+
+/* ---------- builders for the page ---------- */
+const choice = (frame, name, rec, line) => `<div class="choice ${rec ? "is-rec" : ""}">${frame}<h4>${name}</h4><span class="${rec ? "rec" : "no"}">${rec ? "Recommended" : "Not recommended"}</span><p>${line}</p></div>`;
+const state = (doLine, frame, see) => `<li><p class="do">${doLine}</p>${frame}<p class="see">${see}</p></li>`;
+const W1 = wait("3 questions from Claude, below");
+
+/* ---------- the picture ---------- */
+$("pic").innerHTML = app({
+  rows: ["recipe", "bike", "garden", "tax"], cur: "recipe",
+  title: "Recipe booklet for the reunion", now: "Waiting for your answers",
+  log: RECIPE_LOG + W1,
+  dock: qCard(Q, S({ cur: 1, picks: { 0: [0], 1: [0, 1, 2] }, noteOpen: 1, note: { 1: "Put the two soups under" } }), { min: 2, asks: "1 of 2 asks" }) + composer()
+});
+
+/* ---------- 1. question set ---------- */
+const allOpen = (() => {
+  const st = S({ picks: { 0: [0] } });
+  const body = Q.map((q, i) => `<div class="acc-open"><div class="acc"><span class="am ${i === 0 ? "ok" : ""}">${i === 0 ? "✓" : "○"}</span><span class="hd">${q.h}</span><span></span></div><div class="acc-b"><p class="qt">${md(q.q)}</p><div class="opts">${q.o.map(([l, d, r], oi) => `<div class="o ${i === 0 && oi === 0 ? "on" : ""}"><span class="${q.multi ? "box" : "radio"}"></span><span class="l">${l}${r ? '<span class="rc-t">Recommended</span>' : ""}</span><span class="d">${d}</span></div>`).join("")}<div class="o other"><span class="pen"></span><span class="l">Something else…</span><span class="d"></span></div></div></div></div>`).join("");
+  return `<div class="qa-card"><div class="nd-head"><b>${IND.need} Needs you</b><span class="why">Claude asks 3 questions, for 1 min</span></div><div class="qbody">${body}</div><div class="nd-foot"><span class="left"><span>Still to answer: Sections, Photos</span></span><span class="fb">${B("Send answers", "sm", true)}</span></div></div>`;
+})();
+const tabs = (() => {
+  const t = Q.map((q, i) => `<span class="btn sm" style="${i === 1 ? "border-color:var(--link);color:var(--link)" : ""}">${i === 0 ? "✓ " : ""}${q.h}</span>`).join(" ");
+  const st = S({ cur: 1, picks: { 0: [0] } });
+  const q = Q[1];
+  const rows = q.o.map(([l, d]) => `<div class="o"><span class="box"></span><span class="l">${l}</span><span class="d">${d}</span></div>`).join("");
+  return `<div class="qa-card"><div class="nd-head"><b>${IND.need} Needs you</b><span class="why">Claude asks 3 questions, for 1 min</span></div><div class="qbody"><div style="display:flex;gap:6px;margin:0 0 8px">${t}</div><p class="qt">${q.q} <span class="hint">Pick any.</span></p><div class="opts">${rows}<div class="o other"><span class="box"></span><span class="l">Something else…</span><span class="d"></span></div></div></div><div class="nd-foot"><span class="left"></span><span class="fb">${B("Send answers", "sm", true)}</span></div></div>`;
+})();
+$("c1").innerHTML = [
+  choice(crop("", qCard(Q, S({ cur: 1, picks: { 0: [0] } })) + composer()), "One at a time, the others as lines", true, "The card stays one height for one to four questions, and the lines are the review: you see every answer before you send."),
+  choice(crop("", allOpen + composer()), "All questions open at once", false, "Four questions with descriptions fill most of the window and push the chat out of sight; Synopia rejected this for the same reason."),
+  choice(crop("", tabs + composer()), "A button per question", false, "Nothing says which button is next, and the answers are hidden until you open each one.")
+].join("");
+$("f1").innerHTML = [
+  state("Claude asks. The card opens above the message box.", crop(steps("Read 2 files, looked at 24 photos") + W1,qCard(Q, S0) + composer()),
+    "Page size is open; Sections and Photos are one line each. “Back” is grey on the first question, and “Send answers” stays grey until all three are answered. The message box still takes typing."),
+  state("Click <b>A5</b>.", crop("", qCard(Q, S({ picks: { 0: [0] } })) + composer()),
+    "The row turns blue and its round mark fills. “Add a note” appears under the options. Nothing moves on: you go on with “Next”."),
+  state("Click <b>Next</b>, then <b>Starters</b>, <b>Mains</b> and <b>Desserts</b>.", crop("", qCard(Q, S({ cur: 1, picks: { 0: [0], 1: [0, 1, 2] } })) + composer()),
+    "Page size is now a line with a green tick and “A5”. Sections has square marks and says “Pick any”; each click adds or removes one."),
+  state("Click <b>Add a note</b> and type.", crop("", qCard(Q, S({ cur: 1, picks: { 0: [0], 1: [0, 1, 2] }, noteOpen: 1, note: { 1: NOTE2 } })) + composer()),
+    "A field opens under the options, already focused. The note travels with this question's answer. <kbd>Enter</kbd> does “Next”."),
+  state("Click <b>Next</b>, then <b>Something else…</b> and type.", crop("", qCard(Q, S({ cur: 2, picks: { 0: [0], 1: [0, 1, 2], 2: [-1] }, own: { 2: OWN3 }, ownFocus: 2, note: { 1: NOTE2 } })) + composer()),
+    "The field opens in the row at once, focused. What you type is the answer; there is no save step. The footer says “All answered” and “Send answers” turns green."),
+  state("Click <b>Send answers</b>.", crop(steps("Read 2 files, looked at 24 photos") + you(["Page size: A5", "Sections: Starters, Mains, Desserts <span class=\"dim\">(note: Put the two soups under Starters)</span>", "Photos: " + esc(OWN3)]) + live("Laying out the booklet"), composer()),
+    "The card goes. Your answers show as your turn, in words, and Claude goes on. The sidebar row reads “Working” again.")
+].join("");
+
+/* ---------- 2. permission ---------- */
+const PLOG = steps("Laid out 17 recipes") + claude("The booklet file is 86 MB because the photos are full size. I'll make smaller copies for it and keep the originals.") + wait("permission to run a command, below");
+const rowsPerm = `<div class="qa-card"><div class="nd-head"><b>${IND.need} Needs you</b><span class="why">Claude asks for permission, for 1 min</span></div><div class="qbody"><p class="lead">${PERM.lead}</p><p class="why2"><span class="who">Claude's reason:</span> ${PERM.why}</p><div class="opts">
+  <div class="o on"><span class="radio"></span><span class="l">Allow once</span><span class="d">Runs it now. Claude asks again next time.</span></div>
+  <div class="o"><span class="radio"></span><span class="l">Allow for this chat</span><span class="d">Claude doesn't ask again for this kind of command.</span></div>
+  <div class="o other"><span class="pen"></span><span class="l">Don't allow</span><span class="d"></span></div></div></div><div class="nd-foot"><span class="left"></span><span class="fb">${B("Send", "sm primary")}</span></div></div>`;
+const menuPerm = `<div class="qa-card"><div class="nd-head"><b>${IND.need} Needs you</b><span class="why">Claude asks for permission, for 1 min</span></div><div class="qbody"><p class="lead">${PERM.lead}</p><p class="why2"><span class="who">Claude's reason:</span> ${PERM.why}</p></div><div class="nd-foot"><span class="left"></span><span class="fb">${B("More choices…", "sm")}${B("Allow", "sm primary")}</span></div></div>`;
+$("c2").innerHTML = [
+  choice(crop("", pCard(PERM) + composer()), "Three buttons that act at once", true, "One click decides, each choice is in view, and no button is pushed as the default."),
+  choice(crop("", rowsPerm + composer()), "Synopia's rows, then Send", false, "Two clicks for every decision, and a picked row looks decided when it isn't sent yet."),
+  choice(crop("", menuPerm + composer()), "Allow, with the rest in a menu", false, "“Don't allow” hides behind a menu, and the green “Allow” pushes allowing.")
+].join("");
+const ALLOW_DONE = steps("Laid out 17 recipes") + you(["Allowed once <span class=\"dim\">(run a command)</span>"]) + steps("Made 24 smaller photos in photos/small") + live("Placing the photos");
+const DENY_TXT = "Keep the photos full size; the print shop wants them large.";
+$("f2").innerHTML = [
+  state("Claude asks for permission.", crop(PLOG, pCard(PERM) + composer()),
+    "Plumie's sentence leads in the sans, then Claude's reason in Claude's words. Three buttons of equal weight."),
+  state("Click <b>Details</b>.", crop("", pCard(PERM, { details: true }) + composer()),
+    "The raw command, the folder's name and what “Allow for this chat” would remember. “Hide details” closes it; the choice stays open."),
+  state("Click <b>Allow once</b>.", crop(ALLOW_DONE, composer()),
+    "The card goes and the command runs. “Allow for this chat” works the same and reads “Allowed for this chat”; Claude then runs commands that start the same way without asking, until you close the chat."),
+  state("Or click <b>Don't allow</b>.", crop("", pCard(PERM, { deny: true }) + composer()),
+    "A reason field opens, focused, and the footer becomes “Back” and “Don't allow”. The reason is optional: an empty field refuses without one."),
+  state("Type a reason and click <b>Don't allow</b>.", crop("", pCard(PERM, { deny: true, reason: DENY_TXT }) + composer()),
+    "<kbd>Enter</kbd> does the same, <kbd>Esc</kbd> does “Back”."),
+  state("The answer is sent.", crop(steps("Laid out 17 recipes") + you(["Not allowed: " + esc(DENY_TXT)]) + claude("Understood. I'll keep the photos full size and tell you the file size when the booklet is done.") + live("Placing the photos"), composer()),
+    "Your refusal and its reason show as your turn. Claude reads the reason and goes on.")
+].join("");
+
+/* ---------- 3. plan ---------- */
+const sheet = `<div class="crop" style="padding:0"><div class="thread panel cut sheet-dim" style="height:120px;border-radius:0"><div class="log">${steps("Read 1 file, looked at 1 photo")}${wait("approval of the plan, below")}</div></div>
+  <div class="sheet panel">${planCard({ h: 210 })}</div><div style="height:12px"></div></div>`;
+const inChat = crop(`<div class="ln"><span class="g">●</span><div><p><b>Plan</b></p><p>5. Add a contents page after the cover, with page numbers.</p><p>6. Save a print copy as <code>booklet.pdf</code>…</p><p>7. Check the PDF: each recipe on one page…</p></div></div>` + wait("approval of the plan above"),
+  planCard({ noBox: true, inner: '<p class="qt">Claude wrote a plan in 7 steps. The plan is Claude\'s last message, above.</p>', left: "" }) + composer());
+$("c3").innerHTML = [
+  choice(crop("", planCard() + composer()), "The plan inside the card", true, "You read the plan where you decide, the buttons never scroll away, and the chat above stays where it was."),
+  choice(sheet, "A sheet over the window", false, "A modal sheet blocks the chat and the sidebar until you decide, and adds a second kind of surface for one ask."),
+  choice(inChat, "The plan in the chat, the decision in the card", false, "Today's Synopia design: a long plan means scrolling the chat back, which the author ruled out.")
+].join("");
+const CHG = "Leave out the contents page; it's only 17 recipes.";
+$("f3").innerHTML = [
+  state("Claude asks for approval.", crop(PLAN_LOG + wait("approval of the plan, below"), planCard() + composer()),
+    "The plan starts at its top in a box with a scroll bar always drawn, and “Scroll for more” above it. The card takes at most 60% of the chat's height; a short plan makes it shorter."),
+  state("Scroll the plan to its end.", crop("", planCard({ end: true, shift: 330 }) + composer()),
+    "Only the box scrolls. The buttons stay under it and the chat doesn't move."),
+  state("Click <b>Ask for changes</b> and type.", crop("", planCard({ end: true, shift: 330, h: 170, change: CHG }) + composer()),
+    "A field opens under the plan, focused. The footer becomes “Back” and “Send changes”, green once there is text. <kbd>Enter</kbd> sends, <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line."),
+  state("Click <b>Send changes</b>, and later <b>Approve</b> the new plan.", crop(you(["Changes: " + esc(CHG)]) + claude("Here is the plan without the contents page.") + you(["Approved the plan"]) + live("Copying 17 recipes into booklet.docx"), composer()),
+    "Each answer shows as your turn in words. After “Approve”, Claude works with the chat's own permission setting, as before the plan.")
+].join("");
+
+/* ---------- 4. elsewhere ---------- */
+const BIKE_LOG = [you(["Write the March newsletter from my notes in notes.txt."]), steps("Read 1 file"),
+  claude("Here is the first draft. The ride calendar comes next: 6 rides from 2 to 30 March, with meeting points from your notes."),
+  live("Writing the ride calendar")].join("");
+const winBike = (flash, bar) => app({ rows: ["recipe", "bike", "garden", "tax"], cur: "bike", flash, title: "Bike club newsletter", now: "Writing the ride calendar", log: BIKE_LOG, dock: (bar || "") + composer() });
+const cornerCrop = (inner) => `<div style="height:330px;overflow:hidden;border-radius:10px">${inner}</div>`;
+const bar = `<div class="qa-card"><div class="nd-head" style="background:var(--sub);border-bottom-color:var(--line-2)"><b>${IND.need} Needs you</b><span class="why">“Recipe booklet for the reunion” asks 3 questions</span><span class="prog">${B("Open", "sm")}${B("Close", "sm quiet")}</span></div></div>`;
+const z = s => `<div style="zoom:.33">${s}</div>`;
+$("c4").innerHTML = [
+  choice(z(winBike("recipe")), "The sidebar row and the Dock badge", true, "The row you'd click is the one that changes, and the chat you read stays as it was."),
+  choice(z(winBike("", bar)), "Also a line in the chat you're in", false, "A second way to reach the same ask, and it covers the box of a chat that has nothing to do with it."),
+  choice(z(app({ rows: ["recipe", "bike", "garden", "tax"], cur: "recipe", title: "Recipe booklet for the reunion", now: "Waiting for your answers", log: RECIPE_LOG + W1, dock: qCard(Q, S0) + composer() })), "Switch to the asking chat", false, "The newsletter disappears while you read it, and a draft you were typing goes with it.")
+].join("");
+$("f4").innerHTML = [
+  state("Claude in “Recipe booklet for the reunion” asks while you read the newsletter.", winBike("recipe"),
+    "Only the sidebar row changes: the red stripes move, it reads “Needs you, 1 min” and “Asks 3 questions”. The Dock badge goes up by one. The window, the chat and your draft stay put."),
+  state("Click the row.", app({ rows: ["recipe", "bike", "garden", "tax"], cur: "recipe", title: "Recipe booklet for the reunion", now: "Waiting for your answers", log: RECIPE_LOG + W1, dock: qCard(Q, S0) + composer() }),
+    "The chat opens with the card at its first question, as in scenario 1. The newsletter keeps working in the background; its row says so.")
+].join("");
+const GQ = [{ h: "Days", multi: true, q: "Which days should the drip line run?", o: [["Monday", ""], ["Wednesday", "", true], ["Friday", ""], ["Sunday", ""]] }];
+const GLOG = [you(["Make a watering schedule for the vegetable beds."]), claude("The beds need about 25 litres a week in summer. Two or three runs a week keep the soil even.")].join("") + wait("a question from Claude, asked in another app");
+const RO = "Claude asked this in another app. Answer it there; this card goes when you do.";
+const roCard = qCard(GQ, S({ ro: true }), { why: "Claude asks a question in another app, for 6 min", roText: RO });
+const takeCard = qCard(GQ, S({ ro: true }), { why: "Claude asks a question in another app, for 6 min", roText: `<span>${RO.split(";")[0]}.</span><span class="fb" style="margin-left:auto">${B("Answer here instead", "sm")}</span>` });
+const lineOnly = `<div class="qa-card"><div class="nd-head"><b>${IND.need} Needs you</b><span class="why">Claude asks a question in another app, for 6 min</span></div><div class="nd-foot ro">Answer it in the other app.</div></div>`;
+$("c4b").innerHTML = [
+  choice(crop(GLOG, roCard + composer()), "The question, read-only", true, "You see what is asked and where to answer, and Plumie does nothing to the other app."),
+  choice(crop(GLOG, takeCard + composer()), "Read-only, with “Answer here instead”", false, "Plumie would have to stop the Claude the other app runs, which loses that app's work."),
+  choice(crop(GLOG, lineOnly + composer()), "Only a line", false, "You'd have to go to the other app to learn what is even asked.")
+].join("");
+$("f4b").innerHTML = [
+  state("Open “Garden watering schedule”.", crop(GLOG, roCard + composer()),
+    "The card has no buttons and no picks: the rows have no hover and no pointer, and its footer is one plain line. The sidebar row reads “Needs you” and the Dock badge counts it."),
+  state("Answer in the other app.", crop([you(["Days: Wednesday, Friday"]), claude("Wednesday and Friday it is: 12 litres a run, at 6 in the morning.")].join(""), composer()),
+    "The card goes, and the answer shows as your turn like any other. The row goes back to the other app's state.")
+].join("");
+
+/* ---------- 5. errors ---------- */
+const errLine = (txt, btns) => `<div class="nd-err">${IND.fail}<span><b>${txt[0]}</b> <span class="why">${txt[1]}</span></span><span class="fb">${btns}</span></div>`;
+const backNext = `<div class="nd-foot"><span class="left"><span><b>Question 3 of 3</b></span><span>All answered</span></span><span class="fb">${B("Back", "sm")}${B("Next", "sm", true)}</span></div>`;
+const failed = qCard(Q, ALL, { err: errLine(["Your answers weren't sent.", "Plumie can't reach Claude right now."], B("Copy what happened", "sm") + B("Send again", "sm primary")) + backNext, min: 3 });
+const toast = `<div style="position:relative">${crop("", qCard(Q, ALL, { min: 3 }) + composer())}<div style="position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:6px 12px;border-radius:6px;font-size:12.5px">Couldn't send. Try again.</div></div>`;
+const auto = qCard(Q, ALL, { err: errLine(["Trying again (2 of 5) in 3 s.", ""], "") + backNext, min: 3 });
+$("c5").innerHTML = [
+  choice(crop("", failed + composer()), "A red line in the card, “Send again”", true, "The answers stay as you left them, the line says what happened, and one button fixes it."),
+  choice(toast, "A message that fades", false, "It goes before you read it, and nothing on the card shows that the answers are still unsent (principle 5)."),
+  choice(crop("", auto + composer()), "Retry by itself", false, "An answer could reach Claude twice, and you can't tell when to step in.")
+].join("");
+$("f5").innerHTML = [
+  state("Click <b>Send answers</b>.", crop("", qCard(Q, ALL, { sending: true, min: 3 }) + composer()),
+    "The button reads “Sending…” with a turning mark; the other buttons wait."),
+  state("The send fails.", crop("", failed + composer()),
+    "The card keeps every pick, the note and your own words. One red line says what happened; “Send again” takes the place of “Send answers”. “Copy what happened” copies the log for help."),
+  state("Click <b>Send again</b> once Plumie reaches Claude.", crop(steps("Read 2 files, looked at 24 photos") + you(["Page size: A5", "Sections: Starters, Mains, Desserts <span class=\"dim\">(note: Put the two soups under Starters)</span>", "Photos: " + esc(OWN3)]) + live("Laying out the booklet"), composer()),
+    "The same as a first send that worked. If Plumie still can't reach Claude, the line stays and the window shows “Reconnecting…” (P7.6).")
+].join("");
+const ANS_TXT = "Page size: A5. Sections: Starters, Mains, Desserts (note: Put the two soups under Starters). Photos: " + OWN3 + ".";
+const stopped = qCard(Q, Object.assign({}, ALL, { ro: true, cur: -1 }), { plain: "Not sent", why: "Claude stopped a minute ago", err: errLine(["Claude stopped before your answers arrived.", ""], B("Close", "sm") + B("Put answers in the message box", "sm")) });
+const stoppedClose = qCard(Q, Object.assign({}, ALL, { ro: true, cur: -1 }), { plain: "Not sent", why: "Claude stopped a minute ago", err: errLine(["Claude stopped before your answers arrived.", ""], B("Close", "sm")) });
+const stoppedAuto = crop(you([esc(ANS_TXT)]) + live("Reading your message"), composer());
+$("c5b").innerHTML = [
+  choice(crop("", stopped + composer()), "“Put answers in the message box” or “Close”", true, "Your answers aren't lost, and you decide whether to send them as a message."),
+  choice(crop("", stoppedClose + composer()), "Only “Close”", false, "Three answers and a note are lost, and you type them again."),
+  choice(stoppedAuto, "Send them as a message by itself", false, "Claude starts again without being asked, perhaps right after you pressed Stop.")
+].join("");
+$("f5b").innerHTML = [
+  state("Claude stops while your answers are on their way.", crop("", stopped + composer()),
+    "The lines keep your answers, read-only. The header says Claude stopped; the sidebar row is no longer “Needs you”."),
+  state("Click <b>Put answers in the message box</b>.", crop(steps("Read 2 files, looked at 24 photos") + `<div class="ln gone"><span class="g">${IND.turn}</span><div><b>Not answered</b> <span class="dim">(Claude stopped)</span></div></div>`, composer(ANS_TXT, true)),
+    "The card goes and the chat marks the questions “Not answered”. The answers wait in the box as one message; “Send” sends it like any other.")
+].join("");
+
+/* ---------- edge cases ---------- */
+const one = [{ h: "Title", q: "What should the cover title say?", o: [["Family recipes", "", true], ["Grandma's kitchen", ""]] }];
+const pKind = (lead, why, cmd, folder, rem) => ({ lead, why, cmd, folder, remembers: rem, noPs: true });
+const longQ = [{ h: "Order", q: "In which order should the recipes appear inside each section?", o: [["By how long they take", "Quickest first, so weekday recipes come before the slow Sunday ones like the braised beef with dumplings that takes four hours.", true], ["In the order they are in recipes.docx", "As your aunt typed them up, which is roughly the order the family first cooked them."]] }];
+const shortPlan = `<p><b>Rename the photos</b></p><ol><li>Rename the 24 photos to the recipe they show, such as <code>apple-cake.jpg</code>.</li><li>Keep a list of old and new names in <code>renamed.txt</code>.</li></ol>`;
+$("eg").innerHTML = [
+  ["One question", crop("", qCard(one, S({ picks: { 0: [0] } })) + composer()), "No question lines, no “Back” or “Next” and no count: the options and “Send answer”."],
+  ["Long options", crop("", qCard(longQ, S({})) + composer()), "Labels stay on one line; descriptions wrap in their own column, so the marks and labels stay aligned."],
+  ["Changing files", crop("", pCard(pKind("Claude wants to change 2 files in this chat's folder.", "Fix the page numbers after moving the soups.", "Edit booklet.docx, contents.txt", "2026-12-03 14.05", "changes to files in this chat's folder, until you close this chat"), { details: true }) + composer()), "A fixed sentence per kind of step: reading files, changing files, running a command, the web, a connection. Details lists the files."],
+  ["A kind of step Plumie doesn't know", crop("", pCard({ lead: "Claude wants to do a step called “Edit notebook”.", why: "Add the shopping list as a new page in `planner.ipynb`.", cmd: "Edit notebook  planner.ipynb  cell 4", folder: "2026-12-03 14.05", remembers: "“Edit notebook” steps, until you close this chat", noPs: true }) + composer()), "The step's plain name in Plumie's sentence, then Claude's description. The raw step stays under Details."],
+  ["Claude wants a new chat", crop("", pCard({ lead: "Claude wants to start a new chat to continue this work.", why: "The booklet is done; the invitation card is a separate job.", cmd: "New chat in 2026-12-03 14.05: Design the reunion invitation card", folder: "2026-12-03 14.05", remembers: "new chats from this chat, until you close it", noPs: true }) + composer()), "The same card and the same three buttons (P4.8). Details shows the new chat's first line."],
+  ["A short plan", crop("", planCard({ plan: shortPlan, fit: true, why: "Claude wrote a plan and waits for your approval, for 1 min" }) + composer()), "The card fits the plan; no scroll bar when nothing is hidden."],
+  ["Plumie quit while an ask was open", crop(steps("Read 2 files, looked at 24 photos") + `<div class="ln"><span class="g">●</span><div><p>Which page size should the booklet use?</p><div class="opt-line">  A5 (Recommended)\n  A4\n  Letter</div></div></div><div class="ln gone"><span class="g">${IND.turn}</span><div><b>Not answered</b> <span class="dim">(Plumie quit)</span></div></div>`, composer()), "No card: the question can't be answered any more. The chat shows it with “Not answered (Plumie quit)”, and the box is ready for a message (P4.7)."],
+  ["A permission behind three questions", crop("", qCard(Q, S({ cur: 2, picks: { 0: [0], 1: [0, 1, 2], 2: [0] } }), { min: 2, asks: "1 of 2 asks" }) + composer()), "Asks come in the order Claude made them. After “Send answers” the card shows the permission, with “2 of 2 asks”."]
+].map(([h, f, p]) => `<div><h4>${h}</h4>${f}<p>${p}</p></div>`).join("");
+
+/* a plan box drawn scrolled to its end */
+document.querySelectorAll(".plan-wrap.scrolls").forEach(w => {
+  const b = w.querySelector(".plan-box"), t = w.querySelector(".thumb");
+  const draw = () => { const H = b.clientHeight, S = b.scrollHeight, h = Math.max(24, H * H / S); t.style.height = h + "px"; t.style.top = (2 + (H - h - 4) * (b.scrollTop / Math.max(1, S - H))) + "px"; };
+  if (b.hasAttribute("data-end")) b.scrollTop = b.scrollHeight;
+  b.addEventListener("scroll", draw); draw(); document.fonts.ready.then(() => { if (b.hasAttribute("data-end")) b.scrollTop = b.scrollHeight; draw(); });
+});
+
+/* ---------- theme and motion ---------- */
+const root = document.documentElement, tb = $("theme"), mq = matchMedia("(prefers-color-scheme: dark)");
+let picked = new URLSearchParams(location.search).get("theme");
+const apply = () => { const dark = picked ? picked === "dark" : mq.matches; root.dataset.theme = dark ? "dark" : "light"; tb.textContent = dark ? "Light mode" : "Dark mode"; };
+mq.addEventListener("change", apply);
+tb.onclick = () => { picked = root.dataset.theme === "dark" ? "light" : "dark"; apply(); };
+apply();
+const mo = $("motion");
+mo.onclick = () => { const on = document.body.classList.toggle("reduced"); mo.textContent = on ? "Preview motion" : "Preview reduced motion"; };
+const mark = () => { root.dataset.h = root.scrollHeight; };
+mark(); document.fonts.ready.then(mark);
+</script>
+</body>
+</html>

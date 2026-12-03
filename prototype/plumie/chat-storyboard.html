@@ -1,0 +1,896 @@
+<!-- Design history, not the spec: docs/plumie-requirements.md (section P3) wins where it differs from this storyboard. All data in it is invented. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plumie: the chat, message box and background work. Storyboard</title>
+<style>
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 400; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 500; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Medium.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 700; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Bold.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono NL"; font-weight: 400; font-display: block; src: url("../../app/web/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Regular.ttf") format("truetype"); }
+@font-face { font-family: "JetBrains Mono NL"; font-weight: 700; font-display: block; src: url("../../app/web/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Bold.ttf") format("truetype"); }
+
+/* Tokens: Synopia's prototype/app.html after the restyle and depth decisions of 2026-12-02. */
+:root {
+  --page: #E9EDF1; --page-ink: #1F2328; --page-ink-2: #4B535C; --page-line: #CFD6DE;
+  --frame: #2E3E52; --frame-2: #37495E; --frame-3: #3C4F65; --frame-line: #46596F; --frame-guide: #63778E;
+  --frame-ink: #E8EEF5; --frame-ink-3: #A7B4C4; --frame-red: #FF8A80; --frame-green: #5FDB6E;
+  --panel: #FFFFFF; --sub: #F5F7FA; --line: #D3DAE3; --line-2: #E5E9EF; --band: #EFF3F8;
+  --ink: #1F2328; --ink-2: #4B535C; --ink-3: #6E7781; --faint: #8C959F;
+  --red: #CF222E; --red-bg: #FFEBE9; --red-line: #FFCECB; --amber: #9A6700; --green: #1A7F37; --link: #0550AE;
+  --dot-green: #2DA44E; --sel: #DDF4FF; --sel-line: #54AEFF; --find: #FFF1B3;
+  --mk-green: #1A7F37; --mk-track: #C6E9D0; --mk-sub-track: #7CC48F; --mk-teal: #0B7A82; --mk-teal-track: #B6E0E3; --mk-slate: #6E7781;
+  --card-depth: 0 2px 16px rgba(6, 12, 20, .30), 0 16px 32px -18px rgba(6, 12, 20, .70);
+  --raise: #F8FAFC; --raise-2: #EEF2F6; --hi: rgba(255, 255, 255, .9); --lo: rgba(16, 28, 44, .10);
+  --bevel: inset 0 1px 0 var(--hi), inset 0 -1px 0 var(--lo);
+  --grain: url("../../app/web/img/grain.png") 0 0 / 128px 128px;
+  --sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --mono: "JetBrains Mono NL", ui-monospace, Menlo, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #10151B; --page-ink: #E6EDF3; --page-ink-2: #B4C1D0; --page-line: #2C3744;
+  --frame: #161D26; --frame-2: #1F2833; --frame-3: #232D39; --frame-line: #2C3744; --frame-guide: #4D5B6B;
+  --frame-ink: #E6EDF3; --frame-ink-3: #9AA8B8; --frame-red: #FF7B72; --frame-green: #56D364;
+  --panel: #242D38; --sub: #29333F; --line: #4A5666; --line-2: #36414E; --band: #2B3746;
+  --ink: #E6EDF3; --ink-2: #C5CED8; --ink-3: #A3AEBA; --faint: #94A1AF;
+  --red: #FF7B72; --red-bg: #4A2A2D; --red-line: #7A3B3E; --amber: #E3B341; --green: #56D364; --link: #6CB6FF;
+  --dot-green: #3FB950; --sel: #1F3B5C; --sel-line: #4493F8; --find: #5A4A12;
+  --mk-green: #3FB950; --mk-track: #1F4D2C; --mk-sub-track: #2E7D45; --mk-teal: #39C5CF; --mk-teal-track: #1B4B50; --mk-slate: #A3AEBA;
+  --card-depth: inset 0 1px 0 rgba(255, 255, 255, .05), 0 2px 16px rgba(0, 0, 0, .65), 0 16px 32px -18px rgba(0, 0, 0, .85);
+  --raise: #2A3441; --raise-2: #313C4A; --hi: rgba(255, 255, 255, .07); --lo: rgba(0, 0, 0, .32);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--page-ink); font: 400 14.5px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: var(--panel); color: var(--ink-2); white-space: nowrap; }
+code { font-family: var(--mono); font-size: .88em; }
+
+/* ---------- page ---------- */
+.wrap { max-width: 1360px; margin: 0 auto; padding: 0 40px 48px; }
+.top { padding: 36px 0 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; }
+.top h1 { font-size: 30px; line-height: 1.15; margin: 0 0 8px; }
+.top p { margin: 0; color: var(--page-ink-2); max-width: 80ch; }
+.pbtn { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 4px 13px; font-size: 12.5px; cursor: pointer; box-shadow: var(--bevel); }
+.top .tools { display: flex; gap: 8px; }
+.toc { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 13.5px; }
+a { color: var(--link); }
+h2 { font-size: 21px; line-height: 1.25; margin: 60px 0 6px; }
+h3 { font-size: 16px; margin: 32px 0 4px; }
+.lede { margin: 0 0 16px; color: var(--page-ink-2); max-width: 84ch; }
+.sum { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 36px; margin: 24px 0 0; }
+.sum h3 { margin: 0 0 8px; }
+.sum ul, .sum ol { margin: 0; padding-left: 1.2em; }
+.sum li { margin: 0 0 8px; color: var(--page-ink-2); }
+.sum li b { color: var(--page-ink); }
+.id { font-family: var(--mono); font-size: 12px; color: var(--page-ink); white-space: nowrap; }
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 10px 0 0; align-items: start; }
+.opt h4 { margin: 10px 0 2px; font-size: 14.5px; }
+.opt .rec { display: block; font-size: 12px; font-weight: 700; color: var(--green); }
+.opt .no { display: block; font-size: 12px; font-weight: 500; color: var(--page-ink-2); }
+.opt p { margin: 0; color: var(--page-ink-2); font-size: 13.5px; }
+.opt.is-rec .win { outline: 2px solid var(--dot-green); outline-offset: 3px; }
+.flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px 28px; margin: 14px 0 0; padding: 0; list-style: none; counter-reset: st; align-items: start; }
+.flow > li { counter-increment: st; min-width: 0; }
+.flow .do { position: relative; padding-left: 31px; min-height: 21px; margin: 0 0 8px; font-size: 13.5px; }
+.flow .do::before { content: counter(st); position: absolute; left: 0; top: -1px; width: 21px; height: 21px; border-radius: 50%; background: var(--page-ink); color: var(--page); font-size: 12px; font-weight: 700; line-height: 21px; text-align: center; }
+.flow .see { margin: 8px 0 0; color: var(--page-ink-2); font-size: 13.5px; }
+.cap { margin: 8px 0 0; color: var(--page-ink-2); font-size: 13.5px; max-width: 110ch; }
+table.t { border-collapse: collapse; margin: 10px 0 0; font-size: 13.5px; }
+table.t th, table.t td { border-bottom: 1px solid var(--page-line); padding: 6px 18px 6px 0; text-align: left; vertical-align: top; }
+table.t th { font-weight: 500; color: var(--page-ink-2); }
+.edges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px 28px; margin: 14px 0 0; }
+.edges h4 { margin: 0 0 8px; font-size: 14.5px; }
+.rejected li { margin: 0 0 6px; color: var(--page-ink-2); }
+.rejected b { color: var(--page-ink); }
+footer { margin: 60px 0 0; padding: 14px 0 0; border-top: 1px solid var(--page-line); color: var(--page-ink-2); font-size: 12.5px; }
+@media (max-width: 1000px) { .sum, .opts, .flow, .edges { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- frames: the slate frame with grain, the chat on a light card ---------- */
+.win { background: var(--grain), var(--frame); border-radius: 12px; padding: 10px; image-rendering: pixelated; color: var(--ink); font: 400 13px/1.5 var(--sans); }
+.win img, .win svg, .card { image-rendering: auto; }
+:root[data-theme="dark"] .win { box-shadow: 0 0 0 1px var(--page-line); }
+.card { background: var(--panel); border-radius: 10px; box-shadow: var(--card-depth); display: flex; flex-direction: column; overflow: hidden; min-width: 0; position: relative; }
+.btn { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3.5px 12px; font-size: 12px; font-weight: 500; line-height: 1.4; box-shadow: var(--bevel); cursor: pointer; white-space: nowrap; color: var(--ink); }
+.btn.primary { background: #1F883D; border-color: #1A7F37; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 -1px 0 rgba(0, 0, 0, .18); }
+:root[data-theme="dark"] .btn.primary { background: #238636; border-color: #2EA043; }
+.btn:disabled { opacity: .45; box-shadow: none; cursor: default; }
+.btn.sm { padding: 1px 9px; font-size: 11.5px; }
+.btn[aria-pressed="true"] { background: var(--sel); border-color: var(--sel-line); box-shadow: none; }
+.lnk { background: none; border: 0; padding: 0; color: var(--link); text-decoration: underline; text-underline-offset: 2.5px; font: 400 11.5px/1.4 var(--sans); cursor: pointer; }
+
+/* header */
+.c-head { padding: 11px 14.5px; border-bottom: 1px solid var(--line-2); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; align-items: start; }
+.c-title { font-size: 17px; font-weight: 700; margin: 0; line-height: 1.25; }
+.c-now { color: var(--ink-2); margin: 0; }
+.c-meta { color: var(--ink-3); font-size: 11px; margin: 2px 0 0; }
+.c-acts { grid-row: 1 / 4; grid-column: 2; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 560px; }
+.c-head.short { grid-template-columns: minmax(0, 1fr) auto; }
+.c-head.short .c-title { font-size: 15px; }
+
+/* transcript */
+.log { font-family: var(--mono); font-size: 12px; line-height: 1.45; padding: 11px 16px 4px; font-variant-ligatures: none; overflow: hidden; }
+.log.fade { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px); mask-image: linear-gradient(to bottom, transparent 0, #000 28px); }
+.ln { display: grid; grid-template-columns: 2ch minmax(0, 1fr); margin: 0 0 11px; }
+.ln > .g { user-select: none; display: flex; align-items: flex-start; padding-top: 2px; }
+.ln.tool > .g { color: var(--dot-green); padding-top: 0; }
+.ln .dim, .done { color: var(--ink-3); }
+.ln .name { font-weight: 700; }
+.done { margin: 0 0 12px; }
+.prompt { display: grid; grid-template-columns: 2ch minmax(0, 1fr); background: var(--band); border-left: 2.5px solid var(--link); margin: 3.5px -16px 11px; padding: 3.5px 16px 3.5px 13.5px; }
+.prompt > .g { color: var(--link); user-select: none; }
+/* a waiting message: Synopia's band at half strength; buttons beside it stay at full strength */
+.prompt.wait { background: color-mix(in srgb, var(--band) 50%, var(--panel)); border-left-color: color-mix(in srgb, var(--link) 50%, var(--panel)); grid-template-columns: 2ch minmax(0, 1fr) auto; }
+.prompt.wait > .g, .prompt.wait > .md { opacity: .5; }
+.prompt.wait > .md { color: var(--ink-3); }
+.prompt .pb { display: flex; gap: 5px; align-items: center; margin-left: 8px; font-family: var(--sans); }
+.prompt.wait > .g { padding-top: 2px; }
+.wait-head { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+.md p { margin: 0 0 .7em; } .md > :last-child { margin-bottom: 0; }
+.md ul { margin: 0 0 .7em; padding-left: 2ch; list-style: none; } .md ul > li::before { content: "- "; margin-left: -2ch; }
+.liveln { position: relative; margin: 0 -16px 11px; padding: 0 16px; display: grid; grid-template-columns: 2ch minmax(0, 1fr); }
+.liveln::before { content: ""; position: absolute; left: 0; right: 0; top: calc(12px * 1.45 / 2 - .5px); height: 1px; background: var(--line); }
+.liveln > * { position: relative; background: var(--panel); }
+.liveln > .g { box-shadow: -5px 0 0 var(--panel); display: flex; align-items: center; height: calc(12px * 1.45); }
+.liveln > div { width: fit-content; padding-right: 1ch; }
+.liveln b { color: var(--green); }
+.liveln.tidy b { color: var(--green); }
+.ln.stopped > div { color: var(--ink-3); }
+.kindtag { font-family: var(--sans); font-size: 11.5px; color: var(--ink-3); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-right: 1ch; background: var(--raise); box-shadow: inset 0 -1px 0 var(--lo); }
+.thumb { display: block; width: 64px; height: 46px; border-radius: 3.5px; border: 1px solid var(--line); margin: 4px 0 2px;
+  background: linear-gradient(#FFFFFF, #FFFFFF) 10px 8px / 34px 3px no-repeat, linear-gradient(#FFFFFF, #FFFFFF) 10px 15px / 24px 3px no-repeat, linear-gradient(#FFFFFF, #FFFFFF) 10px 22px / 30px 3px no-repeat, linear-gradient(135deg, #C9B99A, #A8977A); }
+mark.f { background: var(--find); color: inherit; border-radius: 2px; }
+mark.f.cur { background: var(--sel); text-decoration: underline 1px var(--sel-line); text-underline-offset: 2px; }
+
+/* the message box: the chat card's last row; no modes, so it always has the writing fill */
+.dock { border-top: 1px solid var(--line-2); position: relative; }
+.composer { display: grid; grid-template-columns: 2ch minmax(0, 1fr); padding: 9px 14px 9px 13.5px; background: var(--band); border-left: 2.5px solid transparent; }
+.composer > .g { font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--link); }
+.ta { font-family: var(--mono); font-size: 12px; line-height: 1.45; min-height: calc(3 * 12px * 1.45); white-space: pre-wrap; }
+.ta .ph { color: var(--faint); }
+.ta .caret { display: inline-block; width: 1px; height: 1.2em; background: var(--ink); vertical-align: -2px; }
+.chips { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 5.5px; background: var(--raise); box-shadow: var(--bevel); padding: 3px 8px 3px 4px; font-size: 11.5px; }
+.chip.act { padding-left: 8px; }
+.chip .k { color: var(--ink-3); }
+.chip .thumb { width: 38px; height: 28px; margin: 0; background-size: 20px 2px, 14px 2px, 18px 2px, auto; background-position: 6px 5px, 6px 10px, 6px 15px, 0 0; }
+.chip.bad { border-color: var(--red-line); background: var(--red-bg); }
+.chip.bad .k { color: var(--red); }
+.c-row { grid-column: 2; display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.c-row .grow { flex: 1; }
+.c-row .note { font-size: 11px; color: var(--ink-3); }
+
+/* the background line and list: between the chat and the box, only while there is background work */
+.bgline { display: flex; align-items: center; gap: 8px; padding: 6px 12.5px; background: var(--sub); border-top: 1px solid var(--line-2); font-family: var(--mono); font-size: 12px; line-height: 1.45; }
+.bgline .marks { display: inline-flex; gap: 3px; }
+.bgline .txt { flex: 1; min-width: 0; color: var(--ink-2); }
+.bglist { padding: 8px 8px 2px; background: var(--sub); border-top: 1px solid var(--line-2); max-height: 330px; overflow: hidden; }
+.bglist h5 { margin: 2px 4px 5px; font-size: 11.5px; font-weight: 700; color: var(--ink-2); display: flex; align-items: center; gap: 7px; }
+.bglist h5::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
+.bgrow { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 9px; align-items: center; border: 1px solid var(--line); border-radius: 5.5px; background: var(--raise); box-shadow: var(--bevel); padding: 6px 8px; margin: 0 0 5px; }
+.bgrow > .ind { align-self: center; }
+.bgrow .n { font-weight: 700; font-size: 12px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bgrow .m { font-size: 11px; color: var(--ink-2); line-height: 1.35; }
+.bgrow .b { display: flex; gap: 5px; }
+.rep { margin: 4px 0 2px; color: var(--ink-2); background: var(--sub); border: 1px solid var(--line-2); border-radius: 5.5px; padding: 4px 9px; }
+
+/* menus over the box (Actions) and under the header (Claude version): hard edges, no blur */
+.menu { position: absolute; left: 10px; right: 10px; bottom: calc(100% + 6px); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; box-shadow: var(--bevel), 0 2px 0 var(--lo); z-index: 3; padding: 0 0 4px; }
+.menu.down { bottom: auto; top: calc(100% + 6px); left: auto; right: 12px; width: 330px; }
+.menu .mh { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 10px; border-bottom: 1px solid var(--line-2); }
+.menu .mh .fld { flex: 1; }
+.fld { font-family: var(--mono); font-size: 12px; line-height: 1.45; border: 1px solid var(--line); border-radius: 5.5px; padding: 2px 8px; background: var(--panel); color: var(--ink); min-width: 0; }
+.fld .ph { color: var(--faint); }
+.menu .mt { font-size: 12px; font-weight: 700; padding: 0; flex: 1; }
+.menu .it { display: grid; grid-template-columns: minmax(0, 16ch) minmax(0, 1fr); gap: 2ch; padding: 3px 10px; font-family: var(--mono); font-size: 12px; line-height: 1.4; }
+.menu .it .d { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu .it.on { background: var(--sel); }
+.menu .it.on .n { color: var(--link); }
+.menu .it .n b { color: var(--link); font-weight: 700; }
+.menu .grp { font-family: var(--sans); font-size: 11px; color: var(--ink-3); padding: 6px 10px 2px; }
+.menu .seg { display: flex; gap: 5px; align-items: center; padding: 6px 10px 4px; border-top: 1px solid var(--line-2); margin-top: 4px; font-size: 12px; }
+.menu .empty { padding: 10px; font-size: 12px; color: var(--ink-2); }
+.menu .foot { font-size: 11px; color: var(--ink-3); padding: 4px 10px 2px; }
+
+/* find bar: the find box under the header */
+.findbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto auto; gap: 6px; align-items: center; padding: 6px 12.5px; border-bottom: 1px solid var(--line-2); background: var(--band); }
+.findbar .lab { font-size: 12px; color: var(--ink-2); }
+.findbar .cnt { font-family: var(--mono); font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.findbar .fld { background: var(--panel); }
+
+/* the whole window: the sidebar sits on the frame, the open chat is a white tab running into the card */
+.app { display: grid; grid-template-columns: 250px minmax(0, 1fr); height: 760px; padding: 0; }
+.side { color: var(--frame-ink); display: flex; flex-direction: column; padding: 12px 0 0; min-height: 0;
+  --mk-green: var(--frame-green); --mk-track: #2A5640; --mk-slate: var(--frame-ink-3); }
+.side-head { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 10px 14px; }
+.side-head b { font-size: 15.5px; color: #F4F7FB; }
+.fbtn { background: #E8EEF5; border: 1px solid #E8EEF5; color: #1F2328; border-radius: 999px; padding: 3.5px 12px; font-size: 12px; font-weight: 500; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(16, 28, 44, .14), 0 1px 0 rgba(6, 12, 20, .45); }
+:root[data-theme="dark"] .fbtn { background: #2A3542; border-color: #3A4756; color: var(--frame-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 1px 0 rgba(0, 0, 0, .45); }
+.rows { flex: 1; }
+.srow { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 8px; padding: 9px 12px 10px 14px; }
+.srow .box { width: 20px; height: 20px; border: 1px solid var(--frame-guide); border-radius: 6px; background: var(--frame-3); display: grid; place-items: center; margin-top: -2px; }
+.srow .t { font-weight: 500; font-size: 12px; line-height: 1.3; color: #DCE4ED; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .s { font-size: 11px; font-weight: 500; line-height: 1.3; }
+.srow .s.green { color: var(--frame-green); } .srow .s.red { color: var(--frame-red); } .srow .s.grey { color: var(--frame-ink-3); }
+.srow .w { font-size: 11px; color: var(--frame-ink-3); line-height: 1.35; }
+.srow.cur { background: var(--panel); border-radius: 10px 0 0 10px; --mk-green: #1A7F37; --mk-track: #C6E9D0; }
+:root[data-theme="dark"] .srow.cur { --mk-green: #3FB950; --mk-track: #1F4D2C; }
+.srow.cur .box { background: var(--panel); border-color: #8C959F; }
+.srow.cur .t { color: var(--ink); font-weight: 700; }
+.srow.cur .s.green { color: var(--green); }
+.srow.cur .w { color: var(--ink-3); }
+.side-foot { border-top: 1px solid var(--frame-line); padding: 9px 12px 10px 14px; display: flex; gap: 6px; flex-wrap: wrap; }
+.app > .card { margin: 0; }
+
+/* ---------- status marks: Synopia's, as drawn in app.html ---------- */
+.ind { display: inline-grid; place-items: center; width: 1em; height: 1em; position: relative; flex: none; vertical-align: middle; line-height: 0; font-size: 11px; }
+.ind svg.k { width: 1em; height: 1em; display: block; overflow: visible; }
+.ind .rot { transform-box: view-box; transform-origin: 50% 50%; animation: spin var(--d, 1s) linear infinite; }
+.ind .bounce { transform-box: fill-box; transform-origin: 0 50%; animation: bounce 1.2s linear infinite; }
+.ind .cr { position: absolute; inset: 0; border-radius: 50%; border: .13em solid var(--mk-green); animation: shrink 1.8s linear infinite; }
+.ind .cr:nth-child(2) { animation-delay: -.6s; } .ind .cr:nth-child(3) { animation-delay: -1.2s; }
+.ind .bars { display: flex; gap: .2em; height: .84em; align-items: center; }
+.ind .bars i { display: block; width: .27em; height: 100%; background: var(--frame-red); border-radius: .05em; animation: see 1.1s linear infinite; }
+.ind .bars i + i { animation-delay: -.55s; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shrink { from { transform: scale(1); } to { transform: scale(.06); } }
+@keyframes see { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.42); } }
+@keyframes bounce { 0% { transform: translateX(0) scaleX(.42); } 25% { transform: translateX(0) scaleX(1); } 50% { transform: translateX(2.44px) scaleX(.42); } 75% { transform: translateX(0) scaleX(1); } 100% { transform: translateX(0) scaleX(.42); } }
+.reduced .ind *, .reduced .ind *::before { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .ind *, .ind *::before { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div>
+    <h1>The chat in Plumie: writing, stopping and what runs in the background</h1>
+    <p>How someone who isn't a developer sends a message, stops Claude, adds to a running turn, uses their Actions, watches helpers, commands and scheduled tasks, finds text and attaches an image, each with a labelled button. Each scenario compares the options where the choice is real, then walks the recommended flow. The look is Synopia's; only the controls are new. Every chat, file, number and action name here is invented.</p>
+    <ul class="toc">
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#picture">The design in one picture</a></li>
+      <li><a href="#s1">1. Send and stop</a></li>
+      <li><a href="#s2">2. Typing while Claude works</a></li>
+      <li><a href="#s3">3. Actions and the Claude version</a></li>
+      <li><a href="#s4">4. Background work</a></li>
+      <li><a href="#s5">5. Find and attach</a></li>
+      <li><a href="#keys">Shortcuts</a></li>
+      <li><a href="#edges">Edge cases</a></li>
+      <li><a href="#rejected">Rejected</a></li>
+    </ul>
+  </div>
+  <div class="tools">
+    <button class="pbtn" id="theme" type="button">Dark mode</button>
+    <button class="pbtn" id="motion" type="button">Preview reduced motion</button>
+  </div>
+</header>
+
+<section id="summary" class="sum">
+  <div>
+    <h3>Recommended</h3>
+    <ul>
+      <li><b>The box has a button row: Attach and Actions on the left, Send on the right.</b> Enter also sends. The box takes typing at all times.</li>
+      <li><b>While Claude works, Stop sits beside Send.</b> Send stays, so a mouse-only user can still add a message. Stop asks nothing; Esc does the same.</li>
+      <li><b>A message sent during a turn waits under the live line,</b> lighter, with a clock and the heading "Claude reads this next". One "Send now" button gives Claude all waiting messages at once. To take them back, Stop: they return to the box.</li>
+      <li><b>Actions opens a list above the box,</b> with its own find field. Picking one puts it in the box as a labelled piece with "Remove"; you add what it's for and press Send. Typing <code>/</code> is just text.</li>
+      <li><b>The Claude version is a header button</b> that opens the list Claude offers, with how hard it thinks.</li>
+      <li><b>Background work is one line between the chat and the box,</b> shown while something runs or a task is set up: "2 helpers working, 1 command running, 1 scheduled task", with "Show". The list opens in place and holds only what runs or is set up: helpers with Show steps and Stop, commands with Show output and Stop, scheduled tasks with Stop. What ends leaves the list and stays in the chat: a helper's report with Read it, a stopped command with Show output.</li>
+      <li><b>Find has Previous, Next and Close buttons</b> beside the count. An attached image shows its picture, its name and "Remove".</li>
+      <li><b>Tidying up a long chat shows on the live line</b> and leaves one plain line in the chat.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Requirement changes</h3>
+    <ul>
+      <li><span class="id">P3.1</span>: the box has a button row: "Attach", "Actions", then "Send" at the right. Send is greyed while the box is empty.</li>
+      <li><span class="id">P3.3</span>: "Stop" appears left of "Send" while Claude works, instead of replacing it. The turn ends with "Stopped by you after 42s".</li>
+      <li><span class="id">P3.5</span>: waiting messages sit under the live line with a still clock, at half strength, under "Claude reads this next" (or "these" for several) and one "Send now". There is no per-message Remove; Stop gives them back.</li>
+      <li><span class="id">P3.9</span>: the line sits between the chat and the box, not in the chat. "Show" opens the list in place and turns into "Hide". It lists only running helpers ("Show steps", "Stop"), running commands ("Show output", "Stop") and scheduled tasks. "Read it" moves from the list to the report's folded line in the chat, where the report lands (as Synopia's R5.8); a stopped command leaves a line with "Show output".</li>
+      <li><span class="id">P3.9a</span>: a scheduled task's row has "Stop" (open question 3).</li>
+      <li><span class="id">P3.10</span>: the find bar has "Previous", "Next", "Close" and "2 of 5" or "No matches".</li>
+      <li><span class="id">P3.14</span>: Actions opens from its button only; typing <code>/</code> opens nothing. A picked action is a piece in the box with "Remove".</li>
+      <li><span class="id">P3.2</span>: an image attachment shows a thumbnail, its name and "Remove" as a word, never a hover cross. One Claude can't read shows why, in red, until removed.</li>
+      <li><span class="id">New P3.16</span>: a "Claude version: Sonnet" button in the header opens the list of versions and the thinking levels. The word table's "Claude version (read-only)" and its line in section 4 go.</li>
+      <li><span class="id">New P3.17</span>: tidying up reads "Tidying up a long chat" on the live line with Synopia's shrinking rings, then one line: "Tidied up a long chat at 15:02. Claude now works from a summary of the earlier part; all of it stays here to read."</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Open questions</h3>
+    <ol>
+      <li><b>Choosing the Claude version.</b> The draft says the version is read-only; your brief says keep choosing it where Synopia does. Recommendation: the header button in scenario 3, with thinking shown as "Thinking: Low, Medium, High", the levels Claude lists, so effort keeps a plain name.</li>
+      <li><b>Which of Claude's built-in commands appear in Actions.</b> Recommendation: your own actions first, then Claude's built-in ones under "Built into Claude", leaving out those a Plumie button already does (the version, connections, find). So tidying up on demand stays reachable.</li>
+      <li><b>What Stop does on a scheduled task.</b> No documented call cancels one. Recommendation: Stop sends Claude, as your own visible message, "Please cancel the scheduled task: Check the receipts folder…", so nothing happens behind your back. Not checked: one scripted run must show Claude cancels it reliably.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="picture">
+  <h2>The design in one picture</h2>
+  <p class="lede">The busiest moment of a chat: Claude is adding up receipts with two helpers, a command is shrinking photos, a weekly task is set up, you have a message waiting and a screenshot ready in the box. Whole window, 1280 × 760. Look first at the row under the box, then at the background line above it.</p>
+  <div class="win app" style="max-width:1280px">
+    <div class="side">
+      <div class="side-head"><b>Plumie</b><button class="fbtn">New chat</button></div>
+      <div class="rows">
+        <div class="srow cur"><span class="box"><i data-m="work"></i></span><div><div class="t">Sort the receipts by month</div><div class="s green">Working</div><div class="w">Adding up February</div></div></div>
+        <div class="srow"><span class="box"><i data-m="pause"></i></span><div><div class="t">Letter to the landlord</div><div class="s red">Needs you</div><div class="w">Wants to change 1 file</div></div></div>
+        <div class="srow"><span class="box"><i data-m="stopped"></i></span><div><div class="t">Holiday packing list</div><div class="s grey">Your turn</div><div class="w">List ready for checking</div></div></div>
+        <div class="srow"><span class="box"><i data-m="stopped"></i></span><div><div class="t">Choir rehearsal schedule</div><div class="s grey">Your turn</div><div class="w">Asked which Sundays</div></div></div>
+      </div>
+      <div class="side-foot"><button class="fbtn">Past chats</button><button class="fbtn">Help</button><button class="fbtn">Copy what happened</button></div>
+    </div>
+    <div class="card">
+      <div class="c-head">
+        <h3 class="c-title">Sort the receipts by month</h3>
+        <p class="c-now">Adding up February</p>
+        <p class="c-meta">Works in 2026-12-03 14.05</p>
+        <div class="c-acts"><button class="btn">Find</button><button class="btn">Connections</button><button class="btn">Open folder</button><button class="btn">Claude version: Sonnet</button><button class="btn">Rename</button><button class="btn">Close chat</button></div>
+      </div>
+      <div class="log fade" style="flex:1">
+        <div class="prompt"><span class="g">❯</span><div class="md">Sort the receipts in this folder by month and add up what I spent each month.</div></div>
+        <div class="ln tool"><span class="g">●</span><div><span class="name">Read 38 files, ran 2 commands</span> <button class="lnk">Show steps</button></div></div>
+        <div class="ln"><span class="g">●</span><div class="md"><p>I found 38 receipts from January to March. Two are photos, so I'm reading them as images. I've asked two helpers to go through January and February while I start on March.</p><ul><li>January: 14 receipts</li><li>February: 11 receipts</li><li>March: 13 receipts</li></ul></div></div>
+        <div class="ln"><span class="g">●</span><div class="md"><p>I've also set up a weekly check: every Monday at 9:00 I'll look for new receipts and add them to the totals.</p></div></div>
+        <div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Reading 4 files</span></div></div>
+        <div class="wait-head"><span>Claude reads this next</span><button class="btn sm">Send now</button></div>
+        <div class="prompt wait"><span class="g"><i data-m="clockq"></i></span><div class="md">Also count the taxi receipts separately.</div></div>
+      </div>
+      <div class="dock">
+        <div class="bgline"><span class="marks"><i data-m="k_sub"></i><i data-m="k_shell"></i><i data-m="clock"></i></span><span class="txt">2 helpers working, 1 command running, 1 scheduled task</span><button class="btn sm">Show</button></div>
+        <div class="composer"><span class="g">❯</span>
+          <div class="chips"><span class="chip"><span class="thumb"></span>Screenshot 14.31.png <button class="lnk">Remove</button></span></div>
+          <div class="ta" style="grid-column:2">Is this one from the same shop?<span class="caret"></span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn">Stop</button><button class="btn primary">Send</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="cap">Every control is a word on a button and is drawn with the pointer outside the window. The running marks are Synopia's: the agent ring on the live line, the helper's orbiting dot and the command's moving underscore in the background line. The scheduled task's clock is still, because nothing runs until it falls due.</p>
+</section>
+
+<!-- ================= 1 ================= -->
+<section id="s1">
+  <h2>1. Send a message, Claude works, Stop it</h2>
+  <p class="lede">You ask Claude to add up 38 receipts. It takes a minute, and halfway through you see it's reading the wrong folder. Synopia has no Send button and stops with <kbd>Esc</kbd> <kbd>Esc</kbd>; the draft has Stop replace Send. The question is where Stop goes while Claude works.</p>
+
+  <div class="opts">
+    <div class="opt is-rec">
+      <div class="win"><div class="card">
+        <div class="log"><div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Reading 4 files</span></div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn">Stop</button><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <h4>Stop beside Send</h4><span class="rec">Recommended</span>
+      <p>Both stay in one place you never scroll away from, and Send still works for a message Claude reads next.</p>
+    </div>
+    <div class="opt">
+      <div class="win"><div class="card">
+        <div class="log"><div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Reading 4 files</span></div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta">Also count the taxi receipts<span class="caret"></span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn">Stop</button></div></div></div>
+      </div></div>
+      <h4>Stop replaces Send</h4><span class="no">Not recommended</span>
+      <p>With text in the box there is no button to send it: only Enter, which a mouse-only user may not know.</p>
+    </div>
+    <div class="opt">
+      <div class="win"><div class="card">
+        <div class="log"><div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Reading 4 files</span> <button class="btn sm">Stop</button></div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <h4>Stop on the live line</h4><span class="no">Not recommended</span>
+      <p>The live line scrolls out of view when you read up the chat, and the Stop button goes with it.</p>
+    </div>
+  </div>
+
+  <h3>The recommended flow</h3>
+  <ol class="flow">
+    <li><p class="do">Type your message.</p>
+      <div class="win"><div class="card">
+        <div class="log"><div class="done">Worked for 8s, done 14:05 <button class="lnk">Copy</button></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta">Add up what I spent each month in this folder.<span class="caret"></span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary">Send</button></div></div></div>
+      </div></div>
+      <p class="see">Send turns green once there is text. The box needed no click: typing goes there.</p></li>
+    <li><p class="do">Click Send, or press <kbd>Enter</kbd>.</p>
+      <div class="win"><div class="card">
+        <div class="log"><div class="prompt"><span class="g">❯</span><div class="md">Add up what I spent each month in this folder.</div></div>
+          <div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Thinking</span></div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn">Stop</button><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">Your message lands in the chat, the box empties and the live line turns. Stop appears beside Send.</p></li>
+    <li><p class="do">Wait. Claude works.</p>
+      <div class="win"><div class="card">
+        <div class="log"><div class="prompt"><span class="g">❯</span><div class="md">Add up what I spent each month in this folder.</div></div>
+          <div class="ln tool"><span class="g">●</span><div><span class="name">Read 12 files</span> <button class="lnk">Show steps</button></div></div>
+          <div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Reading 4 files</span></div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn">Stop</button><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">The live line says what Claude does in plain words. Finished steps fold into one line above it.</p></li>
+    <li><p class="do">Click Stop, or press <kbd>Esc</kbd>.</p>
+      <div class="win"><div class="card">
+        <div class="log"><div class="prompt"><span class="g">❯</span><div class="md">Add up what I spent each month in this folder.</div></div>
+          <div class="ln tool"><span class="g">●</span><div><span class="name">Read 16 files</span> <button class="lnk">Show steps</button></div></div>
+          <div class="ln stopped"><span class="g"><i data-m="stopped"></i></span><div>Stopped by you after 42s</div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">Claude stops at once, with no question first. What it did stays in the chat, and Stop goes away.</p></li>
+    <li><p class="do">Or let it finish.</p>
+      <div class="win"><div class="card">
+        <div class="log"><div class="ln"><span class="g">●</span><div class="md"><p>Here is what you spent:</p><ul><li>January: 612.40 on 14 receipts</li><li>February: 488.15 on 11 receipts</li></ul></div></div>
+          <div class="done">Worked for 1m 12s, done 14:22 <button class="lnk">Copy</button></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">The live line becomes Synopia's still "Worked for" line, with Copy for the reply.</p></li>
+  </ol>
+</section>
+
+<!-- ================= 2 ================= -->
+<section id="s2">
+  <h2>2. Typing while Claude works</h2>
+  <p class="lede">While Claude reads the receipts you remember the taxi rides. You send "Also count the taxi receipts separately" and it waits until Claude reaches it. Synopia sends waiting messages at once with <kbd>f</kbd> <kbd>f</kbd>. Claude's documented interface can stop a turn and keep the waiting messages, but has no call to withdraw one message, so the choice is how much control to draw.</p>
+
+  <div class="opts">
+    <div class="opt is-rec">
+      <div class="win"><div class="card">
+        <div class="log"><div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Reading 4 files</span></div></div>
+          <div class="wait-head"><span>Claude reads these next</span><button class="btn sm">Send now</button></div>
+          <div class="prompt wait"><span class="g"><i data-m="clockq"></i></span><div class="md">Also count the taxi receipts separately.</div></div>
+          <div class="prompt wait"><span class="g"><i data-m="clockq"></i></span><div class="md">And skip the March ones for now.</div></div></div>
+      </div></div>
+      <h4>One "Send now" for all waiting messages</h4><span class="rec">Recommended</span>
+      <p>It does exactly what Claude can do. To take a message back you press Stop, which already returns unread messages to the box.</p>
+    </div>
+    <div class="opt">
+      <div class="win"><div class="card">
+        <div class="log"><div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Reading 4 files</span></div></div>
+          <div class="wait-head"><span>Claude reads these next</span></div>
+          <div class="prompt wait"><span class="g"><i data-m="clockq"></i></span><div class="md">Also count the taxi receipts separately.</div><div class="pb"><button class="btn sm">Send now</button><button class="btn sm">Remove</button></div></div>
+          <div class="prompt wait"><span class="g"><i data-m="clockq"></i></span><div class="md">And skip the March ones for now.</div><div class="pb"><button class="btn sm">Send now</button><button class="btn sm">Remove</button></div></div></div>
+      </div></div>
+      <h4>"Send now" and "Remove" on each message</h4><span class="no">Not recommended</span>
+      <p>Remove needs Plumie to hold messages itself, a new queue, and then Claude no longer reads them between its steps.</p>
+    </div>
+    <div class="opt">
+      <div class="win"><div class="card">
+        <div class="log"><div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Reading 4 files</span></div></div>
+          <div class="wait-head"><span>Claude reads these next</span></div>
+          <div class="prompt wait"><span class="g"><i data-m="clockq"></i></span><div class="md">Also count the taxi receipts separately.</div><div class="pb"><button class="btn sm">Send now</button></div></div>
+          <div class="prompt wait"><span class="g"><i data-m="clockq"></i></span><div class="md">And skip the March ones for now.</div><div class="pb"><button class="btn sm">Send now</button></div></div></div>
+      </div></div>
+      <h4>"Send now" on each message</h4><span class="no">Not recommended</span>
+      <p>Sending one sends them all, in order, so two buttons offer a choice that doesn't exist.</p>
+    </div>
+  </div>
+
+  <h3>The recommended flow</h3>
+  <ol class="flow">
+    <li><p class="do">While Claude works, type and click Send.</p>
+      <div class="win"><div class="card">
+        <div class="log"><div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Reading 4 files</span></div></div>
+          <div class="wait-head"><span>Claude reads this next</span><button class="btn sm">Send now</button></div>
+          <div class="prompt wait"><span class="g"><i data-m="clockq"></i></span><div class="md">Also count the taxi receipts separately.</div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn">Stop</button><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">Your message shows under the live line, lighter, with a still clock: it waits, it doesn't run.</p></li>
+    <li><p class="do">Do nothing, and Claude reaches it.</p>
+      <div class="win"><div class="card">
+        <div class="log"><div class="ln tool"><span class="g">●</span><div><span class="name">Read 16 files</span> <button class="lnk">Show steps</button></div></div>
+          <div class="prompt"><span class="g">❯</span><div class="md">Also count the taxi receipts separately.</div></div>
+          <div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Thinking</span></div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn">Stop</button><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">The message and the live line swap places. It is a normal message now, and the heading and Send now go.</p></li>
+    <li><p class="do">Or click Send now.</p>
+      <div class="win"><div class="card">
+        <div class="log"><div class="ln stopped"><span class="g"><i data-m="stopped"></i></span><div>Paused to read your messages</div></div>
+          <div class="prompt"><span class="g">❯</span><div class="md">Also count the taxi receipts separately.</div></div>
+          <div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Thinking</span></div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn">Stop</button><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">Claude stops its current step and reads every waiting message at once, in the order you sent them.</p></li>
+    <li><p class="do">Or, to take them back, click Stop.</p>
+      <div class="win"><div class="card">
+        <div class="log"><div class="ln tool"><span class="g">●</span><div><span class="name">Read 16 files</span> <button class="lnk">Show steps</button></div></div>
+          <div class="ln stopped"><span class="g"><i data-m="stopped"></i></span><div>Stopped by you after 51s</div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta">Also count the taxi receipts separately.
+And skip the March ones for now.<span class="caret"></span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary">Send</button></div></div></div>
+      </div></div>
+      <p class="see">Claude stops, and the messages it hadn't read go back into the box, ready to change or delete.</p></li>
+  </ol>
+</section>
+
+<!-- ================= 3 ================= -->
+<section id="s3">
+  <h2>3. Actions, and choosing the Claude version</h2>
+  <p class="lede">Over time you made three actions of your own, such as "monthly-totals", which adds up a folder of receipts. Synopia lists them when you type <code>/</code>, which is a hidden key. In Plumie the Actions button opens the list. The question is what clicking an action does.</p>
+
+  <div class="opts">
+    <div class="opt is-rec">
+      <div class="win"><div class="card">
+        <div class="log"><div class="done">Worked for 8s, done 14:05 <button class="lnk">Copy</button></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span>
+          <div class="chips"><span class="chip act"><span class="k">Action</span> monthly-totals <button class="lnk">Remove</button></span></div>
+          <div class="ta" style="grid-column:2">March only, please.<span class="caret"></span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary">Send</button></div></div></div>
+      </div></div>
+      <h4>It goes into the box as a piece</h4><span class="rec">Recommended</span>
+      <p>You can say what it's for before it runs, and it looks and removes like an attachment, so there's nothing new to learn.</p>
+    </div>
+    <div class="opt">
+      <div class="win"><div class="card">
+        <div class="log"><div class="prompt"><span class="g">❯</span><div class="md"><span class="kindtag">Action</span>monthly-totals</div></div>
+          <div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Thinking</span></div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn">Stop</button><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <h4>It runs at once</h4><span class="no">Not recommended</span>
+      <p>An action that needs to know which folder or month gets nothing, and one stray click starts work.</p>
+    </div>
+    <div class="opt">
+      <div class="win"><div class="card">
+        <div class="log"><div class="done">Worked for 8s, done 14:05 <button class="lnk">Copy</button></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta">/monthly-totals March only, please.<span class="caret"></span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary">Send</button></div></div></div>
+      </div></div>
+      <h4>It types its name into the box</h4><span class="no">Not recommended</span>
+      <p>It shows the developer's slash form, and one wrong keystroke turns the action into plain text.</p>
+    </div>
+  </div>
+
+  <h3>The recommended flow</h3>
+  <ol class="flow">
+    <li><p class="do">Click Actions.</p>
+      <div class="win"><div class="card" style="overflow:visible">
+        <div class="log" style="height:212px"><div class="done">Worked for 8s, done 14:05 <button class="lnk">Copy</button></div></div>
+        <div class="dock">
+          <div class="menu"><div class="mh"><span class="fld"><span class="ph">Find an action</span></span><button class="btn sm">Close</button></div>
+            <div class="grp">Your actions</div>
+            <div class="it on"><span class="n">monthly-totals</span><span class="d">Adds up a folder of receipts by month</span></div>
+            <div class="it"><span class="n">tidy-names</span><span class="d">Renames files by the date in them</span></div>
+            <div class="it"><span class="n">letter-style</span><span class="d">Writes in my usual letter style</span></div>
+            <div class="grp">Built into Claude</div>
+            <div class="it"><span class="n">compact</span><span class="d">Tidy up this chat now</span></div>
+          </div>
+          <div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn" aria-pressed="true">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">The list opens above the box: each action's name and its one-line description, as your Claude has them. Close or <kbd>Esc</kbd> shuts it.</p></li>
+    <li><p class="do">Click monthly-totals, then type what it's for.</p>
+      <div class="win"><div class="card">
+        <div class="log" style="height:150px"><div class="done">Worked for 8s, done 14:05 <button class="lnk">Copy</button></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span>
+          <div class="chips"><span class="chip act"><span class="k">Action</span> monthly-totals <button class="lnk">Remove</button></span></div>
+          <div class="ta" style="grid-column:2">March only, please.<span class="caret"></span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary">Send</button></div></div></div>
+      </div></div>
+      <p class="see">The list closes. The action sits in the box like an attachment. Typing is optional.</p></li>
+    <li><p class="do">Click Send.</p>
+      <div class="win"><div class="card">
+        <div class="log" style="height:150px"><div class="prompt"><span class="g">❯</span><div class="md"><span class="kindtag">Action</span>monthly-totals March only, please.</div></div>
+          <div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Thinking</span></div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn">Stop</button><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">Your message in the chat names the action, then your words. Claude runs it as it would from the terminal.</p></li>
+  </ol>
+
+  <h3>Choosing the Claude version</h3>
+  <p class="lede">Synopia shows the version in the header and opens its list on a click. Plumie keeps that place, with the button's label saying what it is. There is no real alternative to draw (open question 1).</p>
+  <ol class="flow">
+    <li><p class="do">Click "Claude version: Sonnet" in the header.</p>
+      <div class="win"><div class="card" style="overflow:visible">
+        <div class="c-head short" style="position:relative">
+          <h3 class="c-title">Sort the receipts by month</h3>
+          <div class="c-acts"><button class="btn" aria-pressed="true">Claude version: Sonnet</button></div>
+          <div class="menu down"><div class="mh"><span class="mt">Claude version</span><button class="btn sm">Close</button></div>
+            <div class="it"><span class="n">Opus</span><span class="d">For the hardest work</span></div>
+            <div class="it on"><span class="n">Sonnet</span><span class="d">For everyday work</span></div>
+            <div class="it"><span class="n">Haiku</span><span class="d">The fastest</span></div>
+            <div class="seg">Thinking: <button class="btn sm">Low</button><button class="btn sm" aria-pressed="true">Medium</button><button class="btn sm">High</button></div>
+            <div class="foot">Applies from your next message.</div>
+          </div>
+        </div>
+        <div class="log" style="height:200px"></div>
+      </div></div>
+      <p class="see">The list is the one Claude offers, with its own descriptions. The current choice is marked.</p></li>
+    <li><p class="do">Click Opus.</p>
+      <div class="win"><div class="card">
+        <div class="c-head short"><h3 class="c-title">Sort the receipts by month</h3><div class="c-acts"><button class="btn">Claude version: Opus</button></div></div>
+        <div class="log" style="height:120px"><div class="ln tool"><span class="g">●</span><div><span class="name">Claude version set to Opus</span></div></div></div>
+      </div></div>
+      <p class="see">The list closes, the button shows the new version and the chat records the change as a step.</p></li>
+  </ol>
+</section>
+
+<!-- ================= 4 ================= -->
+<section id="s4">
+  <h2>4. Background work: helpers, a command, a scheduled task</h2>
+  <p class="lede">Claude sent two helpers to read January and February, started a command that makes 40 photos smaller, and set up a weekly check for new receipts. Its own turn has ended, so you write again while those run. Synopia shows this in a side panel; the draft decides on one line in the chat instead (decision 1). The question is where that line sits.</p>
+
+  <div class="opts">
+    <div class="opt is-rec">
+      <div class="win"><div class="card">
+        <div class="log"><div class="ln"><span class="g">●</span><div class="md"><p>The helpers are on January and February. I'll add them up when they're back.</p></div></div><div class="done">Worked for 40s, done 14:12 <button class="lnk">Copy</button></div></div>
+        <div class="dock"><div class="bgline"><span class="marks"><i data-m="k_sub"></i><i data-m="k_shell"></i><i data-m="clock"></i></span><span class="txt">2 helpers working, 1 command running, 1 scheduled task</span><button class="btn sm">Show</button></div>
+          <div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div><div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <h4>Above the box</h4><span class="rec">Recommended</span>
+      <p>It never scrolls away and sits where cards for Claude's questions already appear, so nothing new takes space.</p>
+    </div>
+    <div class="opt">
+      <div class="win"><div class="card">
+        <div class="log"><div class="ln"><span class="g">●</span><div class="md"><p>The helpers are on January and February. I'll add them up when they're back.</p></div></div><div class="done">Worked for 40s, done 14:12 <button class="lnk">Copy</button></div>
+          <div class="ln"><span class="g"><i data-m="k_sub"></i></span><div>2 helpers working, 1 command running, 1 scheduled task <button class="btn sm">Show</button></div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div><div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <h4>At the end of the chat</h4><span class="no">Not recommended</span>
+      <p>Your next message and Claude's reply push it up and out of view while the work still runs.</p>
+    </div>
+    <div class="opt">
+      <div class="win"><div class="card">
+        <div class="c-head short"><h3 class="c-title">Sort the receipts by month</h3><div class="c-acts"><button class="btn">Background: 4</button></div></div>
+        <div class="log"><div class="done">Worked for 40s, done 14:12 <button class="lnk">Copy</button></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div><div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <h4>A header button with a count</h4><span class="no">Not recommended</span>
+      <p>A number on a button says nothing about what runs, and it has no moving mark to show that something does.</p>
+    </div>
+  </div>
+
+  <h3>The recommended flow</h3>
+  <ol class="flow">
+    <li><p class="do">Click Show.</p>
+      <div class="win"><div class="card">
+        <div class="dock">
+          <div class="bgline"><span class="marks"><i data-m="k_sub"></i><i data-m="k_shell"></i><i data-m="clock"></i></span><span class="txt">2 helpers working, 1 command running, 1 scheduled task</span><button class="btn sm">Hide</button></div>
+          <div class="bglist">
+            <h5>Helpers</h5>
+            <div class="bgrow"><i data-m="k_sub"></i><div><div class="n">Read the January receipts</div><div class="m">Reading 6 files, 4m</div></div><div class="b"><button class="btn sm">Show steps</button><button class="btn sm">Stop</button></div></div>
+            <div class="bgrow"><i data-m="k_sub"></i><div><div class="n">Read the February receipts</div><div class="m">Thinking, 4m</div></div><div class="b"><button class="btn sm">Show steps</button><button class="btn sm">Stop</button></div></div>
+            <h5>Commands running in the background</h5>
+            <div class="bgrow"><i data-m="k_shell"></i><div><div class="n">Making the photos smaller</div><div class="m">Running, 1m</div></div><div class="b"><button class="btn sm">Show output</button><button class="btn sm">Stop</button></div></div>
+            <h5>Scheduled tasks</h5>
+            <div class="bgrow"><i data-m="clock"></i><div><div class="n">Check the receipts folder for new ones</div><div class="m">Repeats every Monday at 9:00</div></div><div class="b"><button class="btn sm">Stop</button></div></div>
+          </div>
+          <div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div><div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">The list opens in place, above the box, and the chat above gets shorter. Show becomes Hide. Each row names the work in Claude's words, with its buttons.</p></li>
+    <li><p class="do">A helper finishes. Click Read it on its report.</p>
+      <div class="win"><div class="card">
+        <div class="log"><div class="ln"><span class="g"><i data-m="s_sub"></i></span><div>Report from a helper: <span class="name">Read the January receipts</span>, 5m <button class="lnk">Hide report</button>
+          <div class="rep">14 receipts, 612.40 in all. The largest is the furniture shop, 210.00 on 12 January. Two receipts have no date; I counted them in January. <button class="lnk">Copy</button></div></div></div></div>
+        <div class="dock">
+          <div class="bgline"><span class="marks"><i data-m="k_sub"></i><i data-m="k_shell"></i><i data-m="clock"></i></span><span class="txt">1 helper working, 1 command running, 1 scheduled task</span><button class="btn sm">Show</button></div>
+          <div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div><div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">The helper leaves the list. Its report lands in the chat where Claude received it, folded, with Read it; opened, it reads in place and the button says Hide report.</p></li>
+    <li><p class="do">Click Show, then Stop on the command.</p>
+      <div class="win"><div class="card">
+        <div class="log"><div class="ln stopped"><span class="g"><i data-m="stopped"></i></span><div>Command stopped by you after 2m: Making the photos smaller <button class="lnk">Show output</button></div></div></div>
+        <div class="dock">
+          <div class="bgline"><span class="marks"><i data-m="k_sub"></i><i data-m="clock"></i></span><span class="txt">1 helper working, 1 scheduled task</span><button class="btn sm">Hide</button></div>
+          <div class="bglist">
+            <h5>Helpers</h5>
+            <div class="bgrow"><i data-m="k_sub"></i><div><div class="n">Read the February receipts</div><div class="m">Reading 3 files, 5m</div></div><div class="b"><button class="btn sm">Show steps</button><button class="btn sm">Stop</button></div></div>
+            <h5>Scheduled tasks</h5>
+            <div class="bgrow"><i data-m="clock"></i><div><div class="n">Check the receipts folder for new ones</div><div class="m">Repeats every Monday at 9:00</div></div><div class="b"><button class="btn sm">Stop</button></div></div>
+          </div>
+          <div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div><div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">It stops at once and leaves the list. The chat keeps a still line with a grey square, and its output stays one click away.</p></li>
+    <li><p class="do">Monday, 9:00: the scheduled task runs.</p>
+      <div class="win"><div class="card">
+        <div class="log"><div class="prompt" style="border-left-color:var(--line)"><span class="g"><i data-m="clock"></i></span><div class="md" style="color:var(--ink-3)"><span class="kindtag">Scheduled task</span>Check the receipts folder for new ones</div></div>
+          <div class="ln"><span class="g">●</span><div class="md"><p>Two new receipts since last Monday, both from December. The December total is now 96.30.</p></div></div>
+          <div class="done">Worked for 22s, done 09:00 <button class="lnk">Copy</button></div></div>
+        <div class="dock"><div class="bgline"><span class="marks"><i data-m="clock"></i></span><span class="txt">1 scheduled task</span><button class="btn sm">Show</button></div>
+          <div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div><div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">The run shows like any turn, marked "Scheduled task" in your message's place. With only the task left, the line stays, with a still clock.</p></li>
+    <li><p class="do">Everything has ended.</p>
+      <div class="win"><div class="card">
+        <div class="log"><div class="ln"><span class="g">●</span><div class="md"><p>Both helpers are done. January 612.40, February 488.15.</p></div></div>
+          <div class="done">Worked for 12s, done 14:31 <button class="lnk">Copy</button></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div><div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">With nothing running and no task set up, the line goes away. The chat keeps the record: each report and stopped command where it happened.</p></li>
+  </ol>
+</section>
+
+<!-- ================= 5 ================= -->
+<section id="s5">
+  <h2>5. Find in the chat, and attaching an image</h2>
+  <p class="lede">A week later you want the line about the furniture shop, in a chat of 300 messages. Synopia's find bar works with <kbd>⌘F</kbd>, <kbd>⌘G</kbd> and <kbd>Esc</kbd> only; Plumie gives each a button. Then you paste a screenshot of a receipt. Neither has a real alternative, so only the flow is drawn.</p>
+  <ol class="flow">
+    <li><p class="do">Click Find in the header, or press <kbd>⌘F</kbd>. Type "furniture".</p>
+      <div class="win"><div class="card">
+        <div class="c-head short"><h3 class="c-title">Sort the receipts by month</h3><div class="c-acts"><button class="btn" aria-pressed="true">Find</button></div></div>
+        <div class="findbar"><span class="lab">Find</span><span class="fld">furniture<span class="caret" style="display:inline-block;width:1px;height:1.1em;background:var(--ink);vertical-align:-2px"></span></span><span class="cnt">1 of 3</span><button class="btn sm">Previous</button><button class="btn sm">Next</button><button class="btn sm">Close</button></div>
+        <div class="log" style="height:150px"><div class="ln"><span class="g">●</span><div class="md"><p>14 receipts, 612.40 in all. The largest is the <mark class="f cur">furniture</mark> shop, 210.00 on 12 January.</p></div></div>
+          <div class="prompt"><span class="g">❯</span><div class="md">Was the <mark class="f">furniture</mark> one paid in two parts?</div></div></div>
+      </div></div>
+      <p class="see">Matches turn yellow; the current one has the selection tint and a thin blue underline, so it differs by shape too.</p></li>
+    <li><p class="do">Click Next, or press <kbd>Enter</kbd>.</p>
+      <div class="win"><div class="card">
+        <div class="c-head short"><h3 class="c-title">Sort the receipts by month</h3><div class="c-acts"><button class="btn" aria-pressed="true">Find</button></div></div>
+        <div class="findbar"><span class="lab">Find</span><span class="fld">furniture</span><span class="cnt">2 of 3</span><button class="btn sm">Previous</button><button class="btn sm">Next</button><button class="btn sm">Close</button></div>
+        <div class="log" style="height:150px"><div class="ln"><span class="g">●</span><div class="md"><p>14 receipts, 612.40 in all. The largest is the <mark class="f">furniture</mark> shop, 210.00 on 12 January.</p></div></div>
+          <div class="prompt"><span class="g">❯</span><div class="md">Was the <mark class="f cur">furniture</mark> one paid in two parts?</div></div></div>
+      </div></div>
+      <p class="see">The next match becomes current and scrolls into view. Past the last one it starts again at the first.</p></li>
+    <li><p class="do">Click Close, or press <kbd>Esc</kbd>.</p>
+      <div class="win"><div class="card">
+        <div class="c-head short"><h3 class="c-title">Sort the receipts by month</h3><div class="c-acts"><button class="btn">Find</button></div></div>
+        <div class="log" style="height:184px"><div class="ln"><span class="g">●</span><div class="md"><p>14 receipts, 612.40 in all. The largest is the furniture shop, 210.00 on 12 January.</p></div></div>
+          <div class="prompt"><span class="g">❯</span><div class="md">Was the furniture one paid in two parts?</div></div></div>
+      </div></div>
+      <p class="see">The bar and the marks go. The chat stays at the match you were on.</p></li>
+    <li><p class="do">Paste a screenshot with <kbd>⌘V</kbd>, or click Attach and pick a file.</p>
+      <div class="win"><div class="card">
+        <div class="log" style="height:120px"><div class="done">Worked for 8s, done 14:40 <button class="lnk">Copy</button></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span>
+          <div class="chips"><span class="chip"><span class="thumb"></span>Screenshot 14.31.png <button class="lnk">Remove</button></span></div>
+          <div class="ta" style="grid-column:2">Is this the second part?<span class="caret"></span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary">Send</button></div></div></div>
+      </div></div>
+      <p class="see">The image sits above your text with its picture, its name and Remove. Attach opens the Mac's own file picker (not drawn).</p></li>
+    <li><p class="do">Click Send.</p>
+      <div class="win"><div class="card">
+        <div class="log" style="height:216px"><div class="prompt"><span class="g">❯</span><div class="md">Is this the second part?<span class="thumb"></span></div></div>
+          <div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Looking at 1 image</span></div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn">Stop</button><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">Your message carries the picture. A click on it opens the image at full size.</p></li>
+  </ol>
+</section>
+
+<section id="keys">
+  <h2>Shortcuts</h2>
+  <p class="lede">Every task on this page is a button. These standard Mac keys do the same, as extras; no single letter does anything.</p>
+  <table class="t">
+    <thead><tr><th>You want to</th><th>Button</th><th>Key</th></tr></thead>
+    <tbody>
+      <tr><td>Send what's in the box</td><td>Send</td><td><kbd>Enter</kbd></td></tr>
+      <tr><td>Start a new line in the box</td><td>none</td><td><kbd>Shift</kbd> <kbd>Enter</kbd></td></tr>
+      <tr><td>Stop Claude</td><td>Stop</td><td><kbd>Esc</kbd></td></tr>
+      <tr><td>Give Claude waiting messages now</td><td>Send now</td><td>none</td></tr>
+      <tr><td>Close the Actions or version list</td><td>Close</td><td><kbd>Esc</kbd></td></tr>
+      <tr><td>Open find</td><td>Find</td><td><kbd>⌘F</kbd></td></tr>
+      <tr><td>Go to the next or previous match</td><td>Next, Previous</td><td><kbd>Enter</kbd> or <kbd>⌘G</kbd>, <kbd>Shift</kbd> <kbd>⌘G</kbd></td></tr>
+      <tr><td>Close find</td><td>Close</td><td><kbd>Esc</kbd></td></tr>
+      <tr><td>Add an image</td><td>Attach</td><td><kbd>⌘V</kbd>, or drop it on the window</td></tr>
+    </tbody>
+  </table>
+  <p class="cap"><kbd>Esc</kbd> closes the nearest open thing first: a list, then find, then it stops Claude. A second press is never needed.</p>
+</section>
+
+<section id="edges">
+  <h2>Edge cases</h2>
+  <div class="edges">
+    <div><h4>A long chat is being tidied up</h4>
+      <div class="win"><div class="card">
+        <div class="log"><div class="ln tool"><span class="g">●</span><div><span class="name">Read 40 files</span> <button class="lnk">Show steps</button></div></div>
+          <div class="liveln"><span class="g"><i data-m="compact"></i></span><div><b>Working</b> <span class="dim">Tidying up a long chat</span></div></div></div>
+      </div></div>
+      <p class="cap">Synopia's shrinking rings, which never read as a stuck step. Stop still works.</p></div>
+    <div><h4>After tidying up</h4>
+      <div class="win"><div class="card">
+        <div class="log"><div class="ln stopped"><span class="g"><i data-m="s_agent"></i></span><div>Tidied up a long chat at 15:02. Claude now works from a summary of the earlier part; all of it stays here to read.</div></div>
+          <div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Thinking</span></div></div></div>
+      </div></div>
+      <p class="cap">One quiet line, in place. Nothing above it is removed from view.</p></div>
+    <div><h4>An image Claude can't read</h4>
+      <div class="win"><div class="card">
+        <div class="dock"><div class="composer"><span class="g">❯</span>
+          <div class="chips"><span class="chip bad"><span class="thumb"></span><span>IMG_0412.heic <span class="k">Claude can't read this kind of image.</span></span> <button class="lnk">Remove</button></span></div>
+          <div class="ta" style="grid-column:2">And this one?</div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="cap">Send waits until it's removed. The reason stays on the piece itself, not in a passing notice.</p></div>
+    <div><h4>No actions yet</h4>
+      <div class="win"><div class="card" style="overflow:visible">
+        <div class="log" style="height:96px"></div>
+        <div class="dock"><div class="menu" style="position:absolute"><div class="mh"><span class="fld"><span class="ph">Find an action</span></span><button class="btn sm">Close</button></div><div class="empty">Your Claude has no actions of its own.</div><div class="grp">Built into Claude</div><div class="it"><span class="n">compact</span><span class="d">Tidy up this chat now</span></div></div>
+          <div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div><div class="c-row"><button class="btn">Attach</button><button class="btn" aria-pressed="true">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="cap">A plain statement, no tips on what to make.</p></div>
+    <div><h4>Six helpers at once</h4>
+      <div class="win"><div class="card">
+        <div class="dock"><div class="bgline"><span class="marks"><i data-m="k_sub"></i></span><span class="txt">6 helpers working</span><button class="btn sm">Hide</button></div>
+          <div class="bglist" style="max-height:196px">
+            <h5>Helpers</h5>
+            <div class="bgrow"><i data-m="k_sub"></i><div><div class="n">Read the April receipts</div><div class="m">Reading 6 files, 2m</div></div><div class="b"><button class="btn sm">Show steps</button><button class="btn sm">Stop</button></div></div>
+            <div class="bgrow"><i data-m="k_sub"></i><div><div class="n">Read the May receipts</div><div class="m">Thinking, 2m</div></div><div class="b"><button class="btn sm">Show steps</button><button class="btn sm">Stop</button></div></div>
+            <div class="bgrow"><i data-m="k_sub"></i><div><div class="n">Read the June receipts</div><div class="m">Reading 2 files, 2m</div></div><div class="b"><button class="btn sm">Show steps</button><button class="btn sm">Stop</button></div></div>
+            <div class="bgrow"><i data-m="k_sub"></i><div><div class="n">Read the July receipts</div><div class="m">Thinking, 1m</div></div><div class="b"><button class="btn sm">Show steps</button><button class="btn sm">Stop</button></div></div>
+          </div>
+          <div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div><div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="cap">The list scrolls inside a fixed height, so the box stays in view. Each helper keeps its own Stop.</p></div>
+    <div><h4>Nothing found</h4>
+      <div class="win"><div class="card">
+        <div class="c-head short"><h3 class="c-title">Sort the receipts by month</h3><div class="c-acts"><button class="btn" aria-pressed="true">Find</button></div></div>
+        <div class="findbar"><span class="lab">Find</span><span class="fld">sofa</span><span class="cnt">No matches</span><button class="btn sm" disabled>Previous</button><button class="btn sm" disabled>Next</button><button class="btn sm">Close</button></div>
+        <div class="log" style="height:90px"><div class="ln"><span class="g">●</span><div class="md"><p>14 receipts, 612.40 in all.</p></div></div></div>
+      </div></div>
+      <p class="cap">Previous and Next grey out; the chat doesn't move.</p></div>
+  </div>
+</section>
+
+<section id="rejected">
+  <h2>Rejected</h2>
+  <ul class="rejected">
+    <li><b>Typing <code>/</code> opens Actions as well.</b> A second way to the same list, and a hidden key a non-developer never finds.</li>
+    <li><b><kbd>Esc</kbd> <kbd>Esc</kbd> to stop, and <kbd>f</kbd> <kbd>f</kbd> to send now.</b> Synopia's two-press keys depend on keyboard modes, which Plumie drops.</li>
+    <li><b>A confirm before Stop.</b> Stop loses nothing: what Claude did stays and your unread messages come back.</li>
+    <li><b>Background work in a side panel, as in Synopia.</b> Decided against in decision 1: it gives a second place to watch.</li>
+    <li><b>A cross on an attachment that shows on hover.</b> Hidden until pointed at; "Remove" is always drawn.</li>
+    <li><b>Waiting messages pinned over the box.</b> They are the chat's end in Synopia and scroll with it; pinning them adds a second fixed band beside the background line.</li>
+    <li><b>Sample prompts or tips in the empty box or the Actions list.</b> Plumie doesn't suggest what to use Claude for.</li>
+  </ul>
+</section>
+
+<footer>Plumie design storyboard: the chat, message box and background work, 2026-12-03. Look from Synopia's prototype/app.html. All content is invented.</footer>
+</div>
+
+<script>
+/* Synopia's status marks (prototype/app.html), drawn into each <i data-m>. */
+const SV = (inner) => `<svg class="k" viewBox="0 0 12 12" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const M = {
+  work: SV('<circle cx="6" cy="6" r="4.8" stroke="var(--mk-track)" stroke-width="1.8"/><circle cx="6" cy="6" r="4.8" stroke="var(--mk-green)" stroke-width="1.8" pathLength="4" stroke-dasharray="1.6 2.4" class="rot" style="--d:.9s"/><circle cx="6" cy="6" r="1.8" fill="var(--mk-green)"/>'),
+  s_agent: SV('<circle cx="6" cy="6" r="4.8" stroke="var(--mk-green)" stroke-width="1.8"/><circle cx="6" cy="6" r="1.8" fill="var(--mk-green)"/>'),
+  k_sub: SV('<circle cx="6" cy="6" r="4.4" stroke="var(--mk-sub-track)" stroke-width="1.6"/><g class="rot" style="--d:1.4s"><circle cx="6" cy="1.6" r="1.8" fill="var(--mk-green)"/></g>'),
+  s_sub: SV('<circle cx="6" cy="6" r="4.4" stroke="var(--mk-sub-track)" stroke-width="1.6"/><circle cx="6" cy="1.6" r="1.8" fill="var(--mk-green)"/>'),
+  k_shell: SV('<path d="M1.8 3.2 5 6 1.8 8.8" stroke="var(--mk-teal)" stroke-width="1.8"/><line x1="6.4" y1="9.5" x2="10.6" y2="9.5" stroke="var(--mk-teal-track)" stroke-width="1.9"/><line x1="6.4" y1="9.5" x2="10.6" y2="9.5" stroke="var(--mk-teal)" stroke-width="1.9" class="bounce"/>'),
+  stopped: '<svg class="k" viewBox="0 0 12 12" aria-hidden="true"><rect x="2.3" y="2.3" width="7.4" height="7.4" rx="1.1" fill="var(--mk-slate)"/></svg>',
+  done: SV('<path d="M3 6.4 5.1 8.4 9.2 3.6" stroke="var(--mk-slate)" stroke-width="1.8"/>'),
+  clock: SV('<circle cx="6" cy="6" r="4.8" stroke="var(--mk-slate)" stroke-width="1.4"/><path d="M6 3.3V6l1.9 1.3" stroke="var(--mk-slate)" stroke-width="1.4"/>'),
+  clockq: SV('<circle cx="6" cy="6" r="4.8" stroke="var(--link)" stroke-width="1.4"/><path d="M6 3.3V6l1.9 1.3" stroke="var(--link)" stroke-width="1.4"/>'),
+  compact: '<i class="cr"></i><i class="cr"></i><i class="cr"></i>',
+  pause: '<span class="bars"><i></i><i></i></span>'
+};
+document.querySelectorAll("i[data-m]").forEach(el => {
+  const s = document.createElement("span");
+  s.className = "ind"; s.setAttribute("role", "img"); s.setAttribute("aria-hidden", "true");
+  s.innerHTML = M[el.dataset.m];
+  el.replaceWith(s);
+});
+
+/* Theme: ?theme=light|dark wins (for headless screenshots), then the button, then the system. */
+const root = document.documentElement, btn = document.getElementById("theme");
+const mq = matchMedia("(prefers-color-scheme: dark)");
+let picked = new URLSearchParams(location.search).get("theme");
+const apply = () => {
+  const dark = picked ? picked === "dark" : mq.matches;
+  root.dataset.theme = dark ? "dark" : "light";
+  btn.textContent = dark ? "Light mode" : "Dark mode";
+};
+mq.addEventListener("change", apply);
+btn.onclick = () => { picked = root.dataset.theme === "dark" ? "light" : "dark"; apply(); };
+apply();
+
+/* Reduced-motion preview: running marks keep their shape and stop. */
+const mo = document.getElementById("motion");
+mo.onclick = () => { const on = document.body.classList.toggle("reduced"); mo.textContent = on ? "Preview motion" : "Preview reduced motion"; };
+
+/* Full page height for shoot.py, after the fonts settle. */
+const mark = () => { root.dataset.h = root.scrollHeight; };
+mark();
+document.fonts.ready.then(mark);
+</script>
+</body>
+</html>

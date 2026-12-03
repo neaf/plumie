@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plumie: connections and errors, state by state</title>
+<style>
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 400; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 500; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Medium.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 700; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Bold.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono NL"; font-weight: 400; font-display: block; src: url("../../app/web/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Regular.ttf") format("truetype"); }
+@font-face { font-family: "JetBrains Mono NL"; font-weight: 700; font-display: block; src: url("../../app/web/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Bold.ttf") format("truetype"); }
+
+/* the app's tokens: prototype/app.html, the restyle block (slate frame, light cards, sharp depth) */
+:root {
+  --frame: #2E3E52; --frame-2: #37495E; --frame-3: #3C4F65; --frame-line: #46596F;
+  --frame-ink: #E8EEF5; --frame-ink-3: #A7B4C4; --frame-red: #FF8A80; --frame-amber: #E8BC4E; --frame-green: #5FDB6E; --frame-blue: #79B8FF;
+  --panel: #FFFFFF; --sub: #F5F7FA; --line: #D3DAE3; --line-2: #E5E9EF; --band: #EFF3F8;
+  --ink: #1F2328; --ink-2: #4B535C; --ink-3: #6E7781; --faint: #8C959F;
+  --red: #CF222E; --amber: #9A6700; --green: #1A7F37; --link: #0550AE;
+  --dot-red: #CF222E; --dot-amber: #D4A72C; --dot-green: #2DA44E; --dot-off: #AFB8C1;
+  --arc-bg: #C6E9D0; --red-bg: #FFEBE9; --red-line: #FFCECB; --green-bg: #E6F6EA;
+  --card-depth: 0 2px 16px rgba(6, 12, 20, .30), 0 16px 32px -18px rgba(6, 12, 20, .70);
+  --raise: #F8FAFC; --raise-2: #EEF2F6; --hi: rgba(255, 255, 255, .9); --lo: rgba(16, 28, 44, .10);
+  --bevel: inset 0 1px 0 var(--hi), inset 0 -1px 0 var(--lo);
+  --grain: url("../../app/web/img/grain.png") 0 0 / 128px 128px;
+  --sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --mono: "JetBrains Mono NL", "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --frame: #161D26; --frame-2: #1F2833; --frame-3: #232D39; --frame-line: #2C3744;
+  --frame-ink: #E6EDF3; --frame-ink-3: #9AA8B8; --frame-red: #FF7B72; --frame-amber: #E3B341; --frame-green: #56D364; --frame-blue: #6CB6FF;
+  --panel: #242D38; --sub: #29333F; --line: #4A5666; --line-2: #36414E; --band: #2B3746;
+  --ink: #E6EDF3; --ink-2: #C5CED8; --ink-3: #A3AEBA; --faint: #94A1AF;
+  --red: #FF7B72; --amber: #E3B341; --green: #56D364; --link: #6CB6FF;
+  --dot-red: #FF7B72; --dot-amber: #E3B341; --dot-green: #3FB950; --dot-off: #5E6A78;
+  --arc-bg: #1F4D2C; --red-bg: #4A2A2D; --red-line: #7A3B3E; --green-bg: #243F2E;
+  --card-depth: inset 0 1px 0 rgba(255, 255, 255, .05), 0 2px 16px rgba(0, 0, 0, .65), 0 16px 32px -18px rgba(0, 0, 0, .85);
+  --raise: #2A3441; --raise-2: #313C4A; --hi: rgba(255, 255, 255, .07); --lo: rgba(0, 0, 0, .32);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--grain), var(--frame); color: var(--ink); font: 400 13px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+/* ---------- the page itself: one light card on the slate, as the other storyboards ---------- */
+main { max-width: 1440px; margin: 24px auto; padding: 28px 36px 40px; background: var(--panel); border-radius: 12px; box-shadow: var(--card-depth); }
+h1 { font-size: 24px; line-height: 1.25; margin: 0 0 6px; max-width: 30em; }
+h2 { font-size: 18px; margin: 48px 0 6px; display: flex; align-items: center; gap: 12px; }
+h2::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
+h3 { font-size: 15px; margin: 26px 0 6px; }
+p { margin: 0 0 10px; max-width: 80ch; color: var(--ink-2); }
+.lede { color: var(--ink); }
+code { font-family: var(--mono); font-size: 12px; }
+a { color: var(--link); }
+.top { display: flex; align-items: flex-start; gap: 24px; }
+.top > div:first-child { flex: 1; }
+.tb { display: flex; gap: 8px; flex: none; }
+nav { margin: 14px 0 0; font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.sum { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 28px; margin-top: 8px; }
+.sum h3 { margin-top: 10px; }
+.sum ul, .sum ol { margin: 0; padding-left: 18px; color: var(--ink-2); }
+.sum li { margin: 0 0 9px; }
+.sum li b { color: var(--ink); }
+.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; align-items: start; }
+.cols.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.oh { display: flex; align-items: baseline; gap: 10px; margin: 14px 0 2px; }
+.oh b { font-size: 14px; }
+.v { font-size: 12.5px; color: var(--ink-3); }
+.v.rec { color: var(--green); font-weight: 700; }
+.why { font-size: 12.5px; color: var(--ink-2); margin: 0 0 8px; min-height: 3lh; }
+.strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 22px; align-items: start; margin-top: 10px; }
+.strip.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.st .do { font-size: 13px; margin: 0 0 6px; color: var(--ink); }
+.st .do b { display: inline-block; min-width: 1.6em; margin-right: .4em; }
+.st .see { font-size: 12.5px; color: var(--ink-2); margin: 7px 0 0; }
+.cap { font-size: 12.5px; color: var(--ink-2); margin: 8px 0 0; max-width: 100ch; }
+table.t { border-collapse: collapse; font-size: 12.5px; margin: 6px 0 12px; }
+table.t th { text-align: left; font-weight: 700; border-bottom: 1px solid var(--line); padding: 3px 18px 3px 0; }
+table.t td { border-bottom: 1px solid var(--line-2); padding: 5px 18px 5px 0; vertical-align: top; color: var(--ink-2); }
+table.t td:first-child { color: var(--ink); white-space: nowrap; }
+.docs { border: 1px solid var(--line); background: var(--raise); box-shadow: var(--bevel); border-radius: 8px; padding: 12px 16px; max-width: 110ch; margin: 8px 0 14px; }
+.docs p { margin: 0 0 8px; } .docs p:last-child { margin: 0; }
+.rej li { margin-bottom: 7px; color: var(--ink-2); max-width: 100ch; }
+.rej li b { color: var(--ink); }
+footer { margin-top: 48px; padding-top: 12px; border-top: 1px solid var(--line-2); font-size: 12.5px; color: var(--ink-3); }
+@media (max-width: 1300px) { .cols, .strip.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sum { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .cols, .cols.two, .strip, .strip.three { grid-template-columns: 1fr; } main { padding: 20px; } }
+
+/* ---------- the app's parts (prototype/app.html): pill buttons, cards, marks ---------- */
+.btn { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3.5px 12px; font-size: 12px; font-weight: 500; box-shadow: var(--bevel); cursor: pointer; white-space: nowrap; line-height: 1.45; }
+.btn:hover { background: var(--sub); }
+.btn.primary { background: #1F883D; border-color: #1A7F37; color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 -1px 0 rgba(0,0,0,.18); }
+:root[data-theme="dark"] .btn.primary { background: #238636; border-color: #2EA043; }
+.btn.quiet { border-color: transparent; background: none; box-shadow: none; color: var(--ink-2); }
+.btn.on-frame { background: #E8EEF5; border-color: #E8EEF5; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(16, 28, 44, .14), 0 1px 0 rgba(6, 12, 20, .45); }
+:root[data-theme="dark"] .btn.on-frame { background: #2A3542; border-color: #3A4756; color: var(--frame-ink); box-shadow: var(--bevel), 0 1px 0 rgba(0,0,0,.45); }
+.btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+.btn.cur { background: var(--raise-2); border-color: var(--ink-3); box-shadow: inset 0 1px 0 var(--lo); }
+.lnk { color: var(--link); text-decoration: underline; text-underline-offset: 2.5px; font-size: 12px; background: none; border: 0; padding: 0; cursor: pointer; }
+
+/* the slate around a frame */
+.slate { background: var(--grain), var(--frame); border-radius: 8px; padding: 10px; }
+.slate.win { padding: 0; display: grid; grid-template-columns: 250px minmax(0, 1fr); overflow: hidden; }
+/* the sidebar on the frame */
+.side { color: var(--frame-ink); display: flex; flex-direction: column; min-height: 0; }
+.side-head { padding: 12px 12px 8px; }
+.side-head .btn { width: 100%; }
+.side-list { flex: 1; padding-top: 6px; }
+.srow { display: grid; grid-template-columns: minmax(0, 1fr) 14px; gap: 8px; padding: 7px 12px 8px; }
+.srow .t { font-weight: 500; font-size: 12px; color: #DCE4ED; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .s { font-size: 11px; font-weight: 500; color: var(--frame-ink-3); }
+.srow .s.g { color: var(--frame-green); } .srow .s.r { color: var(--frame-red); }
+.srow .n { font-size: 11px; color: var(--frame-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow[aria-current="true"] { background: var(--panel); border-radius: 10px 0 0 10px; }
+.srow[aria-current="true"] .t { color: var(--ink); font-weight: 700; }
+.srow[aria-current="true"] .s.g { color: var(--green); } .srow[aria-current="true"] .s.r { color: var(--red); }
+.srow[aria-current="true"] .n { color: var(--ink-3); }
+.side-foot { border-top: 1px solid var(--frame-line); padding: 9px 12px; display: flex; gap: 8px; }
+/* the chat card */
+.card { background: var(--panel); border-radius: 10px; box-shadow: var(--card-depth); display: flex; flex-direction: column; overflow: hidden; position: relative; min-width: 0; }
+.win .card { margin: 10px 10px 10px 0; }
+.c-head { padding: 10px 14px; border-bottom: 1px solid var(--line-2); display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: flex-start; }
+.c-head .tt { flex: 1 1 200px; min-width: 0; }
+.c-title { font-size: 16px; font-weight: 700; line-height: 1.25; margin: 0; }
+.c-now { color: var(--ink-2); margin: 1px 0 0; font-size: 12.5px; }
+.c-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.log { font-family: var(--mono); font-size: 12px; line-height: 1.45; padding: 10px 16px 12px; flex: 1; position: relative; }
+.ln { display: grid; grid-template-columns: 2ch minmax(0, 1fr); margin: 0 0 10px; }
+.ln > .g { user-select: none; }
+.ln .dim { color: var(--ink-3); }
+.ln.step > .g { color: var(--dot-green); }
+.prompt { display: grid; grid-template-columns: 2ch minmax(0, 1fr); background: var(--band); border-left: 2.5px solid var(--link); margin: 2px -16px 10px; padding: 3.5px 16px 3.5px 13.5px; }
+.prompt > .g { color: var(--link); }
+.live { display: flex; align-items: center; gap: 1ch; color: var(--ink-2); }
+.live b { color: var(--green); }
+/* a line that needs you: the error where it happened, its buttons in the app's sans */
+.eline { display: grid; grid-template-columns: 2ch minmax(0, 1fr); margin: 0 0 10px; }
+.eline .msg b { color: var(--red); }
+.eline .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-family: var(--sans); }
+.eline.ok .msg b { color: var(--ink); }
+.raw { margin-top: 6px; padding: 5px 9px; background: var(--sub); border: 1px solid var(--line-2); border-radius: 5.5px; color: var(--ink-3); white-space: pre-wrap; }
+.dock { border-top: 1px solid var(--line-2); }
+.dock .band { display: flex; align-items: center; gap: 8px; padding: 6px 14px; background: var(--sub); border-bottom: 1px solid var(--line-2); font-size: 12px; color: var(--ink-2); }
+.dock .band.red { background: var(--red-bg); border-bottom-color: var(--red-line); color: var(--ink); }
+.dock .band .sp { flex: 1; }
+.composer { padding: 9px 14px 9px 13.5px; display: grid; grid-template-columns: 2ch minmax(0, 1fr); font-family: var(--mono); font-size: 12px; }
+.composer > .g { color: var(--link); }
+.composer .ph { color: var(--faint); min-height: 18px; }
+.composer .ph.typed { color: var(--ink); }
+.c-row { grid-column: 2; display: flex; gap: 6px; align-items: center; margin-top: 6px; font-family: var(--sans); }
+.c-row .sp { flex: 1; }
+
+/* the Connections list: the MCP panel of Synopia (FR-BOX-05) in Plumie's words */
+.sheet { flex: 1; background: var(--panel); display: flex; flex-direction: column; font-family: var(--sans); min-height: 0; }
+.log > .sheet { position: absolute; inset: 0; }
+.sh-head { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--line-2); }
+.sh-head b { font-size: 14px; }
+.sh-head .for { color: var(--ink-3); font-size: 12px; flex: 1; }
+.rows { padding: 8px 10px 4px; display: grid; gap: 6px; align-content: start; flex: 1; }
+.cr { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 7px 10px; background: var(--raise); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--bevel); }
+.cr .nm { font-weight: 700; font-size: 12.5px; }
+.cr .wd { font-size: 12px; font-weight: 500; margin-left: 6px; }
+.cr .wd.ok { color: var(--green); } .cr .wd.bad, .cr .wd.lock { color: var(--red); } .cr .wd.off, .cr .wd.busy { color: var(--ink-3); }
+.cr .sub { font-size: 11.5px; color: var(--ink-3); grid-column: 2; }
+.cr .sub.err { color: var(--red); }
+.cr .sub.okm { color: var(--green); }
+.cr .bt { grid-column: 3; grid-row: 1 / 3; display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.cr > .mk { grid-row: 1 / 3; }
+.sh-foot { border-top: 1px solid var(--line-2); padding: 8px 14px; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-3); }
+.sh-foot .sp { flex: 1; }
+/* option B: a small list under the button */
+.pop { position: absolute; right: 14px; top: 66px; width: 330px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--bevel); z-index: 3; font-family: var(--sans); }
+.pop .rows { padding: 6px; }
+.pop .cr { grid-template-columns: 16px minmax(0, 1fr); }
+.pop .cr .bt { grid-column: 2; grid-row: auto; justify-content: flex-start; margin-top: 4px; }
+
+/* main-area message (Claude Code missing) */
+.full { padding: 28px 28px 32px; font-family: var(--sans); flex: 1; }
+.full h4 { font-size: 15px; margin: 0 0 6px; }
+.full p { color: var(--ink-2); max-width: 54ch; }
+.full .acts { display: flex; gap: 8px; margin-top: 10px; }
+.toast { display: inline-block; background: var(--ink); color: var(--panel); padding: 3px 10px; border-radius: 5px; font-size: 12px; font-weight: 500; }
+.clip { font-family: var(--mono); font-size: 11.5px; line-height: 1.5; background: var(--sub); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; white-space: pre-wrap; color: var(--ink); margin: 0; }
+
+/* ---------- the marks: Synopia's shapes (app.html indicators), 1em, still except the turning ones ---------- */
+@keyframes spin { to { transform: rotate(360deg); } }
+.mk { display: inline-grid; place-items: center; width: 1em; height: 1em; font-size: 12px; flex: none; vertical-align: -2px; position: relative; }
+.mk > * { grid-area: 1 / 1; }
+.mk .ring { width: .9em; height: .9em; border-radius: 50%; border: .13em solid var(--green); }
+.mk .arc { width: .95em; height: .95em; border-radius: 50%; border: .17em solid var(--arc-bg); border-top-color: var(--green); border-right-color: var(--green); animation: spin .75s linear infinite; }
+.mk .arc.grey { border-color: var(--line-2); border-top-color: var(--ink-3); border-right-color: var(--ink-3); }
+.mk .sq { width: .66em; height: .66em; border-radius: .1em; background: var(--red); }
+.mk .lock { position: relative; width: .74em; height: .92em; }
+.mk .lock .sh { position: absolute; left: .14em; top: 0; width: .46em; height: .52em; border: .13em solid var(--red); border-bottom: 0; border-radius: .24em .24em 0 0; }
+.mk .lock .bd { position: absolute; left: 0; bottom: 0; width: .74em; height: .5em; background: var(--red); border-radius: .08em; }
+.mk .offr { width: .9em; height: .9em; border-radius: 50%; border: .13em solid var(--ink-3); }
+.mk .bar { width: .13em; height: 1.05em; background: var(--ink-3); transform: rotate(45deg); border-radius: .06em; }
+.mk .ok2 { width: .3em; height: .55em; border: solid var(--green); border-width: 0 .15em .15em 0; transform: translateY(-.06em) rotate(45deg); }
+.rm .mk .arc, .rm .ani { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .mk .arc, .ani { animation: none !important; } }
+.grey-row { filter: grayscale(1); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 26px; align-items: center; font-size: 12.5px; margin: 6px 0; }
+.legend span.i { display: inline-flex; gap: 7px; align-items: center; }
+.legend .mk { font-size: 16px; }
+</style>
+<script>
+  document.documentElement.dataset.theme = new URLSearchParams(location.search).get("theme")
+    || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+</script>
+</head>
+<body>
+<main id="page">
+<div class="top">
+  <div>
+    <h1>Plumie: how connections work, and how errors read</h1>
+    <p>This page draws Synopia's connections panel (FR-BOX-05) in Plumie's words, with every action on a labelled button, and the error lines Plumie shows where something goes wrong. It compares two or three options only where the choice is real. Every connection, chat, folder, time and version here is invented.</p>
+  </div>
+  <div class="tb"><button class="btn" id="theme" type="button">Dark mode</button><button class="btn" id="motion" type="button">Preview reduced motion</button></div>
+</div>
+<nav>
+  <a href="#summary">Summary</a><a href="#one">The design in one picture</a><a href="#s1">1. Opening Connections</a><a href="#s2">2. Signing in</a>
+  <a href="#s3">3. A connection stops during a turn</a><a href="#s4">4. A folder's shared connections</a><a href="#s5">5. Signed out, or Claude Code missing</a>
+  <a href="#edges">Edge cases</a><a href="#rejected">Rejected</a>
+</nav>
+
+<h2 id="summary">Summary</h2>
+<div class="sum">
+  <div>
+    <h3>Recommended</h3>
+    <ul>
+      <li><b>"Connections" in the chat header opens the list over the chat.</b> It takes the chat's place, as Synopia's panel does, and "Close" brings the chat back. Each row shows a shape and a word: Connected, Connecting, Needs sign-in, Not working, Off.</li>
+      <li><b>Each row carries its own buttons, nothing more.</b> Sign in, Sign out, Reconnect, Turn off, Turn on, and Details on a row that isn't working: only those the connection can use now.</li>
+      <li><b>Sign in waits on the row.</b> The browser opens; the row reads "Waiting for the browser…" with the turning mark and one button, Cancel. Success turns it Connected and "Signed in" fades; a failure leaves one sentence on the row with Sign in again.</li>
+      <li><b>A connection that fails during a turn leaves a line in the chat at that step.</b> It names the connection and has the fixing button (Reconnect, or Sign in), Open Connections and Copy what happened. Claude finishes its turn; once fixed, the line says so and stays as a record. The user writes the next message.</li>
+      <li><b>A folder's shared connections appear like the user's own, marked "Shared by this folder".</b> Claude Code connects them without asking in Plumie's kind of session, so there is no OK to show; Turn off is the control.</li>
+      <li><b>A general error sits where it happened.</b> Signed out: a line at the message that wasn't answered, with "How to sign in" (the official page), "Try again" and "Copy what happened". Claude Code missing: the chat card's whole area, with "How to install Claude Code" and "Try again".</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Requirement changes</h3>
+    <ul>
+      <li><b>P6.1:</b> the list opens over the chat, with "Close"; a row of a folder's shared connection has the second line "Shared by this folder" (the SDK's <code>scope</code>).</li>
+      <li><b>P6.2:</b> a row shows only the buttons its state allows (table in scenario 1); "Sign out" only on a connection that signs in; "Details" on a Not working row shows the raw error. A sign-in that fails leaves one sentence and "Sign in"; Cancel leaves no error.</li>
+      <li><b>P7.2:</b> the line names the connection and offers "Reconnect" (or "Sign in"), "Open Connections" and "Copy what happened". "Try again" goes: the turn didn't fail, and resending would write for the user. Fixed, it reads "Calendar works again" and stays.</li>
+      <li><b>New P6.5, replaces decision 8:</b> a folder's shared connections connect as Claude Code connects them in an SDK session, without asking; Plumie adds no approval step and writes no setting.</li>
+      <li><b>P1.3 and P7.1:</b> "signed out" is a line at the unanswered message, not over every chat; its buttons are "How to sign in", "Try again", "Copy what happened". P7.1's "Sign in" becomes "How to sign in", because Plumie never signs in for the user (P1).</li>
+      <li><b>P7.9:</b> the copied text is drawn in scenario 5, with the line naming the failed connection and its raw error.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Open questions</h3>
+    <ol>
+      <li><b>Accept that a folder's shared connections start without the user's OK?</b> Recommended: yes. It is what Claude Code does for every SDK client, the row says where it came from, and asking would mean Plumie writing Claude's settings. The risk: a folder from someone else can start a program as soon as a chat starts in it.</li>
+      <li><b>Drop "Try again" from the connection line (P7.2)?</b> Recommended: yes. Claude has already answered without the connection; after Reconnect the user says what to do next, so Plumie writes nothing for them.</li>
+      <li><b>Should the Connections button show a mark when one isn't working?</b> Recommended: no. The problem shows in the chat at the step that hit it, and a mark on the button would be a second place for the same news.</li>
+    </ol>
+  </div>
+</div>
+
+<h2 id="one">The design in one picture</h2>
+<div data-f="one"></div>
+<p class="cap">The whole window, light theme follows the page. A chat in the folder "Garden party" with the list open: one connection of each state, one of them signing in, one shared by the folder. Look first at the buttons on each row: they differ by state, and nothing is hidden.</p>
+
+<h2 id="s1">1. Opening Connections from a chat; reading the statuses</h2>
+<p class="lede">The user is in a chat about a garden party. Claude has read their Calendar. They want to know which connections this chat has. Today in Synopia they type <code>/mcp</code> and the panel opens over the main area, worked by keys; Plumie has no typed commands and no single-letter keys.</p>
+<h3>Where the list opens</h3>
+<div class="cols two">
+  <div><div class="oh"><b>A. Over the chat, as Synopia</b><span class="v rec">Recommended</span></div><p class="why">Synopia's place, room for a sentence and three buttons on each row, and "Close" is one obvious way back.</p><div data-f="optA"></div></div>
+  <div><div class="oh"><b>B. A small list under the button</b><span class="v">Not recommended</span></div><p class="why">The buttons wrap under every name and the list covers the chat it describes; a second way to close it (a click outside) would be hidden.</p><div data-f="optB"></div></div>
+</div>
+<h3>The statuses and what each row offers</h3>
+<div class="legend" data-f="legend"></div>
+<div class="legend grey-row" data-f="legend"></div>
+<p class="cap">The second row is the same marks in greyscale: ring, turning arc, lock, square and barred ring are told apart by shape. Only the arc moves, at a constant speed; with reduced motion it stops and keeps its shape.</p>
+<table class="t">
+  <tr><th>Word</th><th>From the SDK</th><th>Buttons on the row</th><th>Second line</th></tr>
+  <tr><td>Connected</td><td><code>connected</code></td><td>Sign out (only if it signs in), Reconnect, Turn off</td><td>"Shared by this folder" if so, else none</td></tr>
+  <tr><td>Connecting</td><td><code>pending</code></td><td>Turn off</td><td>none</td></tr>
+  <tr><td>Needs sign-in</td><td><code>needs-auth</code></td><td>Sign in, Turn off</td><td>"Sign in through your browser to use it."</td></tr>
+  <tr><td>Not working</td><td><code>failed</code></td><td>Reconnect, Details, Turn off</td><td>one plain sentence; the raw <code>error</code> under Details</td></tr>
+  <tr><td>Off</td><td><code>disabled</code></td><td>Turn on</td><td>none</td></tr>
+  <tr><td>Waiting for the browser…</td><td>Plumie's own sign-in run</td><td>Cancel</td><td>"Finish signing in in your browser."</td></tr>
+</table>
+<h3>Recommended flow</h3>
+<div class="strip">
+  <div class="st"><p class="do"><b>1</b>Click "Connections" in the header.</p><div data-f="s1a"></div><p class="see">The chat as it was: the step line says Claude looked in Calendar.</p></div>
+  <div class="st"><p class="do"><b>2</b>Read the list.</p><div data-f="s1b"></div><p class="see">The list takes the chat's place under the header, which stays. "Connections" shows as pressed. Each row: shape, name, word, its buttons.</p></div>
+  <div class="st"><p class="do"><b>3</b>Click "Close".</p><div data-f="s1a"></div><p class="see">The chat is back where it was, scroll place and draft kept.</p></div>
+</div>
+
+<h2 id="s2">2. Signing in through the browser</h2>
+<p class="lede">Docs needs sign-in. The user clicks "Sign in". Plumie runs the CLI's own sign-in for that connection, as Synopia does (<code>claude mcp login</code>), and the browser opens the service's page. The choice here isn't real: Synopia's flow is kept, only its keys become buttons.</p>
+<div class="strip">
+  <div class="st"><p class="do"><b>1</b>Click "Sign in" on Docs.</p><div data-f="s2a"></div><p class="see">The row reads "Waiting for the browser…" with the turning mark. Its only button is Cancel; the other rows work as before.</p></div>
+  <div class="st"><p class="do"><b>2a</b>Finish in the browser.</p><div data-f="s2b"></div><p class="see">Docs reconnects in this chat with no restart: Connected, and "Signed in" fades after a few seconds. Sign out appears.</p></div>
+  <div class="st"><p class="do"><b>2b</b>Or click "Cancel".</p><div data-f="s2c"></div><p class="see">The sign-in stops. The row is Needs sign-in again with no error: cancelling isn't a failure.</p></div>
+  <div class="st"><p class="do"><b>2c</b>Or the sign-in fails, for one: the browser page was closed.</p><div data-f="s2d"></div><p class="see">One sentence on the row in red, "Sign in" to start again, "Copy what happened" for help. The sentence stays until the next action on this row.</p></div>
+</div>
+
+<h2 id="s3">3. A connection stops working during a turn</h2>
+<p class="lede">The user asked Claude to find a free afternoon for the party. Claude looks in Calendar; Calendar stops answering. Claude Code tells Claude the step failed, and Claude finishes its reply without it. Today Synopia shows a red step line with the raw error; the user has to open the panel to fix it.</p>
+<div class="cols">
+  <div><div class="oh"><b>A. A line at the step, with the fix on it</b><span class="v rec">Recommended</span></div><p class="why">The problem and its fix sit where it happened (principle 5), with the row's own word, Reconnect, so it is the same action in both places.</p><div data-f="o3a"></div></div>
+  <div><div class="oh"><b>B. A line that only opens Connections</b><span class="v">Not recommended</span></div><p class="why">Two clicks and a change of view for a fix the line could do itself, and the user then has to find Calendar in the list.</p><div data-f="o3b"></div></div>
+  <div><div class="oh"><b>C. Plumie reconnects and asks Claude again</b><span class="v">Not recommended</span></div><p class="why">A new mechanism Synopia doesn't have, and it sends a message the user didn't write.</p><div data-f="o3c"></div></div>
+</div>
+<h3>Recommended flow</h3>
+<div class="strip">
+  <div class="st"><p class="do"><b>1</b>Claude works.</p><div data-f="s3a"></div><p class="see">The live line names the connection: "Looking in Calendar".</p></div>
+  <div class="st"><p class="do"><b>2</b>Calendar stops answering.</p><div data-f="s3b"></div><p class="see">A line at the step says so in a sentence, with Reconnect, Open Connections and Copy what happened. Claude's reply follows; the chat ends on Your turn.</p></div>
+  <div class="st"><p class="do"><b>3</b>Click "Reconnect".</p><div data-f="s3c"></div><p class="see">The line turns: "Reconnecting Calendar…" with the turning mark. The same state shows on Calendar's row in Connections.</p></div>
+  <div class="st"><p class="do"><b>4a</b>It reconnects.</p><div data-f="s3d"></div><p class="see">The line reads "Calendar works again" with a still check and stays as a record. The user writes what next, in their own words.</p></div>
+  <div class="st"><p class="do"><b>4b</b>It fails again.</p><div data-f="s3e"></div><p class="see">The sentence says it didn't work and keeps Reconnect; Details shows the raw error, Copy what happened copies it.</p></div>
+  <div class="st"><p class="do"><b>Also</b>A connection whose sign-in ran out.</p><div data-f="s3f"></div><p class="see">The same line with "Sign in" as its fixing button; it waits on the line as on the row (scenario 2).</p></div>
+</div>
+
+<h2 id="s4">4. A folder's shared connections</h2>
+<p class="lede">The user added a folder "Choir" that someone shared with them. It holds a <code>.mcp.json</code> with one connection, "Team wiki". They start a chat in that folder. Decision 8 assumed Claude Code reports such a connection as waiting for the user's OK. The docs say otherwise for Plumie's kind of session.</p>
+<div class="docs">
+  <p><b>What the Claude Code docs say (checked 2026-12-03, <a href="https://code.claude.com/docs/en/mcp">code.claude.com/docs/en/mcp</a>; shape only).</b></p>
+  <p>In an interactive <code>claude</code> session, Claude Code asks before it uses a folder's <code>.mcp.json</code> servers. <code>claude mcp list</code> and <code>claude mcp get</code> show an unapproved one as "Pending approval (run <code>claude</code> to approve)", and a rejected one as "Rejected (see <code>disabledMcpjsonServers</code>)". The choices live in the settings <code>enabledMcpjsonServers</code>, <code>disabledMcpjsonServers</code> and <code>enableAllProjectMcpServers</code>, and <code>claude mcp reset-project-choices</code> clears them.</p>
+  <p>In <code>claude -p</code> runs and Agent SDK sessions, which is how Plumie runs Claude, Claude Code can't show that prompt and loads a folder's servers without asking. A <code>disabledMcpjsonServers</code> entry still blocks one. The SDK's <code>mcpServerStatus()</code> reports each server's status as one of <code>connected</code>, <code>failed</code>, <code>needs-auth</code>, <code>pending</code> or <code>disabled</code>, with a <code>scope</code> (such as <code>project</code>); none of these means "waiting for your OK". So there is no approval state for Plumie to show.</p>
+</div>
+<div class="cols">
+  <div><div class="oh"><b>A. Show it like the user's own, marked where it came from</b><span class="v rec">Recommended</span></div><p class="why">Exactly what Claude Code does in the SDK, nothing of Plumie's own; the second line says where it came from and Turn off stops it.</p><div data-f="o4a"></div></div>
+  <div><div class="oh"><b>B. Plumie asks first</b><span class="v">Not recommended</span></div><p class="why">Plumie would have to keep the answer and pass <code>disabledMcpjsonServers</code> into each chat: a new mechanism, and a question most users can't judge.</p><div data-f="o4b"></div></div>
+  <div><div class="oh"><b>C. Never load a folder's connections</b><span class="v">Not recommended</span></div><p class="why">Loses what the folder's owner shared, and the user can't get it back from Plumie.</p><div data-f="o4c"></div></div>
+</div>
+<h3>Recommended flow</h3>
+<div class="strip">
+  <div class="st"><p class="do"><b>1</b>Start a chat in "Choir" and send the first message.</p><div data-f="s4a"></div><p class="see">Nothing asks. Claude may use Team wiki as it uses Calendar; the step line names it.</p></div>
+  <div class="st"><p class="do"><b>2</b>Click "Connections".</p><div data-f="s4b"></div><p class="see">Team wiki has the line "Shared by this folder". It has the same buttons as any connection of its state.</p></div>
+  <div class="st"><p class="do"><b>3</b>Click "Turn off" on Team wiki.</p><div data-f="s4c"></div><p class="see">Off, with "Turn on". Not checked: whether Off lasts for the next chat in this folder (one scripted run of the SDK's <code>toggleMcpServer</code> settles it; the CLI's own panel says "Disabled for this project").</p></div>
+</div>
+
+<h2 id="s5">5. A general error: signed out, or Claude Code missing</h2>
+<p class="lede">The user's Claude sign-in ran out overnight. They send "Put the photos from Lisbon in their own folder." and Claude can't answer. On another Mac, Claude Code was never installed. Plumie never installs or signs in for the user (P1): it says what happened where it happened, links to the official page, and offers "Copy what happened" so the user can paste it into a chat and ask.</p>
+<h3>Where "signed out" shows</h3>
+<div class="cols two">
+  <div><div class="oh"><b>A. At the message that wasn't answered</b><span class="v rec">Recommended</span></div><p class="why">One place, where the user is looking, and "Try again" resends the very message that failed.</p><div data-f="o5a"></div></div>
+  <div><div class="oh"><b>B. A line over every chat (P1.3 today)</b><span class="v">Not recommended</span></div><p class="why">It shows in chats that didn't fail, and a failed message would still need its own line: two places for one problem.</p><div data-f="o5b"></div></div>
+</div>
+<h3>Recommended flow</h3>
+<div class="strip">
+  <div class="st"><p class="do"><b>1</b>Send a message while signed out.</p><div data-f="s5a"></div><p class="see">The message stays in the chat; under it, a line: "You're signed out of Claude, so this message wasn't answered." The sidebar row reads Failed with its square.</p></div>
+  <div class="st"><p class="do"><b>2</b>Click "Copy what happened".</p><div data-f="s5b"></div><p class="see">"Copied" fades next to the button; the line stays. The text on the clipboard is drawn below.</p></div>
+  <div class="st"><p class="do"><b>3</b>Click "How to sign in", sign in as the page says, then click "Try again".</p><div data-f="s5c"></div><p class="see">The official page opened in the browser. Try again resends the same message; the line goes and Claude answers.</p></div>
+</div>
+<h3>What "Copy what happened" puts on the clipboard</h3>
+<pre class="clip">Plumie 0.3.0 (built 2026-11-28), Claude Code 2.7.1, macOS 15.2
+Paste this into a Claude chat and ask what went wrong.
+
+13:52:11  folder "Garden party": connection Calendar connected
+13:55:40  folder "Garden party": step looked in Calendar
+13:55:44  folder "Garden party": connection Calendar not working
+          raw: connection closed (code -32000)
+14:06:02  folder "Holiday photos": message not answered, signed out of Claude
+          raw: authentication_failed</pre>
+<p class="cap">No chat text, no file contents, no secrets: times, states, the folder's name and the raw error lines only (P7.9). The second line repeats the tooltip, so the clipboard explains itself.</p>
+<h3>Claude Code isn't installed</h3>
+<div class="cols two">
+  <div><div data-f="s5d"></div><p class="cap">The chat card's whole area, the sidebar as usual. "How to install Claude Code" opens the official page; "Try again" looks once more. "New chat" is greyed while it can't work, so nothing can be sent into nowhere.</p></div>
+  <div><div data-f="s5e"></div><p class="cap">The sidebar's footer always has "Copy what happened" and "Help", in every state, errors or none.</p></div>
+</div>
+
+<h2 id="edges">Edge cases</h2>
+<div class="cols">
+  <div><div class="oh"><b>No connections at all</b></div><div data-f="e1"></div><p class="cap">One sentence and the link to the official page; nothing suggests which to add.</p></div>
+  <div><div class="oh"><b>Fourteen connections, one with a long name</b></div><div data-f="e2"></div><p class="cap">The list scrolls inside the card; the header and Close stay. A long name gives way with an ellipsis, the word and the buttons stay.</p></div>
+  <div><div class="oh"><b>The list closed while a sign-in waits</b></div><div data-f="e3"></div><p class="cap">The sign-in keeps going. Opened again, Docs still reads "Waiting for the browser…" with Cancel; the chat line shows the same if it started there.</p></div>
+  <div><div class="oh"><b>An action that fails</b></div><div data-f="e4"></div><p class="cap">"Turn off" didn't take: one sentence on that row, until the next action on it (P6.2). The other rows are unchanged.</p></div>
+  <div><div class="oh"><b>The chat is open in Terminal</b></div><div data-f="e5"></div><p class="cap">Terminal holds the chat, so Plumie can't change its connections. The rows are drawn with no buttons and one way out: "Continue here" (P7.7).</p></div>
+  <div><div class="oh"><b>The window lost the background part</b></div><div data-f="e6"></div><p class="cap">"Reconnecting…" first; if that fails, "Something went wrong" with "Try again" and "Copy what happened" (P7.6). The list's buttons are greyed until it's back.</p></div>
+</div>
+
+<h2 id="rejected">Rejected</h2>
+<ul class="rej">
+  <li><b>Typing <code>/mcp</code> or picking it from Actions.</b> A typed command is a hidden control; the header button is the one way in.</li>
+  <li><b>Adding or removing connections in Plumie.</b> A new mechanism beyond Synopia's panel; "How to add a connection" links to the official page instead (P6.4).</li>
+  <li><b>A Connections window or a settings page.</b> Connections belong to a chat (its folder decides some of them), so a list over the chat shows the right ones.</li>
+  <li><b>Reconnecting on its own when a connection fails.</b> A mechanism Synopia doesn't have; the user sees the failure and decides (scenario 3, option C).</li>
+  <li><b>A mark or count on the Connections button.</b> A second place for news the chat line already gives (open question 3).</li>
+  <li><b>Writing <code>enabledMcpjsonServers</code> or <code>disabledMcpjsonServers</code> into the user's settings to ask for an OK.</b> Plumie never edits Claude's settings (P1), and the SDK doesn't ask (scenario 4).</li>
+  <li><b>A banner over every chat when signed out.</b> Two places for one problem (scenario 5, option B).</li>
+  <li><b>"Sign in" that signs in to Claude for the user.</b> Plumie never signs in for the user (P1); "How to sign in" opens the official page.</li>
+</ul>
+
+<footer>Plumie, derived from Synopia. Connections and errors storyboard, 2026-12-03. All content is invented.</footer>
+</main>
+
+<script>
+/* ---------- the frames, built from a few parts so every frame shares the same markup ---------- */
+const M = {
+  ok: '<span class="mk"><i class="ring"></i></span>',
+  busy: '<span class="mk"><i class="arc"></i></span>',
+  lock: '<span class="mk"><span class="lock"><i class="sh"></i><i class="bd"></i></span></span>',
+  bad: '<span class="mk"><i class="sq"></i></span>',
+  off: '<span class="mk"><i class="offr"></i><i class="bar"></i></span>',
+  done: '<span class="mk"><i class="ok2"></i></span>',
+};
+const W = { ok: "Connected", busy: "Connecting", lock: "Needs sign-in", bad: "Not working", off: "Off" };
+const B = (l, c = "") => `<button class="btn ${c}" type="button">${l}</button>`;
+const btns = a => a.map(x => Array.isArray(x) ? B(x[0], x[1]) : B(x)).join("");
+
+/* a connection row: state, name, second line, buttons */
+function row(st, name, sub = "", bts = [], o = {}) {
+  const wd = o.word || W[st];
+  const mk = o.mark || M[st];
+  const cls = o.subCls || (st === "bad" && sub ? "err" : "");
+  return `<div class="cr">${mk}<div><span class="nm">${name}</span><span class="wd ${o.wcls || st}">${wd}</span></div>${sub ? `<div class="sub ${cls}">${sub}</div>` : ""}<div class="bt">${btns(bts)}</div></div>`;
+}
+const signing = (name, extra = "") => row("busy", name, "Finish signing in in your browser." + extra, ["Cancel"], { word: "Waiting for the browser…", wcls: "busy" });
+
+const R = {
+  cal: row("ok", "Calendar", "", ["Sign out", "Reconnect", "Turn off"]),
+  docs: row("lock", "Docs", "Sign in through your browser to use it.", ["Sign in", "Turn off"]),
+  docsWait: signing("Docs"),
+  mail: row("bad", "Mail", "Mail stopped answering.", ["Reconnect", "Details", "Turn off"]),
+  photos: row("busy", "Photos", "", ["Turn off"]),
+  sheets: row("off", "Spreadsheets", "", ["Turn on"]),
+  wiki: row("ok", "Team wiki", "Shared by this folder", ["Reconnect", "Turn off"]),
+};
+
+/* the Connections list over the chat */
+function sheet(rows, o = {}) {
+  return `<div class="sheet"><div class="sh-head"><b>Connections</b><span class="for">${o.for || "for this chat"}</span>${B("Close")}</div>
+    ${o.note ? `<div class="dock"><div class="band ${o.noteCls || ""}">${o.note}</div></div>` : ""}
+    <div class="rows" ${o.scroll ? 'style="overflow:hidden;max-height:236px;-webkit-mask-image:linear-gradient(to top,transparent 0,#000 40px)"' : ""}>${rows.join("")}</div>
+    <div class="sh-foot"><span class="sp">${o.foot || ""}</span><button class="lnk" type="button">How to add a connection</button></div></div>`;
+}
+
+const HEAD_ACTS = (pressed) => btns(["Rename", "Find", ["Connections", pressed ? "cur" : ""], "Open folder", "Close chat"]);
+function head(title, now, pressed) {
+  return `<div class="c-head"><div class="tt"><p class="c-title">${title}</p><p class="c-now">${now}</p></div><div class="c-acts">${HEAD_ACTS(pressed)}</div></div>`;
+}
+const P = t => `<div class="prompt"><span class="g">❯</span><div>${t}</div></div>`;
+const C = t => `<div class="ln"><span class="g">●</span><div>${t}</div></div>`;
+const S = t => `<div class="ln step"><span class="g">●</span><div class="dim">${t}</div></div>`;
+const LIVE = t => `<div class="ln"><span class="g">${M.busy}</span><div class="live"><b>Working</b> ${t}</div></div>`;
+function eline(mark, msg, acts, o = {}) {
+  return `<div class="eline ${o.cls || ""}"><span class="g">${mark}</span><div><div class="msg">${msg}</div>${o.raw ? `<div class="raw">${o.raw}</div>` : ""}${acts.length || o.after ? `<div class="acts">${btns(acts)}${o.after || ""}</div>` : ""}</div></div>`;
+}
+function dock(o = {}) {
+  return `<div class="dock">${o.band || ""}<div class="composer"><span class="g">❯</span><div class="ph ${o.typed ? "typed" : ""}">${o.typed || "Ask Claude…"}</div><div class="c-row">${btns(["Attach", "Actions"])}<span class="sp"></span>${o.stop ? B("Stop") : B("Send", "primary")}</div></div></div>`;
+}
+/* a chat card; on its own slate unless it sits in a window */
+function card(o) {
+  const inner = `<div class="card" style="${o.h ? `height:${o.h}px` : ""}">${head(o.title || "Garden party plan", o.now || "Finding a free Saturday afternoon in June", o.pressed)}
+    ${o.sheet ? o.sheet : `<div class="log">${o.log || ""}${o.over || ""}</div>${o.noDock ? "" : dock(o.dock)}`}</div>`;
+  return o.bare ? inner : `<div class="slate">${inner}</div>`;
+}
+
+const GARDEN = P("Find a free Saturday afternoon in June for the garden party, and list who said yes.")
+  + S("Looked in Calendar: 4 Saturdays")
+  + C("June 14 and June 28 are free all afternoon. June 21 has a booking from 15:00.");
+
+function sidebar(cur, o = {}) {
+  const rows = [
+    ["Garden party plan", "Your turn", "", '<span class="mk"><i style="width:.62em;height:.62em;border-radius:50%;background:var(--dot-amber)"></i></span>', "June 14 and 28 are free"],
+    ["Choir rota", "Working", "g", M.busy, "Looking in Team wiki"],
+    ["Letter to the landlord", "Done", "", M.done, "Draft ready"],
+    ["Holiday photos", "Failed", "r", M.bad, "Message not answered"],
+  ];
+  const r = rows.map(([t, s, c, m, n], i) => `<div class="srow" ${i === cur ? 'aria-current="true"' : ""}><div><div class="t">${t}</div><div class="s ${c}">${s}</div><div class="n">${n}</div></div><div>${m}</div></div>`).join("");
+  return `<aside class="side"><div class="side-head">${B("New chat", "on-frame" + (o.noNew ? '" disabled="' : ""))}</div><div class="side-list">${o.empty ? "" : r}</div><div class="side-foot">${B("Help", "on-frame")}${B("Copy what happened", "on-frame")}</div></aside>`;
+}
+
+const F = {};
+F.one = `<div class="slate win" style="height:560px">${sidebar(0)}${card({ bare: true, pressed: true, log: GARDEN,
+  sheet: sheet([R.cal, R.docsWait, R.mail, R.photos, R.sheets, R.wiki]) })}</div>`;
+
+F.optA = card({ pressed: true, log: GARDEN, sheet: sheet([R.cal, R.docs, R.mail, R.sheets]) });
+F.optB = card({ pressed: true, log: GARDEN + '<div style="height:190px"></div>', over: `<div class="pop" style="top:4px"><div class="rows">${[R.cal, R.docs, R.mail, R.sheets].join("")}</div></div>` });
+
+F.legend = ["ok", "busy", "lock", "bad", "off"].map(k => `<span class="i">${M[k]} ${W[k]}</span>`).join("")
+  + `<span class="i">${M.busy} Waiting for the browser…</span>`;
+
+F.s1a = card({ log: GARDEN });
+F.s1b = card({ pressed: true, log: GARDEN, sheet: sheet([R.cal, R.docs, R.mail]) });
+
+F.s2a = card({ pressed: true, log: GARDEN, sheet: sheet([R.cal, R.docsWait]) });
+F.s2b = card({ pressed: true, log: GARDEN, sheet: sheet([R.cal, row("ok", "Docs", "Signed in", ["Sign out", "Reconnect", "Turn off"], { subCls: "okm" })]) });
+F.s2c = card({ pressed: true, log: GARDEN, sheet: sheet([R.cal, R.docs]) });
+F.s2d = card({ pressed: true, log: GARDEN, sheet: sheet([R.cal, row("lock", "Docs", "Sign-in didn't finish: the browser page was closed.", ["Sign in", "Copy what happened", "Turn off"], { subCls: "err" })]) });
+
+const ASK = P("Find a free Saturday afternoon in June for the garden party, and list who said yes.");
+const CAL_FAIL = (acts, o = {}) => eline(M.bad, "<b>Calendar stopped working</b>, so Claude couldn't look in it.", acts, o);
+const REPLY = C("I couldn't read your calendar this time. From the guest list: Ana, Bo and Mira said yes.");
+F.o3a = card({ log: ASK + CAL_FAIL(["Reconnect", "Open Connections", "Copy what happened"]) + REPLY });
+F.o3b = card({ log: ASK + CAL_FAIL(["Open Connections"]) + REPLY });
+F.o3c = card({ log: ASK + eline(M.busy, "Calendar stopped working. <b style='color:var(--ink)'>Reconnecting and asking Claude again…</b>", []) + P("<span class='dim'>Calendar is back, please try again.</span>") });
+
+F.s3a = card({ log: ASK + LIVE("Looking in Calendar 4s"), dock: { stop: true } });
+F.s3b = card({ log: ASK + CAL_FAIL(["Reconnect", "Open Connections", "Copy what happened"]) + REPLY });
+F.s3c = card({ log: ASK + eline(M.busy, "<b style='color:var(--ink)'>Reconnecting Calendar…</b>", []) + REPLY });
+F.s3d = card({ log: ASK + eline(M.done, "<b>Calendar works again</b> <span class='dim'>(reconnected at 14:07)</span>", [], { cls: "ok" }) + REPLY, dock: { typed: "Try the calendar again for June." } });
+F.s3e = card({ log: ASK + eline(M.bad, "<b>Calendar still isn't working.</b> Reconnecting didn't help.", ["Reconnect", "Open Connections", "Copy what happened"], { raw: "connection closed (code -32000)", after: B("Hide details", "quiet") }) + REPLY });
+F.s3f = card({ log: ASK + eline(M.lock, "<b>Calendar needs you to sign in again</b>, so Claude couldn't look in it.", ["Sign in", "Open Connections", "Copy what happened"]) + REPLY });
+
+const CHOIR = P("Who is singing on the first Sunday of each month?") + S("Looked in Team wiki: rota page") + C("Ana, Bo and Mira, then Lee in March.");
+const cTitle = { title: "Choir rota", now: "Reading this year's rota" };
+F.o4a = card({ ...cTitle, pressed: true, log: CHOIR, sheet: sheet([R.cal, R.wiki]) });
+F.o4b = card({ ...cTitle, sheet: `<div class="sheet"><div class="full"><h4>The folder "Choir" shares a connection: Team wiki.</h4><p>Let Claude use it in this folder's chats?</p><div class="acts">${btns([["Use it", "primary"], "Don't use it"])}</div></div></div>` });
+F.o4c = card({ ...cTitle, pressed: true, log: CHOIR.replace(S("Looked in Team wiki: rota page"), "").replace("Ana, Bo and Mira, then Lee in March.", "I can't see a rota in this folder."), sheet: sheet([R.cal], { foot: "" }) });
+F.s4a = card({ ...cTitle, log: CHOIR });
+F.s4b = card({ ...cTitle, pressed: true, log: CHOIR, sheet: sheet([R.cal, R.wiki]) });
+F.s4c = card({ ...cTitle, pressed: true, log: CHOIR, sheet: sheet([R.cal, row("off", "Team wiki", "Shared by this folder", ["Turn on"])]) });
+
+const JUNE = P("Put the photos from Lisbon in their own folder.");
+const SIGNED = (after = "") => eline(M.bad, "<b>You're signed out of Claude</b>, so this message wasn't answered.", ["How to sign in", "Try again", "Copy what happened"], { after });
+const PHOTOS = { title: "Holiday photos", now: "Sorting the photos by place" };
+F.o5a = card({ ...PHOTOS, log: P("Put the photos from Lisbon in their own folder.") + SIGNED() });
+F.o5b = card({ ...PHOTOS, log: P("Put the photos from Lisbon in their own folder.") + eline(M.bad, "Message not answered.", ["Try again"]),
+  dock: { band: `<div class="band red">${M.bad}<span>You're signed out of Claude.</span><span class="sp"></span>${btns(["How to sign in", "Try again"])}</div>` } });
+F.s5a = `<div class="slate win" style="grid-template-columns:230px minmax(0,1fr)">${sidebar(3)}${card({ ...PHOTOS, bare: true, log: JUNE + SIGNED() })}</div>`;
+F.s5b = card({ ...PHOTOS, log: JUNE + SIGNED(' <span class="toast">Copied</span>') });
+F.s5c = card({ ...PHOTOS, log: JUNE + S("Made 1 folder, moved 48 files") + C("The 48 photos from Lisbon are in the folder \"Lisbon\".") });
+F.s5d = `<div class="slate win" style="height:360px;grid-template-columns:230px minmax(0,1fr)">${sidebar(-1, { empty: true, noNew: true })}<div class="card" style="margin:10px 10px 10px 0"><div class="full"><h4>Plumie works through Claude Code, which isn't installed on this Mac.</h4><p>Install it from the official page, then come back here.</p><div class="acts">${btns([["How to install Claude Code", "primary"], "Try again", "Copy what happened"])}</div></div></div></div>`;
+F.s5e = `<div class="slate win" style="grid-template-columns:250px minmax(0,1fr)">${sidebar(0)}${card({ bare: true, log: GARDEN })}</div>`;
+
+F.e1 = card({ pressed: true, log: GARDEN, sheet: sheet([`<p style="margin:6px 4px;color:var(--ink-2)">This chat has no connections.</p>`]) });
+const many = ["Calendar", "Docs", "Mail", "Photos", "Spreadsheets", "Team wiki", "Recipes", "Maps", "Music"].map((n, i) => row(i === 1 ? "lock" : i === 4 ? "off" : "ok", n, "", i === 1 ? ["Sign in", "Turn off"] : i === 4 ? ["Turn on"] : ["Reconnect", "Turn off"]));
+many.splice(2, 0, `<div class="cr">${M.ok}<div style="min-width:0;display:flex;align-items:baseline"><span class="nm" style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Neighbourhood allotment association shared planting calendar</span><span class="wd ok" style="flex:none">Connected</span></div><div class="bt">${btns(["Reconnect", "Turn off"])}</div></div>`);
+F.e2 = card({ pressed: true, log: GARDEN, sheet: sheet(many, { scroll: true, foot: "14 connections" }) });
+F.e3 = card({ pressed: true, log: GARDEN, sheet: sheet([R.cal, R.docsWait]) });
+F.e4 = card({ pressed: true, log: GARDEN, sheet: sheet([R.cal, row("ok", "Mail", "Couldn't turn off Mail: Claude didn't answer in time.", ["Reconnect", "Turn off"], { subCls: "err" })]) });
+F.e5 = card({ pressed: true, log: GARDEN, sheet: sheet([row("ok", "Calendar", "", []), row("lock", "Docs", "", [])], { note: `<span>This chat is open in Terminal, so its connections are changed there.</span><span class="sp"></span>${B("Continue here")}` }) });
+F.e6 = card({ pressed: true, log: GARDEN, sheet: sheet([R.cal.replace(/<button class="btn /g, '<button disabled class="btn '), R.docs.replace(/<button class="btn /g, '<button disabled class="btn ')],
+  { note: `${M.busy}<span>Reconnecting…</span>` }) });
+
+document.querySelectorAll("[data-f]").forEach(el => { el.innerHTML = F[el.dataset.f] || ""; });
+
+/* theme and reduced-motion buttons */
+const root = document.documentElement, tb = document.getElementById("theme"), mb = document.getElementById("motion");
+const label = () => { tb.textContent = root.dataset.theme === "dark" ? "Light mode" : "Dark mode"; };
+label();
+tb.onclick = () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; label(); };
+mb.onclick = () => { const on = document.body.classList.toggle("rm"); mb.textContent = on ? "Show motion" : "Preview reduced motion"; };
+</script>
+</body>
+</html>

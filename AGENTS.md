@@ -1,6 +1,7 @@
 # Working on Synopia
 
 Read first:
+- `docs/plumie-requirements.md` and `prototype/plumie/*-storyboard.html` are Plumie's source of truth; where they differ from Synopia's docs, they win.
 - `docs/requirements.md`: the source of truth for behaviour (R-numbers). `prototype/app.html` is the source of truth for the look: match it, don't redesign it.
 - `docs/functional-requirements.md`: the same behaviour as FR ids, the decisions (Q1-Q11) and the known gaps.
 - `docs/architecture.md`: modules, data flow, protocol, state ownership. Keep one owner per piece of state.

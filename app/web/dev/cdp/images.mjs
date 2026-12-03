@@ -3,8 +3,9 @@
 //        node images.mjs <url> <state-dir> <claude-dir>
 // Checks: the sizes (3 transcript lines high, aspect kept, not scaled up, 320px at most and cropped),
 // sizes known before load, a tool step's images with the step closed, the quiet tile for a 404 and a 415,
-// the endpoint's headers, the viewer (click, ← →, Esc, a click outside, keys kept from the page), and
-// the composer: a synthetic paste, the ✕ on hover, remove, send. Writes images-*.png.
+// the endpoint's headers, the viewer (click, ← →, its Previous, Next, zoom and Close buttons, disabled at the
+// ends, Esc, a click outside, keys kept from the page), and the composer: a synthetic paste, the always-drawn
+// Remove, remove, send. Writes images-*.png.
 import fs from 'node:fs';
 import path from 'node:path';
 import { shot as shotTo, writeScript, png } from './helpers.mjs';
@@ -128,14 +129,20 @@ const click = async ([x, y]) => { await mouse('mouseMoved', x, y); await mouse('
 const VN = `(document.querySelector('.viewer .v-n')?.textContent || '')`, VFROM = `(document.querySelector('.viewer .v-from')?.textContent || '')`;
 const VIMG = `document.querySelector('.viewer .v-stage img')`, VST = `document.querySelector('.viewer .v-stage')`;
 const loaded = () => until(`${VIMG}.complete && ${VIMG}.naturalWidth > 0`);
-const modeBefore = await ev(`document.body.dataset.mode`), sessionBefore = await ev(`__plumie.current()`);
+// the footer's buttons: press one (a real click), read them as "Previous-,Next,Actual size,Close" (a "-" when disabled).
+// The image loaded first: its load redraws the footer, adding Actual size to a large one, which moves the others left.
+const vbtn = async (v) => { await loaded(); await click(await centre(`.viewer [data-v="${v}"]`)); };
+const VBTNS = `[...document.querySelectorAll('.viewer .v-btns button')].map(b => b.textContent + (b.disabled ? '-' : '')).join()`;
+const VFOOT = `document.querySelector('.viewer .v-foot').textContent`;
+const focusBefore = await ev(`__plumie.focused()`), sessionBefore = await ev(`__plumie.current()`), msgBefore = await ev(`document.getElementById('msg').value`);
 await ev(`document.getElementById('log').scrollTop = 0`); await sleep(100);
 await click(await centre('.prompt .thumbs .thumb'));
 check('a click opens the viewer on that image', await ev(`!!document.querySelector('.viewer') && ${VIMG}.getAttribute('src') === document.querySelectorAll('.prompt .thumb')[0].dataset.fullSrc`));
 check('the viewer says 1 of 3, from your message', (await ev(VN)) === '1 of 3' && (await ev(VFROM)) === 'your message', await ev(`document.querySelector('.viewer .v-foot').textContent`));
 check('the viewer clears the title bar', await ev(`getComputedStyle(document.querySelector('.viewer')).top === getComputedStyle(document.documentElement).getPropertyValue('--titlebar').trim()`));
 await loaded();
-check('a small image shows at its real size, not scaled up, and has no 100% toggle', await ev(`(() => { const r = ${VIMG}.getBoundingClientRect(); return Math.round(r.width) === 402 && Math.round(r.height) === 102 && !document.querySelector('.viewer').classList.contains('zoomable') && !document.querySelector('.viewer .v-foot').textContent.includes('actual size'); })()`));
+check('a small image shows at its real size, not scaled up, and has no 100% toggle', await ev(`(() => { const r = ${VIMG}.getBoundingClientRect(); return Math.round(r.width) === 402 && Math.round(r.height) === 102 && !document.querySelector('.viewer').classList.contains('zoomable') && !document.querySelector('.viewer [data-v="zoom"]'); })()`));
+check('the footer at the first of 3: Previous disabled, Next, Close', (await ev(VBTNS)) === 'Previous-,Next,Close', await ev(VBTNS));
 await click(await centre('.viewer .v-stage img'));
 check('a click on a small image changes nothing', await ev(`!!document.querySelector('.viewer') && !document.querySelector('.viewer.full') && Math.round(${VIMG}.getBoundingClientRect().width) === 402`));
 await key('ArrowRight', { code: 'ArrowRight', vk: 39 });
@@ -145,15 +152,25 @@ check('→ moves to the third', (await ev(VN)) === '3 of 3');
 check('a wide image is fit to the window', await ev(`(() => { const i = ${VIMG}, r = i.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0 && r.width > 1000 && Math.abs(i.clientWidth / i.clientHeight - 30) < 0.5; })()`));
 await key('ArrowRight', { code: 'ArrowRight', vk: 39 });
 check('→ stops at the last', (await ev(VN)) === '3 of 3');
+check('at the last, Next is disabled', /^Previous,Next-,(Actual size,)?Close$/.test(await ev(VBTNS)), await ev(VBTNS));
+await vbtn('next');
+check('the disabled Next does nothing', (await ev(VN)) === '3 of 3' && (await ev(`!!document.querySelector('.viewer')`)));
 await key('ArrowLeft', { code: 'ArrowLeft', vk: 37 });
 check('← moves back', (await ev(VN)) === '2 of 3');
+await vbtn('prev');
+check('the Previous button moves back: 1 of 3', (await ev(VN)) === '1 of 3');
+await vbtn('next');
+check('the Next button moves on: 2 of 3', (await ev(VN)) === '2 of 3');
 await key('j', { ctrl: true, code: 'KeyJ', vk: 74 });
-await key('i', { vk: 73 });
-check('keys stay in the viewer: no session switch, no mode change', (await ev(`__plumie.current()`)) === sessionBefore && (await ev(`document.body.dataset.mode`)) === modeBefore && (await ev(`!!document.querySelector('.viewer')`)));
+await key('i', { vk: 73 }); await key('j', { vk: 74 }); await key('z', { vk: 90 });
+check('keys stay in the viewer: no session switch, a letter neither types in the box nor steps', (await ev(`__plumie.current()`)) === sessionBefore && (await ev(`document.getElementById('msg').value`)) === msgBefore && (await ev(VN)) === '2 of 3' && (await ev(`!!document.querySelector('.viewer')`)));
 await key('Escape', { code: 'Escape', vk: 27 });
-check('Esc closes it, the mode as before', (await ev(`!document.querySelector('.viewer')`)) && (await ev(`document.body.dataset.mode`)) === modeBefore && (await ev(`__plumie.prompt() !== 'interrupt'`)));
+check('Esc closes it, the focus as before, nothing stopped', (await ev(`!document.querySelector('.viewer')`)) && (await ev(`__plumie.focused()`)) === focusBefore && (await ev(`__plumie.prompt() !== 'interrupt'`)), await ev(`__plumie.focused()`));
 await click(await centre('.ln.tool > .thumbs .thumb', 2));
 check('a tool\'s viewer has its own images: 2 of 2', (await ev(VN)) === '2 of 2');
+await vbtn('close');
+check('the Close button closes it', await ev(`!document.querySelector('.viewer')`));
+await click(await centre('.ln.tool > .thumbs .thumb', 2));
 await click([20, 400]);
 check('a click outside closes it', await ev(`!document.querySelector('.viewer')`));
 check('the transcript beneath did not take that click', (await ev(`__plumie.current()`)) === sessionBefore);
@@ -164,17 +181,17 @@ await click(await ev(`(() => { const r = ${RUN_ROW}.querySelectorAll('.thumb')[0
 const seen = [];
 for (let k = 0; k < 7; k++) {
   seen.push(`${await ev(VN)}|${await ev(VFROM)}`);
-  await key(k % 2 ? 'j' : 'ArrowRight', k % 2 ? { vk: 74 } : { code: 'ArrowRight', vk: 39 });
+  if (k % 2) await vbtn('next'); else await key('ArrowRight', { code: 'ArrowRight', vk: 39 });
 }
 const wantSeen = RUN_IMGS.map(([, , from], k) => `${k + 1} of 7|${from}`);
-check('a run\'s thumbnail steps through all 7 of the run (→ and j), with the count and each source', JSON.stringify(seen) === JSON.stringify(wantSeen), JSON.stringify(seen));
-check('it stops at the 7th', (await ev(VN)) === '7 of 7');
-for (let k = 0; k < 5; k++) await key(k % 2 ? 'ArrowLeft' : 'k', k % 2 ? { code: 'ArrowLeft', vk: 37 } : { vk: 75 });
-check('← and k step back: 2 of 7', (await ev(VN)) === '2 of 7');
+check('a run\'s thumbnail steps through all 7 of the run (→ and the Next button), with the count and each source', JSON.stringify(seen) === JSON.stringify(wantSeen), JSON.stringify(seen));
+check('it stops at the 7th, Next disabled', (await ev(VN)) === '7 of 7' && /^Previous,Next-,/.test(await ev(VBTNS)), await ev(VBTNS));
+for (let k = 0; k < 5; k++) { if (k % 2) await key('ArrowLeft', { code: 'ArrowLeft', vk: 37 }); else await vbtn('prev'); }
+check('← and the Previous button step back: 2 of 7', (await ev(VN)) === '2 of 7');
 await loaded();
 const fit = await ev(`(() => { const i = ${VIMG}, r = i.getBoundingClientRect(), s = ${VST}; return { w: r.width, h: r.height, l: r.left, t: r.top, r: r.right, b: r.bottom, sw: s.scrollWidth, cw: s.clientWidth, vw: innerWidth, vh: innerHeight }; })()`);
 check('the 2400x1600 opens fit to the window, aspect kept, nothing to scroll', fit.w < 2400 && fit.r <= fit.vw && fit.b <= fit.vh && Math.abs(fit.w / fit.h - 1.5) < 0.01 && fit.sw <= fit.cw, JSON.stringify(fit));
-check('the footer at fit: ← → or j k, z for actual size, Esc', await ev(`(() => { const t = document.querySelector('.viewer .v-foot .hint').textContent; return t.includes('← → or j k other images') && t.includes('z actual size') && t.includes('Esc close') && !t.includes('pan'); })()`), await ev(`document.querySelector('.viewer .v-foot .hint').textContent`));
+check('the footer at fit: no pan hint, Previous, Next, Actual size, Close; no key letters', await ev(`(() => { const t = ${VFOOT}; return document.querySelector('.viewer .v-foot .hint').textContent === '' && !/\\bz\\b|j k|\\b0\\b/.test(t); })()`) && (await ev(VBTNS)) === 'Previous,Next,Actual size,Close', `${await ev(VFOOT)} | ${await ev(VBTNS)}`);
 await shot('viewer-fit');
 // click at a point a quarter in from the left and top: that image point stays under the pointer
 const px = fit.l + fit.w / 4, py = fit.t + fit.h / 4;
@@ -183,7 +200,7 @@ await click([px, py]);
 const full = await ev(`(() => { const i = ${VIMG}, r = i.getBoundingClientRect(), s = ${VST}; return { cw: i.clientWidth, ch: i.clientHeight, x: r.left + 1 + ${fx} * i.clientWidth, y: r.top + 1 + ${fy} * i.clientHeight, sl: s.scrollLeft, st: s.scrollTop, full: document.querySelector('.viewer').classList.contains('full'), cursor: getComputedStyle(i).cursor }; })()`);
 check('a click goes to 100%: one image pixel per CSS pixel', full.full && full.cw === 2400 && full.ch === 1600, JSON.stringify(full));
 check('the clicked point stays under the pointer', Math.abs(full.x - px) < 2 && Math.abs(full.y - py) < 2, JSON.stringify({ full, px, py }));
-check('at 100% the cursor is grab and the footer says pan and fit', full.cursor === 'grab' && await ev(`(() => { const t = document.querySelector('.viewer .v-foot .hint').textContent; return t.includes('drag or ← ↑ ↓ → pan') && t.includes('z fit to window') && t.includes('j k other images') && !t.includes('or j k'); })()`));
+check('at 100% the cursor is grab, the footer says pan, the zoom button reads Fit to window', full.cursor === 'grab' && await ev(`(() => { const t = document.querySelector('.viewer .v-foot .hint').textContent; return t.includes('drag or ← ↑ ↓ → pan') && !/\\bz\\b|j k/.test(${VFOOT}); })()`) && (await ev(VBTNS)) === 'Previous,Next,Fit to window,Close', `${await ev(VFOOT)} | ${await ev(VBTNS)}`);
 await shot('viewer-full');
 // drag: press, move up-left by 200, 150, let go
 const [dx0, dy0] = [640, 400];
@@ -199,12 +216,14 @@ check('the wheel scrolls it', (await ev(`${VST}.scrollTop`)) > dragged.st);
 const before = await ev(`${VST}.scrollLeft`);
 await key('ArrowRight', { code: 'ArrowRight', vk: 39 });
 check('at 100%, → pans instead of changing image', (await ev(`${VST}.scrollLeft`)) > before && (await ev(VN)) === '2 of 7');
-await key('z', { vk: 90 });
-check('z goes back to fit', await ev(`(() => { const r = ${VIMG}.getBoundingClientRect(); return !document.querySelector('.viewer.full') && Math.abs(r.width - ${fit.w}) < 1 && ${VST}.scrollLeft === 0; })()`));
-await key('0', { vk: 48, code: 'Digit0' });
-check('0 goes to 100% too', await ev(`!!document.querySelector('.viewer.full') && ${VIMG}.clientWidth === 2400`));
-await key('j', { vk: 74 });
-check('j at 100% changes image, which opens at fit', (await ev(VN)) === '3 of 7' && await ev(`!document.querySelector('.viewer.full')`));
+await key('z', { vk: 90 }); await key('0', { vk: 48, code: 'Digit0' }); await key('j', { vk: 74 }); await sleep(50);
+check('z, 0 and j do nothing now: still 100%, still 2 of 7', await ev(`!!document.querySelector('.viewer.full') && ${VIMG}.clientWidth === 2400`) && (await ev(VN)) === '2 of 7');
+await vbtn('zoom');
+check('the Fit to window button goes back to fit, and reads Actual size', await ev(`(() => { const r = ${VIMG}.getBoundingClientRect(); return !document.querySelector('.viewer.full') && Math.abs(r.width - ${fit.w}) < 1 && ${VST}.scrollLeft === 0; })()`) && (await ev(VBTNS)) === 'Previous,Next,Actual size,Close', await ev(VBTNS));
+await vbtn('zoom');
+check('the Actual size button goes to 100% too, and reads Fit to window', await ev(`!!document.querySelector('.viewer.full') && ${VIMG}.clientWidth === 2400`) && (await ev(VBTNS)) === 'Previous,Next,Fit to window,Close', await ev(VBTNS));
+await vbtn('next');
+check('the Next button at 100% changes image, which opens at fit', (await ev(VN)) === '3 of 7' && await ev(`!document.querySelector('.viewer.full')`));
 await loaded();
 check('the 30x24 one is not scaled up', await ev(`(() => { const r = ${VIMG}.getBoundingClientRect(); return Math.round(r.width) === 32 && Math.round(r.height) === 26; })()`));
 await key('Escape', { code: 'Escape', vk: 27 });
@@ -223,7 +242,7 @@ check('a CLI-sent prompt shows its [Image #N] tags in place, dim, the two thumbn
 await ev(`document.querySelector('[data-key="you:u4"]').scrollIntoView({ block: 'center' })`); await sleep(150);
 await shot('cli-tags', await ev(`(() => { const r = document.querySelector('[data-key="you:u4"]').getBoundingClientRect(); return { x: r.left - 4, y: r.top - 4, width: Math.min(1000, r.width + 8), height: r.height + 8 }; })()`));
 
-// the composer: paste two images at two caret places, each with its [Image #N] tag, remove one with its ✕,
+// the composer: paste two images at two caret places, each with its [Image #N] tag, remove one with its Remove,
 // two more, delete a tag's text, reload, send: the text with its tags, then the tagged images in tag order
 await ev(`document.getElementById('msg').focus()`);
 const SPY = '__plumie.spy()';
@@ -245,22 +264,24 @@ check('pasted images show as thumbnails below the text', await until(`document.q
 check('they are object URLs, not the server', await ev(`[...document.querySelectorAll('.composer .attach img')].every(i => i.src.startsWith('blob:'))`));
 const comp = await ev(`[...document.querySelectorAll('.composer .attach img')].map(i => parseFloat(getComputedStyle(i).width) + 'x' + parseFloat(getComputedStyle(i).height)).join()`);
 check('the same size as in the transcript', comp === `${sizes[0].w}x${sizes[0].h},${sizes[2].w}x${sizes[2].h}`, comp);
-check('the ✕ is hidden until hover', await ev(`getComputedStyle(document.querySelector('.composer .unattach')).opacity === '0'`));
+const REMOVE = `[...document.querySelectorAll('.composer .thumb-wrap')].map(w => { const u = w.querySelector('button.unattach[data-unattach]'), r = u?.getBoundingClientRect(), t = w.querySelector('.thumb').getBoundingClientRect();
+  return !!u && u.textContent === 'Remove' && getComputedStyle(u).opacity === '1' && getComputedStyle(u).visibility === 'visible' && r.height > 0 && r.top >= t.bottom - 0.5; }).join()`;
+check('each pasted image has the word Remove under it, drawn with no hover', (await ev(REMOVE)) === 'true,true', await ev(REMOVE));
 const [hx, hy] = await centre('.composer .thumb-wrap', 0);
 await mouse('mouseMoved', hx, hy); await sleep(100);
-check('hover shows the ✕', await ev(`getComputedStyle(document.querySelector('.composer .unattach')).opacity === '1'`));
+check('hover changes nothing about it', (await ev(REMOVE)) === 'true,true');
 const dock = await ev(`(() => { const r = document.querySelector('.dock').getBoundingClientRect(); return { x: r.left, y: r.top - 8, width: r.width, height: r.height + 8 }; })()`);
 await shot('composer', dock);
 const firstUrl = await ev(`document.querySelector('.composer .attach img').src`);
 await click(await centre('.composer .unattach', 0));
-check('the ✕ removes that image', await ev(`document.querySelectorAll('.composer .attach .thumb').length === 1 && __plumie.attachments().length === 1 && document.querySelector('.composer .attach img').src !== ${JSON.stringify(firstUrl)}`));
+check('Remove removes that image', await ev(`document.querySelectorAll('.composer .attach .thumb').length === 1 && __plumie.attachments().length === 1 && document.querySelector('.composer .attach img').src !== ${JSON.stringify(firstUrl)}`));
 check('and its tag, with one space; the other tag keeps its number', (await ev(MSG)) === 'left right [Image #4]', await ev(MSG));
 check('its object URL is freed', (await ev(`new Promise(r => { const i = new Image(); i.onload = () => r('loaded'); i.onerror = () => r('freed'); i.src = ${JSON.stringify(firstUrl)}; })`)) === 'freed');
 check('focus stayed in the message box', await ev(`document.activeElement.id === 'msg'`));
 await click(await centre('.composer .thumb', 0));
 check('a pasted thumbnail opens the viewer too', await ev(`!!document.querySelector('.viewer') && document.querySelector('.viewer img').src.startsWith('blob:')`));
 await key('Escape', { code: 'Escape', vk: 27 });
-check('Esc closes it and the box keeps focus and insert mode', await ev(`!document.querySelector('.viewer') && document.activeElement.id === 'msg' && document.body.dataset.mode === 'insert'`));
+check('Esc closes it and the box keeps the focus', await ev(`!document.querySelector('.viewer') && document.activeElement.id === 'msg'`));
 await caret(0);
 await paste(B64.c, 'c.png');
 await caret(-1);

@@ -2,14 +2,15 @@
 // and an HTML file, never committed. The backend runs with --dry-run, so `open` only logs its branch.
 // usage: node preview.mjs make <claude-dir>   writes the session and the files (run.sh does this first)
 //        node preview.mjs <url> <state-dir> <claude-dir>
-// Checks: the overlay, bat's colours, aligned line numbers, the diff's first changed line, j/k/g/G, find
-// with / and Cmd+F, n and Enter, Esc first, a click outside, the modes and keys after it, Open in app,
+// Checks: the overlay, bat's colours, aligned line numbers, the diff's first changed line, the arrows, Home and End,
+// a letter taken and doing nothing, find with the Find button and Cmd+F, Enter and Shift+Enter, the find bar's
+// Previous, Next and Close, Esc first, a click outside, typing in the box after it, Open in app,
 // a binary and an HTML file falling back to `open`, and Alt-click on HTML showing its source. Paths in a reply (inline code,
 // 2026-11-25): ⌘ held shows the link look only on those that are there; ⌘-click opens a text file in the
 // preview, an image in the viewer and a folder through `open`; a plain click does nothing.
 import fs from 'node:fs';
 import path from 'node:path';
-import { shot, keyTable, png } from './helpers.mjs';
+import { shot, keyTable, png, clickOn } from './helpers.mjs';
 import { fileURLToPath } from 'node:url';
 
 const SID = 'f0f0f0f0-0000-4000-8000-0000000000f0';
@@ -87,41 +88,62 @@ check('escaped: no element but spans in the code', await ev(`document.querySelec
 await shot(c, path.join(stateDir, 'preview-open.png'));
 
 const top = () => ev(`document.getElementById('pv-code').scrollTop`);
-await K.g(); await sleep(50);
-check('g: top', (await top()) === 0);
-await K.j(); await sleep(50); const t1 = await top();
-check('j: one line down', t1 > 10 && t1 < 25, String(t1));
-await K.k(); await sleep(50);
-check('k: one line up', (await top()) === 0);
-await K.G(); await sleep(50);
-check('G: bottom', await ev(`(() => { const c = document.getElementById('pv-code'); return c.scrollHeight - c.clientHeight - c.scrollTop < 2; })()`));
-check('keys stay in the preview: mode normal, same session', (await ev('document.body.dataset.mode')) === 'normal');
+const count = () => ev(`document.getElementById('pv-count').textContent`);
+const findOpen = () => ev(`!document.getElementById('pv-find').hidden && document.activeElement.id === 'pv-q'`);
+const home = () => key('Home', { code: 'Home', vk: 36 }), end = () => key('End', { code: 'End', vk: 35 });
+const shiftEnter = () => key('Enter', { shift: true, code: 'Enter', vk: 13 });
+await home(); await sleep(50);
+check('Home: top', (await top()) === 0);
+await K.down(); await sleep(50); const t1 = await top();
+check('↓: one line down', t1 > 10 && t1 < 25, String(t1));
+await K.up(); await sleep(50);
+check('↑: one line up', (await top()) === 0);
+await end(); await sleep(50);
+check('End: bottom', await ev(`(() => { const c = document.getElementById('pv-code'); return c.scrollHeight - c.clientHeight - c.scrollTop < 2; })()`));
+await home(); await sleep(50);
 const before = await ev('__plumie.current()');
+await K.j(); await K.k(); await K.G(); await K.g(); await K.n(); await K.slash(); await sleep(100);
+check('keys stay in the preview: a letter or / is taken and does nothing (no scroll, no find, nothing in the box)',
+  (await top()) === 0 && (await ev(`document.getElementById('pv-find').hidden && document.getElementById('msg').value === ''`)) && (await shown()) && (await ev('__plumie.current()')) === before);
 await K.ctrlJ(); await sleep(100);
 check('Ctrl+J does not switch sessions under it', (await ev('__plumie.current()')) === before && (await shown()));
 
-await K.g(); await K.slash();
-check('/ opens the find box', await ev(`!document.getElementById('pv-find').hidden && document.activeElement.id === 'pv-q'`));
+check('the header has a Find button', (await ev(`document.getElementById('pv-findbtn')?.textContent`)) === 'Find');
+await clickOn(c, '#pv-findbtn');
+check('the Find button opens the find box', await findOpen());
 await type('execFile');
 await sleep(100);
-const cnt = await ev(`document.getElementById('pv-count').textContent`);
+const cnt = await count();
 check('find counts the matches', /^1 of [3-9]$/.test(cnt), cnt);
 check('matches are highlighted', await ev(`CSS.highlights.get('pv-find')?.size >= 3 && CSS.highlights.get('pv-cur')?.size === 1`));
 await K.enter(); await sleep(50);
-check('Enter: next match', (await ev(`document.getElementById('pv-count').textContent`)).startsWith('2 of'));
+check('Enter: next match', (await count()).startsWith('2 of'));
+await shiftEnter(); await sleep(50);
+check('Shift+Enter: previous match', (await count()).startsWith('1 of'), await count());
+check('the find bar has Previous, Next and Close', (await ev(`[...document.querySelectorAll('#pv-find .pv-btns button')].map(b => b.textContent).join(',')`)) === 'Previous,Next,Close');
+await clickOn(c, '#pv-find [data-pv-step="1"]'); await sleep(50);
+check('Next button: next match, the field keeps the focus', (await count()).startsWith('2 of') && (await findOpen()), await count());
+await clickOn(c, '#pv-find [data-pv-step="-1"]'); await sleep(50);
+check('Previous button: previous match', (await count()).startsWith('1 of'), await count());
+await clickOn(c, '#pv-find [data-pv-step="-1"]'); await sleep(50);
+check('Previous from the first wraps to the last', /^(\d+) of \1$/.test(await count()), await count());
+await clickOn(c, '#pv-find [data-pv-step="1"]'); await clickOn(c, '#pv-find [data-pv-step="1"]'); await sleep(50);
+await clickOn(c, '#pv-find [data-pv-close]');
+check('Close button closes the find box only', (await shown()) && (await ev(`document.getElementById('pv-find').hidden`)));
+await K.enter(); await sleep(50);
+check('Enter with the box closed: next match', (await count()).startsWith('3 of'), await count());
+await K.cmdF();
+check('Cmd+F opens the find box', await findOpen());
 await K.esc();
 check('Esc in the find box closes the box only', (await shown()) && (await ev(`document.getElementById('pv-find').hidden`)));
-await K.n(); await sleep(50);
-check('n: next match', (await ev(`document.getElementById('pv-count').textContent`)).startsWith('3 of'));
 await K.cmdF();
-check('Cmd+F opens the find box', await ev(`!document.getElementById('pv-find').hidden && document.activeElement.id === 'pv-q'`));
 await shot(c, path.join(stateDir, 'preview-find.png'));
 await K.esc(); await K.esc();
 check('Esc closes the preview', !(await shown()));
-check('Esc did not reach the composer or other keys', (await ev('document.body.dataset.mode')) === 'normal' && (await ev('__plumie.current()')) === before);
+check('Esc did not reach the box or stop Claude: same session, nothing sent', (await ev(`__plumie.sent('interrupt').length === 0 && document.getElementById('msg').value === ''`)) && (await ev('__plumie.current()')) === before);
 await K.i();
-check('keys work again after it: i enters insert', (await ev('document.body.dataset.mode')) === 'insert');
-await K.esc();
+check('keys work again after it: a letter types in the box', (await ev('__plumie.focused()')) === 'msg' && (await ev(`document.getElementById('msg').value`)) === 'i');
+await K.backspace();
 
 // a click outside closes it; Open in app sends `open`
 await clickAt(row(SRC)); await until(`__plumie.preview().shown`);

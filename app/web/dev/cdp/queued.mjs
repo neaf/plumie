@@ -3,12 +3,13 @@
 // usage: node queued.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node queued.mjs <url> <state-dir> <claude-dir>
 // Checks: the pane is one panel (header, log and box are rows of it, none a panel of its own); the box is its
-// last row under a 1px line, in the default state too; a posted band's 2.5px left edge shows whole. Two
+// last row under a 1px line, its row of buttons at its bottom, in the default state too; a posted band's 2.5px left edge shows whole. Two
 // messages sent during a turn show in order below the live line, which is drawn on a 1px rule edge to edge that takes no space, each the posted band with a still clock in
-// place of ❯ and lighter text; no veil; the box's placeholder counts them. Scrolled up, the queue and the box
+// place of ❯ and lighter text, under the queue's heading "Claude reads these next" with Send now; no veil; the box's placeholder
+// counts them, its row has Send to background and Stop. Scrolled up, the queue and the box
 // stay pinned to the panel's bottom, at most half of it, with a 1px line at the queue's top. The first lands
 // (its queued_command appended to the fixture file): it becomes the posted prompt above the live line, the two swap
-// places and nothing else moves; the second lands the same way: none waits. A third, then Esc, Esc: it disappears and its text is back in the box. A message
+// places and nothing else moves; the second lands the same way: none waits. A third, then Esc: it disappears and its text is back in the box. A message
 // sent while nothing runs isn't queued and shows at once at the log's end, no copy of it moving: sent at the end, the log
 // scrolls smoothly to the end (with reduced motion it jumps); sent while scrolled up, the log stays (2026-11-25). A queued message
 // with a pasted (made-up) image: its thumbnail opens the viewer; landed, the same size. Writes queued-two.png,
@@ -16,7 +17,7 @@
 // and scrolled-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, writeScript, running, png, shot as shotTo } from './helpers.mjs';
+import { records, writeScript, running, png, boxButtons, shot as shotTo } from './helpers.mjs';
 
 const A = 'a9a9a9a9-0000-4000-8000-0000000000a1'; // driven, working
 const B = 'a9a9a9a9-0000-4000-8000-0000000000b2'; // driven, idle
@@ -43,8 +44,10 @@ if (process.argv[2] === 'make') {
     + rec(B, { type: 'user', uuid: `b-rr${n}`, timestamp: new Date(Date.now() - 59_000).toISOString(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `toolu_br${n}`, content: 'notes' }] } })).join('');
   fs.writeFileSync(path.join(dir, `${B}.jsonl`), you(B, 'b-u1', 0, 'Read the demo notes.') + reads + said(B, 'b-a1', 1, 'Read them.'));
   fs.writeFileSync(path.join(dir, `${C}.jsonl`), you(C, 'c-u1', 0, 'Restyle the demo header.') + said(C, 'c-a1', 1, 'Looking at it.') + tool(C, 'c-a2', 2, 'toolu_c1', 'npm run build'));
-  // A's turn runs in Plumie's process; B's process waits idle, so a message to it starts a turn
-  writeScript(process.argv[3], 'queued.mjs: made up', { [A]: { start: true, steps: [running(58000)] }, [B]: { start: true, state: { status: 'idle', ago: 58000 } }, [C]: { start: true, steps: [running(58000)] } });
+  // A's turn runs in Plumie's process, its Bash a task of it (so it is a foreground step Send to background can move);
+  // B's process waits idle, so a message to it starts a turn
+  const task = { message: { type: 'system', subtype: 'task_started', tool_use_id: 'toolu_q1', task_id: 'q1t', description: 'made-up' } };
+  writeScript(process.argv[3], 'queued.mjs: made up', { [A]: { start: true, steps: [running(58000), task] }, [B]: { start: true, state: { status: 'idle', ago: 58000 } }, [C]: { start: true, steps: [running(58000)] } });
   process.exit(0);
 }
 
@@ -60,20 +63,21 @@ await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, de
 await c.load(`${url}#${A.slice(0, 8)}`, `__plumie.current() === '${A}' && !!__plumie.mounted() && __plumie.cur().state.driven === true && __plumie.cur().state.status === 'busy' && __plumie.cur().items.length === ${FILL + 3}`);
 await ev('document.fonts.ready.then(() => true)');
 const sendText = (t) => ev(`(() => { const ta = document.getElementById('msg'); ta.value = ${JSON.stringify(t)}; ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
-const typeDraft = (t) => ev(`(() => { const ta = document.getElementById('msg'); ta.focus(); ta.value = ${JSON.stringify(t)}; ta.dispatchEvent(new Event('input')); return document.body.dataset.mode; })()`);
+const typeDraft = (t) => ev(`(() => { const ta = document.getElementById('msg'); ta.focus(); ta.value = ${JSON.stringify(t)}; ta.dispatchEvent(new Event('input')); return __plumie.focused(); })()`);
 const Q = `#log .qpin > [data-key^="q:"]`; // a message that waits: the page's key for an outbox entry
 const BLOCKS = `#log .log-inner > :not(.qpin), #log .qpin > *`;
 // the pane's blocks in order: waiting bands as q, posted prompts as you, the live line as live
 const order = () => ev(`[...document.querySelectorAll('${BLOCKS}')].map(e => e.matches('${Q}') ? 'q:' + e.textContent.trim()
   : e.matches('.prompt') ? 'you:' + e.textContent.replace('❯', '').trim() : e.matches('.liveln') ? 'live' : '').filter(Boolean)`);
 const queuedRows = () => ev(`document.querySelectorAll('${Q}').length`);
-// every block's top, keyed by its text (a band keeps its text when it lands), and the box's
-const tops = () => ev(`[...document.querySelectorAll('${BLOCKS}'), document.querySelector('.dock .composer')].map(e => [e.matches('.liveln') ? 'live' : e.matches('.composer') ? 'box' : e.textContent.replace('❯', '').trim().slice(0, 60), e.getBoundingClientRect().top, e.getBoundingClientRect().height])`);
-// a taken message and the live line swap places (R5.5): the band moves up by the line's height and the 11px gap, the
-// line down by the band's and the gap; nothing else moves. What moved, besides those two as they should.
-const swapped = (a, b, text) => { const m = new Map(b.map(([k, t, h]) => [k, { t, h }])), ha = new Map(a.map(([k, , h]) => [k, h])), band = text.slice(0, 60);
-  const want = (k) => k === 'live' ? m.get(band).h + 11 : k === band ? -(ha.get('live') + 11) : 0;
-  const bad = a.filter(([k, t]) => !m.has(k) || Math.abs(m.get(k).t - t - want(k)) > 0.5).map(([k, t]) => `${k}: ${t} -> ${m.get(k)?.t} (want ${want(k) >= 0 ? '+' : ''}${want(k)})`);
+// every block's top, keyed by its text (a band keeps its text when it lands), the queue's heading as head, and the box's
+const tops = () => ev(`[...document.querySelectorAll('${BLOCKS}'), document.querySelector('.dock .composer')].map(e => [e.matches('.liveln') ? 'live' : e.matches('.composer') ? 'box' : e.matches('.q-head') ? 'head' : e.textContent.replace('❯', '').trim().slice(0, 60), e.getBoundingClientRect().top, e.getBoundingClientRect().height])`);
+// a taken message and the live line swap places (R5.5): the band moves up by the line's height and the 11px gap (and
+// over the queue's heading, which stays with the queue), the line down by the band's and the gap, the heading with it;
+// when the last one lands the heading leaves with the queue; nothing else moves. What moved, besides those as they should.
+const swapped = (a, b, text) => { const m = new Map(b.map(([k, t, h]) => [k, { t, h }])), ta = new Map(a.map(([k, t]) => [k, t])), band = text.slice(0, 60);
+  // the band takes the live line's place: up by the line's height and the gap, and over the heading when it sat between
+  const want = (k) => k === 'live' || k === 'head' ? m.get(band).h + 11 : k === band ? ta.get('live') - ta.get(band) : 0;  const bad = a.filter(([k, t]) => !(k === 'head' && !m.has(k)) && (!m.has(k) || Math.abs(m.get(k).t - t - want(k)) > 0.5)).map(([k, t]) => `${k}: ${t} -> ${m.get(k)?.t} (want ${want(k) >= 0 ? '+' : ''}${want(k)})`);
   return m.has(band) && m.has('live') ? bad : ['no band or no live line after', ...bad]; };
 const placeholder = () => ev(`document.getElementById('msg').placeholder`);
 const varColor = (name) => `(() => { const i = document.createElement('i'); i.style.color = getComputedStyle(document.documentElement).getPropertyValue('${name}'); document.body.append(i); const v = getComputedStyle(i).color; i.remove(); return v; })()`;
@@ -84,8 +88,10 @@ const one = await ev(`(() => { const t = document.querySelectorAll('#conv > .thr
   return { n: t.length, inside: parts.every(p => p && th.contains(p)), own: parts.filter(p => p.matches('.panel') || getComputedStyle(p).borderLeftWidth !== '0px' || getComputedStyle(p).borderRadius !== '0px').map(p => p.className),
     panels: [...document.querySelectorAll('#conv .panel')].map(p => p.className) }; })()`);
 check('one panel: header, log and box are rows of it, with no panel or frame of their own', one.n === 1 && one.inside && one.own.length === 0 && one.panels.every(c => /thread|rail/.test(c)), JSON.stringify(one));
-const line = await ev(`(() => { const b = document.querySelector('.dock .composer'), st = getComputedStyle(b); return { w: st.borderTopWidth, style: st.borderTopStyle, color: st.borderTopColor, mode: document.body.dataset.mode, last: b.getBoundingClientRect().bottom, panel: document.querySelector('.thread').getBoundingClientRect().bottom }; })()`);
-check('the box is the panel\'s last row, a 1px line above it in the default state', line.w === '1px' && line.style === 'solid' && line.color === await ev(varColor('--line-2')) && line.mode === 'normal' && Math.abs(line.panel - 1 - line.last) <= 0.5, JSON.stringify(line));
+const line = await ev(`(() => { const b = document.querySelector('.dock .composer'), st = getComputedStyle(b), row = b.querySelector(':scope > .c-row'), kids = [...b.children].filter(e => e.getClientRects().length);
+  return { w: st.borderTopWidth, style: st.borderTopStyle, color: st.borderTopColor, last: b.getBoundingClientRect().bottom, panel: document.querySelector('.thread').getBoundingClientRect().bottom,
+    rowLast: kids.at(-1) === row, rowIn: !!row && row.getBoundingClientRect().bottom <= b.getBoundingClientRect().bottom + 0.5, focused: __plumie.focused() }; })()`);
+check('the box is the panel\'s last row, a 1px line above it in the default state, its row of buttons at its bottom', line.w === '1px' && line.style === 'solid' && line.color === await ev(varColor('--line-2')) && line.rowLast && line.rowIn && Math.abs(line.panel - 1 - line.last) <= 0.5, JSON.stringify(line));
 // Chrome computes a 2.5px border as 2px (it snaps border widths), WebKit at 2x draws 2.5px: the stylesheet's
 // width, and the band's edge at the log's own edge, so nothing of it is clipped
 // (the band scrolled into view first: the fixture's running Bash has its card, so the panel narrows the log; 2026-11-26)
@@ -110,6 +116,10 @@ check('a waiting band keeps the posted band\'s fill, edge and padding, at half o
 check('a still clock in place of ❯: no ❯, a clock mark, nothing moving', ql.g === '' && ql.clock && ql.moving === 0 && pl.g === '❯' && !/\bqc\b/.test(pl.cls), JSON.stringify(ql));
 check('its text is the lighter grey, the posted band\'s is not', ql.ink === await ev(varColor('--ink-3')) && pl.ink !== ql.ink, `${ql.ink} vs ${pl.ink}`);
 check('no veil', await ev(`!document.querySelector('.qveil')`));
+// the queue's heading (P3.15): what Claude reads next, and Send now while Claude can take them now
+const qhead = () => ev(`(() => { const h = document.querySelector('#log .qpin > .q-head'); return h && { first: h === h.parentElement.firstElementChild, text: h.querySelector('span')?.textContent, now: h.querySelector('[data-send-now]')?.textContent || null }; })()`);
+{ const h = await qhead(); check('the queue opens with its heading "Claude reads these next" and a Send now button', !!h && h.first && h.text === 'Claude reads these next' && h.now === 'Send now', JSON.stringify(h)); }
+check("the box's row while Claude's foreground Bash runs: Actions, Send to background, Stop, Send", (await boxButtons(c)) === 'actions,bg,stop,send', await boxButtons(c));
 // where the step sits (R5.6, 2026-11-26): Claude's running foreground Bash is a step line in its place, above the live line and the queue, with no field
 const rowAt = await ev(`(() => { const r = document.querySelector('#log :is([data-item="toolu_q1"], details.step[data-step="toolu_q1"]):not(.live)')?.closest('.ln.tool'), l = document.querySelector('#log .liveln'), q = document.querySelector('#log .qpin'); if (!r || !l || !q) return null;
   const F = Node.DOCUMENT_POSITION_FOLLOWING; return { text: r.textContent.replace(/\\s+/g, ' ').trim(), cls: r.className, runrow: r.classList.contains('runrow'), beforeLive: !!(r.compareDocumentPosition(l) & F), liveBeforeQueue: !!(l.compareDocumentPosition(q) & F), field: !!r.querySelector('input, textarea') }; })()`);
@@ -133,13 +143,13 @@ await ev(`(() => { const d = document.querySelector('#log details.step[data-step
 await sleep(300);
 const stl = await ev(`(() => { const o = document.querySelector('#log details.step[data-step="toolu_q1"]:not(.live) .step-out'), s = o?.querySelector('.res.rst');
   return s && { text: s.textContent.trim(), bounce: !!s.querySelector('.ind .bounce'), note: o.querySelector('.res.note')?.textContent.trim() }; })()`);
-check('an expanded running command past 3 s: the shell mark on its state line, and the b, b hint', !!stl && stl.bounce && /^Running, \d+(m \d+)?s$/.test(stl.text)
-  && stl.note === 'Output shows when it finishes · b, b sends it to the background to watch it', JSON.stringify(stl));
+check('an expanded running command past 3 s: the shell mark on its state line, and the Send to background hint', !!stl && stl.bounce && /^Running, \d+(m \d+)?s$/.test(stl.text)
+  && stl.note === 'Output shows when it finishes · Send to background, under the box, lets you watch it', JSON.stringify(stl));
 await ev(`(() => { const d = document.querySelector('#log details.step[data-step="toolu_q1"]:not(.live)'); d.open = false; d.closest('details.fold').open = false; })()`); // as it was, for the checks below
 await sleep(300);
 check('the empty box says how many wait', (await placeholder()) === "2 waiting for Claude's next step", await placeholder());
 await shot('queued-two.png');
-check('a draft goes in the box, insert mode', (await typeDraft(DRAFT)) === 'insert');
+check('a draft goes in the box, the box has the focus', (await typeDraft(DRAFT)) === 'msg' && (await ev(`document.getElementById('msg').value`)) === DRAFT);
 await keep('queued-typed');
 
 // scrolled up: the box stays; the queue is the transcript's end and scrolls away with it, not pinned
@@ -173,6 +183,7 @@ check('it became the posted prompt, once, above the live line, the second still 
 const m1 = swapped(before, await tops(), 'Also check the demo notes when you are done.');
 check('it landed: the band and the live line swapped places, nothing else moved (the log, the queue, the box)', m1.length === 0, m1.join('; '));
 check('the box says one waits', (await placeholder()) === "1 waiting for Claude's next step", await placeholder());
+{ const h = await qhead(); check('the heading says "Claude reads this next" for one', !!h && h.first && h.text === 'Claude reads this next' && h.now === 'Send now', JSON.stringify(h)); }
 // never both at once, never neither: watch every change from here while the backend drops it
 await ev(`(() => { window.__seen = []; const f = () => { const n = [...document.querySelectorAll('#log .prompt')].filter(p => /Also check/.test(p.textContent)).length; __seen.push(n); };
   new MutationObserver(f).observe(document.querySelector('.thread'), { childList: true, subtree: true }); })()`);
@@ -188,13 +199,13 @@ const m2 = swapped(before2, await tops(), 'And then rename the demo folder.');
 check('the last landed: it and the live line swapped places, nothing else moved', m2.length === 0, m2.join('; '));
 check('both landed above the live line, in the order sent', JSON.stringify((await order()).slice(-3)) === JSON.stringify(['you:Also check the demo notes when you are done.', 'you:And then rename the demo folder.', 'live']), JSON.stringify(await order()));
 check('the queue is gone, the log runs down to the box\'s line', await ev(`!document.querySelector('.qpin') && Math.abs(document.getElementById('log').getBoundingClientRect().bottom - document.querySelector('.dock').getBoundingClientRect().top) <= 0.5`));
-check('the box says Message <title> again', /^Message .*, \/ for commands$/.test(await placeholder()), await placeholder());
+check('the box says Message <title> again', (await placeholder()) === 'Message Run the demo tests.', await placeholder());
 
-// a third, then Esc, Esc interrupts: it disappears and its text goes back to the box
+// a third, then one Esc stops Claude (nothing else open): it disappears and its text goes back to the box
 await sendText(THIRD);
 check('a third waits', await c.until(`document.querySelectorAll('${Q}').length === 1`), String(await queuedRows()));
 await ev('document.activeElement.blur()');
-await key('Escape', { code: 'Escape', vk: 27 }); await key('Escape', { code: 'Escape', vk: 27 });
+await key('Escape', { code: 'Escape', vk: 27 });
 check('interrupted: no waiting band left', await c.until(`document.querySelectorAll('${Q}').length === 0`), String(await queuedRows()));
 check('its text is back in the message box', await c.until(`document.getElementById('msg').value === ${JSON.stringify(THIRD)}`), await ev(`document.getElementById('msg').value`));
 check('the landed prompts stay', (await order()).filter((x) => x === 'you:Also check the demo notes when you are done.' || x === 'you:And then rename the demo folder.').length === 2);
@@ -202,8 +213,9 @@ await typeDraft(''); await ev('document.activeElement.blur()');
 
 // nothing runs: a message isn't queued, but shows at once as the new turn's prompt, moving up from the box
 await ev(`document.querySelector('.row[data-id="${B}"]').click()`);
-await c.until(`__plumie.current() === '${B}' && !!__plumie.mounted() && __plumie.mode() === 'normal'`);
+await c.until(`__plumie.current() === '${B}' && !!__plumie.mounted()`);
 await c.until(`!document.getElementById('toast').classList.contains('show')`, 6000);
+check("an idle session's row: Actions and Send only, Send off with nothing to send", (await boxButtons(c)) === 'actions,send' && (await ev(`document.querySelector('.dock [data-box="send"]').disabled`)), await boxButtons(c));
 await keep('default');
 await typeDraft('Read them again.');
 await keep('typed');
@@ -231,10 +243,14 @@ const SAMPLE = (text) => `new Promise(res => { const T = ${JSON.stringify(text)}
     if (out.length < 600 && (out.length < 20 || still < 10)) requestAnimationFrame(f); else {
       delete log.scrollTo; delete log.scrollTop;
       const last = [...log.querySelectorAll('.log-inner > :not(.qpin), .qpin > *')].filter(e => !e.matches('.liveln')).pop(), r = last.getBoundingClientRect(), lr = log.getBoundingClientRect();
-      res({ from, out, calls, atEnd: !!last && last.textContent.includes(T), inView: r.top >= lr.top - 0.5 && r.bottom <= lr.bottom + 0.5 }); } };
+      // how far from the end the log rests 500 ms on: a smooth scroll's last pixel can take longer than 10 frames to show
+      // in scrollTop, so "still" alone may end the sample a pixel short
+      setTimeout(() => res({ from, out, calls, rest: log.scrollHeight - log.clientHeight - log.scrollTop, atEnd: !!last && last.textContent.includes(T), inView: r.top >= lr.top - 0.5 && r.bottom <= lr.bottom + 0.5 }), 500); } };
   ta.value = T; ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); requestAnimationFrame(f); })`;
 const between = (r) => r.out.filter((x) => x.top > r.from + 0.5 && x.end - x.top > 0.5).length; // frames on the way to the end
-const settled = (r) => { const z = r.out[r.out.length - 1]; return z.end - z.top < 1; };
+// at the end within the rounding of scrollHeight and clientHeight to whole pixels: with the box's row the dock is a
+// fractional height (111.17px), and a smooth scroll at 2x rests up to 1px short of the rounded end
+const settled = (r) => r.rest <= 1;
 const smooth = (r) => r.calls.some((x) => x.to && x.smooth); // the page asked for a smooth scroll
 const jumped = (r) => r.calls.some((x) => x.set && x.off > 1); // the page set scrollTop with the log off its end
 const once = (r) => r.out.some((x) => x.n === 1) && r.out.every((x) => x.n <= 1 && x.copies === 0); // your band once, in the log; no copy flies
@@ -249,7 +265,7 @@ check('sent at the end: your band ends the log, in view, and no copy of it moves
 // smooth is the page's request (a smooth scrollTo, never a jump); how many frames Chrome draws on the way is the
 // machine's speed, so it is printed, not asserted
 check('sent at the end: the log scrolls smoothly to the end (a smooth scroll asked, no jump, never back, at the end)', smooth(tw) && !jumped(tw) && settled(tw) && tw.out.every((x, i) => i === 0 || x.top >= tw.out[i - 1].top - 0.5),
-  JSON.stringify({ calls: tw.calls, frames: tw.out.map((x) => [x.top, x.end]) }).slice(0, 600));
+  JSON.stringify({ rest: tw.rest, calls: tw.calls, frames: tw.out.map((x) => [x.top, x.end]) }).slice(0, 600));
 console.log(`sent at the end: ${tw.out.length} frames sampled, ${between(tw)} on the way to the end`);
 check('the box empties at once', await ev(`document.getElementById('msg').value === ''`));
 await toBottom();

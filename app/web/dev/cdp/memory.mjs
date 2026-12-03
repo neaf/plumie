@@ -154,8 +154,10 @@ async function visit(k, n) {
   await click('#conv [data-back]');
   if (!(await restored(S))) return 'not back from the shell view';
   await ev(`__plumie.inject({ t: 'toolOutput', sid: ${JSON.stringify(S)}, agent: null, toolUseId: 'toolu_${k}t${N - 3 - 6 * n}', text: ${JSON.stringify(BIG)} + ' ${n}' })`);
+  // a word in Claude's replies only: never in a step's output, so the find opens no step to show its match (the step
+  // the toolOutput above filled holds 4000 page-only lines a later visit no longer has, so a place inside it can't come back)
   await KT.cmdF();
-  await cdp('Input.insertText', { text: 'word42' });
+  await cdp('Input.insertText', { text: 'Reply' });
   if (!(await until(`/ of /.test(__plumie.find().count)`, 8000))) return `find: ${JSON.stringify(await ev('__plumie.find()'))}`;
   await KT.esc();
   await ev(`(() => { const log = document.getElementById('log'); log.scrollTop = Math.round(log.scrollHeight * ${0.3 + 0.05 * k}); log.dispatchEvent(new Event('scroll')); })()`);

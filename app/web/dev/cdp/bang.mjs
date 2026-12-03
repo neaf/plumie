@@ -3,27 +3,28 @@
 // records Plumie shares with it to the fixture file, so they land as a real session's do).
 // usage: node bang.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node bang.mjs <url> <state-dir> <claude-dir>
-// Checks: `!` as the first character turns the mark into a pink `!` and the placeholder into "Run a shell
-// command in <folder>", the `!` leaves the text, no slash menu; Backspace on the empty box leaves the mode;
+// Checks: `!` as the first character (typed with nothing focused too) turns the mark into a pink `!`, the placeholder
+// into "Run a shell command in <folder>" and Send into Run, the `!` leaves the text; Backspace on the empty box leaves the mode;
 // `echo hi; echo err >&2; exit 3` runs: the command on the band, stdout, stderr apart, "Exit code 3", landed
 // once as the transcript's item. The run row (2026-11-26, prototype/shell-storyboard.html): the last 3 lines and a
 // state line ("Finished, …, 45 lines"), no input field and no "Show all"; a click on the row opens its shell view
 // with all of it. A command over at once with no output is the band alone, and gets no card nor Past line; a
-// `sleep 30` gets its card with the pink ! after 3 s, not before; Esc, Esc in the main view leaves it running and in
-// its shell view stops it ("Stopped by you"). Its end starts Claude's turn (R5.13, 2026-11-27): one `bang` sent and
+// `sleep 30` gets its card with the pink ! after 3 s, not before; Esc, Esc in the main view leaves it running; in its
+// shell view an Esc reaches it only when the terminal has the focus (a click on the ! band or a typed letter), Ctrl-C
+// stops it ("Stopped by you"), and so does the row's Stop under the band (bangStop). Its end starts Claude's turn (R5.13, 2026-11-27): one `bang` sent and
 // no `send`, the session works, Claude's reply and "Worked for" follow its row, and no band of its tags shows. A `!`
 // followed by a prompt stays above it, over a reload, two in a row (the second ends during the first one's turn), and
 // one that ends during a turn is queued as a message is (the sidebar's "Thinking, 1 queued", no queued band),
 // then taken in (one queued_command record) as one row inside that turn (no "Worked for" before it), with nothing
 // left at the end; a session Plumie doesn't drive gets no bash mode; a command that waits for Enter runs in a
 // terminal (isatty), stays in place while a message goes after it, waits for input quietly and never as needs you
-// (the row, its card, the sidebar: the still shell mark, no red; 2026-12-01), opens in the shell view where i and an empty Enter in the box's ! band end it, and moves to
+// (the row, its card, the sidebar: the still shell mark, no red; 2026-12-01), opens in the shell view where a click on the box's ! band and an empty Enter end it, and moves to
 // Past with its !; typed into, it is yours (R5.13, 2026-12-01): its end starts no turn (no reply, never busy), its
 // record is the one line for Claude, and its row is quiet ("Ended after Ns", no output), while `echo hi`, never
 // typed into, still wakes Claude (above). Writes bang-*.png (and, with PLUMIE_SHOTS, row, waiting, view and panel shots there).
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, writeScript, terminal, outPanel, shot as shotTo } from './helpers.mjs';
+import { records, writeScript, terminal, outPanel, clickOn, boxButtons, shot as shotTo } from './helpers.mjs';
 
 const D = 'b4b4b4b4-0000-4000-8000-0000000000d1'; // driven, idle
 const N = 'b4b4b4b4-0000-4000-8000-0000000000e2'; // not driven: a terminal's Claude Code holds it
@@ -74,22 +75,31 @@ const cli = await ev(`(() => { const b = document.querySelector('#log .bang[data
 check('a command the CLI recorded shows as bash mode: ! on the band, its output under it', cli === '!|ls demo|notes.md', String(cli));
 
 // entering and leaving the mode
-await ev(`document.getElementById('msg').focus()`);
+const sendBtn = () => ev(`(() => { const s = document.querySelector('.dock [data-box="send"]'), a = document.querySelector('.dock [data-box="actions"]'); return [s?.textContent, !!s?.disabled, !!a?.disabled].join('|'); })()`);
+check('the Send button reads Send outside bash mode, off with nothing to send', (await sendBtn()) === 'Send|true|false', await sendBtn());
+await ev(`document.activeElement.blur()`);
 await key('!', { code: 'Digit1', shift: true, vk: 49 });
 let b = await box();
-check('! as the first character: the mark is ! and the ! leaves the text', b.bash && b.mark === '!' && b.value === '', JSON.stringify(b));
+check('! as the first character, typed with nothing focused: the box takes it, the mark is ! and the ! leaves the text', b.bash && b.mark === '!' && b.value === '' && (await ev('__plumie.focused()')) === 'msg', JSON.stringify(b));
 check('the placeholder names the folder', b.ph === 'Run a shell command in /tmp/plumie-bang', b.ph);
+check('the Send button reads Run in bash mode, Actions off', (await sendBtn()) === 'Run|true|true', await sendBtn());
 check('the mark is the bash pink, not the link blue', await ev(`(() => { const g = document.querySelector('.composer > .g'); const c = getComputedStyle(g).color; return c === 'rgb(191, 57, 137)' || c === 'rgb(247, 120, 186)'; })()`), await ev(`getComputedStyle(document.querySelector('.composer > .g')).color`));
 await type('/usr');
 b = await box();
-check('no slash menu in bash mode', !b.slash && b.value === '/usr', JSON.stringify(b));
+check('no Actions list in bash mode', !b.slash && b.value === '/usr', JSON.stringify(b));
+check('Run is on once there is a command', (await sendBtn()) === 'Run|false|true', await sendBtn());
 for (let i = 0; i < 4; i++) await key('Backspace', { code: 'Backspace', vk: 8 });
 b = await box();
 check('still in bash mode while text is left to delete', b.bash && b.value === '', JSON.stringify(b));
 await shot('bang-mode.png');
 await key('Backspace', { code: 'Backspace', vk: 8 });
 b = await box();
-check('Backspace on the empty box leaves the mode', !b.bash && b.mark === '❯' && /\/ for commands$/.test(b.ph), JSON.stringify(b));
+check('Backspace on the empty box leaves the mode', !b.bash && b.mark === '❯' && b.ph === 'Message Read the demo notes.' && (await sendBtn()) === 'Send|true|false', JSON.stringify([b, await sendBtn()]));
+await key('i', { code: 'KeyI', vk: 73 });
+await key('!', { code: 'Digit1', shift: true, vk: 49 });
+b = await box();
+check('i is a letter like any other: i then ! is text, no bash mode', !b.bash && b.value === 'i!', JSON.stringify(b));
+await ev(`(() => { const ta = document.getElementById('msg'); ta.value = ''; ta.dispatchEvent(new Event('input')); })()`);
 await type('see !this');
 b = await box();
 check('a ! later in a message is text', !b.bash && b.value === 'see !this', JSON.stringify(b));
@@ -170,26 +180,33 @@ await ev('__plumie.spy()');
 await enter();
 check('a second command while one runs: a toast, and it stays in the box', (await ev(`__plumie.sent('bang').length`)) === 0 && /still running/.test(await ev(`document.getElementById('toast').textContent`)) && (await box()).value === 'echo second');
 await shot('bang-running.png');
-await esc(); // insert to normal
 await esc();
 await esc();
 await sleep(400);
 check('Esc, Esc in the main view leaves your command running', await ev(`!!__plumie.cur().bang?.running && __plumie.cur().bang.id === '${sleepId}'`));
 await ev(`document.querySelector('#log .bang.running .bang-res').click()`);
-check('the row opens its shell view: a terminal that takes keys, the mode line in the box\'s place', await c.until(`__plumie.view() === '${sleepId}' && __plumie.term()?.writable === true && !!document.querySelector('.dock [data-term-mode]')`, 3000));
+check('the row opens its shell view: a terminal that takes keys, the ! band in the box\'s place', await c.until(`__plumie.view() === '${sleepId}' && __plumie.term()?.writable === true && !!document.querySelector('.dock [data-term-mode]')`, 3000));
+check('its row under the band has Stop, titled for the command', (await boxButtons(c)) === 'stop' && (await ev(`document.querySelector('.dock [data-box="stop"]').title`)) === 'Stop this command', JSON.stringify(await ev('__plumie.buttons()')));
+await ev(`document.activeElement.blur()`);
 await ev('__plumie.spy()');
 await esc();
 await esc();
 await sleep(300);
-check('Esc, Esc in its shell view (normal mode) asks nothing and stops nothing: each Esc goes to the command', JSON.stringify(await ev(`[!!document.querySelector('.composer.asking'), __plumie.sent('termInput').map(m => m.data), __plumie.sent('bangStop').length, __plumie.mode(), !!__plumie.cur().bang?.running]`)) === JSON.stringify([false, ['\x1b', '\x1b'], 0, 'normal', true]),
+check('Esc, Esc in its shell view with the terminal unfocused asks nothing, stops nothing and sends nothing', JSON.stringify(await ev(`[!!document.querySelector('.composer.asking'), __plumie.sent('termInput').map(m => m.data), __plumie.sent('bangStop').length, !!__plumie.cur().bang?.running]`)) === JSON.stringify([false, [], 0, true]),
   JSON.stringify(await ev(`__plumie.sent('termInput')`)));
-// x in its shell view asks to stop the command, not to close the session (R9.6, 2026-11-27); Esc cancels it
+// a letter typed in its shell view goes to the command (R9.6, 2026-11-27: x no longer asks to stop it)
 await key('x', { code: 'KeyX', vk: 88 });
-check('x in its shell view asks "Stop this command?"', await c.until(`/^Stop this command\\?/.test(document.querySelector('.composer.asking .int-ask')?.textContent || '')`, 2000), await ev(`document.querySelector('.int-ask')?.textContent || ''`));
+check('a letter typed in its shell view focuses the terminal and goes to the command, no question', await c.until(`__plumie.term()?.focused === true && __plumie.focused() === 'term-in' && __plumie.sent('termInput').map(m => m.data).join('') === 'x'`, 2000) && !(await ev(`!!document.querySelector('.composer.asking')`)) && (await ev(`__plumie.sent('bangStop').length`)) === 0, JSON.stringify(await ev(`[__plumie.focused(), __plumie.sent('termInput')]`)));
+await ev('__plumie.spy()');
 await esc();
-check('Esc cancels it: nothing stopped, nothing sent to the command', await c.until(`!document.querySelector('.composer.asking')`, 2000) && (await ev(`__plumie.sent('bangStop').length`)) === 0 && !!(await ev(`__plumie.cur().bang?.running`)));
-await key('i', { code: 'KeyI', vk: 73 });
-check('i: insert mode, the terminal has the keys, the box\'s place says so', await c.until(`__plumie.mode() === 'insert' && __plumie.term()?.focused === true && getComputedStyle(document.querySelector('.tm-i')).display !== 'none'`, 2000));
+await esc();
+await sleep(300);
+check('Esc, Esc with the terminal focused: each Esc goes to the command, the terminal keeps the focus, nothing stopped', JSON.stringify(await ev(`[!!document.querySelector('.composer.asking'), __plumie.sent('termInput').map(m => m.data), __plumie.sent('bangStop').length, __plumie.focused(), !!__plumie.cur().bang?.running]`)) === JSON.stringify([false, ['\x1b', '\x1b'], 0, 'term-in', true]),
+  JSON.stringify(await ev(`__plumie.sent('termInput')`)));
+await ev(`document.activeElement.blur()`);
+await clickOn(c, '.dock [data-term-mode] .tm-say');
+check('a click on the ! band gives the terminal the keys, the band says typing goes to the command', await c.until(`__plumie.term()?.focused === true && __plumie.focused() === 'term-in'`, 2000)
+  && (await ev(`document.querySelector('.dock [data-term-mode] .tm-say').textContent`)) === 'Typing goes to the command, Esc and Ctrl-C too.', await ev(`[__plumie.focused(), document.querySelector('.dock [data-term-mode]')?.textContent]`));
 await ev('__plumie.spy()');
 await key('c', { code: 'KeyC', vk: 67, ctrl: true });
 check('Ctrl-C goes to it as typed', await c.until(`__plumie.sent('termInput').map(m => m.data).join('') === '\\x03'`, 2000), JSON.stringify(await ev(`__plumie.sent('termInput')`)));
@@ -312,10 +329,10 @@ check('the mid-turn ! stays in place, once, nothing left at the end', o.before &
   check('the view shows all of it, not the row\'s tail', /Open the demo page/.test(await lines()) && /step 6 of 6/.test(await lines()), await lines());
   check('its header says it waits and is yours', await ev(`/Waiting for input, \\d+s\\. Your shell command/.test(document.querySelector('.c-head').textContent)`), await ev(`document.querySelector('.c-head').textContent`));
   check('its live line: Waiting for input, quiet, with the still shell mark', await ev(`(() => { const l = document.querySelector('#log .liveln'); return !!l && l.dataset.state === 'grey' && /^Waiting for input/.test(l.textContent.trim()) && !l.querySelector('.bars') && l.querySelector('.ind')?.className.trim() === 'ind'; })()`));
-  const band = await ev(`(() => { const b = document.querySelector('.dock [data-term-mode]'); return { mark: b.querySelector(':scope > .g').textContent, bash: b.classList.contains('bash'), say: [...b.querySelectorAll('.tm-say > span')].filter(s => getComputedStyle(s).display !== 'none').map(s => s.textContent).join('|') }; })()`);
-  check('the box\'s place is the ! band in normal mode: how to type to the command', band.mark === '!' && band.bash && band.say === 'i or a click types to the command. Esc sends it Esc.', JSON.stringify(band));
-  await key('i', { code: 'KeyI', vk: 73 });
-  check('i: insert mode, the terminal focused', await c.until(`__plumie.term()?.focused === true && __plumie.mode() === 'insert'`, 2000));
+  const band = await ev(`(() => { const b = document.querySelector('.dock [data-term-mode]'); return { mark: b.querySelector(':scope > .g').textContent, bash: b.classList.contains('bash'), say: b.querySelector('.tm-say').textContent }; })()`);
+  check('the box\'s place is the ! band: typing goes to the command', band.mark === '!' && band.bash && band.say === 'Typing goes to the command, Esc and Ctrl-C too.', JSON.stringify(band));
+  await clickOn(c, '.dock [data-term-mode] .tm-say');
+  check('a click on the band focuses the terminal', await c.until(`__plumie.term()?.focused === true && __plumie.focused() === 'term-in'`, 2000));
   await keep('view-input', null);
   // Enter in the terminal: the helper reads it and ends
   await idle();
@@ -346,7 +363,7 @@ check('the mid-turn ! stays in place, once, nothing left at the end', o.before &
 }
 
 // a real terminal (R7.2, 2026-11-27, the user: "It should behave more like normal terminal when waiting for stdread"):
-// typing in insert mode reaches a `read` prompt; Esc goes to normal mode, and an Esc there reaches the program as ESC;
+// typing in the focused terminal reaches a `read` prompt; an Esc there reaches the program as ESC and keeps the focus;
 // the pty takes the view's size and a resize reaches the program (SIGWINCH, `stty size`); colours are drawn in the
 // palette of the theme shown
 {
@@ -365,15 +382,15 @@ check('the mid-turn ! stays in place, once, nothing left at the end', o.before &
   };
   const back = async () => { await ev(`document.querySelector('[data-back]').click()`); await c.until(`__plumie.view() === null && !!document.getElementById('msg')`, 3000); await idle(); };
   const ended = (rid) => c.until(`(__plumie.cur().bangs || []).some(r => r.id === '${rid}' && !r.running)`, 6000);
-  // a `read` prompt: what you type in insert mode reaches it, as typed
+  // a `read` prompt: what you type in the terminal reaches it, as typed
+  const focusBand = async () => { await clickOn(c, '.dock [data-term-mode] .tm-say'); return c.until(`__plumie.term()?.focused === true`, 2000); };
   let rid = await termRun(`printf '\\033[1;31mName:\\033[0m '; read n; echo "hello [$n]"`, 'Name:');
-  await key('i', { code: 'KeyI', vk: 73 });
-  await c.until(`__plumie.term()?.focused === true`, 2000);
+  await focusBand();
   await type('demo');
   await key('Backspace', { code: 'Backspace', vk: 8 });
   await type('o');
   await enter();
-  check('a read prompt gets what you type in insert mode, Backspace too', await c.until(`/hello \\[demo\\]/.test((__plumie.term()?.lines || []).join('\\n'))`, 5000), await lines());
+  check('a read prompt gets what you type in the terminal, Backspace too', await c.until(`/hello \\[demo\\]/.test((__plumie.term()?.lines || []).join('\\n'))`, 5000), await lines());
   check('colours are drawn, not shown as escapes: "Name:" in red, no [1;31m', await ev(`(() => { const l = __plumie.term().lines.join('\\n'), s = [...document.querySelectorAll('#log .term-box .xterm-rows span')].find(x => x.textContent.includes('Name:')); return !/\\[1;31m/.test(l) && !!s && getComputedStyle(s).color; })()`) === (process.env.PLUMIE_CDP_THEME === 'dark' ? 'rgb(255, 123, 114)' : 'rgb(207, 34, 46)'),
     await ev(`(() => { const s = [...document.querySelectorAll('#log .term-box .xterm-rows span')].find(x => x.textContent.includes('Name:')); return s ? getComputedStyle(s).color + ' ' + s.className : 'no span'; })()`));
   check('the plain text for the row and Claude has no escapes', await ended(rid) && await ev(`!/\\x1b/.test(JSON.stringify(__plumie.cur().items.filter(i => i.k === 'bang').map(i => i.sh)))`));
@@ -389,16 +406,18 @@ check('the mid-turn ! stays in place, once, nothing left at the end', o.before &
   check('and back', JSON.stringify((await tb()).slice(0, 2)) === JSON.stringify(ANS[was]), JSON.stringify(await tb()));
   await shot('bang-terminal.png');
   await back();
-  // Esc: one goes to normal mode; one in normal mode reaches the program as ESC (it reads one byte, raw).
+  // Esc: with the terminal unfocused it sends nothing; in the focused terminal it reaches the program as ESC (it
+  // reads one byte, raw) and the terminal keeps the focus.
   // macOS's /usr/bin/od pads its column with spaces, GNU od (coreutils first on PATH) doesn't: any spacing.
-  rid = await termRun(`stty -icanon -echo; echo ready; b=$(dd bs=1 count=1 2>/dev/null | od -An -tx1); echo "byte [$b]"`, 'ready');
-  await key('i', { code: 'KeyI', vk: 73 });
-  await c.until(`__plumie.term()?.focused === true && __plumie.mode() === 'insert'`, 2000);
+  rid = await termRun(`stty -icanon -echo; echo ready; b=$(dd bs=1 count=1 2>/dev/null | od -An -tx1); echo "byte [$b]"; sleep 1`, 'ready'); // the sleep: the terminal still takes keys when its focus is read
+  await ev(`document.activeElement.blur()`);
   await ev('__plumie.spy()');
   await esc();
-  check('one Esc in insert mode goes to normal mode and sends nothing', await c.until(`__plumie.mode() === 'normal' && __plumie.term()?.focused === false`, 2000) && (await ev(`__plumie.sent('termInput').length`)) === 0);
+  await sleep(300);
+  check('an Esc with the terminal unfocused sends the program nothing', (await ev(`__plumie.sent('termInput').length`)) === 0 && !(await ev(`/byte \\[/.test((__plumie.term()?.lines || []).join('\\n'))`)));
+  await focusBand();
   await esc();
-  check('an Esc in normal mode reaches the program as ESC, and the view stays in normal mode', await c.until(`/byte \\[\\s*1b\\s*\\]/.test((__plumie.term()?.lines || []).join('\\n'))`, 4000) && (await ev(`__plumie.mode()`)) === 'normal' && !(await ev(`!!document.querySelector('.composer.asking')`)), await lines());
+  check('one Esc in the focused terminal reaches the program as ESC, the terminal keeps the focus, no question', await c.until(`/byte \\[\\s*1b\\s*\\]/.test((__plumie.term()?.lines || []).join('\\n'))`, 4000) && (await ev(`__plumie.focused()`)) === 'term-in' && !(await ev(`!!document.querySelector('.composer.asking')`)) && JSON.stringify(await ev(`__plumie.sent('termInput').map(m => m.data)`)) === JSON.stringify(['\x1b']), await lines());
   await ended(rid);
   await back();
   // the size: the pty starts at the terminal's, and a resize of the view reaches it
@@ -412,11 +431,18 @@ check('the mid-turn ! stays in place, once, nothing left at the end', o.before &
   const resized = await c.until(`(() => { const t = __plumie.term(); const m = [...t.lines.join('\\n').matchAll(/size (\\d+) (\\d+)/g)].pop(); return !!m && +m[1] === t.rows && +m[2] === t.cols && t.cols !== ${s0.term[1]}; })()`, 5000);
   check('a smaller view resizes the pty: the program gets SIGWINCH and stty size says the new size', resized, JSON.stringify(await size()));
   await c.cdp('Emulation.clearDeviceMetricsOverride');
-  await key('i', { code: 'KeyI', vk: 73 });
-  await c.until(`__plumie.term()?.focused === true`, 2000);
+  await focusBand();
   await key('c', { code: 'KeyC', vk: 67, ctrl: true });
   check('Ctrl-C ends it', await ended(rid));
   await back();
+  // the row's Stop under the ! band stops the run (bangStop), with no question
+  rid = await termRun(`echo started; sleep 31`, 'started');
+  await ev('__plumie.spy()');
+  await clickOn(c, '.dock [data-box="stop"]');
+  check('Stop in its shell view sends bangStop for the run, asks nothing', await c.until(`__plumie.sent('bangStop').length === 1 && __plumie.sent('bangStop')[0].bg === '${rid}'`, 2000) && !(await ev(`!!document.querySelector('.composer.asking')`)), JSON.stringify(await ev(`__plumie.sent('bangStop')`)));
+  check('the run ends, and the Stop goes with it', await ended(rid) && await c.until(`!document.querySelector('.dock [data-box="stop"]:not([hidden])')`, 3000), JSON.stringify(await ev('__plumie.buttons()')));
+  await back();
+  check('its row reads "Stopped by you after Ns"', await c.until(`/^Stopped by you after \\d+s$/.test([...document.querySelectorAll('#log .bang')].find(x => x.querySelector('.bang-cmd .cmd').textContent === 'echo started; sleep 31')?.querySelector('.res.rst')?.textContent || '')`, 6000), await ev(`[...document.querySelectorAll('#log .bang')].pop().textContent`));
 }
 
 // a session Plumie doesn't drive: no bash mode

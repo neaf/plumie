@@ -1,8 +1,10 @@
-// On the page: the slash menu (R5.14) and the model picker with its effort row (R3.7),
-// with real key events, on the scripted SDK's menu. Writes menu-picker.png in the state folder.
+// On the page: the Actions list (R5.14, Plumie P3.14) and the model picker with its effort row (R3.7), with real key and
+// mouse events, on the scripted SDK's menu. The list opens from the box's Actions button only, with its own find
+// field and Close; a pick is a piece in the box with Remove, sent as `/<name> <your words>`. Writes menu-picker.png
+// in the state folder.
 // usage: run.sh menu (or node menu.mjs <url> <state-dir>)
 import { connect, sleep } from './cdp.mjs';
-import { keyTable } from './helpers.mjs';
+import { keyTable, clickOn } from './helpers.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 const [url, stateDir] = process.argv.slice(2);
 const c = await connect();
@@ -13,33 +15,61 @@ const type = async (t) => { for (const ch of t) await key(ch, { vk: ch.toUpperCa
 const K = keyTable(key);
 const box = () => ev(`(() => { const b = document.getElementById('slash'); return b.hidden ? null : [...b.querySelectorAll('.it .n')].map(n => n.textContent.trim()); })()`);
 const val = () => ev(`document.getElementById('msg').value`);
+const clear = () => ev(`(() => { const t = document.getElementById('msg'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
+const actions = () => clickOn(c, '.dock .c-row [data-box="actions"]');
 await ev(`document.querySelector('.row[data-id^="1111"]').click()`); await ev('document.activeElement.blur()'); await sleep(300);
 
-// the slash menu
+// typing `/` opens nothing; the Actions button opens the list with its own find field and Close
 await sleep(300);
 await K.slash();
+check('a typed / opens nothing (P3.14)', (await box()) === null && (await val()) === '/');
+await clear();
+await actions(); await sleep(100);
 let names = await box(); if (!Array.isArray(names)) console.log('box:', names);
-check('/ lists the folder\'s commands and Plumie\'s /mcp and /rules (R5.15, R5.17)', names && names.length === 10 && names.includes('/mcp') && names.includes('/rules'), JSON.stringify(names));
-check('the bundled harness skill is one row, under its plugin name; its user-invocable: false skill is none (FR-HAR-03)', names && names.includes('/harness:greet') && !names.includes('/greet') && !names.some((n) => n.includes('kit-common')), JSON.stringify(names));
+check('Actions lists the folder\'s commands and Plumie\'s mcp and rules (R5.15, R5.17)', names && names.length === 10 && names.includes('mcp') && names.includes('rules'), JSON.stringify(names));
+check('the list has its own find field, focused, and Close', (await ev('document.activeElement.id')) === 'act-q' && await ev(`!!document.querySelector('#slash [data-menu-close]')`));
+check('the bundled harness skill is one row, under its plugin name; its user-invocable: false skill is none (FR-HAR-03)', names && names.includes('harness:greet') && !names.includes('greet') && !names.some((n) => n.includes('kit-common')), JSON.stringify(names));
 check('internal __ commands left out', names && !names.some((n) => n.includes('__')));
 check('argument hints shown', await ev(`[...document.querySelectorAll('#slash .it .h')].map(h => h.textContent).includes('<number>')`));
 check('descriptions aligned in one column', await ev(`(() => { const xs = [...document.querySelectorAll('#slash .it .d')].map(d => Math.round(d.getBoundingClientRect().left)); return xs.length > 1 && xs.every(x => x === xs[0]); })()`));
 await type('pr');
 names = await box();
-check('typing filters, prefix first', names && names[0].startsWith('/pr-review') && names.length >= 1, JSON.stringify(names));
+check('typing in its field filters, prefix first; the box stays empty', names && names[0].startsWith('pr-review') && names.length >= 1 && (await val()) === '', JSON.stringify(names));
 await K.down(); await K.up();
-check('↑↓ move the selection', await ev(`document.querySelector('#slash [aria-selected="true"] .n').textContent.startsWith('/pr-review')`));
+check('↑↓ move the selection', await ev(`document.querySelector('#slash [aria-selected="true"] .n').textContent.startsWith('pr-review')`));
 await K.tab();
-check('Tab fills the command', (await val()) === '/pr-review ' && (await box()) === null, JSON.stringify(await val()));
-await ev(`(() => { const t = document.getElementById('msg'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
-await type('/dep');
-check('a word inside a name matches', JSON.stringify(await box()) === JSON.stringify(['/fixture:deploy <env>']), JSON.stringify(await box()));
+check('Tab picks it: the list closes, the action is a piece in the box, the box focused', (await box()) === null && (await ev('__plumie.action()')) === 'pr-review' && (await val()) === '' && (await ev('document.activeElement.id')) === 'msg', JSON.stringify([await ev('__plumie.action()'), await val()]));
+check('the piece names it and has Remove', await ev(`(() => { const p = document.querySelector('.composer .picked .chip'); return !!p && /Action\\s+pr-review/.test(p.textContent) && p.querySelector('[data-unpick]')?.textContent === 'Remove'; })()`));
+check('Send is on with only the action in the box', !(await ev(`document.querySelector('.dock [data-box="send"]').disabled`)));
+await clickOn(c, '.composer .picked [data-unpick]');
+check('Remove takes the piece away', (await ev('__plumie.action()')) === null && !(await ev(`!!document.querySelector('.composer .picked .chip')`)) && (await ev(`document.querySelector('.dock [data-box="send"]').disabled`)));
+await actions(); await sleep(100);
+await type('dep');
+check('a word inside a name matches', JSON.stringify(await box()) === JSON.stringify(['fixture:deploy <env>']), JSON.stringify(await box()));
 await K.esc();
-check('Esc closes the menu, text stays', (await box()) === null && (await val()) === '/dep');
-await K.esc();
-await ev(`(() => { const t = document.getElementById('msg'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
+check('Esc closes the list, the box focused and empty', (await box()) === null && (await val()) === '' && (await ev('document.activeElement.id')) === 'msg');
+await actions(); await sleep(100);
+await clickOn(c, '#slash [data-menu-close]');
+check('Close closes the list', (await box()) === null);
+await actions(); await sleep(100);
+await actions(); await sleep(100);
+check('Actions a second time closes it', (await box()) === null);
+// a click on a row picks it; your words follow it in what goes
+await actions(); await sleep(100);
+await type('pr');
+await clickOn(c, '#slash .it[data-i="0"]'); await sleep(50);
+await type('march');
+check('a click picks a row; your words type in the box beside the piece', (await ev('__plumie.action()')) === 'pr-review' && (await val()) === 'march');
+// the piece is kept with the draft: away to another session and back
+await ev(`document.querySelectorAll('#groups .row')[1].click()`); await sleep(300);
+await ev(`document.querySelector('.row[data-id^="1111"]').click()`); await sleep(300);
+check('the piece and your words come back with the draft', (await ev('__plumie.action()')) === 'pr-review' && (await val()) === 'march', JSON.stringify([await ev('__plumie.action()'), await val()]));
+await clickOn(c, '.dock [data-box="send"]'); await sleep(300);
+const sent1 = await ev(`__plumie.sent('send').map((m) => m.text)`);
+check('Send sends the action, then your words', sent1.at(-1) === '/pr-review march' && (await ev('__plumie.action()')) === null && (await val()) === '', JSON.stringify(sent1));
+await clear();
 
-// /model opens the model picker; ↓ moves, → picks the effort, Enter sets both
+// /model typed in full opens the model picker; ↓ moves, → picks the effort, Enter sets both
 await ev(`document.getElementById('msg').focus()`);
 await type('/model');
 await K.enter();
@@ -64,10 +94,9 @@ check('stored per session', JSON.stringify(st.models['11111111-0000-4000-8000-00
 
 // the header button opens the same picker, on the current model; a model without effort has no row
 await K.esc();
-await ev(`document.getElementById('model-label').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
-await ev(`document.getElementById('model-label').click()`);
+await clickOn(c, '#model-label');
 await sleep(300);
-check('the model button opens the picker', await ev(`document.querySelector('#slash .head')?.textContent.startsWith('Choose a model')`));
+check('the model button opens the picker, with Close', await ev(`document.querySelector('#slash .head')?.textContent.startsWith('Choose a model') && !!document.querySelector('#slash [data-menu-close]')`));
 check('the current model is marked and selected', await ev(`document.querySelector('#slash [aria-selected="true"] .n').textContent.startsWith('❯') && document.querySelector('#slash [aria-selected="true"] .n').textContent.includes('Fixture Large')`));
 check('its stored effort is the boxed one', await ev(`document.querySelector('#slash .eff-o[aria-checked="true"]')?.textContent === 'medium'`));
 await K.down();

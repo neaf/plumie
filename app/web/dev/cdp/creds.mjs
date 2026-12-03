@@ -8,7 +8,8 @@
 // like any other (2026-11-26): the dock line keeps one line over the run's preview (its last lines and state line),
 // its printed code shows, the other session shows the same run; it prints a prompt and waits, so both rows and the
 // dock line read "Needs you, sign-in expired" and its card has the lock, red; the preview opens its shell view (the
-// lock in the gutter), where i and a typed line reach it in the box's ! band, and its exit 0 clears both (back to
+// lock in the gutter), where a typed line reaches it (its first letter, with nothing focused, focuses the terminal:
+// no keyboard modes), and its exit 0 clears both (back to
 // retrying) and closes the view; a turn in another folder whose credential retries ran out shared that run and is
 // resumed once it exits 0 (2026-11-26): the quiet "Resumed after the credential refresh" line, not your prompt
 // band, and a new turn; a later expiry in another folder runs the machine's command by itself; one that exits 1
@@ -113,10 +114,12 @@ const typeRun = async (text) => {
   await ev(`document.querySelector('.dock .status.creds .runrow').click()`);
   check('refresh: the preview opens its shell view, the lock in the gutter, its terminal, the mode line in the box\'s place', await until(`(__plumie.view() || '').startsWith('creds:') && !!document.querySelector('#log .bg-run > .g .lock') && __plumie.term()?.writable === true && /Press Enter when you are done/.test(__plumie.term().lines.join('\\n')) && !!document.querySelector('.dock [data-term-mode]')`, 4000), await ev(`document.getElementById('conv').textContent.slice(0, 300)`));
   check('refresh: its header says Plumie started it', /Refresh credentials/.test(await ev(`document.querySelector('.c-head').textContent`)) && /started by Plumie/.test(await ev(`document.querySelector('.c-head').textContent`)), await ev(`document.querySelector('.c-head').textContent`));
-  await key('i', { code: 'KeyI', vk: 73 });
-  await until(`__plumie.term()?.focused === true`, 2000);
+  // no keyboard modes: a letter with nothing focused focuses its terminal and types there
+  await ev('document.activeElement?.blur()');
   await ev('__plumie.spy()');
-  await c.cdp('Input.insertText', { text });
+  await K[text[0]]();
+  check('refresh: a letter with nothing focused focuses its terminal and goes to it', await until(`__plumie.term()?.focused === true && __plumie.focused() === 'term-in' && __plumie.sent('termInput').map(m => m.data).join('') === ${JSON.stringify(text[0])}`, 2000), JSON.stringify([await ev('__plumie.focused()'), await ev(`__plumie.sent('termInput')`)]));
+  await c.cdp('Input.insertText', { text: text.slice(1) });
   await K.enter();
   check('refresh: what you type goes to its terminal as typed', await until(`__plumie.sent('termInput').map(m => m.data).join('') === ${JSON.stringify(text + '\r')}`, 3000), JSON.stringify(await ev(`__plumie.sent('termInput')`)));
 };

@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { connect, sleep } from './cdp.mjs';
+import { clickOn } from './helpers.mjs';
 
 const [url, stateDir] = process.argv.slice(2);
 const c = await connect();
@@ -94,12 +95,14 @@ for (const sid of sids) {
   sampled += await sample(sid.slice(0, 8));
   await shot(sid.slice(0, 8));
 }
-// the slash menu and the model picker, the Open list, a toast, the image viewer, the file preview
-await ev(`(() => { const t = document.getElementById('msg'); t.focus(); t.value = '/'; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+// the Actions list and the model picker, the Open list, a toast, the image viewer, the file preview
+await clickOn(c, '.dock .c-row [data-box="actions"]');
 await sleep(300);
-check('the slash menu opens', await ev(`!!document.querySelector('.slash:not([hidden]) .it')`));
-sampled += await sample('slash menu'); await shot('slash');
-await ev(`(() => { const t = document.getElementById('msg'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); t.blur(); })()`);
+check('the Actions button opens the Actions list', await ev(`!!document.querySelector('.slash:not([hidden]) .it')`));
+sampled += await sample('Actions list'); await shot('slash');
+await clickOn(c, '#slash [data-menu-close]'); await sleep(100);
+check('its Close closes it', await ev(`!!document.getElementById('slash').hidden`));
+await ev(`document.activeElement.blur()`);
 await ev(`document.getElementById('open').click()`); await sleep(400);
 check('the Open list opens', await ev(`document.getElementById('open-list')?.hidden === false`));
 sampled += await sample('Open list'); await shot('open-list');

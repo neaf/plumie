@@ -119,10 +119,9 @@ Dev and test only (not loaded in production):
 | `js/preview.js` | File preview pane and find (`findIn`, the page's one matcher). |
 | `js/find.js` | Find in the transcript (R5.12e, R9.9): the ⌘F bar, `find`/`found`, each match's Range from the rendered blocks (an item's block by key, a step's `data-item`), going to a match through `ui-state.js` `jumpTo`, the marks (CSS Custom Highlights `tf-find`, `tf-cur`). |
 | `js/path-links.js` | Paths in replies (R5.9, 2026-11-25): asks `resolvePaths` for the new `data-pc` code spans once per render, cached per session; ⌘ held (`cmd-held`, cleared on blur) and ⌘-click to the preview, the image viewer or `open`. |
-| `js/composer.js` | Message box, slash menu, `!` mode, image paste, the one in-box prompt (Esc, b, x), giving a refused send back. |
-| `js/card.js` | Needs-you card and the status line; keeps picks until the answer is acked. |
-| `js/keys.js` | The one keyboard dispatcher (window capture): layers in a fixed order (preview, image viewer, Open list, folder list, sidebar drag), then the session keys (n, o among them); `renderAll`. |
-| `js/mode.js` | Normal and insert mode (`setMode`, `paintMode`); the box is the only indicator. |
+| `js/composer.js` | Message box and its row of buttons (Actions, Send to background, Stop, Send), the Actions list and its picked action (the chip), the model picker, `!` mode, image paste, the box's one question (Close chat when work would stop), giving a refused send back. |
+| `js/card.js` | Needs-you card and the status line, every choice a click; keeps picks until the answer is acked. |
+| `js/keys.js` | The one keyboard dispatcher (window capture), with no keyboard modes (Plumie P3): layers in a fixed order (preview, image viewer, Open list, MCP panel, folder list, sidebar drag), then the session keys: a printable key focuses the box (or a run's terminal) and types there, Esc closes the nearest open thing before it stops Claude, ⌘F, ⌘W, ⌘⇧[ ]; `renderAll`. |
 | `js/toast.js` | The toast line. |
 | `js/mark-time.js` | The marks in the transcript's bullet column: no click, and on hover the tip with the time their row appeared (`data-at`). |
 | `js/fuzzy.js` | The one matcher (R3.14): a port of nota's `FuzzyMatch` and `SearchIndex.search` (fzf v2), ranking and the highlight markup. DOM-free; the backend imports it for the Open list. |
@@ -130,7 +129,7 @@ Dev and test only (not loaded in production):
 | `js/mem-line.js` | The memory warning line above the session list (R2.9, FR-RES-07, 2026-11-30): draws `state.js` `memory` (the last `memory` frame), the largest session by its title; hidden while memory is fine. |
 | `js/creds-line.js` | The dock's credential line (R8.2): renders the backend's `creds` frame for the session (kept in `state.js`): one line over the run's preview, which opens its shell view (2026-11-26), or the editable command with Save. |
 | `js/mcp-panel.js` | The MCP panel (R5.15), a layer in `keys.js` drawn like the Open list: renders the backend's `mcp` frame, chooses a server and an action, sends `mcpAction`. |
-| `js/rules.js` | The rules line and card (R3.17, R5.17, FR-HAR-06/07): draws the folder's `harness` frame (`state.js` `harnessOf`) into the dock through `card.js` when no question card or status line is there, takes the card's keys from `keys.js` while it is on screen, opens on the line's click or `/rules` (`composer.js`), sends `harness {act: "decide"}` and toasts the outcome. Its cursor, picks and edited wording are the page's only. |
+| `js/rules.js` | The rules line and card (R3.17, R5.17, FR-HAR-06/07): draws the folder's `harness` frame (`state.js` `harnessOf`) into the dock through `card.js` when no question card or status line is there, every choice a click, Close (or Esc from `keys.js`) closing it, opens on the line's click or `/rules` (`composer.js`), sends `harness {act: "decide"}` and toasts the outcome. Its cursor, picks and edited wording are the page's only. |
 | `js/folder-list.js` | The folder list (New session and "Continue in a folder"): known folders, path completion on Tab, the create row, gone rows, the fixed list with no open session. |
 | `js/theme-switch.js` | The theme choice: footer switch, system listener, UI state `theme`, the localStorage copy for first paint. |
 | `js/theme.js` | Classic head script: theme before first paint from the localStorage copy; no globals. |
@@ -488,8 +487,8 @@ Facts the documented surface leaves open are settled by one scripted check and r
 | FR-STAT-04 | app.css, dark.css |
 | FR-STAT-05 | status.ts |
 | FR-STAT-06 | none (future; would read `state.status` `signedout`) |
-| FR-KEY-01 | keys.js, mode.js |
-| FR-KEY-02 | mode.js, composer.js, app.css |
+| FR-KEY-01 | keys.js (no modes since Plumie P3) |
+| FR-KEY-02 | composer.js, app.css (the box's focus style) |
 | FR-KEY-03 | Menus.swift, AppDelegate.swift |
 | FR-KEY-04 | composer.js, session.ts, sdk.ts |
 | FR-KEY-05 | composer.js, session.ts |

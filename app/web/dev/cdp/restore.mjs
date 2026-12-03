@@ -1,15 +1,16 @@
 // The exact UI state comes back after a page reload and after a backend restart (R3.9), on the fixture tree.
 // usage: node restore.mjs <url> <state-dir> <claude-dir>
 // Sets up: session 1 scrolled mid-way with a tool group and a step open, a diff open, a draft with its
-// cursor and a pasted image; session 2's card half answered; session 4's subagent view on screen with the
-// file preview open, scrolled, with a find query. Then: a reload, a backend restart (stop, start on the same
-// state folder), a second restart in insert mode, and a send that removes the draft's files. Last, the card
+// cursor and a pasted image; session 2's card half answered by clicks; session 4's subagent view on screen with
+// the file preview open, scrolled, with a find query (its header's Find). Then: a reload, a backend restart (stop,
+// start on the same state folder) with the card's "Something else…" field open and typed in, a second restart
+// with the focus in the message box, and a send that removes the draft's files. Last, the card
 // answered while the backend is down: refused with a toast, its picks kept, and answered once it is back.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { connect, sleep } from './cdp.mjs';
-import { keyTable, serverSend } from './helpers.mjs';
+import { keyTable, serverSend, clickOn } from './helpers.mjs';
 
 const [url0, stateDir, claudeDir] = process.argv.slice(2);
 const here = path.dirname(new URL(import.meta.url).pathname);
@@ -70,15 +71,19 @@ await paste(); // its [Image #1] tag at the caret (R5.13)
 await ev(`document.getElementById('msg').setSelectionRange(2, 7)`);
 check('the pasted image is read', await wait(`__plumie.attachments().length === 1 && !!__plumie.attachments()[0].data`));
 check('session 2 shows its card', await goTo(S2) && await wait(`!!document.querySelector('.qa-card')`));
-// single choice: Enter picks the row under the cursor, replacing Space's pick, then jumps to the open question
-for (const k of [' ', 'j', 'Enter']) await key(k);
+// single choice: a click on a row picks it, replacing an earlier pick (no keyboard modes: every choice is a click)
+const row = (oi) => clickOn(c, `.qa-card .acc.open .o[data-oi="${oi}"]`);
+await row(0); await row(1);
 const cardE = await card();
-check('Enter on a single-choice row picks it and moves on', /"picks":\{"0":\["No"\]\}/.test(cardE) && /"qi":1,"oi":0/.test(cardE), cardE);
-// multiple choice: Enter doesn't toggle
-for (const k of ['j', 'Enter']) await key(k);
+check('a click on a single-choice row picks it, replacing the earlier pick', /"picks":\{"0":\["No"\]\}/.test(cardE) && /"qi":0/.test(cardE), cardE);
+// the next question opens with a click on its header; multiple choice: a click toggles
+await clickOn(c, '.qa-card .acc[data-qi="1"]');
+check('a click on the next question\'s header opens it', /"qi":1/.test(await card()), await card());
+await row(0);
 const cardM = await card();
-check('Enter on a multiple-choice row leaves it', /"picks":\{"0":\["No"\]\}/.test(cardM) && /"qi":1/.test(cardM), cardM);
-for (const k of ['j', ' ']) await key(k);
+await row(0);
+check('a click on a multiple-choice row toggles it, a second click takes it back', /"picks":\{"0":\["No"\],"1":\["Home"\]\}/.test(cardM) && /"picks":\{"0":\["No"\],"1":\[\]\}/.test(await card()), `${cardM} then ${await card()}`);
+await row(1);
 const card0 = await card();
 check('the card is half answered', /"picks":\{"0":\["No"\],"1":\["Docs"\]\}/.test(card0) && /"qi":1/.test(card0), card0);
 check('session 4 shows', await goTo(S4));
@@ -87,7 +92,8 @@ check('its subagent view opens', await wait(`__plumie.view() === '${AGENT}' && _
 // a link to the file, clicked: any a[data-path] asks for the preview (transcript.js, preview.js)
 await ev(`(() => { const a = document.createElement('a'); a.href = '#'; a.dataset.path = ${JSON.stringify(PREVIEW)}; document.body.append(a); a.click(); a.remove(); })()`);
 check('the preview opens', await wait(`__plumie.preview().shown`));
-await K.slash(); // its find box
+await clickOn(c, '#pv-findbtn'); // its find box, from the header's Find
+check('the preview\'s Find opens its find box, focused', await wait(`!document.getElementById('pv-find').hidden && __plumie.focused() === 'pv-q'`, 2000), await ev('__plumie.focused()'));
 for (const ch of 'export') await c.cdp('Input.insertText', { text: ch });
 await ev(`document.getElementById('pv-code').scrollTop = 300`);
 await sleep(150);
@@ -121,26 +127,27 @@ await checkSession1('1', false);
 await checkCard('1');
 
 // ---------- 2. restart the backend, on a card with half a typed answer ----------
-for (const k of ['j', 'j', 'i']) await key(k);
-check('2: typing into the card', await wait(`document.activeElement?.id === 'qa-own'`));
+await clickOn(c, '.qa-card .acc.open .o.other');
+check('2: one click on "Something else…" opens its field, focused', await wait(`__plumie.focused() === 'qa-own'`));
 for (const ch of 'half') await key(ch);
 const card1 = await card();
 await restart();
 check('2: reloaded on the restarted backend', await load());
-check('2: session 2 and insert mode are back', await wait(`__plumie.current() === '${S2}' && document.body.dataset.mode === 'insert'`));
+// no keyboard modes are stored (ui-state.js): the open field comes back and takes the focus again (card.js)
+check('2: session 2 is back, its card\'s field open with the focus', await wait(`__plumie.current() === '${S2}' && __plumie.focused() === 'qa-own'`), JSON.stringify([await ev('__plumie.current()'), await ev('__plumie.focused()')]));
 check('2: the typed answer is back in its field', await wait(`document.getElementById('qa-own')?.value === 'half' && document.activeElement?.id === 'qa-own'`), await ev(`document.getElementById('qa-own')?.value`));
 check('2: the card state is back', (await card()) === card1, `${await card()} vs ${card1}`);
 await ev(`document.getElementById('qa-own').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
 await checkSession1('2', false);
 
-// ---------- 3. restart again, in session 1 in insert mode ----------
-await key('i');
-check('3: insert mode in the message box', await wait(`document.body.dataset.mode === 'insert' && document.activeElement?.id === 'msg'`));
+// ---------- 3. restart again, in session 1 with the focus in the message box ----------
+await clickOn(c, '#msg');
+check('3: the message box has the focus', await wait(`__plumie.focused() === 'msg'`), await ev('__plumie.focused()'));
 await ev(`document.getElementById('msg').setSelectionRange(2, 7)`);
 await restart();
 check('3: reloaded on the restarted backend', await load());
 await checkSession1('3', true);
-check('3: insert mode, in the message box', await ev(`document.body.dataset.mode === 'insert' && document.activeElement?.id === 'msg'`));
+check('3: the message box has the focus again', (await ev('__plumie.focused()')) === 'msg', await ev('__plumie.focused()'));
 const drafts = path.join(stateDir, 'drafts', S1);
 check('3: the draft image is a file', fs.existsSync(drafts) && fs.readdirSync(drafts).length === 1);
 await key('Enter', { vk: 13 });

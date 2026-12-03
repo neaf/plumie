@@ -1,5 +1,6 @@
 // The copy button on a reply's code blocks (R5.10, 2026-12-01), on an invented reply with a `!` command, in light
-// and dark. Checks: no button until the block is hovered, then one at its top right that moves no text; Tab reaches
+// and dark. Checks: the button always drawn at its top right, no hover needed, in a right margin the block keeps
+// for it so it covers no text, a hover moving neither it nor the text; Tab reaches
 // it; a click puts the block's exact text on the clipboard (a stubbed navigator.clipboard.writeText: the headless
 // shell's real clipboard is not the Mac's), with the `!` kept and no trailing newline; the check mark shows still,
 // then the copy icon is back at 1.5 s, on a fake clock of the page's timers; your own prompt's code block has no button.
@@ -31,7 +32,9 @@ const state = () => ev(`(() => { const p = ${PRE}, b = ${B}, pr = p.getBoundingC
   const r = document.createRange(); r.selectNodeContents(p.querySelector('code')); const t = r.getClientRects()[0];
   return { op: +cs.opacity, top: br.top - pr.top, right: pr.right - br.right, w: br.width, h: br.height, text: [t.left, t.top], border: cs.borderTopWidth,
     color: cs.color, done: b.classList.contains('done'), icon: getComputedStyle(b.querySelector('.cp-i')).display, ok: getComputedStyle(b.querySelector('.cp-ok')).display,
-    title: b.title, hit: document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2)?.closest('.copy') === b }; })()`);
+    title: b.title, hit: document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2)?.closest('.copy') === b,
+    // the room between the end of the text's box (the block's content edge) and the button, and the block's right padding
+    pad: parseFloat(getComputedStyle(p).paddingRight), room: br.left - (pr.right - p.clientLeft - parseFloat(getComputedStyle(p).paddingRight) - (p.offsetWidth - p.clientWidth - 2 * p.clientLeft)) }; })()`);
 const mouse = async (x, y) => c.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
 // a fake clock for the page's timers (a check's own global, not the page's): once CLOCK is evaluated the page's setTimeout
 // and clearTimeout hold their callbacks, `tick(ms)` runs those due in order, and `restore` hands what is left back to
@@ -48,12 +51,14 @@ for (const theme of ['light', 'dark']) {
   check(`${theme}: the page is in the ${theme} theme`, await until(`document.documentElement.dataset.theme === '${theme}'`));
   await mouse(5, 5);
   const off = await state();
-  check(`${theme}: no button shows before the block is hovered`, off.op === 0, off);
+  const corner = (s) => s.op === 1 && s.hit && Math.abs(s.top - 3) < 1.5 && Math.abs(s.right - 3) < 1.5 && s.w === 20 && s.h === 20;
+  check(`${theme}: the button is drawn with no hover, at the block's top right corner`, corner(off), off);
+  check(`${theme}: the block keeps a right margin for it, so it covers no text`, off.room >= 0 && off.pad >= 26, off);
   const r = await ev(`(() => { const r = ${PRE}.getBoundingClientRect(); return { x: r.left + 40, y: r.top + r.height / 2 }; })()`);
   await mouse(r.x, r.y);
   const on = await state();
-  check(`${theme}: hovering the block shows the button at its top right corner`, on.op === 1 && on.hit && Math.abs(on.top - 3) < 1.5 && Math.abs(on.right - 3) < 1.5 && on.w === 20 && on.h === 20, on);
-  check(`${theme}: the button has a 1px line and moves no text`, on.border === '1px' && on.text.join() === off.text.join(), [on.border, on.text, off.text]);
+  check(`${theme}: hovering the block keeps it at the same place`, corner(on) && on.top === off.top && on.right === off.right, on);
+  check(`${theme}: the button has a 1px line and the hover moves no text`, on.border === '1px' && on.text.join() === off.text.join(), [on.border, on.text, off.text]);
   // its depth is hard (2026-12-02): the bevel's 1px lines inside, never a blur
   check(`${theme}: the button has the bevel and no blurred shadow`, await ev(`(s => /inset/.test(s) && !/\\) -?[\\d.]+px -?[\\d.]+px [1-9]/.test(s))(getComputedStyle(${B}).boxShadow)`));
   await shot(c, path.join(stateDir, `copy-${theme}.png`), await ev(`(() => { const r = ${PRE}.getBoundingClientRect(); return { x: r.left - 30, y: r.top - 12, width: r.width + 42, height: r.height + 24 }; })()`));

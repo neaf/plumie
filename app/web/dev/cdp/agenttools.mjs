@@ -69,7 +69,8 @@ await c.load(`${url}#${A.slice(0, 8)}`, `__plumie.current() === '${A}' && __plum
 check('card: Claude wants to start a new session', /^Needs you ?Claude wants to start a new session, for /.test(await text('.qa-card .nd-head')), await text('.qa-card .nd-head'));
 check('card: the call in words', (await text('.qa-card .why2.own')) === 'Start a new session in ~/dev/billing with: Read HANDOFF.md, then finish the CSV export.', await text('.qa-card .why2.own'));
 const rows = await ev(`[...document.querySelectorAll('.qa-card .o .l')].map(l => l.textContent)`);
-check('card: Allow once, Always allow, Deny', JSON.stringify(rows) === JSON.stringify(['Allow once', 'Always allow', 'Deny']), JSON.stringify(rows));
+check('card: Allow once, Always allow, Deny with a reason', JSON.stringify(rows) === JSON.stringify(['Allow once', 'Always allow', 'Deny with a reason']), JSON.stringify(rows));
+check('card: every row a button, the last one the reason\'s row', (await ev(`(() => { const o = [...document.querySelectorAll('.qa-card .o')]; return o.length === 3 && o.every(x => x.tagName === 'BUTTON' && x.dataset.oi != null) && o[2].classList.contains('other'); })()`)));
 check('card: the log says what waits', (await text('#log .waitln')) === 'Waiting for you: permission to start a new session, in the message panel', await text('#log .waitln'));
 await shot('permission-card');
 

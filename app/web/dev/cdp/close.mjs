@@ -1,13 +1,14 @@
-// x, x closes the session (R3.6, R9), on a made-up fixture with the scripted SDK.
+// Close chat (R3.6, P3.15), the header's button and ⌘W, on a made-up fixture with the scripted SDK.
 // usage: node close.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node close.mjs <url> <state-dir> <claude-dir>
-// Checks: no Close button; the first x turns the message box into the prompt, with what will stop, or the
-// "Remove it from Plumie?" prompt for a session another process drives; another key, a click and a session
-// switch cancel it; Esc and x replace each other's prompt; x types in insert mode; the second x sends
-// `close {sid}` with no dialog, the row goes, and the Open list brings it back in its place in its group.
+// Checks: Close chat in the header; on a working session it asks in the message box, naming what will stop, with
+// Close and Cancel, and ⌘W asks the same; Cancel, a click elsewhere, a session switch and Esc (which then stops
+// nothing) cancel it; a letter under it sends nothing; x, x only types; Close sends `close {sid}` with no dialog, the
+// row goes, and the Open list brings it back in its place in its group; an idle session closes at once, and one
+// another process drives is removed at once, with no question. Writes close-asking.png.
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, fresh, line, keyTable, spySent, serverSend, writeScript, running, terminal } from './helpers.mjs';
+import { records, fresh, line, keyTable, spySent, serverSend, writeScript, running, terminal, clickOn } from './helpers.mjs';
 
 const A = 'c1c1c1c1-0000-4000-8000-0000000000c1'; // driven, working: a turn, two subagents and a shell
 const C = 'c1c1c1c1-0000-4000-8000-0000000000c2'; // driven, idle
@@ -52,65 +53,56 @@ const sent = await spySent(c);
 const K = keyTable(key);
 const asking = () => ev(`(() => { const p = document.querySelector('.composer.asking .int-ask'); return p && getComputedStyle(p).display !== 'none' ? p.textContent : null; })()`);
 const closes = () => sent('close');
-const ASK = 'Close this session? x again. Any other key to keep it.';
+const ASK = "Close this chat? Claude stops working on it. Claude's turn, 2 subagents and 1 shell will stop.";
+const askText = async () => (await ev(`(() => { const p = document.querySelector('.composer.asking .int-ask'); if (!p) return null; const q = p.cloneNode(true); q.querySelector('.ask-acts')?.remove(); return q.textContent.replace(/\\s+/g, ' ').trim(); })()`));
+const askBtns = () => ev(`[...document.querySelectorAll('.composer.asking .int-ask [data-ask]')].map(b => b.dataset.ask + ':' + b.textContent).join(',')`);
+const CLOSE = '.c-head [data-close-chat]';
+const cmdW = () => key('w', { meta: true, code: 'KeyW', vk: 87 });
+const interrupts = () => sent('interrupt');
 const group = () => ev(`[...document.querySelectorAll('#groups [data-group="g-close"] .row')].map(r => r.dataset.id)`);
+const show = async (id) => { await ev(`document.querySelector('.row[data-id="${id}"]').click()`); await ev('document.activeElement.blur()'); return c.until(`__plumie.current() === '${id}' && !!__plumie.mounted()`); };
 
-check('no Close button in the header, nothing with data-close on the page', await ev(`!document.querySelector('[data-close]') && ![...document.querySelectorAll('.c-head button')].some(b => /close/i.test(b.textContent))`));
-check('starts in normal mode, nothing asked', (await ev('document.body.dataset.mode')) === 'normal' && (await asking()) === null);
+check('Close chat in the header, titled with ⌘W', (await ev(`(b => b && b.textContent + '|' + b.title)(document.querySelector('${CLOSE}'))`)) === 'Close chat|Close chat (⌘W)', await ev(`document.querySelector('.c-head')?.innerHTML.slice(0, 300)`));
+check('no keyboard modes, nothing asked', (await ev('"mode" in document.body.dataset')) === false && (await asking()) === null && (await ev('__plumie.prompt()')) === null);
 check('the group holds the three sessions in order', JSON.stringify(await group()) === JSON.stringify([C, A, B]), JSON.stringify(await group()));
 
-await K.x();
-check('first x on a working session: the prompt names what will stop', (await asking()) === `${ASK} Claude's turn, 2 subagents and 1 shell will stop.`, await asking());
+// x, x only types
+await ev('document.activeElement.blur()');
+await K.x(); await K.x();
+check('x, x types in the box: nothing asked, nothing sent', (await ev('document.getElementById("msg").value')) === 'xx' && (await asking()) === null && (await closes()).length === 0);
+await ev(`(t => { t.value = ''; t.dispatchEvent(new Event('input')); })(document.getElementById('msg'))`);
+
+await clickOn(c, CLOSE);
+check('Close chat on a working session: the question in the box names what will stop', (await askText()) === ASK && (await ev('__plumie.prompt()')) === 'close', await askText());
+check('its buttons: Close and Cancel', (await askBtns()) === 'yes:Close,no:Cancel', await askBtns());
+check('nothing sent yet', (await closes()).length === 0);
 await c.cdp('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(stateDir, 'close-asking.png'), Buffer.from(r.result.data, 'base64')));
 await K.j();
-check('another key cancels it, nothing sent, still normal', (await asking()) === null && (await closes()).length === 0 && (await ev('document.body.dataset.mode')) === 'normal');
+check('a letter under it sends nothing and types nothing', (await closes()).length === 0 && (await ev('document.getElementById("msg").value')) === '');
+await clickOn(c, '.composer.asking [data-ask="no"]');
+check('Cancel: the question goes, nothing sent, the box focused', (await asking()) === null && (await ev('__plumie.prompt()')) === null && (await closes()).length === 0 && (await ev('__plumie.focused()')) === 'msg', JSON.stringify([await asking(), await ev('__plumie.focused()')]));
 
-await K.x();
-await ev(`(() => { const r = document.querySelector('#log .log-inner').getBoundingClientRect(); document.querySelector('#log').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: r.left + 5, clientY: r.top + 5 })); })()`);
-check('a click cancels it', (await asking()) === null && (await closes()).length === 0);
+await clickOn(c, CLOSE);
+await clickOn(c, '#log .log-inner');
+check('a click elsewhere cancels it', (await asking()) === null && (await closes()).length === 0);
 
-await K.x(); await K.next();
+await clickOn(c, CLOSE); await K.next();
 check('switching sessions cancels it', await c.until(`__plumie.current() !== '${A}'`) && (await asking()) === null && (await closes()).length === 0, await ev('__plumie.current()'));
 await K.prev();
 check('back on the working session', await c.until(`__plumie.current() === '${A}' && !!__plumie.mounted()`));
-await K.x();
-check('the prompt there again, not carried over: one x asks', (await asking())?.startsWith(ASK), await asking());
+check('the question not carried over', (await asking()) === null);
+await cmdW();
+check('⌘W asks the same', (await askText()) === ASK, await askText());
 await K.esc();
-check('Esc under it only cancels it (2026-11-27)', (await asking()) === null);
-await K.esc();
-check('a second Esc asks "Interrupt?"', /^Interrupt\?/.test(await asking() || ''));
-await K.x();
-check('x under "Interrupt?": the close prompt replaces it', (await asking())?.startsWith(ASK) && (await ev('__plumie.prompt()')) === 'close');
-await K.b();
-check('b with nothing to send to the background cancels it', (await asking()) === null && (await closes()).length === 0);
+check('Esc under it only cancels it: nothing sent, Claude not stopped', (await asking()) === null && (await closes()).length === 0 && (await interrupts()).length === 0);
 
-await K.i(); await K.x();
-check('insert mode: x types, nothing asked', (await ev('document.getElementById("msg").value')) === 'x' && (await asking()) === null);
-await ev('document.getElementById("msg").value = ""'); await K.esc();
-check('Esc back to normal', (await ev('document.body.dataset.mode')) === 'normal' && (await asking()) === null);
-
-// an idle session: nothing to stop
-await ev(`document.querySelector('.row[data-id="${C}"]').click()`); await ev('document.activeElement.blur()');
-await c.until(`__plumie.current() === '${C}' && !!__plumie.mounted()`);
-await K.x();
-check('an idle session: the prompt alone', (await asking()) === ASK, await asking());
-await K.j();
-// a session another process drives: only removed from Plumie
-await ev(`document.querySelector('.row[data-id="${B}"]').click()`); await ev('document.activeElement.blur()');
-check('the other session is not driven', await c.until(`__plumie.current() === '${B}' && !!__plumie.mounted() && __plumie.cur().state.driven === false`));
-await K.x();
-check('not driven: "Remove it from Plumie?"', (await asking()) === 'Remove it from Plumie? x again. Its other process keeps running.', await asking());
-await K.j();
-check('cancelled, nothing sent', (await asking()) === null && (await closes()).length === 0);
-
-// the second x closes the working session, with no dialog
-await ev(`document.querySelector('.row[data-id="${A}"]').click()`); await ev('document.activeElement.blur()');
-await c.until(`__plumie.current() === '${A}' && !!__plumie.mounted()`);
+// the working session closes with Close, with no dialog
 await ev(`window.confirm = () => { window.__confirmed = true; return true; }`);
 const { title } = await ev('__plumie.cur()'); // the Open list names it so
-await K.x(); await K.x();
+await clickOn(c, CLOSE);
+await clickOn(c, '.composer.asking [data-ask="yes"]');
 const s1 = await closes();
-check('second x: sends close {sid}', s1.length === 1 && s1[0].sid === A, JSON.stringify(s1));
+check('Close: sends close {sid}', s1.length === 1 && s1[0].sid === A, JSON.stringify(s1));
 check('no confirm dialog', dialogs.length === 0 && (await ev('window.__confirmed === undefined')), JSON.stringify(dialogs));
 check('the row is gone from the sidebar and another session shows', await c.until(`!document.querySelector('.row[data-id="${A}"]') && !!__plumie.current() && __plumie.current() !== '${A}'`));
 check('the group keeps its place for it', JSON.stringify(await group()) === JSON.stringify([C, B]) && (await ev(`__plumie.layout().groups[0].ids.includes('${A}')`)));
@@ -121,5 +113,21 @@ check('the Open list lists it', await c.until(`[...document.querySelectorAll('#o
 await key('Enter', { code: 'Enter', vk: 13 });
 check('opening it shows it', await c.until(`__plumie.current() === '${A}' && !!__plumie.mounted()`));
 check('it is back between the same two sessions', JSON.stringify(await group()) === JSON.stringify([C, A, B]), JSON.stringify(await group()));
+
+// an idle session: nothing to stop, it closes at once
+await show(C);
+await clickOn(c, CLOSE);
+const s2 = await closes();
+check('an idle session: Close chat closes at once, no question', s2.length === 2 && s2[1].sid === C && (await asking()) === null, JSON.stringify(s2));
+check('its row goes', await c.until(`!document.querySelector('.row[data-id="${C}"]')`));
+// a session another process drives: only removed from Plumie, at once, by ⌘W too
+await show(B);
+check('the other session is not driven', await c.until(`__plumie.current() === '${B}' && __plumie.cur().state.driven === false`));
+await ev('document.activeElement.blur()');
+await cmdW();
+const s3 = await closes();
+check('not driven: ⌘W removes it at once, no question', s3.length === 3 && s3[2].sid === B && (await asking()) === null, JSON.stringify(s3));
+check('its row goes', await c.until(`!document.querySelector('.row[data-id="${B}"]')`));
+check('nothing stopped Claude along the way', (await interrupts()).length === 0);
 await sleep(50);
 c.print(); c.close();

@@ -179,7 +179,7 @@ function stepLogEntries(s, b, runView) {
   const o = t?.out, full = stepFull.get(key);
   if (o?.cut && full === undefined && stepAsked !== key && request({ t: "toolOutput", sid: s.id, agent: null, toolUseId: b.toolUseId })) stepAsked = key;
   const text = full ?? o?.text ?? "";
-  const note = s.state.driven ? "Output shows when it finishes. Send to background, below, shows its output as it comes." : "";
+  const note = !s.state.driven ? "" : t?.fg ? "Output shows when it finishes. Send to background, below, shows its output as it comes." : "Output shows when it finishes."; // the button shows only for a step that can go (composer.js bgSteps)
   const run = running ? `<div class="step-out"><div class="cmd">${esc(b.command)}</div>${note ? `<div class="res note"><span class="lcorner" aria-hidden="true"></span><span class="note">${esc(note)}</span></div>` : ""}</div>`
     : st === "failed" ? runView({ input: b.command, err: text }) : runView({ input: b.command, out: text });
   const out = [["run", `<div class="ln tool bg-run ${running ? "running" : st === "failed" ? "failed" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${lineHTML(`<span class="name">Bash</span>(`, esc(b.description || b.command.split("\n")[0]), ")")}</div>${PS}${run}</div>`]];

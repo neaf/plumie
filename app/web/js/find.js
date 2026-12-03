@@ -34,7 +34,7 @@ export function openFind() {
     const q = document.getElementById("tf-q");
     q.addEventListener("input", () => { clearTimeout(f.timer); f.timer = setTimeout(search, DEBOUNCE); paintButtons(); });
     f.el.addEventListener("mousedown", e => { if (e.target.closest("button")) e.preventDefault(); }); // the field keeps the focus
-    f.el.addEventListener("click", e => { const b = e.target.closest("[data-find-step], [data-find-close]"); if (!b || b.disabled) return; if (b.dataset.findStep) stepFind(+b.dataset.findStep); else closeFind(); });
+    f.el.addEventListener("click", e => { const b = e.target.closest("[data-find-step], [data-find-close]"); if (!b || b.getAttribute("aria-disabled") === "true") return; if (b.dataset.findStep) stepFind(+b.dataset.findStep); else closeFind(); });
     watchLog();
     paintButtons();
   }
@@ -45,7 +45,9 @@ export const FIND_BTNS = `<span class="pv-btns"><button class="btn quiet" type="
 function paintButtons() {
   if (!f.el) return;
   const none = !f.hits.length && !f.timer;
-  f.el.querySelectorAll("[data-find-step]").forEach(b => { b.disabled = none; });
+  /* greyed by aria-disabled, not `disabled`: a disabled button gets no mousedown, so a press on it would take the
+     focus out of the field */
+  f.el.querySelectorAll("[data-find-step]").forEach(b => { b.setAttribute("aria-disabled", String(none)); });
 }
 export const findShown = () => shown();
 /* Close and Esc: the bar goes, the view stays at the match; the box has the focus again when the bar had it */

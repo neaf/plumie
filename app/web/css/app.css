@@ -175,9 +175,6 @@ details.step > summary::-webkit-details-marker { display: none; }
    text. When Claude takes one, only the mark and the ink change; nothing changes size */
 .prompt.qc > .md { color: var(--ink-3); }
 .prompt.qc { opacity: .5; } /* not taken yet: the whole band, its fill, edge and clock, at half strength (2026-11-25) */
-/* under "Send all now?" (f, R9.8) the bands that will go carry b, b's mark: the selection tint and a 1px blue ring,
-   inside the band since it runs edge to edge, at full strength while asked */
-.log.now-asking .prompt.qc { opacity: 1; background: #DDF4FF; box-shadow: inset 0 0 0 1px #54AEFF; }
 /* the queued clock sits where the ❯ would: centred on its cell and on its ink, --dot-lift above the line's middle (below) */
 .prompt > .g { position: relative; }
 .prompt > .g > .ind { position: absolute; font-size: 10px; left: calc(.6ch - .5em); top: calc(var(--log-font) * var(--log-lh) / 2 - var(--dot-lift) - .5em); }
@@ -186,8 +183,12 @@ details.step > summary::-webkit-details-marker { display: none; }
    log's bottom padding moves into the block */
 .log { container-type: size; }
 .log:has(> .log-inner > .qpin), .thread:has(.dock-inner > :not(.composer)) > .log { padding-bottom: 0; }
-.qpin { display: flow-root; margin: -7.5px -16px 0; padding: 7.5px 16px 12.5px; }
-.qpin > .prompt:first-child { margin-top: 0; }
+.qpin { display: flow-root; margin: -7.5px -16px 0; padding: 7.5px 16px 12.5px; position: relative; }
+.qpin > .prompt:first-child, .qpin > .q-head + .prompt { margin-top: 0; }
+/* its heading with Send now (P3.5) takes no height: it sits over the first band's right end, which keeps clear of
+   it, so when the last message lands and the heading goes with it nothing else moves */
+.qpin > .q-head { position: absolute; top: 7.5px; right: 16px; z-index: 1; padding: 0; }
+.qpin > .q-head + .prompt { padding-right: 30ch; }
 /* "New since 2:14 PM" (R5.12d, prototype/unread-storyboard.html C): a 1px line in the gap above the first item you
    hadn't seen; it takes no space. In a shell's or monitor's output, a zero-height block between two lines. */
 .log-inner > .new-at { position: relative; }
@@ -425,10 +426,6 @@ button.thumb:focus-visible { outline: 2px solid var(--link); outline-offset: 1px
 .ol-it .n { display: flex; gap: 2ch; }
 .ol-it .n .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ol-it .n .term { flex: none; color: var(--ink-3); }
-/* "Send to background?": the steps b, b would send are marked like a selected row, a 1px blue ring on the
-   selection tint, drawn outside the line (box-shadow) so nothing moves; their own running marks stay as they are */
-.log.bg-asking [data-fg] { background: #DDF4FF; box-shadow: 0 0 0 3px #DDF4FF, 0 0 0 4px #54AEFF; border-radius: 2px; }
-.log.bg-asking .wgrid [data-fg] { box-shadow: 0 0 0 2px #DDF4FF, 0 0 0 3px #54AEFF; }
 /* a block a jump landed on (the "To review" card goes to its report, R7.1): the same mark, held, then faded out
    (transcript.js markJump); a highlight, not a running mark */
 .log .jump-mark { background: #DDF4FF; box-shadow: 0 0 0 3px #DDF4FF, 0 0 0 4px #54AEFF; border-radius: 2px; }
@@ -577,7 +574,7 @@ button.thumb:focus-visible { outline: 2px solid var(--link); outline-offset: 1px
 
 .status[data-state="red"] { background: #FFEBE9; border-bottom-color: #FFCECB; }
 
-.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 
 /* drag and drop in the sidebar */
 .row { position: relative; }
@@ -744,8 +741,6 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .log-inner > .liveln.rule > :not(.g) { position: relative; }
 /* the break is the words' own box (summary, .lh), as wide as they are and never wider than the column: one line (.oneln) */
 .log-inner > .liveln.rule summary, .log-inner > .liveln.rule > div > .lh { display: block; width: fit-content; max-width: 100%; box-sizing: border-box; background: var(--rule-bg); padding-right: 1ch; }
-.log.bg-asking .liveln.rule[data-fg] { --rule-bg: #DDF4FF; }
-
 .log { overflow-x: hidden; }
 
 /* marks in the transcript gutter sit where the ● glyph sits: centred on the first character cell and on the ●'s ink,
@@ -1156,7 +1151,7 @@ body { background: none; image-rendering: auto; }
 /* ---------- pill buttons ---------- */
 .btn { border-radius: 999px; padding: 4.5px 13px; box-shadow: var(--pill-shadow); }
 .btn.quiet { box-shadow: none; }
-.btn:disabled { box-shadow: none; }
+.btn:disabled, .btn[aria-disabled="true"] { box-shadow: none; }
 .rv-done { padding: 3px 10px; }
 /* on the frame: a pale slate pill; Open session stays quiet beside it */
 .side-foot .btn { background: #E8EEF5; border-color: #E8EEF5; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(16, 28, 44, .14), 0 1px 0 rgba(6, 12, 20, .45); }

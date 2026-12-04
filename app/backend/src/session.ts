@@ -262,6 +262,11 @@ export class Session {
     return Boolean(this.proc) && this.status.working;
   }
 
+  // Its process owes a turn it hasn't started yet (status.ts settling): a background subagent's report.
+  get settling(): boolean {
+    return Boolean(this.proc) && this.status.settling;
+  }
+
   get hasProcess(): boolean {
     return Boolean(this.proc);
   }
@@ -805,6 +810,9 @@ export class Session {
       // the main turn's end: the SDK-driven CLI writes none to the transcript without a Stop hook
       // (docs/Claude Code transcripts.md#turn-ends), so the "Worked for" time comes from here
       transcripts.sdkResult(this.id, this.d.now());
+      // what ends a turn, or keeps it working (`queued`), in the log: a turn left Thinking is told from it
+      const origin = (m.origin as { kind?: unknown } | undefined)?.kind;
+      log('session.result', { sid: this.id, subtype: String(m.subtype), queued: typeof m.queued_turn_count === 'number' ? m.queued_turn_count : -1, origin: typeof origin === 'string' ? origin : '-' });
       this.status.result({ subtype: String(m.subtype), is_error: m.is_error === true, terminal_reason: typeof m.terminal_reason === 'string' ? m.terminal_reason : undefined, text: typeof m.result === 'string' ? m.result : undefined, queued: typeof m.queued_turn_count === 'number' ? m.queued_turn_count : undefined });
       if (!this.status.signedOutNow) this.resumed = false; // the turn didn't fail on the credentials
       this.d.onTurnEnded?.(this.id);
@@ -875,7 +883,8 @@ export class Session {
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
       if (!this.proc || this.state !== 'running' || this.status.working || this.crons.length) return;
-      if (this.d.transcripts.facts(this.id)?.working) { this.armIdle(); return; }
+      // still at work in the transcript, or owing the turn for a background subagent's report (status.ts settling)
+      if (this.d.transcripts.facts(this.id)?.working || this.status.settling) { this.armIdle(); return; }
       this.d.log('session.idleEnd', { sid: this.id, cls });
       this.state = 'ending';
       this.proc.end();

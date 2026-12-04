@@ -117,6 +117,11 @@ export const QUIET_MS = 30 * 60_000;
 // 12 h: a question or plan in another process's transcript whose files haven't changed for this long
 // is your turn, not needs you: the process that asked is long gone (Transcript.pendingAsk).
 export const ASK_STALE_MS = 12 * 60 * 60_000;
+// 30 s: how long after its last message a CLI whose run isn't idle yet, with no main turn running, still owes one
+// (SessionStatus.settling): a background task's end and the turn for its report came within a second in live run
+// HG-1, under 2 s in the user's case; a CLI that keeps saying running with nothing to do (a subagent's leftover
+// work it still lists) no longer holds an update or the idle exit back after this.
+export const SETTLE_MS = 30_000;
 // What runs by the transcript: subagents and forks, the main turn, and when it last changed (ms),
 // and the question or plan it waits on (null or absent: none).
 // apiError: the request the CLI retries now, by the transcript (its system/api_error), or none.
@@ -183,6 +188,7 @@ export class SessionStatus {
   private now: () => number;
   private running = false;
   private flag = false; // a session_state_changed event was seen
+  private cliRunning = false; // the CLI's whole run said running or requires_action since its last idle
   private outcome: Outcome;
   private pending = 0;
   private external = false; // a main turn running in another process, from the transcript
@@ -220,6 +226,14 @@ export class SessionStatus {
 
   get working(): boolean {
     return this.running;
+  }
+
+  // No main turn runs, but the CLI's run isn't idle and spoke within SETTLE_MS: it owes a turn, as after a
+  // background subagent's end, whose report turn comes after its task_notification and the empty
+  // background_tasks_changed (docs/Agent SDK.md, "A background helper's end and the turn it owes"). Ending the
+  // process now loses that turn and the report, so the update restart and the idle exit wait (main.ts busy).
+  get settling(): boolean {
+    return this.flag && this.cliRunning && !this.running && this.now() - this.last < SETTLE_MS;
   }
 
   // Messages pushed during the turn that no reply has listed yet (f, f sends them now, R9.8).
@@ -286,6 +300,7 @@ export class SessionStatus {
 
   stateChanged(state: string): void {
     this.flag = true;
+    this.cliRunning = state === 'running' || state === 'requires_action';
     if (state === 'running' || state === 'requires_action') {
       if (!this.resulted) { // after the result it is background work, not the main turn
         if (!this.running) this.setPhase('model');
@@ -390,6 +405,7 @@ export class SessionStatus {
   processEnded(failed: boolean): void {
     this.turnOver();
     this.resulted = false;
+    this.cliRunning = false;
     this.pending = 0;
     if (failed) this.outcome = 'failed';
     this.update();

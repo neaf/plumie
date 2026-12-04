@@ -761,6 +761,52 @@ test('quitCheck: running turns and the background work of running processes', as
   assert.deepEqual(t.sessions.quitCheck(), { running: [], background: [{ sid: BG, kind: 'monitor' }] });
 });
 
+// 2026-12-04: an update restart ended the process 0.6 s after a background subagent's task_notification, before the
+// turn for its report began, so the report never came (docs/Agent SDK.md, "A background helper's end and the turn it
+// owes"). The order is live run HG-1's; the ids are invented.
+test('settling: a process whose background subagent just ended owes the turn for its report: busy until it ran', async () => {
+  let now = 1_000_000;
+  const t = setup(undefined, [], { now: () => now });
+  const ph = t.sessions.newSession();
+  t.sessions.get(ph)!.send('start a helper');
+  await tick();
+  const call = t.q.calls[0];
+  const state = (s: string) => ({ type: 'system', subtype: 'session_state_changed', state: s, uuid: `u-${s}` });
+  emit(call, state('running'));
+  emit(call, init(REAL));
+  emit(call, { type: 'system', subtype: 'task_started', task_id: 'a0helper', tool_use_id: 'toolu_helper', task_type: 'local_agent', is_backgrounded: true, uuid: 'u-ts' });
+  emit(call, { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'a0helper' }], uuid: 'u-bg1' });
+  emit(call, RESULT); // the launching turn ends; the CLI's run stays running while the helper works
+  await tick();
+  now += 17 * 60_000;
+  emit(call, { type: 'system', subtype: 'task_notification', task_id: 'a0helper', tool_use_id: 'toolu_helper', status: 'completed', summary: 'Agent "Invented helper" finished', output_file: '', uuid: 'u-tn' });
+  emit(call, { type: 'system', subtype: 'background_tasks_changed', tasks: [], uuid: 'u-bg0' });
+  await tick();
+  assert.deepEqual(t.sessions.quitCheck(), { running: [], background: [] }, 'no turn runs and no background work');
+  assert.deepEqual(t.sessions.settling(), [REAL], 'but the report turn is owed');
+  emit(call, init(REAL)); // the report's turn
+  await tick();
+  assert.deepEqual(t.sessions.settling(), [], 'it runs: working, not settling');
+  assert.deepEqual(t.sessions.quitCheck().running, [REAL]);
+  emit(call, RESULT);
+  emit(call, init(REAL)); // the notification's own turn
+  emit(call, RESULT);
+  emit(call, state('idle'));
+  await tick();
+  assert.deepEqual(t.sessions.settling(), [], 'idle: nothing owed');
+
+  // a CLI that says running and then nothing (work it still lists, with nothing left to do) holds nothing for long
+  t.sessions.get(REAL)!.send('again');
+  await tick();
+  emit(call, state('running'));
+  emit(call, init(REAL));
+  emit(call, RESULT);
+  await tick();
+  assert.deepEqual(t.sessions.settling(), [REAL]);
+  now += 31_000;
+  assert.deepEqual(t.sessions.settling(), [], 'quiet for 30 s: not owed any more');
+});
+
 test("task notification: the SDK's task_notification ends the task between turns", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
   const BG = '33333333-0000-4000-8000-000000000003';

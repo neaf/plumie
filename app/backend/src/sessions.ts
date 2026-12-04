@@ -161,6 +161,13 @@ export class Sessions {
     return [...this.live.values()].filter((s) => s.working).map((s) => s.id);
   }
 
+  // The sessions whose process owes a turn it hasn't started (a background subagent's report, status.ts settling):
+  // the idle exit and the update restart wait for them too (main.ts busy). Not in the quit check's words: it
+  // lasts a second or so, and while background work still runs the check names that work already.
+  settling(): string[] {
+    return [...this.live.values()].filter((s) => !s.working && s.settling).map((s) => s.id);
+  }
+
   // For the shell's quit check: the sessions with a running turn and the background work
   // (subagents, shells, monitors) that lives in a running process.
   quitCheck(): { running: string[]; background: { sid: string; kind: string }[] } {

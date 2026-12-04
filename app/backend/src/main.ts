@@ -292,11 +292,12 @@ const creds = new Creds({
   log, shell: scripted ? '/bin/sh' : undefined, againMs: scripted ? 1500 : undefined, terms,
 });
 
-// Something runs that the idle exit must not end: a turn, a subagent, a background shell or
-// monitor (the ⌥⌘Q confirm's list), or a card waiting on an answer. The update restart waits on the same.
+// Something runs that the idle exit must not end: a turn, or one a process owes (a background subagent's report,
+// status.ts settling), a subagent, a background shell or monitor (the ⌥⌘Q confirm's list), or a card waiting on an
+// answer. The update restart waits on the same.
 function busy(): boolean {
   const q = sessions.quitCheck();
-  return q.running.length + q.background.length > 0 || publisher.pending().length > 0;
+  return q.running.length + q.background.length > 0 || sessions.settling().length > 0 || publisher.pending().length > 0;
 }
 
 // /mcp (R5.15): a session's MCP servers; sign-in and sign-out through the bundled CLI (the script's pretend one).

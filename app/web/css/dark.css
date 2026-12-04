@@ -77,6 +77,7 @@
 /* ---------- the message panel ---------- */
 :root[data-theme="dark"] .status[data-state="red"] { background: var(--red-bg); border-bottom-color: var(--red-line); }
 :root[data-theme="dark"] .slash { box-shadow: var(--shadow); }
+:root[data-theme="dark"] .c-split > .slash.mlist { box-shadow: var(--bevel), 0 2px 0 var(--lo); } /* the header's model list: hard edges, as the chat menu */
 :root[data-theme="dark"] .slash .it[aria-selected="true"], :root[data-theme="dark"] .ol-it[aria-selected="true"], :root[data-theme="dark"] .fl-it[aria-selected="true"] { background: var(--blue-bg); }
 
 /* needs you: the question card, its options, the own-answer field */

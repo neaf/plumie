@@ -247,8 +247,8 @@ check('the header\'s shared lines have the same tops and baselines in the main a
 // the buttons drawn (the chat menu's items only once it opens, decision 25), then the menu's items
 const acts = () => ev(`[...document.querySelectorAll('.c-head .c-acts button')].filter((b) => b.getClientRects().length).map((b) => (b.hasAttribute('data-find') ? 'find' : b.hasAttribute('data-close-chat') ? 'close-chat' : b.hasAttribute('data-head-menu') ? 'more' : b.id || '?') + ':' + (b.textContent || b.getAttribute('aria-label'))).join()`);
 const menuItems = () => ev(`[...document.querySelectorAll('.c-head #head-menu .hm-it')].map((b) => b.dataset.k + ':' + b.textContent).join()`);
-check("the main conversation's header has Close chat and its arrow, whose menu has Find, Rename… and Connections; the Claude version is on the box row",
-  (await acts()) === 'close-chat:Close chat,more:More for this chat' && (await menuItems()) === 'find:Find⌘F,rename:Rename…,connections:Connections' && await ev(`!!document.querySelector('.dock .c-row #model-label')`), JSON.stringify([await acts(), await menuItems()]));
+check("the main conversation's header has Close chat and its arrow, whose menu has Find, Rename…, Change model… and Connections; no model button on the box row",
+  (await acts()) === 'close-chat:Close chat,more:More for this chat' && /^find:Find⌘F,rename:Rename…,model:Change model….+,connections:Connections$/.test(await menuItems()) && await ev(`!document.querySelector('.dock .c-row [data-box="model"]')`), JSON.stringify([await acts(), await menuItems()]));
 await ev(`document.querySelector('.rail .card[data-agent="bbbb0001"]').click()`); await sleep(300);
 check("a subagent's header has Find only, no Close chat", (await acts()) === 'find:Find', await acts());
 await ev(`document.querySelector('[data-back-main]').click()`); await sleep(300);

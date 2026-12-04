@@ -1,5 +1,6 @@
 /* The chat's header, main conversation (Plumie P3, P2.2, P2.5, P5.6, P8.4): the title, wrapping, or Rename's field
-   with Save and Cancel; on the title's line Close chat and its arrow, whose menu holds Find, Rename… and Connections;
+   with Save and Cancel; on the title's line Close chat and its arrow, whose menu holds Find, Rename…, Change model…
+   and Connections;
    under them, the full width, the Now line and two small lines: "Works in
    <folder>" with "Open folder" ("moved or deleted" when it is gone), and the chat's group, or "Not in a group", with
    "Move to group…", which opens the group list under them: the groups, "Not in a group" and "New group…" (a name
@@ -12,6 +13,7 @@ import { cur, isEmptyChat, folderName } from "./state.js";
 import { act, request } from "./connection.js";
 import { esc, bytes } from "./format.js";
 import { shownGroups, groupOf } from "./sidebar.js";
+import { modelName, modelListHTML, openModelList, closeModelList } from "./model-list.js";
 
 const rn = { sid: null }; // Rename open for this chat
 const gp = { sid: null, naming: false }; // the group list open for this chat, and its New group… field
@@ -48,21 +50,23 @@ function groupListHTML(s) {
   </div>`;
 }
 /* The header's one button row (decision 28, prototype/plumie/header-storyboard.html, option A): "Close chat" and,
-   joined to it by a 1px line, its arrow, which opens the chat's menu: Find (⌘F), Rename… and Connections. Only a
+   joined to it by a 1px line, its arrow, which opens the chat's menu: Find (⌘F), Rename…, Change model… (what runs
+   on its right, decision 31; it opens the model list under the arrow, model-list.js) and Connections. Only a
    click on the arrow opens it; its keys are a Mac menu button's (headMenuKey). Each item is the one way to its
-   action; ⌘F and ⌘W stay as extras. An empty chat has nothing to close yet: Close chat greyed, the menu only what
-   works before a message. */
+   action; ⌘F, ⌘W and a typed /model stay as extras. An empty chat has nothing to close yet: Close chat greyed, the
+   menu only what works before a message. */
 const hm = { sid: null }; // the chat's menu open for this chat
 export const headMenuShown = () => hm.sid !== null && hm.sid === cur()?.id;
 const CHEV = `<svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4"/></svg>`;
 const item = (attrs, label, key = "") => `<button class="hm-it" type="button" role="menuitem" tabindex="-1" ${attrs}><span>${label}</span>${key ? `<kbd>${key}</kbd>` : ""}</button>`;
+const modelItem = s => `<button class="hm-it" type="button" role="menuitem" tabindex="-1" data-h="model" data-k="model" aria-haspopup="listbox"><span>Change model…</span><span class="hm-v">${esc(modelName(s))}</span></button>`;
 function actsHTML(s, empty) {
   const open = headMenuShown();
-  const items = `${empty ? "" : item('data-find data-k="find"', "Find", "⌘F")}${empty || renaming() ? "" : item('data-h="rename" data-k="rename"', "Rename…")}${slot("connections", s)}`;
+  const items = `${empty ? "" : item('data-find data-k="find"', "Find", "⌘F")}${empty || renaming() ? "" : item('data-h="rename" data-k="rename"', "Rename…")}${modelItem(s)}${slot("connections", s)}`;
   return `<div class="c-acts"><span class="c-split" role="group" aria-label="Close chat, and more for this chat">`
     + `<button class="btn c-close" type="button" data-close-chat data-k="close"${empty ? ' disabled title="Nothing to close before your first message"' : ' title="Close chat (⌘W)"'}>Close chat</button>`
-    + `<button class="btn c-more" type="button" data-head-menu data-k="more" aria-haspopup="menu" aria-controls="head-menu" aria-expanded="${open}" aria-label="More for this chat" title="Find, Rename and Connections">${CHEV}</button>`
-    + `<div class="hm" id="head-menu" role="menu" aria-label="This chat"${open ? "" : " hidden"}>${items}</div></span></div>`;
+    + `<button class="btn c-more" type="button" data-head-menu data-k="more" aria-haspopup="menu" aria-controls="head-menu" aria-expanded="${open}" aria-label="More for this chat" title="Find, Rename, Change model and Connections">${CHEV}</button>`
+    + `<div class="hm" id="head-menu" role="menu" aria-label="This chat"${open ? "" : " hidden"}>${items}</div>${modelListHTML()}</span></div>`;
 }
 /* the main conversation's header; `nowLine` is the view's own (transcript.js) */
 export function headHTML(s, { nowLine }) {
@@ -90,6 +94,8 @@ function openHeadMenu(at = 0) {
   const s = cur(); if (!s) return;
   hm.sid = s.id;
   const m = document.getElementById("head-menu"); if (!m) return;
+  closeModelList();
+  const v = m.querySelector('[data-h="model"] .hm-v'); if (v) v.textContent = modelName(s); // the folder's menu may have come since the render
   m.hidden = false; document.querySelector("[data-head-menu]")?.setAttribute("aria-expanded", "true");
   const its = menuItems(); its[at < 0 ? its.length - 1 : 0]?.focus({ preventScroll: true });
 }
@@ -132,9 +138,9 @@ function newGroup() {
   act({ t: "ownGroup", sid: s.id, group: newId(), name });
   redraw();
 }
-/* Esc (keys.js): the chat's menu, the Rename field or the group list closes first; true when one did */
+/* Esc (keys.js): the model list, the chat's menu, the Rename field or the group list closes first; true when one did */
 export function escapeHead() {
-  if (closeHeadMenu(true)) return true;
+  if (closeModelList(true) || closeHeadMenu(true)) return true;
   if (renaming()) { endRename(false); return true; }
   if (groupListShown()) { if (gp.naming) { gp.naming = false; redraw(); } else { gp.sid = null; redraw(); } return true; }
   return false;
@@ -173,6 +179,7 @@ conv.addEventListener("click", e => {
   const h = b.dataset.h;
   if (b.dataset.gpPick) toGroup(b.dataset.gpPick);
   else if (h === "rename") startRename();
+  else if (h === "model") openModelList();
   else if (h === "rename-save") endRename(true);
   else if (h === "rename-cancel") endRename(false);
   else if (h === "open-folder") request({ t: "openFolder", sid: s.id });

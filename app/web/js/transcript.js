@@ -616,7 +616,7 @@ export function renderHeader() {
   /* the subagent view's composer still sends to the main conversation, so it names the session */
   paintBash(s); // the placeholder: the message's, or bash mode's (composer.js)
   renderDockOwn(); // "Works in" and the folder list over the box (folder-list.js)
-  syncActs(); // the box row's Claude version follows the chat's choice (composer.js)
+  syncActs(); // the box row follows the chat's state (composer.js)
 }
 onHeadChange(renderHeader);
 /* a new session before its first turn: the header has the title and folder, the transcript nothing yet */

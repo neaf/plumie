@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { connect, sleep } from './cdp.mjs';
-import { clickOn } from './helpers.mjs';
+import { clickOn, fromHeadMenu } from './helpers.mjs';
 
 const [url, stateDir] = process.argv.slice(2);
 const c = await connect();
@@ -95,13 +95,17 @@ for (const sid of sids) {
   sampled += await sample(sid.slice(0, 8));
   await shot(sid.slice(0, 8));
 }
-// the Actions list and the model picker, the Open list, a toast, the image viewer, the file preview
+// the Actions list and the header's model list, the Open list, a toast, the image viewer, the file preview
 await clickOn(c, '.dock .c-row [data-box="actions"]');
 await sleep(300);
 check('the Actions button opens the Actions list', await ev(`!!document.querySelector('.slash:not([hidden]) .it')`));
 sampled += await sample('Actions list'); await shot('slash');
 await clickOn(c, '#slash [data-menu-close]'); await sleep(100);
 check('its Close closes it', await ev(`!!document.getElementById('slash').hidden`));
+await fromHeadMenu(c, '[data-h="model"]'); await sleep(300);
+check('Change model… opens the model list', await ev(`!!document.querySelector('#model-list:not([hidden]) .it')`));
+sampled += await sample('model list'); await shot('model-list');
+await clickOn(c, '#model-list [data-ml-close]'); await sleep(100);
 await ev(`document.activeElement.blur()`);
 await ev(`document.getElementById('past-chats').click()`); await sleep(400);
 check('Past chats opens', await ev(`document.getElementById('past-view')?.hidden === false`));

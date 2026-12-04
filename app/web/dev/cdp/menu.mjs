@@ -4,8 +4,8 @@
 // in the state folder.
 // usage: run.sh menu (or node menu.mjs <url> <state-dir>)
 import { connect, sleep } from './cdp.mjs';
-import { keyTable, clickOn } from './helpers.mjs';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { keyTable, clickOn, fromHeadMenu } from './helpers.mjs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 const [url, stateDir] = process.argv.slice(2);
 const c = await connect();
 const { ev, check, key } = c;
@@ -69,48 +69,60 @@ const sent1 = await ev(`__plumie.sent('send').map((m) => m.text)`);
 check('Send sends the action, then your words', sent1.at(-1) === '/pr-review march' && (await ev('__plumie.action()')) === null && (await val()) === '', JSON.stringify(sent1));
 await clear();
 
-// /model typed in full opens the model picker; ↓ moves, → picks the effort, Enter sets both
+// the model is the header's (decision 31): "Change model…" in the chat's menu, what runs beside it; no button on the box row
+const mlist = () => ev(`(() => { const b = document.getElementById('model-list'); return !b || b.hidden ? null : [...b.querySelectorAll('.it .n')].map(n => n.textContent.trim()); })()`);
+const itemText = () => ev(`document.querySelector('#head-menu [data-h="model"]')?.textContent`);
+const focusK = () => ev(`document.activeElement?.dataset?.k ?? document.activeElement?.id ?? ''`);
+check('no model button on the box row', await ev(`!document.querySelector('.dock .c-row [data-box="model"]')`), await ev(`__plumie.buttons().map(b => b.k).join()`));
+// /model typed in full opens the same list; ↓ moves, → picks the level, Enter sets both
 await ev(`document.getElementById('msg').focus()`);
 await type('/model');
 await K.enter();
-check('/model + Enter opens the picker', await ev(`document.querySelector('#slash .head')?.textContent.startsWith('Claude version')`));
-check('picker lists the models', JSON.stringify((await box())?.map((n) => n.replace(/^❯\s*/, ''))) === JSON.stringify(['Default', 'Fixture Large', 'Fixture Small']), JSON.stringify(await box()));
-check('the effort row under the selected model', await ev(`document.querySelectorAll('#slash .eff').length === 1 && !!document.querySelector('#slash [aria-selected="true"] .eff')`));
+check('/model + Enter opens the header\'s list, headed "Model", focused', await c.until(`document.querySelector('#model-list:not([hidden]) .head .title')?.textContent === 'Model'`) && (await focusK()) === 'models', await focusK());
+check('the list holds the models', JSON.stringify((await mlist())?.map((n) => n.replace(/^❯\s*/, ''))) === JSON.stringify(['Default', 'Fixture Large', 'Fixture Small']), JSON.stringify(await mlist()));
+check('the thinking row under the selected model', await ev(`document.querySelectorAll('#model-list .eff').length === 1 && !!document.querySelector('#model-list [aria-selected="true"] .eff')`));
 await K.down();
-check('effort row follows the selection', await ev(`[...document.querySelectorAll('#slash [aria-selected="true"] .eff-o')].map(o => o.textContent).join(',') === 'low,medium,high'`));
+check('the thinking row follows the selection', await ev(`[...document.querySelectorAll('#model-list [aria-selected="true"] .eff-o')].map(o => o.textContent).join(',') === 'low,medium,high'`));
 await K.left(); await K.left(); await K.left(); await K.right(); // low, then medium
-check('← and → move along the levels', await ev(`document.querySelector('#slash .eff-o[aria-checked="true"]')?.textContent === 'medium'`));
-const shot = await c.cdp('Page.captureScreenshot', { format: 'png', clip: await ev(`(() => { const r = document.querySelector('.dock').getBoundingClientRect(); return { x: r.left - 20, y: r.top - 200, width: r.width + 40, height: r.height + 220, scale: 1 }; })()`) });
+check('← and → move along the levels', await ev(`document.querySelector('#model-list .eff-o[aria-checked="true"]')?.textContent === 'medium'`));
+const shot = await c.cdp('Page.captureScreenshot', { format: 'png', clip: await ev(`(() => { const r = document.querySelector('#conv').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: Math.min(r.height, 420), scale: 1 }; })()`) });
 writeFileSync(stateDir + '/menu-picker.png', Buffer.from(shot.result.data, 'base64'));
 await K.enter();
 await sleep(400);
 const sm = await ev(`JSON.stringify(__plumie.sent('setModel'))`);
-check('Enter sends setModel with the effort', /"model":"fixture-large","effort":"medium"/.test(sm), sm);
-check('the picker closed and the box is empty', (await box()) === null && (await val()) === '');
-check('the box row\'s button names the Claude version and how hard it thinks, after Actions, titled "Claude version"; not in the header', (await ev(`document.getElementById('model-label').textContent`)) === 'Fixture Large · Thinking: Medium'
-  && await ev(`(b => b.closest('.dock .c-row') && b.title === 'Claude version' && b.previousElementSibling?.dataset.box === 'actions' && !document.querySelector('.c-head #model-label'))(document.getElementById('model-label'))`), await ev(`document.getElementById('model-label').textContent`));
+check('Enter sends setModel with the level', /"model":"fixture-large","effort":"medium"/.test(sm), sm);
+check('the list closed, the box empty and focused', (await mlist()) === null && (await val()) === '' && (await focusK()) === 'msg', await focusK());
+check('the menu item names what runs: "Change model…" and "Fixture Large, Medium"', await c.until(`document.querySelector('#head-menu [data-h="model"] .hm-v')?.textContent === 'Fixture Large, Medium'`) && (await itemText()) === 'Change model…Fixture Large, Medium', await itemText());
 await sleep(1200);
 const st = JSON.parse(readFileSync(stateDir + '/state.json', 'utf8'));
 check('stored per session', JSON.stringify(st.models['11111111-0000-4000-8000-000000000001']) === '{"model":"fixture-large","effort":"medium"}', JSON.stringify(st.models));
 
-// the box row's button opens the same picker, on the current model; a model without effort has no row
-await K.esc();
-await clickOn(c, '#model-label');
-await sleep(300);
-check('the Claude version button opens the picker, with Close, the button expanded', await ev(`document.querySelector('#slash .head')?.textContent.startsWith('Claude version') && !!document.querySelector('#slash [data-menu-close]') && document.getElementById('model-label').getAttribute('aria-expanded') === 'true'`));
-check('the current model is marked and selected', await ev(`document.querySelector('#slash [aria-selected="true"] .n').textContent.startsWith('❯') && document.querySelector('#slash [aria-selected="true"] .n').textContent.includes('Fixture Large')`));
-check('its stored effort is the boxed one', await ev(`document.querySelector('#slash .eff-o[aria-checked="true"]')?.textContent === 'medium'`));
+// Change model… by a click: the list under the arrow, on the current model; a model without levels has no row
+await fromHeadMenu(c, '[data-h="model"]');
+check('Change model… opens the list under the header\'s arrow, with Close, the menu shut', await c.until(`!!document.querySelector('#model-list:not([hidden]) [data-ml-close]')`) && !(await ev('__plumie.head().menu'))
+  && await ev(`(() => { const a = document.querySelector('[data-head-menu]').getBoundingClientRect(), l = document.getElementById('model-list').getBoundingClientRect(); return l.top >= a.bottom && Math.abs(l.right - a.right) <= 1; })()`));
+check('the current model is marked and selected', await ev(`document.querySelector('#model-list [aria-selected="true"] .n').textContent.startsWith('❯') && document.querySelector('#model-list [aria-selected="true"] .n').textContent.includes('Fixture Large')`));
+check('its stored level is the boxed one', await ev(`document.querySelector('#model-list .eff-o[aria-checked="true"]')?.textContent === 'medium'`));
 await K.down();
-check('a model without effort levels has no effort row', await ev(`!document.querySelector('#slash .eff')`));
-await ev(`document.querySelectorAll('#slash .it')[0].dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))`);
-await ev(`document.querySelector('#slash [aria-selected="true"] [data-eff="high"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
+check('a model without levels has no thinking row', await ev(`!document.querySelector('#model-list .eff')`));
+await ev(`document.querySelectorAll('#model-list .it')[0].dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))`);
+await ev(`document.querySelector('#model-list [aria-selected="true"] [data-eff="high"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
 await sleep(300);
-check('hover moves the effort row, a click on a level picks both', /"model":"default","effort":"high"/.test(await ev(`JSON.stringify(__plumie.sent('setModel').at(-1))`)), await ev(`JSON.stringify(__plumie.sent('setModel').at(-1))`));
-check('Default names what runs, the CLI\'s current model', (await ev(`document.getElementById('model-label').textContent`)) === 'Fixture Large · Thinking: High', await ev(`document.getElementById('model-label').textContent`));
-await clickOn(c, '#model-label'); await sleep(300);
-check('and the list marks Default as picked', await ev(`(n => n.startsWith('❯') && n.includes('Default'))(document.querySelector('#slash [aria-selected="true"] .n').textContent)`), await ev(`document.querySelector('#slash [aria-selected="true"] .n')?.textContent`));
-await clickOn(c, '#model-label'); await sleep(200);
-check('a second click on the button closes the list', (await box()) === null);
+check('hover moves the thinking row, a click on a level picks both', /"model":"default","effort":"high"/.test(await ev(`JSON.stringify(__plumie.sent('setModel').at(-1))`)), await ev(`JSON.stringify(__plumie.sent('setModel').at(-1))`));
+check('Default names what runs, the CLI\'s current model', await c.until(`document.querySelector('#head-menu [data-h="model"] .hm-v')?.textContent === 'Fixture Large, High'`), await itemText());
+// by the keyboard: ↓ on the arrow opens the menu, ↓ ↓ to Change model…, Enter opens the list; Esc closes it
+await ev(`document.querySelector('[data-head-menu]').focus()`);
+await K.down(); await K.down(); await K.down();
+check('↓ on the arrow, then ↓ ↓, reach Change model…', (await focusK()) === 'model', await focusK());
+const picks = (await ev(`__plumie.sent('setModel').length`));
+await K.enter();
+check('Enter on it opens the list, focused, and it marks Default as picked', await c.until(`document.activeElement?.id === 'model-list'`)
+  && await ev(`(n => n.startsWith('❯') && n.includes('Default'))(document.querySelector('#model-list [aria-selected="true"] .n').textContent)`), await ev(`document.querySelector('#model-list [aria-selected="true"] .n')?.textContent`));
+await K.esc();
+check('Esc closes it, the focus back on the arrow, nothing picked', (await mlist()) === null && (await focusK()) === 'more' && (await ev(`__plumie.sent('setModel').length`)) === picks, await focusK());
+await fromHeadMenu(c, '[data-h="model"]'); await c.until(`document.activeElement?.id === 'model-list'`);
+await clickOn(c, '#model-list [data-ml-close]');
+check('its Close closes it', (await mlist()) === null && (await ev(`__plumie.sent('setModel').length`)) === picks);
 
 // a typed bare name of a bundled skill goes as its harness: form, not refused (FR-HAR-03, R5.16)
 await K.esc();
@@ -120,4 +132,20 @@ await K.enter();
 await sleep(400);
 const sends = await ev(`JSON.stringify(__plumie.sent('send').map((m) => m.text))`);
 check('a typed /greet is sent as /harness:greet', JSON.stringify(JSON.parse(sends).slice(-1)) === JSON.stringify(['/harness:greet the team']), sends);
+
+// full-window shots for a review, light and dark, the chat's menu open and the model list open: PLUMIE_MODEL_SHOTS
+const out = process.env.PLUMIE_MODEL_SHOTS;
+if (out) {
+  mkdirSync(out, { recursive: true });
+  await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
+  const full = async (name) => writeFileSync(`${out}/${name}.png`, Buffer.from((await c.cdp('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+  for (const theme of ['light', 'dark']) {
+    await c.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(300);
+    await ev(`document.querySelector('[data-head-menu]').focus()`); await K.down(); await K.down(); await K.down(); await sleep(200);
+    await full(`${theme}-menu`);
+    await K.enter(); await sleep(200); await K.down(); await sleep(150);
+    await full(`${theme}-model-list`);
+    await K.esc(); await sleep(150);
+  }
+}
 c.print(); c.close();

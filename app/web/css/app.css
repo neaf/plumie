@@ -413,13 +413,13 @@ button.thumb:focus-visible { outline: 2px solid var(--link); outline-offset: 1px
 .slash .it .d { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slash .it[aria-selected="true"] { background: #DDF4FF; }
 .slash .it[aria-selected="true"] .n { color: var(--link); }
-/* its head: the Actions list's find field (P3.14) or the model picker's title, then Close */
+/* its head: the Actions list's find field (P3.14) or the model list's title, then Close */
 .slash .head { display: flex; align-items: center; gap: 1ch; color: var(--ink-3); padding: 0 6px 3.5px 10px; margin-bottom: 3.5px; border-bottom: 1px solid var(--line-2); }
 .slash .head .title { flex: 1; }
 .slash .head input { flex: 1; min-width: 0; background: none; border: 0; outline: none; padding: 2px 0; font: inherit; color: var(--ink); }
 .slash .head .btn { font-family: var(--sans); padding: 1px 8px; font-size: 11.5px; }
 .slash .empty { color: var(--ink-3); padding: 2px 10px; }
-/* the model picker's effort row: the levels of the selected model, under its description; the chosen one boxed */
+/* the model list's thinking row: the levels of the selected model, under its description; the chosen one boxed */
 .slash .eff { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1ch; padding: 1px 0 3px; color: var(--ink-3); }
 .slash .eff-l { margin-right: 1ch; }
 .slash .eff-o { padding: 0 .6ch; border: 1px solid transparent; border-radius: 4px; color: var(--ink-2); }
@@ -1215,6 +1215,10 @@ body { background: none; image-rendering: auto; }
 .hm-it:focus-visible { box-shadow: inset 0 0 0 1px var(--link); }
 .hm-it kbd { border: 0; background: none; padding: 0; font-size: 11.5px; color: var(--ink-3); }
 .hm .c-slot { display: contents; }
+.hm-it .hm-v { font-size: 11.5px; color: var(--ink-3); }
+/* Change model…'s list (decision 31): the box's list rows, under the arrow where the menu was, hard edges as the menu */
+.c-split > .slash.mlist { top: calc(100% + 5px); bottom: auto; left: auto; right: 0; z-index: 6; width: min(560px, calc(100vw - 48px)); cursor: default; outline: none; box-shadow: var(--bevel), 0 2px 0 var(--lo); }
+.c-split > .slash.mlist .it { grid-template-columns: minmax(0, 24ch) minmax(0, 1fr); }
 
 /* the folder list and "Works in" over the box (P2.3): rows raised by hard edges, the picked one blue */
 .dock-own:empty { display: none; }

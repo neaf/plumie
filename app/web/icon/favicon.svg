@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="100 100 824 824">
   <title>Plumie</title>
   <!-- icon.svg cropped to its tile, with no shadow and no grain, so a browser tab gets the whole 16 px -->
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="#2E3E52"/>
-  <rect x="104" y="104" width="816" height="816" rx="181" fill="none" stroke="#0E141C" stroke-opacity=".55" stroke-width="10"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#52324A"/>
+  <rect x="104" y="104" width="816" height="816" rx="181" fill="none" stroke="#1C0E18" stroke-opacity=".55" stroke-width="10"/>
   <rect x="172" y="172" width="680" height="680" rx="116" fill="#FFFFFF"/>
   <g transform="translate(297.26 297.26) scale(35.79)" fill="none" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="6" cy="6" r="4.8" stroke="#C6E9D0" stroke-width="1.8"/>

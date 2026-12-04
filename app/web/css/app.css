@@ -1022,24 +1022,24 @@ html.in-app:not(.fullscreen) .side-head { padding-top: 3.5px; }
 
 /* =====================================================================================================
    Restyle (2026-12-02, "I like the restyle"; prototype/app.html, prototype/storyboards/restyle/compare.html):
-   a blue-grey slate frame with a static grain; the sidebar sits on the frame, the conversation and the
+   a frame with a static grain (slate then, plum since 2026-12-04); the sidebar sits on the frame, the conversation and the
    background panel float on it as cards; pill buttons. Only surfaces, texture, depth, palette and buttons
    change: every rule above stays, these come after it and win by order. Marks, shapes and motion are
    untouched. css/dark.css sets the dark frame and cards.
    ===================================================================================================== */
 :root {
-  /* the frame: slate, its hover and mark-box steps, its line, its text */
-  --frame: #2E3E52; --frame-2: #37495E; --frame-3: #3C4F65; --frame-line: #46596F; --frame-guide: #63778E;
-  --frame-ink: #E8EEF5; --frame-ink-2: #B4C1D0; --frame-ink-3: #A7B4C4;
+  /* the frame: plum (2026-12-04, to tell Plumie from Synopia), its hover and mark-box steps, its line, its text */
+  --frame: #52324A; --frame-2: #5F3C56; --frame-3: #66415C; --frame-line: #714C67; --frame-guide: #8F6985;
+  --frame-ink: #F5EBF2; --frame-ink-2: #D0B9CA; --frame-ink-3: #C8B2C2;
   --frame-red: #FF8A80; --frame-amber: #E8BC4E; --frame-green: #5FDB6E; --frame-blue: #79B8FF;
-  --frame-drop: #203A57;
+  --frame-drop: #2E3560;
   /* the cards: white, with slightly bluer lines than before */
   --panel: #FFFFFF; --sub: #F5F7FA; --line: #D3DAE3; --line-2: #E5E9EF;
   --band: #EFF3F8;
   /* a setting change's line (/model, /rename…): violet, a hue no state uses */
   --setting: #7048B8; --setting-band: #F3EFFA;
   /* the main panels' one soft shadow on the frame, which also falls across the open tab (depth, 2026-12-02) */
-  --card-depth: 0 2px 16px rgba(6, 12, 20, .30), 0 16px 32px -18px rgba(6, 12, 20, .70);
+  --card-depth: 0 2px 16px rgba(20, 6, 16, .30), 0 16px 32px -18px rgba(20, 6, 16, .70);
   /* its parts, for the main panels whose blur sits on a layer of its own (below): the blur, and a lit top line
      inside the card (dark mode only) */
   --card-shadow: var(--card-depth); --card-lit: 0 0 transparent;
@@ -1121,8 +1121,8 @@ body { background: none; image-rendering: auto; }
 .btn.quiet { box-shadow: none; }
 .btn:disabled, .btn[aria-disabled="true"] { box-shadow: none; }
 .rv-done { padding: 3px 10px; }
-/* on the frame: a pale slate pill; Open session stays quiet beside it */
-.side-foot .btn { background: #E8EEF5; border-color: #E8EEF5; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(16, 28, 44, .14), 0 1px 0 rgba(6, 12, 20, .45); }
+/* on the frame: a pale plum pill; Open session stays quiet beside it */
+.side-foot .btn { background: #F5EBF2; border-color: #F5EBF2; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(44, 16, 36, .14), 0 1px 0 rgba(20, 6, 16, .45); }
 .side-foot .btn:hover { background: #FFFFFF; border-color: #FFFFFF; }
 .side-foot .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); box-shadow: none; }
 .side-foot .btn.quiet:hover { background: var(--frame-2); color: var(--frame-ink); }
@@ -1183,7 +1183,7 @@ body { background: none; image-rendering: auto; }
 .side-head .new-chat { margin-left: auto; }
 .side-head .conn + .new-chat { margin-left: 9px; }
 .side-past { padding: 5px 12.5px 9px; }
-.side-head .btn, .side-past .btn { background: #E8EEF5; border-color: #E8EEF5; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(16, 28, 44, .14), 0 1px 0 rgba(6, 12, 20, .45); }
+.side-head .btn, .side-past .btn { background: #F5EBF2; border-color: #F5EBF2; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(44, 16, 36, .14), 0 1px 0 rgba(20, 6, 16, .45); }
 .side-head .btn:hover, .side-past .btn:hover { background: #FFFFFF; border-color: #FFFFFF; }
 .side-past .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); box-shadow: none; padding-left: 8px; padding-right: 8px; }
 .side-past .btn.quiet:hover, .side-past .btn[aria-pressed="true"] { background: var(--frame-2); color: var(--frame-ink); }
@@ -1201,7 +1201,7 @@ body { background: none; image-rendering: auto; }
 .g-edit { margin: 0 9px 4px 10px; padding: 6px 7px 7px; border: 1px solid var(--frame-line); border-radius: 6px; background: var(--frame-3); display: grid; gap: 6px; }
 .g-edit .g-input { width: 100%; box-sizing: border-box; color: var(--ink); }
 .g-edit .acts { display: flex; gap: 5px; flex-wrap: wrap; }
-.g-edit .btn { background: #E8EEF5; border-color: #E8EEF5; color: #1F2328; }
+.g-edit .btn { background: #F5EBF2; border-color: #F5EBF2; color: #1F2328; }
 .g-edit .btn.primary { background: #1F883D; border-color: #1A7F37; color: #fff; }
 .g-edit .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); box-shadow: none; }
 .g-edit .btn.quiet:hover:not(:disabled) { background: var(--frame-2); color: var(--frame-ink); }

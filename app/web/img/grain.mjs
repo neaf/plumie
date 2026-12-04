@@ -1,4 +1,4 @@
-// Writes grain.png beside it: our own generated static grain for the slate frame (app.css --grain, prototype/app.html).
+// Writes grain.png beside it: our own generated static grain for the plum frame (app.css --grain, prototype/app.html).
 // A 256 px tile shown at 128 CSS px (one tile pixel per device pixel on a 2x display), per-pixel noise with no
 // correlation between neighbours, triangular around zero: below zero a dark speck, above it a light one, as alpha.
 // It sits under the frame's colour layer only, never under text panels, so contrast does not depend on it.
@@ -8,7 +8,7 @@ import { deflateSync } from 'node:zlib';
 import { resolve } from 'node:path';
 
 const SIZE = 256, STEPS = 8;
-const DARK_RGB = [0x0E, 0x14, 0x1C], LIGHT_RGB = [0xFF, 0xFF, 0xFF];
+const DARK_RGB = [0x1C, 0x0E, 0x18], LIGHT_RGB = [0xFF, 0xFF, 0xFF];
 const DARK = 0.16, LIGHT = 0.05; // the strongest speck's alpha on each side
 
 let seed = 0x9E3779B9;

@@ -1,6 +1,6 @@
 /* Dark mode (requirements section 11), loaded after app.css and preview.css. theme.js and theme-switch.js set <html data-theme>:
    the system's appearance until the switch in the sidebar footer picks one. The layout reads as in the light
-   theme: the frame (#161D26, with the grain), where the sidebar sits, stays the darkest surface, the cards
+   theme: the plum frame (#271823, with the grain), where the sidebar sits, stays the darkest surface, the cards
    (#242D38) a step lighter (restyle, 2026-12-02); lines stay 1px; text keeps 4.5:1 or more; the marks take
    the bright set (R8.4); red stays for needs you. Every rule is prefixed with :root[data-theme="dark"],
    which outranks the light rule it replaces. No transition: the switch is instant. */
@@ -18,11 +18,11 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   /* the frame: the darkest surface, the sidebar on it; its hover and mark-box steps, its line, its text */
-  --frame: #161D26; --frame-2: #1F2833; --frame-3: #232D39; --frame-line: #2C3744; --frame-guide: #4D5B6B;
-  --frame-ink: #E6EDF3; --frame-ink-2: #B4C1D0; --frame-ink-3: #9AA8B8;
-  --frame-red: #FF7B72; --frame-amber: #E3B341; --frame-green: #56D364; --frame-blue: #6CB6FF; --frame-drop: #1C2D41;
+  --frame: #271823; --frame-2: #33222E; --frame-3: #392634; --frame-line: #452F3F; --frame-guide: #6C5165;
+  --frame-ink: #F3E9F1; --frame-ink-2: #D0B9CA; --frame-ink-3: #B89FB2;
+  --frame-red: #FF7B72; --frame-amber: #E3B341; --frame-green: #56D364; --frame-blue: #6CB6FF; --frame-drop: #24284A;
   /* the cards a step lighter */
-  --canvas: #161D26; --side: #161D26; --panel: #242D38; --sub: #29333F; --line: #4A5666; --line-2: #36414E;
+  --canvas: #271823; --side: #271823; --panel: #242D38; --sub: #29333F; --line: #4A5666; --line-2: #36414E;
   --ink: #E6EDF3; --ink-2: #C5CED8; --ink-3: #A3AEBA; --faint: #94A1AF;
   --red: #FF7B72; --amber: #E3B341; --green: #56D364; --link: #6CB6FF;
   --bash: #F778BA; --band: #2B3746; --setting: #B89CF0; --setting-band: #2F2A40;
@@ -47,13 +47,13 @@
 :root[data-theme="dark"] .btn.primary { background: #238636; border-color: #2EA043; color: #FFFFFF; }
 :root[data-theme="dark"] .btn.primary:hover { background: #2EA043; }
 /* New session on the dark frame: a pill a step above it; Open session stays quiet */
-:root[data-theme="dark"] .side-foot .btn { background: #2A3542; border-color: #3A4756; color: var(--frame-ink); box-shadow: var(--bevel), 0 1px 0 rgba(0, 0, 0, .45); }
-:root[data-theme="dark"] .side-foot .btn:hover { background: #323F4E; border-color: #3A4756; }
+:root[data-theme="dark"] .side-foot .btn { background: #432E3D; border-color: #573F51; color: var(--frame-ink); box-shadow: var(--bevel), 0 1px 0 rgba(0, 0, 0, .45); }
+:root[data-theme="dark"] .side-foot .btn:hover { background: #4F3649; border-color: #573F51; }
 :root[data-theme="dark"] .side-foot .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); }
 :root[data-theme="dark"] .side-foot .btn.quiet:hover { background: var(--frame-2); color: var(--frame-ink); }
 /* New chat, Past chats and a group's Edit buttons (Plumie P2.1, P8.3, P8.4): the same pills on the dark frame */
-:root[data-theme="dark"] .side-head .btn, :root[data-theme="dark"] .side-past .btn, :root[data-theme="dark"] .g-edit .btn:not(.primary):not(.quiet) { background: #2A3542; border-color: #3A4756; color: var(--frame-ink); box-shadow: var(--bevel), 0 1px 0 rgba(0, 0, 0, .45); }
-:root[data-theme="dark"] .side-head .btn:hover, :root[data-theme="dark"] .side-past .btn:hover { background: #323F4E; border-color: #3A4756; }
+:root[data-theme="dark"] .side-head .btn, :root[data-theme="dark"] .side-past .btn, :root[data-theme="dark"] .g-edit .btn:not(.primary):not(.quiet) { background: #432E3D; border-color: #573F51; color: var(--frame-ink); box-shadow: var(--bevel), 0 1px 0 rgba(0, 0, 0, .45); }
+:root[data-theme="dark"] .side-head .btn:hover, :root[data-theme="dark"] .side-past .btn:hover { background: #4F3649; border-color: #573F51; }
 :root[data-theme="dark"] .side-past .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); box-shadow: none; }
 :root[data-theme="dark"] .side-past .btn.quiet:hover, :root[data-theme="dark"] .side-past .btn[aria-pressed="true"] { background: var(--frame-2); color: var(--frame-ink); }
 :root[data-theme="dark"] .g-edit .btn.primary { background: #238636; border-color: #2EA043; }
@@ -65,7 +65,7 @@
 :root[data-theme="dark"] .side .row[aria-current="true"] .ind { --red: #FF7B72; --ink-3: #9198A1; --link: #58A6FF; --dot-amber: #E3B341; --amber: #E3B341; --green: #3FB950; --line-2: #444C56; }
 :root[data-theme="dark"] .side .row[aria-current="true"] .r-side { border-color: #6E7781; }
 :root[data-theme="dark"] .side .tree .row[aria-current="true"] .tg::before, :root[data-theme="dark"] .side .tree .row[aria-current="true"] .tg::after { border-color: #6E7781; }
-:root[data-theme="dark"] .drop-into { background: #1C2D41; box-shadow: inset 0 0 0 2px #58A6FF; }
+:root[data-theme="dark"] .drop-into { background: #24284A; box-shadow: inset 0 0 0 2px #58A6FF; }
 
 /* ---------- transcript ---------- */
 :root[data-theme="dark"] .log .jump-mark { background: var(--blue-bg); box-shadow: 0 0 0 3px var(--blue-bg), 0 0 0 4px var(--blue-line); }
@@ -95,7 +95,7 @@
 :root[data-theme="dark"] .qa-card.ask .plan-box:focus-visible { outline-color: var(--blue-line); }
 
 /* ---------- the image viewer and the toast ---------- */
-:root[data-theme="dark"] .viewer { background: rgba(22, 29, 38, .94); }
+:root[data-theme="dark"] .viewer { background: rgba(39, 24, 35, .94); }
 :root[data-theme="dark"] .viewer img { box-shadow: var(--shadow); }
 :root[data-theme="dark"] .toast { background: #444C58; color: var(--ink); box-shadow: inset 0 0 0 1px #5B6573; }
 :root[data-theme="dark"] .mark-time { background: #444C58; color: var(--ink); box-shadow: inset 0 0 0 1px #5B6573; }

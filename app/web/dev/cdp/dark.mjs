@@ -164,12 +164,12 @@ check('every helper in the panel has a name; one with no description takes its p
   return ls.length > 0 && ls.every(l => l.textContent.trim()) && ls.some(l => l.textContent.includes('A subagent whose meta has not arrived.'));
 })()`), await ev(`[...document.querySelectorAll('.rail [data-agent] .n')].map(l => l.textContent.trim())`));
 check('no transition on the page', await ev(`[...document.querySelectorAll('body, body *')].every(e => { const s = getComputedStyle(e); return s.transitionDuration.split(',').every(d => parseFloat(d) === 0); })`));
-// the frame is the darkest surface, under the grain; the switch back is instant: the slate frame in the same frame.
+// the frame is the darkest surface, under the grain; the switch back is instant: the plum frame in the same frame.
 // The grain is the root's fixed background only, painted once on its own layer; the body draws none.
-check('dark: the frame (#161D26, with the grain) is darker than the cards (#242D38)', await ev(`(s => s.backgroundColor === 'rgb(22, 29, 38)' && s.backgroundImage.includes('grain.png') && s.backgroundAttachment.startsWith('fixed')
+check('dark: the frame (#271823, with the grain) is darker than the cards (#242D38)', await ev(`(s => s.backgroundColor === 'rgb(39, 24, 35)' && s.backgroundImage.includes('grain.png') && s.backgroundAttachment.startsWith('fixed')
   && getComputedStyle(document.body).backgroundImage === 'none' && getComputedStyle(document.querySelector('.panel')).backgroundColor === 'rgb(36, 45, 56)')(getComputedStyle(document.documentElement))`));
 await ev(`document.getElementById('theme').click()`); // dark now: the switch picks light
-check('the switch is instant: light at once (the slate frame #2E3E52)', await ev(`getComputedStyle(document.documentElement).backgroundColor === 'rgb(46, 62, 82)'`));
+check('the switch is instant: light at once (the plum frame #52324A)', await ev(`getComputedStyle(document.documentElement).backgroundColor === 'rgb(82, 50, 74)'`));
 check('light: the same depth, hard-edged inside, soft only under the main panels', depthOk(await ev(DEPTH)), await ev(DEPTH));
 // the same states in light, for the side-by-side review
 for (const sid of sids) { await ev(`document.querySelector('#groups .row[data-id="${sid}"]').click()`); await sleep(500); await shot(sid.slice(0, 8)); }

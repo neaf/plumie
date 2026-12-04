@@ -18,7 +18,7 @@ Plumie is a Mac app that gives people who aren't developers a plainer way to use
 6. **Anything Claude made opens with one click.** Check: every file Claude created or changed has an "Open" button in its chat.
 7. **No leading, nothing for one use or one company.** Check: no label, help text or example suggests a task (no sample prompts, templates, presets or tips), and none names a company, a repo or a tool besides the Claude CLI.
 8. **Stability over features.** Check: a fresh fork builds and passes its checks offline with no accounts, and data the app doesn't know shows as a plain step line, never a broken screen.
-9. **Synopia's look.** Check: the transcript is Synopia's plain monospace text (`prototype/app.html`), with no bubbles, avatars, rounded message cards or illustrations. Claude's words are in the monospace, Plumie's own words in the sans.
+9. **Synopia's look.** Check: the transcript is Synopia's plain monospace text (`prototype/app.html`), with no bubbles, avatars, rounded message cards or illustrations. Claude's words are in the monospace, Plumie's own words in the sans. The frame and the icon are plum, not Synopia's slate (decision 25).
 10. **Nothing moves on its own.** Check: the window never switches chats, and a pick on a card never jumps to the next question.
 
 ### The words Plumie uses
@@ -206,6 +206,7 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 22. **No "Try again" on a failed connection's line** (P7.2). Why: Claude has already answered without the connection; after Reconnect the user says what to do next, so Plumie writes nothing for them.
 23. **No mark on the Connections button.** Why: the problem shows in the chat at the step that hit it; a mark would be a second place for the same news.
 24. **Many files under one reply:** the first 5, then "Show N more" (P5.2). Why: forty lines of buttons would push Claude's reply off the screen.
+25. **A plum frame and icon** (the author, 2026-12-04: "plum frame and icon, to tell Plumie from Synopia"). The app frame and the icon tile are a muted plum, `#52324A` in light mode and `#271823` in dark mode, where Synopia keeps its slate. Everything else of Synopia's look stays: the grain, the content on light cards, the white card and green agent mark on the icon, and status colours that keep their contrast on the frame. Why: side by side, the two apps looked the same.
 
 ## 6. Later ideas
 

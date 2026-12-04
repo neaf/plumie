@@ -1,7 +1,7 @@
 // Writes the app icon PNGs from one SVG (docs/requirements.md section 13): icon-<size>.png at each size the .icns
 // needs, which app/build.sh reads, and favicon-16.png and favicon-32.png, which the page and the prototype link.
 // Each size is drawn from the SVG at that size by chrome-headless-shell, not scaled from a larger PNG.
-// Below 128 px the element with id="grain" is left out: there the grain only muddies the slate.
+// Below 128 px the element with id="grain" is left out: there the grain only muddies the plum.
 // The favicons crop to the tile (the 824 px body, no shadow), so a browser tab gets the whole 16 px.
 // Rerun this after an edit to icon.svg and commit the PNGs with it.
 // usage: node app/web/dev/icon.mjs [--svg <file>] [--out <dir>]   (default: app/web/icon/icon.svg into app/web/icon;

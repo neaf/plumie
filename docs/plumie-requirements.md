@@ -18,7 +18,7 @@ Plumie is a Mac app that gives people who aren't developers a plainer way to use
 6. **Anything Claude made opens with one click.** Check: every file Claude created or changed has an "Open" button in its chat.
 7. **No leading, nothing for one use or one company.** Check: no label, help text or example suggests a task (no sample prompts, templates, presets or tips), and none names a company, a repo or a tool besides the Claude CLI.
 8. **Stability over features.** Check: a fresh fork builds and passes its checks offline with no accounts, and data the app doesn't know shows as a plain step line, never a broken screen.
-9. **Synopia's look.** Check: the transcript is Synopia's plain monospace text (`prototype/app.html`), with no bubbles, avatars, rounded message cards or illustrations. Claude's words are in the monospace, Plumie's own words in the sans. The frame and the icon are plum, not Synopia's slate (decision 25).
+9. **Synopia's look.** Check: the transcript is Synopia's plain monospace text (`prototype/app.html`), with no bubbles, avatars, rounded message cards or illustrations. Claude's words are in the monospace, Plumie's own words in the sans. The frame and the icon are plum, not Synopia's slate (decision 26).
 10. **Nothing moves on its own.** Check: the window never switches chats, and a pick on a card never jumps to the next question.
 
 ### The words Plumie uses

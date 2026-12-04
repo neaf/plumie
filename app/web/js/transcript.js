@@ -18,7 +18,7 @@ import { previewClick } from "./preview.js";
 import { plainClick } from "./plain-click.js";
 import { filesBlockHTML } from "./made-files.js";
 import { renderCard, resetCard, withPending, extAsk, answerWords } from "./card.js";
-import { mountComposer, modelName, paintBash, unattach, openModelPicker, takeSent, closeChat, canSendNow, sendNowNow, syncActs } from "./composer.js";
+import { mountComposer, paintBash, unattach, takeSent, closeChat, canSendNow, sendNowNow, syncActs } from "./composer.js";
 import { openFind } from "./find.js";
 import { canStop, stopRun } from "./runs.js";
 import { FIND_BTN } from "./bg-view.js";
@@ -603,20 +603,20 @@ export function renderHeader() {
   const s = cur(); if (!s || !mounted) return;
   const A = view && agentById(s, view), B = !A && shownBg();
   const head = conv.querySelector(".c-head");
-  keepFields(head, () => { head.innerHTML = B ? bgHeaderHTML(s, B, modelName()) // a shell or monitor (bg-view.js)
+  keepFields(head, () => { head.innerHTML = B ? bgHeaderHTML(s, B) // a shell or monitor (bg-view.js)
     : A
     ? `${titleWithCrumb(s, agentName(A))}
+      <div class="c-acts">${FIND_BTN}</div>
         <p class="c-now">${A.finished ? `${A.stopped ? "Stopped" : "Finished"}, ${took(agentMs(A))}` : `Working, ${live(A.start, agentMs(A))}`}. A helper${A.type && !A.fork ? ` (${esc(agentType(A))})` : ""}${A.model ? `, Claude version ${esc(A.model)}` : ""}${A.fork ? ", started with all of this chat so far" : ""}</p>
-        <p class="c-meta">Helper in “<span class="theirs">${esc(s.title)}</span>”. Its report goes back to that chat.</p>
-      <div class="c-acts">${FIND_BTN}<button class="btn quiet model-btn" id="model-label" title="Change the Claude version">${esc(modelName())}</button></div>`
-    /* the main conversation (chat-head.js: Rename, the Works in and group lines, Move to group…, the Connections slot) */
+        <p class="c-meta">Helper in “<span class="theirs">${esc(s.title)}</span>”. Its report goes back to that chat.</p>`
+    /* the main conversation (chat-head.js: Close chat and its menu, the Works in and group lines, Move to group…) */
     : headHTML(s, {
-      findBtn: FIND_BTN, modelBtn: `<button class="btn quiet model-btn" id="model-label" title="Change the Claude version">${esc(modelName())}</button>`,
       nowLine: `<p class="c-now" data-now${s.now ? ` title="${esc(s.now)}"` : ""}>${isEmpty(s) || !s.now ? "&nbsp;" : `Now: ${esc(s.now)}`}</p>`,
     }); });
   /* the subagent view's composer still sends to the main conversation, so it names the session */
   paintBash(s); // the placeholder: the message's, or bash mode's (composer.js)
   renderDockOwn(); // "Works in" and the folder list over the box (folder-list.js)
+  syncActs(); // the box row's Claude version follows the chat's choice (composer.js)
 }
 onHeadChange(renderHeader);
 /* a new session before its first turn: the header has the title and folder, the transcript nothing yet */
@@ -755,7 +755,7 @@ conv.addEventListener("click", e => {
     else { const s = cur(), b = s && bgById(s, btn.dataset.stopBg); if (b && canStop(s, b)) stopRun(s, b); }
     return;
   }
-  const t = e.target.closest("[data-earlier], [data-full], [data-agent],[data-back], [data-back-main], [data-reviewed], [data-bg], [data-unattach], [data-session], #model-label");
+  const t = e.target.closest("[data-earlier], [data-full], [data-agent],[data-back], [data-back-main], [data-reviewed], [data-bg], [data-unattach], [data-session]");
   if (!t || t.closest(".qa-card")) return;
   if (t.hasAttribute("data-earlier")) loadEarlier();
   else if (t.dataset.full) showAll(t.dataset.full);
@@ -768,7 +768,6 @@ conv.addEventListener("click", e => {
   else if (t.dataset.reviewed) { e.stopPropagation(); act({ t: "reviewed", agentId: t.dataset.reviewed }); } // the backend sends the subagent back with review false
   else if (t.dataset.bg) { if (e.target.closest("a[href]")) return; const id = t.dataset.bg; plainClick(e, t, () => { selectView(id); renderConv(); }); } // a shell or monitor opens in the pane, as a subagent does (R7.2)
   else if (t.dataset.unattach) unattach(+t.dataset.unattach); // with its [Image #N] tag (composer.js)
-  else if (t.id === "model-label") { if (view) { selectView(null); renderConv(); } openModelPicker(); } // the session's model: picked in Main conversation, where the box is
 });
 /* A "To review" card (R7.1): Main conversation, scrolled so that subagent's "Report from" block is near the top,
    briefly marked; its own transcript when this session's transcript has no report from it. Nothing is marked

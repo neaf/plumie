@@ -1,0 +1,800 @@
+<!-- Decided on 2026-12-04 (option A, decision 28). Design history, not the spec: docs/plumie-requirements.md (section P3) wins where it differs from this storyboard. All data in it is invented. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plumie: the chat's header and its buttons. Storyboard</title>
+<style>
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 400; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 500; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Medium.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 700; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Bold.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono NL"; font-weight: 400; font-display: block; src: url("../../app/web/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Regular.ttf") format("truetype"); }
+@font-face { font-family: "JetBrains Mono NL"; font-weight: 700; font-display: block; src: url("../../app/web/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Bold.ttf") format("truetype"); }
+
+/* Tokens: Synopia's prototype/app.html after the restyle and depth decisions of 2026-12-02, as the other
+   Plumie storyboards. The frame is today's slate; another change is turning it plum. `.lt` and `.dk` pin a
+   frame to one theme, so a pair of frames shows light and dark side by side whatever the page's theme. */
+:root, .lt {
+  --page: #E9EDF1; --page-ink: #1F2328; --page-ink-2: #4B535C; --page-line: #CFD6DE;
+  --frame: #2E3E52; --frame-2: #37495E; --frame-3: #3C4F65; --frame-line: #46596F; --frame-guide: #63778E;
+  --frame-ink: #E8EEF5; --frame-ink-3: #A7B4C4; --frame-red: #FF8A80; --frame-green: #5FDB6E;
+  --panel: #FFFFFF; --sub: #F5F7FA; --line: #D3DAE3; --line-2: #E5E9EF; --band: #EFF3F8;
+  --ink: #1F2328; --ink-2: #4B535C; --ink-3: #6E7781; --faint: #8C959F;
+  --red: #CF222E; --red-bg: #FFEBE9; --red-line: #FFCECB; --amber: #9A6700; --green: #1A7F37; --link: #0550AE;
+  --dot-green: #2DA44E; --sel: #DDF4FF; --sel-line: #54AEFF; --find: #FFF1B3;
+  --mk-green: #1A7F37; --mk-track: #C6E9D0; --mk-sub-track: #7CC48F; --mk-teal: #0B7A82; --mk-teal-track: #B6E0E3; --mk-slate: #6E7781;
+  --card-depth: 0 2px 16px rgba(6, 12, 20, .30), 0 16px 32px -18px rgba(6, 12, 20, .70);
+  --raise: #F8FAFC; --raise-2: #EEF2F6; --hi: rgba(255, 255, 255, .9); --lo: rgba(16, 28, 44, .10);
+  --bevel: inset 0 1px 0 var(--hi), inset 0 -1px 0 var(--lo);
+  --pri-bg: #1F883D; --pri-line: #1A7F37;
+  --grain: url("../../app/web/img/grain.png") 0 0 / 128px 128px;
+  --sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --mono: "JetBrains Mono NL", ui-monospace, Menlo, monospace;
+}
+:root[data-theme="dark"], .dk {
+  color-scheme: dark;
+  --page: #10151B; --page-ink: #E6EDF3; --page-ink-2: #B4C1D0; --page-line: #2C3744;
+  --frame: #161D26; --frame-2: #1F2833; --frame-3: #232D39; --frame-line: #2C3744; --frame-guide: #4D5B6B;
+  --frame-ink: #E6EDF3; --frame-ink-3: #9AA8B8; --frame-red: #FF7B72; --frame-green: #56D364;
+  --panel: #242D38; --sub: #29333F; --line: #4A5666; --line-2: #36414E; --band: #2B3746;
+  --ink: #E6EDF3; --ink-2: #C5CED8; --ink-3: #A3AEBA; --faint: #94A1AF;
+  --red: #FF7B72; --red-bg: #4A2A2D; --red-line: #7A3B3E; --amber: #E3B341; --green: #56D364; --link: #6CB6FF;
+  --dot-green: #3FB950; --sel: #1F3B5C; --sel-line: #4493F8; --find: #5A4A12;
+  --mk-green: #3FB950; --mk-track: #1F4D2C; --mk-sub-track: #2E7D45; --mk-teal: #39C5CF; --mk-teal-track: #1B4B50; --mk-slate: #A3AEBA;
+  --card-depth: inset 0 1px 0 rgba(255, 255, 255, .05), 0 2px 16px rgba(0, 0, 0, .65), 0 16px 32px -18px rgba(0, 0, 0, .85);
+  --raise: #2A3441; --raise-2: #313C4A; --hi: rgba(255, 255, 255, .07); --lo: rgba(0, 0, 0, .32);
+  --pri-bg: #238636; --pri-line: #2EA043;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--page-ink); font: 400 14.5px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: var(--panel); color: var(--ink-2); white-space: nowrap; }
+code { font-family: var(--mono); font-size: .88em; }
+
+/* ---------- page ---------- */
+.wrap { max-width: 1400px; margin: 0 auto; padding: 0 40px 48px; }
+.top { padding: 36px 0 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; }
+.top h1 { font-size: 30px; line-height: 1.15; margin: 0 0 8px; }
+.top p { margin: 0 0 6px; color: var(--page-ink-2); max-width: 84ch; }
+.pbtn { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 4px 13px; font-size: 12.5px; cursor: pointer; box-shadow: var(--bevel); }
+.top .tools { display: flex; gap: 8px; }
+.toc { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 13.5px; }
+a { color: var(--link); }
+h2 { font-size: 21px; line-height: 1.25; margin: 60px 0 6px; }
+h3 { font-size: 16px; margin: 32px 0 4px; }
+.lede { margin: 0 0 16px; color: var(--page-ink-2); max-width: 90ch; }
+.sum { display: grid; grid-template-columns: 1.1fr 1.1fr 1fr; gap: 36px; margin: 24px 0 0; }
+.sum h3 { margin: 0 0 8px; }
+.sum ul, .sum ol { margin: 0; padding-left: 1.2em; }
+.sum li { margin: 0 0 8px; color: var(--page-ink-2); }
+.sum li b { color: var(--page-ink); }
+.id { font-family: var(--mono); font-size: 12px; color: var(--page-ink); white-space: nowrap; }
+.opt { margin: 28px 0 0; }
+.opt h4 { margin: 0 0 2px; font-size: 15px; }
+.opt .rec { display: inline-block; font-size: 12.5px; font-weight: 700; color: var(--green); margin-left: 10px; }
+.opt .no { display: inline-block; font-size: 12.5px; font-weight: 500; color: var(--page-ink-2); margin-left: 10px; }
+.opt > p { margin: 0 0 10px; color: var(--page-ink-2); font-size: 13.5px; max-width: 110ch; }
+.opt.is-rec .pair > .win:first-child, .opt.is-rec > .win { outline: 2px solid var(--dot-green); outline-offset: 3px; }
+.pair { display: flex; flex-wrap: wrap; gap: 24px; align-items: start; }
+.pair .lab { font-size: 12.5px; color: var(--page-ink-2); margin: 6px 0 0; }
+.flow { display: grid; grid-template-columns: repeat(2, 632px); gap: 30px 24px; margin: 14px 0 0; padding: 0; list-style: none; counter-reset: st; align-items: start; }
+.flow > li { counter-increment: st; min-width: 0; }
+.flow .do { position: relative; padding-left: 31px; min-height: 21px; margin: 0 0 8px; font-size: 13.5px; }
+.flow .do::before { content: counter(st); position: absolute; left: 0; top: -1px; width: 21px; height: 21px; border-radius: 50%; background: var(--page-ink); color: var(--page); font-size: 12px; font-weight: 700; line-height: 21px; text-align: center; }
+.flow .see { margin: 8px 0 0; color: var(--page-ink-2); font-size: 13.5px; }
+.cap { margin: 8px 0 0; color: var(--page-ink-2); font-size: 13.5px; max-width: 110ch; }
+table.t { border-collapse: collapse; margin: 10px 0 0; font-size: 13.5px; }
+table.t th, table.t td { border-bottom: 1px solid var(--page-line); padding: 6px 18px 6px 0; text-align: left; vertical-align: top; }
+table.t th { font-weight: 500; color: var(--page-ink-2); }
+.edges { display: grid; grid-template-columns: repeat(2, 632px); gap: 30px 24px; margin: 14px 0 0; }
+.edges h4 { margin: 0 0 8px; font-size: 14.5px; }
+.rejected li { margin: 0 0 6px; color: var(--page-ink-2); max-width: 110ch; }
+.rejected b { color: var(--page-ink); }
+footer { margin: 60px 0 0; padding: 14px 0 0; border-top: 1px solid var(--page-line); color: var(--page-ink-2); font-size: 12.5px; }
+@media (max-width: 1340px) { .sum { grid-template-columns: minmax(0, 1fr); } .flow, .edges { grid-template-columns: 632px; } }
+
+/* ---------- frames: the slate frame with grain, the chat on a light card ---------- */
+.win { background: var(--grain), var(--frame); border-radius: 12px; padding: 10px; image-rendering: pixelated; color: var(--ink); font: 400 13px/1.5 var(--sans); flex: none; }
+.win img, .win svg, .card { image-rendering: auto; }
+:root[data-theme="dark"] .win, .win.dk { box-shadow: 0 0 0 1px var(--page-line); }
+/* a window 900 pt wide: the card is 612 px; a window 1280 pt wide: the card is 980 px (sidebar 270, 9 px around) */
+.win.n { width: 632px; } .win.w { width: 1000px; }
+.card { background: var(--panel); border-radius: 10px; box-shadow: var(--card-depth); display: flex; flex-direction: column; overflow: hidden; min-width: 0; position: relative; }
+.btn { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3.5px 12px; font-size: 12px; font-weight: 500; line-height: 1.4; box-shadow: var(--bevel); cursor: pointer; white-space: nowrap; color: var(--ink); display: inline-flex; align-items: center; gap: 5px; }
+.btn.primary { background: var(--pri-bg); border-color: var(--pri-line); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 -1px 0 rgba(0, 0, 0, .18); }
+.btn:disabled { opacity: .45; box-shadow: none; cursor: default; }
+.btn.sm { padding: 1px 9px; font-size: 11.5px; }
+.btn[aria-pressed="true"], .btn[aria-expanded="true"] { background: var(--sel); border-color: var(--sel-line); box-shadow: none; }
+.btn.foc { outline: 2px solid var(--link); outline-offset: 2px; }
+/* today's header buttons: the app's quiet pills, text only, and they wrap when squeezed */
+.btn.quiet { border-color: transparent; background: none; box-shadow: none; color: var(--ink-2); padding: 4.5px 9px; }
+.today .btn.quiet { white-space: normal; text-align: center; }
+.lnk { background: none; border: 0; padding: 0; color: var(--link); text-decoration: underline; text-underline-offset: 2.5px; font: 400 11px/1 var(--sans); cursor: pointer; }
+.chev { width: 10px; height: 10px; flex: none; stroke: currentColor; stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the header, as app.css draws it today */
+.c-head { padding: 11px 14.5px; border-bottom: 1px solid var(--line-2); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14.5px; align-items: start; position: relative; }
+.c-title { font-size: 17px; font-weight: 700; margin: 0; line-height: 1.25; }
+.c-now { color: var(--ink-2); margin: 0; }
+.c-meta { color: var(--ink-3); font-size: 11px; margin: 2px 0 0; line-height: 16.5px; }
+.c-meta b { color: var(--ink); font-weight: 500; }
+.c-meta .lnk { margin-left: 2px; }
+.c-meta .warn { color: var(--amber); font-weight: 500; }
+.c-head > .c-title, .c-head > .c-now, .c-head > .c-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.c-acts { grid-row: 1 / 6; grid-column: 2; display: flex; gap: 7px; align-items: center; }
+.c-crumb { font-weight: 400; font-size: 13px; color: var(--link); margin-right: 9px; }
+
+/* the proposed header: buttons on the title's line only, the lines under it the full width, the title wraps */
+.c-head.nw > .c-acts { grid-row: 1; align-self: start; }
+.c-head.nw > .c-now, .c-head.nw > .c-meta { grid-column: 1 / -1; }
+.c-head.nw > .c-title { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.c-head.nw > .c-title.one { white-space: nowrap; overflow: hidden; }
+.c-edit { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.c-edit .fld { flex: 1 1 160px; min-width: 0; font: 700 15px/1.3 var(--sans); color: var(--ink); border: 1px solid var(--link); border-radius: 4px; padding: 1px 6px; background: var(--panel); box-shadow: 0 0 0 2px var(--sel); white-space: nowrap; overflow: hidden; }
+.mw { position: relative; display: inline-flex; }
+/* the split button: one pill, two halves, a 1px line between them */
+.split { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); box-shadow: var(--bevel); }
+.split > button { border: 0; background: none; font-size: 12px; font-weight: 500; line-height: 1.4; padding: 3.5px 10px 3.5px 12px; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; }
+.split > button + button { border-left: 1px solid var(--line); padding: 3.5px 9px 3.5px 8px; border-radius: 0 999px 999px 0; }
+.split > button[aria-expanded="true"] { background: var(--sel); }
+/* the menu: hard edges, no blur, as the Actions and version lists */
+.cm { position: absolute; top: calc(100% + 5px); right: 0; min-width: 196px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; box-shadow: var(--bevel), 0 2px 0 var(--lo); padding: 4px; z-index: 5; text-align: left; }
+.cm .mi { display: flex; justify-content: space-between; align-items: baseline; gap: 26px; padding: 4px 9px; border-radius: 5px; font-size: 12.5px; white-space: nowrap; color: var(--ink); }
+.cm .mi .k { color: var(--ink-3); font-family: var(--mono); font-size: 11.5px; }
+.cm .mi.f { background: var(--sel); box-shadow: inset 0 0 0 1px var(--sel-line); }
+.cm .mi.off { color: var(--faint); }
+.cm .mi .why { color: var(--faint); font-size: 11px; }
+.cm hr { border: 0; border-top: 1px solid var(--line-2); margin: 4px 2px; }
+
+/* transcript */
+.log { font-family: var(--mono); font-size: 12px; line-height: 1.45; padding: 11px 16px 4px; font-variant-ligatures: none; overflow: hidden; color: var(--ink); }
+.ln { display: grid; grid-template-columns: 2ch minmax(0, 1fr); margin: 0 0 11px; }
+.ln > .g { user-select: none; display: flex; align-items: flex-start; padding-top: 2px; }
+.ln.tool > .g { color: var(--dot-green); padding-top: 0; }
+.ln .dim { color: var(--ink-3); }
+.ln .name { font-weight: 700; }
+.ln .lnk { font-size: 11.5px; }
+.prompt { display: grid; grid-template-columns: 2ch minmax(0, 1fr); background: var(--band); border-left: 2.5px solid var(--link); margin: 3.5px -16px 11px; padding: 3.5px 16px 3.5px 13.5px; }
+.prompt > .g { color: var(--link); user-select: none; }
+.liveln { position: relative; margin: 0 -16px 11px; padding: 0 16px; display: grid; grid-template-columns: 2ch minmax(0, 1fr); }
+.liveln::before { content: ""; position: absolute; left: 0; right: 0; top: calc(12px * 1.45 / 2 - .5px); height: 1px; background: var(--line); }
+.liveln > * { position: relative; background: var(--panel); }
+.liveln > .g { box-shadow: -5px 0 0 var(--panel); display: flex; align-items: center; height: calc(12px * 1.45); }
+.liveln > div { width: fit-content; padding-right: 1ch; }
+.liveln b { color: var(--green); }
+
+/* the message box and its button row */
+.dock { border-top: 1px solid var(--line-2); position: relative; }
+.composer { display: grid; grid-template-columns: 2ch minmax(0, 1fr); padding: 9px 14px 9px 13.5px; background: var(--band); }
+.composer > .g { font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--link); }
+.ta { font-family: var(--mono); font-size: 12px; line-height: 1.45; min-height: calc(2 * 12px * 1.45); white-space: pre-wrap; color: var(--ink); }
+.ta .ph { color: var(--faint); }
+.c-row { grid-column: 2; display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.c-row .grow { flex: 1; }
+.ask { grid-column: 2; font-size: 12.5px; color: var(--ink); display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.ask .s { color: var(--ink-2); }
+/* the version list above the box, as chat-storyboard.html draws it */
+.menu { position: absolute; left: 10px; right: 10px; bottom: calc(100% + 6px); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; box-shadow: var(--bevel), 0 2px 0 var(--lo); z-index: 3; padding: 0 0 4px; }
+.menu .mh { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 10px; border-bottom: 1px solid var(--line-2); }
+.menu .mt { font-size: 12px; font-weight: 700; flex: 1; }
+.menu .it { display: grid; grid-template-columns: minmax(0, 20ch) minmax(0, 1fr); gap: 2ch; padding: 3px 10px; font-family: var(--mono); font-size: 12px; line-height: 1.4; }
+.menu .it .d { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu .it.on { background: var(--sel); }
+.menu .it.on .n { color: var(--link); }
+.menu .seg { display: flex; gap: 5px; align-items: center; padding: 6px 10px 4px; border-top: 1px solid var(--line-2); margin-top: 4px; font-size: 12px; }
+.menu .foot { font-size: 11px; color: var(--ink-3); padding: 4px 10px 2px; }
+/* the Connections list in the chat's place (P6.1), drawn in brief */
+.conns { padding: 10px 14.5px 12px; }
+.cn-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; }
+.cn-head b { font-size: 15px; } .cn-head .for { color: var(--ink-3); font-size: 12px; flex: 1; }
+.cn-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 5.5px; background: var(--raise); box-shadow: var(--bevel); padding: 6px 9px; margin: 0 0 5px; font-size: 12px; }
+.cn-row .n { font-weight: 700; } .cn-row .st { color: var(--ink-2); }
+
+/* the whole window: the sidebar sits on the frame, the open chat is a light card */
+.app { display: grid; grid-template-columns: 270px minmax(0, 1fr); padding: 0; width: 1280px; max-width: 100%; }
+.app > .card { margin: 9px 9px 9px 0; }
+.side { color: var(--frame-ink); display: flex; flex-direction: column; padding: 12px 0 0; min-height: 0;
+  --mk-green: var(--frame-green); --mk-track: #2A5640; --mk-slate: var(--frame-ink-3); }
+.side-head { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 10px 14px; }
+.side-head b { font-size: 15.5px; color: #F4F7FB; }
+.fbtn { background: #E8EEF5; border: 1px solid #E8EEF5; color: #1F2328; border-radius: 999px; padding: 3.5px 12px; font-size: 12px; font-weight: 500; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(16, 28, 44, .14), 0 1px 0 rgba(6, 12, 20, .45); }
+:root[data-theme="dark"] .fbtn { background: #2A3542; border-color: #3A4756; color: var(--frame-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 1px 0 rgba(0, 0, 0, .45); }
+.rows { flex: 1; }
+.srow { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 8px; padding: 9px 12px 10px 14px; }
+.srow .box { width: 20px; height: 20px; border: 1px solid var(--frame-guide); border-radius: 6px; background: var(--frame-3); display: grid; place-items: center; margin-top: -2px; }
+.srow .t { font-weight: 500; font-size: 12px; line-height: 1.3; color: #DCE4ED; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .s { font-size: 11px; font-weight: 500; line-height: 1.3; }
+.srow .s.green { color: var(--frame-green); } .srow .s.red { color: var(--frame-red); } .srow .s.grey { color: var(--frame-ink-3); }
+.srow .w { font-size: 11px; color: var(--frame-ink-3); line-height: 1.35; }
+.srow.cur { background: var(--panel); border-radius: 10px 0 0 10px; margin-right: 0; --mk-green: #1A7F37; --mk-track: #C6E9D0; }
+:root[data-theme="dark"] .srow.cur { --mk-green: #3FB950; --mk-track: #1F4D2C; }
+.srow.cur .box { background: var(--panel); border-color: #8C959F; }
+.srow.cur .t { color: var(--ink); font-weight: 700; }
+.srow.cur .s.green { color: var(--green); }
+.srow.cur .w { color: var(--ink-3); }
+.side-foot { border-top: 1px solid var(--frame-line); padding: 9px 12px 10px 14px; display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ---------- status marks: Synopia's, as drawn in app.html ---------- */
+.ind { display: inline-grid; place-items: center; width: 1em; height: 1em; position: relative; flex: none; vertical-align: middle; line-height: 0; font-size: 11px; }
+.ind svg.k { width: 1em; height: 1em; display: block; overflow: visible; }
+.ind .rot { transform-box: view-box; transform-origin: 50% 50%; animation: spin var(--d, 1s) linear infinite; }
+.ind .bars { display: flex; gap: .2em; height: .84em; align-items: center; }
+.ind .bars i { display: block; width: .27em; height: 100%; background: var(--frame-red); border-radius: .05em; animation: see 1.1s linear infinite; }
+.ind .bars i + i { animation-delay: -.55s; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes see { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.42); } }
+.reduced .ind *, .reduced .ind *::before { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .ind *, .ind *::before { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div>
+    <p><b>Decided on 2026-12-04: the author picked option A, Close chat with an arrow beside it, and the recommended answers to the open questions. The requirements doc (decision 28) wins where they differ.</b></p>
+    <h1>The chat's header: giving the title its room back</h1>
+    <p>Today five text buttons share the title's line and take most of it, so the title and the three lines under it are cut short. This page compares three ways to put most of the buttons in a menu, decides where "Claude version" goes, and walks the recommended header by mouse and keyboard. Only the header and the box's button row change; everything else is drawn as the app has it.</p>
+    <p>The frames use today's slate frame; another change is turning it plum, and nothing here depends on its colour. Every chat, folder, group and connection here is invented.</p>
+    <ul class="toc">
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#picture">The design in one picture</a></li>
+      <li><a href="#s1">1. Today</a></li>
+      <li><a href="#s2">2. Where the buttons go</a></li>
+      <li><a href="#s3">3. Where the Claude version goes</a></li>
+      <li><a href="#s4">4. The title and its three lines</a></li>
+      <li><a href="#s5">5. Rename, Connections and Close</a></li>
+      <li><a href="#keys">Keyboard</a></li>
+      <li><a href="#edges">Edge cases</a></li>
+      <li><a href="#rejected">Rejected</a></li>
+    </ul>
+  </div>
+  <div class="tools">
+    <button class="pbtn" id="theme" type="button">Dark mode</button>
+    <button class="pbtn" id="motion" type="button">Preview reduced motion</button>
+  </div>
+</header>
+
+<section id="summary" class="sum">
+  <div>
+    <h3>Recommended</h3>
+    <ul>
+      <li><b>Three buttons on the title's line: Find, Chat and Close chat.</b> Find (<kbd>⌘F</kbd>) and Close chat (<kbd>⌘W</kbd>), the two you use most and the two with a key, stay one click. "Chat" opens a short menu with "Rename…" and "Connections".</li>
+      <li><b>The Claude version moves to the box's button row, as "Opus 5.5 · Thinking: Medium".</b> Its list already opens above the box, and a new choice applies from your next message, so it sits with Send. Its tooltip reads "Claude version".</li>
+      <li><b>The three lines under the title run the full width.</b> The buttons take the title's line only, so "Now", "Works in" and the group line are no longer cut at the buttons' edge.</li>
+      <li><b>A long title wraps onto a second line</b> instead of ending in "…", so the header shows it whole.</li>
+      <li><b>The menu works from the keyboard.</b> <kbd>Tab</kbd> to Chat, then <kbd>Enter</kbd>, <kbd>Space</kbd> or <kbd>↓</kbd> opens it; <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Enter</kbd> picks, <kbd>Esc</kbd> closes it and does nothing else.</li>
+      <li><b>A helper's view keeps Find only.</b> Its copy of the version button goes, since the version now sits on the box row in every view.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Requirement changes</h3>
+    <ul>
+      <li><span class="id">P3</span> (the header paragraph): the header holds the title and three buttons, "Find", "Chat" and "Close chat". "Chat" opens a menu with "Rename…" and "Connections". Under the title, the full width of the header, three lines: "Now: …", "Works in &lt;folder name&gt;" with "Open folder", and the group with "Move to group…". "Rename", "Claude version" and "Connections" leave the header's row.</li>
+      <li><span class="id">P2.5</span>: "A 'Rename' button in the chat header" becomes "'Rename…' in the header's Chat menu". Save and Cancel stay.</li>
+      <li><span class="id">P6.1</span>: "'Connections' in the chat header" becomes "'Connections' in the header's Chat menu". The list, its Close and "no mark" stay.</li>
+      <li><span class="id">P3.16, P3.1, decision 18</span>: the version button moves from the header to the box's button row, after "Actions": "Attach", "Actions", "&lt;name&gt; · Thinking: &lt;level&gt;", then "Send" at the right. Tooltip "Claude version". Its list opens above the box, as today.</li>
+      <li><span class="id">P8.1</span>: the header's title wraps; it never ends in "…" there.</li>
+      <li><span class="id">P3.10, P3.15</span>: unchanged. Find and Close chat keep their header buttons and their keys.</li>
+      <li><span class="id">Principle 2</span>, its check: "every control is drawn, or is an item in a menu whose labelled button is drawn" (open question 1).</li>
+      <li><span class="id">Standard Mac keys</span>: new row, "Chat menu: <kbd>Enter</kbd>, <kbd>Space</kbd> or <kbd>↓</kbd> on the button opens it; <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Enter</kbd> and <kbd>Esc</kbd> inside it".</li>
+      <li><span class="id">New decision 25</span>: the header's menu, with one line on why the split button and the two-button header lost.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Open questions</h3>
+    <ol>
+      <li><b>Principle 2 says every control is drawn with the pointer outside the window.</b> Rename and Connections are drawn only once Chat is open. Recommendation: amend the check as on the left; the button has a word and a down arrow, so the menu is found with one click.</li>
+      <li><b>The menu button's name.</b> Recommendation: "Chat", since everything in it acts on this chat. "More" is the other choice; it says less about what is inside.</li>
+      <li><b>"Default" on the version button.</b> Today it reads "Default (Claude Opus 5.5)". Recommendation: the button names what runs, "Opus 5.5"; the list marks "Default" as picked. Showing "Default · Opus 5.5 · Thinking: Medium" costs about 50 px on the box row.</li>
+      <li><b>A wrapped title changes the header's height</b> from chat to chat, and between a chat and its helper's view, whose title stays one line. Today's header keeps one height for that reason. Recommendation: wrap anyway, as P8.1 asks for the whole title. The other way: two lines, then "…", with the whole title in its tooltip.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="picture">
+  <h2>The design in one picture</h2>
+  <p class="lede">A chat with a long title while Claude works, the Chat menu open. Whole window, 1280 pt wide. Look first at the title's line: the title wraps and keeps most of the width; then at the box row, where the Claude version now sits.</p>
+  <div class="win app">
+    <div class="side">
+      <div class="side-head"><b>Plumie</b><button class="fbtn">New chat</button></div>
+      <div class="rows">
+        <div class="srow cur"><span class="box"><i data-m="work"></i></span><div><div class="t">Plan the spring garden beds, order the seeds and…</div><div class="s green">Working</div><div class="w">Comparing three seed catalogues</div></div></div>
+        <div class="srow"><span class="box"><i data-m="pause"></i></span><div><div class="t">Letter to the landlord</div><div class="s red">Needs you</div><div class="w">Wants to change 1 file</div></div></div>
+        <div class="srow"><span class="box"><i data-m="stopped"></i></span><div><div class="t">Choir rehearsal schedule</div><div class="s grey">Your turn</div><div class="w">Asked which Sundays</div></div></div>
+      </div>
+      <div class="side-foot"><button class="fbtn">Past chats</button><button class="fbtn">Help</button></div>
+    </div>
+    <div class="card">
+      <div class="c-head nw">
+        <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+        <div class="c-acts"><button class="btn">Find</button><span class="mw"><button class="btn" aria-expanded="true">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
+          <div class="cm"><div class="mi">Rename…</div><div class="mi">Connections</div></div></span><button class="btn">Close chat</button></div>
+        <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+        <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+        <p class="c-meta">Group <b>Garden</b> <button class="lnk">Move to group…</button></p>
+      </div>
+      <div class="log" style="height:250px">
+        <div class="prompt"><span class="g">❯</span><div>Compare the three seed catalogues in this folder and tell me which is cheapest for tomatoes and beans.</div></div>
+        <div class="ln tool"><span class="g">●</span><div><span class="name">Read 3 files</span> <button class="lnk">Show steps</button></div></div>
+        <div class="ln"><span class="g">●</span><div>The three catalogues list 41 tomato and 17 bean varieties between them. I'm matching the ones that appear in more than one, so the prices compare like for like.</div></div>
+        <div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Reading 2 files</span></div></div>
+      </div>
+      <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+        <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><button class="btn" title="Claude version">Opus 5.5 · Thinking: Medium</button><span class="grow"></span><button class="btn">Stop</button><button class="btn primary" disabled>Send</button></div></div></div>
+    </div>
+  </div>
+  <p class="cap">The header's row holds three words instead of five, and the longest label left the header. Every button still has a word on it; the two items in the menu are one click behind a button that says "Chat" and shows a down arrow.</p>
+</section>
+
+<!-- ================= 1 ================= -->
+<section id="s1">
+  <h2>1. Today: the buttons take the title's room</h2>
+  <p class="lede">The header today, drawn with the app's own rules. Its five buttons sit in a column that runs down beside all four lines, so the title, "Now", "Works in" and the group line all stop at the same edge. "Claude version: Default (Claude Opus 5.5), Thinking: Medium" alone is wider than Find, Connections and Close chat together.</p>
+  <div class="win w today"><div class="card">
+    <div class="c-head">
+      <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+      <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+      <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+      <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+      <div class="c-acts"><button class="btn quiet">Rename</button><button class="btn quiet">Claude version: Default (Claude Opus 5.5), Thinking: Medium</button><button class="btn quiet">Find</button><button class="btn quiet">Connections</button><button class="btn quiet">Close chat</button></div>
+    </div>
+    <div class="log" style="height:60px"><div class="prompt"><span class="g">❯</span><div>Compare the three seed catalogues in this folder and tell me which is cheapest for tomatoes and beans.</div></div></div>
+  </div></div>
+  <p class="cap">A window 1280 pt wide. The title keeps less than half of the header's width.</p>
+  <div class="win n today" style="margin-top:22px"><div class="card">
+    <div class="c-head">
+      <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+      <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+      <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+      <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+      <div class="c-acts"><button class="btn quiet">Rename</button><button class="btn quiet">Claude version: Default (Claude Opus 5.5), Thinking: Medium</button><button class="btn quiet">Find</button><button class="btn quiet">Connections</button><button class="btn quiet">Close chat</button></div>
+    </div>
+    <div class="log" style="height:60px"><div class="prompt"><span class="g">❯</span><div>Compare the three seed catalogues in this folder and tell me which is cheapest for tomatoes and beans.</div></div></div>
+  </div></div>
+  <p class="cap">A window 900 pt wide. The buttons wrap inside themselves ("Close / chat"), the version label breaks over two lines, and with the app's rules the buttons' column takes the whole width: the title and its three lines get none.</p>
+</section>
+
+<!-- ================= 2 ================= -->
+<section id="s2">
+  <h2>2. Where the buttons go</h2>
+  <p class="lede">Rename, Find, Connections and Close chat stay; each must stay one labelled control, in one place. Each option below is drawn in a window 900 pt wide, with the long title and its menu open, in light and dark. The Claude version is already on the box row in all three (section 3), so only the header's row differs.</p>
+
+  <div class="opt">
+    <h4>A. Close chat with an arrow beside it (your idea)<span class="no">Not recommended</span></h4>
+    <p>The arrow sits on the button that ends the chat: a click a few pixels to the left closes it, at once when nothing runs. Nothing about "Close chat" says Find, Rename or Connections are behind its arrow, and Find takes two clicks.</p>
+    <div class="pair">
+      <div class="win n lt"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+          <div class="c-acts"><span class="mw"><span class="split"><button>Close chat</button><button aria-expanded="true" title="More for this chat"><svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button></span>
+            <div class="cm"><div class="mi">Find <span class="k">⌘F</span></div><div class="mi">Rename…</div><div class="mi">Connections</div></div></span></div>
+          <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+          <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        </div>
+        <div class="log" style="height:84px"><div class="prompt"><span class="g">❯</span><div>Compare the three seed catalogues in this folder and tell me which is cheapest for tomatoes and beans.</div></div></div>
+      </div></div>
+      <div class="win n dk"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+          <div class="c-acts"><span class="mw"><span class="split"><button>Close chat</button><button aria-expanded="true" title="More for this chat"><svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button></span>
+            <div class="cm"><div class="mi f">Find <span class="k">⌘F</span></div><div class="mi">Rename…</div><div class="mi">Connections</div></div></span></div>
+          <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+          <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        </div>
+        <div class="log" style="height:84px"><div class="prompt"><span class="g">❯</span><div>Compare the three seed catalogues in this folder and tell me which is cheapest for tomatoes and beans.</div></div></div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="opt">
+    <h4>B. A Chat menu, and Close chat beside it<span class="no">Not recommended</span></h4>
+    <p>Close is safe and its own button, but Find, which you use in most long chats and which has <kbd>⌘F</kbd>, moves into the menu to save about 50 px. Its key would then open something no button on screen shows.</p>
+    <div class="pair">
+      <div class="win n lt"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+          <div class="c-acts"><span class="mw"><button class="btn" aria-expanded="true">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
+            <div class="cm"><div class="mi">Find <span class="k">⌘F</span></div><div class="mi">Rename…</div><div class="mi">Connections</div></div></span><button class="btn">Close chat</button></div>
+          <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+          <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        </div>
+        <div class="log" style="height:84px"><div class="prompt"><span class="g">❯</span><div>Compare the three seed catalogues in this folder and tell me which is cheapest for tomatoes and beans.</div></div></div>
+      </div></div>
+      <div class="win n dk"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+          <div class="c-acts"><span class="mw"><button class="btn" aria-expanded="true">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
+            <div class="cm"><div class="mi f">Find <span class="k">⌘F</span></div><div class="mi">Rename…</div><div class="mi">Connections</div></div></span><button class="btn">Close chat</button></div>
+          <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+          <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        </div>
+        <div class="log" style="height:84px"><div class="prompt"><span class="g">❯</span><div>Compare the three seed catalogues in this folder and tell me which is cheapest for tomatoes and beans.</div></div></div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="opt is-rec">
+    <h4>C. Find, a Chat menu, and Close chat<span class="rec">Recommended</span></h4>
+    <p>The two buttons you use every day, and the two with a key, stay one click; only Rename and Connections, used now and then, go one click deeper. The row is about 210 px, a third of what it is today.</p>
+    <div class="pair">
+      <div class="win n lt"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+          <div class="c-acts"><button class="btn">Find</button><span class="mw"><button class="btn" aria-expanded="true">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
+            <div class="cm"><div class="mi">Rename…</div><div class="mi">Connections</div></div></span><button class="btn">Close chat</button></div>
+          <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+          <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        </div>
+        <div class="log" style="height:84px"><div class="prompt"><span class="g">❯</span><div>Compare the three seed catalogues in this folder and tell me which is cheapest for tomatoes and beans.</div></div></div>
+      </div></div>
+      <div class="win n dk"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+          <div class="c-acts"><button class="btn">Find</button><span class="mw"><button class="btn" aria-expanded="true">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
+            <div class="cm"><div class="mi f">Rename…</div><div class="mi">Connections</div></div></span><button class="btn">Close chat</button></div>
+          <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+          <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        </div>
+        <div class="log" style="height:84px"><div class="prompt"><span class="g">❯</span><div>Compare the three seed catalogues in this folder and tell me which is cheapest for tomatoes and beans.</div></div></div>
+      </div></div>
+    </div>
+    <p class="cap">In the dark frames the first item has the keyboard's focus, as after <kbd>↓</kbd> on the menu's button.</p>
+  </div>
+</section>
+
+<!-- ================= 3 ================= -->
+<section id="s3">
+  <h2>3. Where the Claude version goes</h2>
+  <p class="lede">"Claude version: Default (Claude Opus 5.5), Thinking: Medium" is the header's longest item, about 340 px. Its list does not open under it: today a click opens the list above the box, as Actions does, and in a helper's view the click first jumps back to the chat, where the box is. Three places for it, each with option C's header, in a window 900 pt wide.</p>
+
+  <div class="opt">
+    <h4>a. A short button in the header, "Opus 5.5 · Medium"<span class="no">Not recommended</span></h4>
+    <p>The header gets back only half the room, "Medium" alone does not say it is how hard Claude thinks, and the list still opens far from the button, at the box.</p>
+    <div class="win n"><div class="card">
+      <div class="c-head nw">
+        <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+        <div class="c-acts"><button class="btn" title="Claude version">Opus 5.5 · Medium</button><button class="btn">Find</button><button class="btn">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button><button class="btn">Close chat</button></div>
+        <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+        <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+        <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+      </div>
+      <div class="log" style="height:40px"></div>
+      <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+        <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+    </div></div>
+  </div>
+
+  <div class="opt">
+    <h4>b. An item in the Chat menu<span class="no">Not recommended</span></h4>
+    <p>Which version runs is hidden until you open the menu, and the item is still the longest line in it. It also opens a second list from a list.</p>
+    <div class="win n"><div class="card">
+      <div class="c-head nw">
+        <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+        <div class="c-acts"><button class="btn">Find</button><span class="mw"><button class="btn" aria-expanded="true">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
+          <div class="cm"><div class="mi">Rename…</div><div class="mi">Connections</div><hr><div class="mi">Claude version: Opus 5.5, Thinking: Medium…</div></div></span><button class="btn">Close chat</button></div>
+        <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+        <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+        <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+      </div>
+      <div class="log" style="height:40px"></div>
+      <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+        <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+    </div></div>
+  </div>
+
+  <div class="opt is-rec">
+    <h4>c. A button on the box's row, "Opus 5.5 · Thinking: Medium"<span class="rec">Recommended</span></h4>
+    <p>It sits where its list opens and where the choice takes effect, your next message, and the box row has room to spare. You still see which version runs without a click, in the chat and in every helper's view.</p>
+    <div class="win n"><div class="card">
+      <div class="c-head nw">
+        <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+        <div class="c-acts"><button class="btn">Find</button><button class="btn">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button><button class="btn">Close chat</button></div>
+        <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+        <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+        <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+      </div>
+      <div class="log" style="height:40px"></div>
+      <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+        <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><button class="btn" title="Claude version">Opus 5.5 · Thinking: Medium</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+    </div></div>
+  </div>
+
+  <h3>Changing the version from the box row</h3>
+  <ol class="flow">
+    <li><p class="do">Click "Opus 5.5 · Thinking: Medium" on the box row.</p>
+      <div class="win n"><div class="card" style="overflow:visible">
+        <div class="log" style="height:236px"><div class="ln"><span class="g">●</span><div>The Greenleaf catalogue lists the cheapest beans; for tomatoes the three are within 40p of each other.</div></div></div>
+        <div class="dock">
+          <div class="menu"><div class="mh"><span class="mt">Claude version</span><button class="btn sm">Close</button></div>
+            <div class="it on"><span class="n">Default</span><span class="d">Opus 5.5 today</span></div>
+            <div class="it"><span class="n">Opus 5.5</span><span class="d">For the hardest work</span></div>
+            <div class="it"><span class="n">Sonnet 5</span><span class="d">For everyday work</span></div>
+            <div class="it"><span class="n">Haiku 5</span><span class="d">The fastest</span></div>
+            <div class="seg">Thinking: <button class="btn sm">Low</button><button class="btn sm" aria-pressed="true">Medium</button><button class="btn sm">High</button></div>
+            <div class="foot">Applies from your next message.</div>
+          </div>
+          <div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><button class="btn" aria-pressed="true">Opus 5.5 · Thinking: Medium</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">The same list as today, in the same place above the box. The names and descriptions are the ones Claude offers; these are examples.</p></li>
+    <li><p class="do">Click "Sonnet 5", then "Low".</p>
+      <div class="win n"><div class="card">
+        <div class="log" style="height:236px"><div class="ln"><span class="g">●</span><div>The Greenleaf catalogue lists the cheapest beans; for tomatoes the three are within 40p of each other.</div></div>
+          <div class="ln tool"><span class="g">●</span><div><span class="name">Claude version set to Sonnet 5, Thinking: Low</span></div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><button class="btn" title="Claude version">Sonnet 5 · Thinking: Low</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="see">The list closes, the button names the new choice, and the chat records it as a step, as today.</p></li>
+  </ol>
+</section>
+
+<!-- ================= 4 ================= -->
+<section id="s4">
+  <h2>4. The title and its three lines get their room back</h2>
+  <p class="lede">Two changes, both in the header's layout. The buttons take the title's line only, so the three lines under it run to the right edge. And the title wraps onto a second line instead of ending in "…". Same chat, a window 900 pt wide: today on the left, recommended on the right.</p>
+  <div class="pair">
+    <div><div class="win n today"><div class="card">
+      <div class="c-head">
+        <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+        <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+        <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+        <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        <div class="c-acts"><button class="btn quiet">Rename</button><button class="btn quiet">Claude version: Default (Claude Opus 5.5), Thinking: Medium</button><button class="btn quiet">Find</button><button class="btn quiet">Connections</button><button class="btn quiet">Close chat</button></div>
+      </div>
+    </div></div><p class="lab">Today</p></div>
+    <div><div class="win n"><div class="card">
+      <div class="c-head nw">
+        <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+        <div class="c-acts"><button class="btn">Find</button><button class="btn">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button><button class="btn">Close chat</button></div>
+        <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+        <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+        <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+      </div>
+    </div></div><p class="lab">Recommended</p></div>
+  </div>
+  <p class="cap">"Now" and the two small lines keep one line each and end in "…" only past the card's right edge; "Now" shows in full in its tooltip, as today. A short title stays on one line, so most headers keep today's height.</p>
+</section>
+
+<!-- ================= 5 ================= -->
+<section id="s5">
+  <h2>5. Rename, Connections and Close in the recommended header</h2>
+  <p class="lede">Claude is still comparing catalogues. You give the chat a shorter name, look at its connections, then close it. A window 900 pt wide.</p>
+  <ol class="flow">
+    <li><p class="do">Click "Chat".</p>
+      <div class="win n"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">Plan the spring garden beds, order the seeds and work out when to sow each one indoors</h3>
+          <div class="c-acts"><button class="btn">Find</button><span class="mw"><button class="btn" aria-expanded="true">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
+            <div class="cm"><div class="mi">Rename…</div><div class="mi">Connections</div></div></span><button class="btn">Close chat</button></div>
+          <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+          <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        </div>
+        <div class="log" style="height:70px"></div>
+      </div></div>
+      <p class="see">The menu opens under the button, over the chat. A click anywhere else closes it.</p></li>
+    <li><p class="do">Click "Rename…", type "Spring garden", press <kbd>Enter</kbd>.</p>
+      <div class="win n"><div class="card">
+        <div class="c-head nw">
+          <div class="c-edit"><span class="fld">Spring garden</span><button class="btn sm primary">Save</button><button class="btn sm">Cancel</button></div>
+          <div class="c-acts"><button class="btn">Find</button><button class="btn">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button><button class="btn">Close chat</button></div>
+          <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+          <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        </div>
+        <div class="log" style="height:70px"></div>
+      </div></div>
+      <p class="see">The title turns into a field with Save and Cancel, as Rename does today. The three buttons stay where they were.</p></li>
+    <li><p class="do">Click "Chat", then "Connections".</p>
+      <div class="win n"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">Spring garden</h3>
+          <div class="c-acts"><button class="btn">Find</button><button class="btn">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button><button class="btn">Close chat</button></div>
+          <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+          <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        </div>
+        <div class="conns">
+          <div class="cn-head"><b>Connections</b><span class="for">for this chat</span><button class="btn">Close</button></div>
+          <div class="cn-row"><span class="n">Calendar</span><span class="st">Connected</span><button class="btn sm">Turn off</button></div>
+          <div class="cn-row"><span class="n">Seed shop</span><span class="st">Needs sign-in</span><button class="btn sm">Sign in</button></div>
+        </div>
+      </div></div>
+      <p class="see">The Connections list takes the chat's place, as today (P6.1), drawn here in brief. Its Close brings the chat back.</p></li>
+    <li><p class="do">Click "Close chat" while Claude still works.</p>
+      <div class="win n"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">Spring garden</h3>
+          <div class="c-acts"><button class="btn">Find</button><button class="btn">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button><button class="btn" aria-pressed="true">Close chat</button></div>
+          <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+          <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        </div>
+        <div class="log" style="height:46px"><div class="liveln"><span class="g"><i data-m="work"></i></span><div><b>Working</b> <span class="dim">Reading 2 files</span></div></div></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span>
+          <div class="ask"><b>Close this chat?</b> <span class="s">Claude stops working on it.</span><button class="btn">Close</button><button class="btn quiet">Cancel</button></div></div></div>
+      </div></div>
+      <p class="see">Unchanged (P3.15): the question comes only when closing would stop Claude, in the box. With nothing running, the chat closes at once. <kbd>⌘W</kbd> does the same.</p></li>
+  </ol>
+</section>
+
+<!-- ================= keys ================= -->
+<section id="keys">
+  <h2>Keyboard</h2>
+  <p class="lede">The keys stay standard Mac extras: each does what a button does, and no single letter does anything. The menu adds no new shortcut; it works with the keys every Mac menu button takes.</p>
+  <ol class="flow">
+    <li><p class="do">Press <kbd>Tab</kbd> until "Chat" has the focus ring.</p>
+      <div class="win n"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">Spring garden</h3>
+          <div class="c-acts"><button class="btn">Find</button><button class="btn foc">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button><button class="btn">Close chat</button></div>
+          <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+          <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        </div>
+        <div class="log" style="height:62px"></div>
+      </div></div>
+      <p class="see">The tab order is Find, Chat, Close chat, then the lines' links.</p></li>
+    <li><p class="do">Press <kbd>↓</kbd> (or <kbd>Enter</kbd> or <kbd>Space</kbd>), then <kbd>↓</kbd> again.</p>
+      <div class="win n"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">Spring garden</h3>
+          <div class="c-acts"><button class="btn">Find</button><span class="mw"><button class="btn" aria-expanded="true">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
+            <div class="cm"><div class="mi">Rename…</div><div class="mi f">Connections</div></div></span><button class="btn">Close chat</button></div>
+          <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+          <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        </div>
+        <div class="log" style="height:62px"></div>
+      </div></div>
+      <p class="see">The menu opens with "Rename…" picked; the second <kbd>↓</kbd> moves to "Connections". <kbd>Enter</kbd> opens it. <kbd>Esc</kbd> closes the menu, puts the focus back on Chat, and does not stop Claude.</p></li>
+  </ol>
+
+  <h3>Tasks and their keys</h3>
+  <table class="t">
+    <thead><tr><th>You want to</th><th>Mouse</th><th>Keys</th></tr></thead>
+    <tbody>
+      <tr><td>Find in the chat</td><td>Find (1 click)</td><td><kbd>⌘F</kbd> (1 press)</td></tr>
+      <tr><td>Close the chat</td><td>Close chat (1 click)</td><td><kbd>⌘W</kbd> (1 press)</td></tr>
+      <tr><td>Rename the chat</td><td>Chat, Rename… (2 clicks)</td><td><kbd>Tab</kbd> to Chat, <kbd>↓</kbd>, <kbd>Enter</kbd>; type, <kbd>Enter</kbd></td></tr>
+      <tr><td>Open Connections</td><td>Chat, Connections (2 clicks)</td><td><kbd>Tab</kbd> to Chat, <kbd>↓</kbd> <kbd>↓</kbd>, <kbd>Enter</kbd></td></tr>
+      <tr><td>Change the Claude version</td><td>The version button, a version (2 clicks, as today)</td><td><kbd>Tab</kbd> to it, <kbd>Enter</kbd>; in the list as today</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Keys inside the Chat menu</h3>
+  <table class="t">
+    <thead><tr><th>Key</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><kbd>Enter</kbd>, <kbd>Space</kbd>, <kbd>↓</kbd> on the Chat button</td><td>Opens the menu, its first item picked. <kbd>↑</kbd> opens it with the last item picked.</td></tr>
+      <tr><td><kbd>↓</kbd> <kbd>↑</kbd></td><td>Moves the pick, stopping at the first and last item.</td></tr>
+      <tr><td><kbd>Enter</kbd> or <kbd>Space</kbd></td><td>Does the picked item and closes the menu.</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Closes the menu and puts the focus back on Chat. Nothing else: Claude keeps working.</td></tr>
+      <tr><td><kbd>Tab</kbd>, or a click elsewhere</td><td>Closes the menu; the focus moves on as usual.</td></tr>
+      <tr><td>A letter</td><td>Closes the menu, and the letter goes into the box, so typing always reaches the box (no modes).</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= edges ================= -->
+<section id="edges">
+  <h2>Edge cases</h2>
+  <div class="edges">
+    <div><h4>A new chat, before its first message</h4>
+      <div class="win n"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">New chat</h3>
+          <div class="c-acts"><span class="mw"><button class="btn" aria-expanded="true">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
+            <div class="cm" style="min-width:250px"><div class="mi off">Rename… <span class="why">after your first message</span></div><div class="mi">Connections</div></div></span></div>
+        </div>
+        <div class="log" style="height:58px"></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><button class="btn" title="Claude version">Opus 5.5 · Thinking: Medium</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="cap">As today, Find and Close chat wait for a first message. Rename shows greyed with why, so the menu never changes shape; Connections and the version work at once.</p></div>
+
+    <div><h4>The longest title, 200 characters</h4>
+      <div class="win n"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">Plan the spring garden beds, order the seeds from whichever of the three catalogues is cheapest, work out when to sow each one indoors, and make a week-by-week list I can print and pin up by the back door</h3>
+          <div class="c-acts"><button class="btn">Find</button><button class="btn">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button><button class="btn">Close chat</button></div>
+          <p class="c-now">Now: Comparing three seed catalogues for the price of tomato and bean seeds</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <button class="lnk">Open folder</button></p>
+          <p class="c-meta">Not in a group <button class="lnk">Move to group…</button></p>
+        </div>
+      </div></div>
+      <p class="cap">Rename's field holds 200 characters at most. Wrapped whole, that is five lines in a narrow window: rare, and the reason for open question 4.</p></div>
+
+    <div><h4>A moved folder and a long group name</h4>
+      <div class="win n"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title">Spring garden</h3>
+          <div class="c-acts"><button class="btn">Find</button><button class="btn">Chat <svg class="chev" viewBox="0 0 10 10"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button><button class="btn">Close chat</button></div>
+          <p class="c-now">Now: Waiting for your answer about the raised bed by the shed</p>
+          <p class="c-meta">Works in <b>2026-12-03 14.05</b> <span class="warn">moved or deleted</span></p>
+          <p class="c-meta">Group <b>Allotment, garden and everything for the house move in the spring</b> <button class="lnk">Move to group…</button></p>
+        </div>
+      </div></div>
+      <p class="cap">The lines now run under the buttons, so a long group name fits where today it would stop at the buttons' edge.</p></div>
+
+    <div><h4>A helper's view</h4>
+      <div class="win n"><div class="card">
+        <div class="c-head nw">
+          <h3 class="c-title one"><span class="c-crumb">‹ Spring garden</span>Price check</h3>
+          <div class="c-acts"><button class="btn">Find</button></div>
+          <p class="c-now">Working, 1m 12s. A helper, Claude version Haiku 5</p>
+          <p class="c-meta">Helper in “Spring garden”. Its report goes back to that chat.</p>
+        </div>
+        <div class="log" style="height:30px"></div>
+        <div class="dock"><div class="composer"><span class="g">❯</span><div class="ta"><span class="ph">Ask Claude…</span></div>
+          <div class="c-row"><button class="btn">Attach</button><button class="btn">Actions</button><button class="btn" title="Claude version">Opus 5.5 · Thinking: Medium</button><span class="grow"></span><button class="btn primary" disabled>Send</button></div></div></div>
+      </div></div>
+      <p class="cap">The box still sends to the chat, so its version button is the chat's. The header keeps Find; the helper's own version stays in its "Now" line, as today.</p></div>
+  </div>
+</section>
+
+<section id="rejected">
+  <h2>Rejected</h2>
+  <ul class="rejected">
+    <li><b>Everything in one menu, Close chat included.</b> Closing is the header's most-used button after Find; two clicks for it, to save 80 px, is a bad trade.</li>
+    <li><b>A "…" button for the menu.</b> It has no word on it, and Plumie already has no "…" buttons (P8.4).</li>
+    <li><b>Icons instead of words on the buttons.</b> Principle 1 asks for a word on each control; a magnifier or a cross reads as decoration to the people Plumie is for.</li>
+    <li><b>Letting the buttons wrap onto a second row under the title.</b> The header grows a row for every chat, and the title still shares its line.</li>
+    <li><b>A Chat menu in the Mac menu bar only.</b> People who aren't developers rarely look there, and a second menu in the window would make two ways to do each thing.</li>
+    <li><b>Moving Rename onto the title, as a click on it.</b> A click on text that looks like a heading is hidden behaviour (principle 2).</li>
+    <li><b>Moving Connections to the box row as well.</b> It is about the chat, not the next message, and the box row would fill up as the header did.</li>
+  </ul>
+</section>
+
+<footer>Plumie design storyboard: the chat's header and its buttons, 2026-12-04. Look from Synopia's prototype/app.html and the other Plumie storyboards; the frame is today's slate, going plum. All content is invented.</footer>
+</div>
+
+<script>
+/* Synopia's status marks (prototype/app.html), drawn into each <i data-m>. */
+const SV = (inner) => `<svg class="k" viewBox="0 0 12 12" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const M = {
+  work: SV('<circle cx="6" cy="6" r="4.8" stroke="var(--mk-track)" stroke-width="1.8"/><circle cx="6" cy="6" r="4.8" stroke="var(--mk-green)" stroke-width="1.8" pathLength="4" stroke-dasharray="1.6 2.4" class="rot" style="--d:.9s"/><circle cx="6" cy="6" r="1.8" fill="var(--mk-green)"/>'),
+  stopped: '<svg class="k" viewBox="0 0 12 12" aria-hidden="true"><rect x="2.3" y="2.3" width="7.4" height="7.4" rx="1.1" fill="var(--mk-slate)"/></svg>',
+  pause: '<span class="bars"><i></i><i></i></span>'
+};
+document.querySelectorAll("i[data-m]").forEach(el => {
+  const s = document.createElement("span");
+  s.className = "ind"; s.setAttribute("role", "img"); s.setAttribute("aria-hidden", "true");
+  s.innerHTML = M[el.dataset.m];
+  el.replaceWith(s);
+});
+
+/* Theme: ?theme=light|dark wins (for headless screenshots), then the button, then the system. */
+const root = document.documentElement, btn = document.getElementById("theme");
+const mq = matchMedia("(prefers-color-scheme: dark)");
+let picked = new URLSearchParams(location.search).get("theme");
+const apply = () => {
+  const dark = picked ? picked === "dark" : mq.matches;
+  root.dataset.theme = dark ? "dark" : "light";
+  btn.textContent = dark ? "Light mode" : "Dark mode";
+};
+mq.addEventListener("change", apply);
+btn.onclick = () => { picked = root.dataset.theme === "dark" ? "light" : "dark"; apply(); };
+apply();
+
+/* Reduced-motion preview: running marks keep their shape and stop. */
+const mo = document.getElementById("motion");
+mo.onclick = () => { const on = document.body.classList.toggle("reduced"); mo.textContent = on ? "Preview motion" : "Preview reduced motion"; };
+
+/* Full page height for shoot.py, after the fonts settle. */
+const mark = () => { root.dataset.h = root.scrollHeight; };
+mark();
+document.fonts.ready.then(mark);
+</script>
+</body>
+</html>

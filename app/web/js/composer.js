@@ -28,10 +28,10 @@ const modelValue = () => modelOf(cur())?.value ?? cur()?.model ?? "default";
 export const modelName = () => {
   const s = cur(), m = modelOf(s);
   const cm = (m?.description || "").match(/currently ([^()]+)/);
-  // no menu row yet (a folder's first launch): a name from the id (format.js)
-  const name = !m ? modelLabel(s?.model) : m.value === "default" && cm ? `Default (${cm[1].trim()})` : m.name;
-  /* "Claude version: Opus, Thinking: High" (Plumie P3.16, the word table) */
-  return `Claude version: ${name}${s?.effort ? `, Thinking: ${s.effort.charAt(0).toUpperCase()}${s.effort.slice(1)}` : ""}`;
+  // no menu row yet (a folder's first launch): a name from the id (format.js); Default names what runs, the list marks Default
+  const name = !m ? modelLabel(s?.model) : m.value === "default" && cm ? cm[1].trim() : m.name;
+  /* "Opus 5.5 · Thinking: High" on the box row, its tooltip "Claude version" (Plumie P3.16, the word table) */
+  return `${name}${s?.effort ? ` · Thinking: ${s.effort.charAt(0).toUpperCase()}${s.effort.slice(1)}` : ""}`;
 };
 /* the commands by name, then the one matcher (fuzzy.js, R3.14): ties keep that order */
 /* Plumie's own commands (R5.15, R5.17): Plumie runs them, the message goes nowhere; a session's row of the same name gives way */
@@ -68,7 +68,7 @@ function runOwn(name) {
    just text. Picking an action puts it in the box as a piece with Remove (the chip, below); Plumie's own commands
    open their panel at once. The header's model button opens the model picker in the same place. Esc closes
    either (keys.js escapeBox). */
-let menu = null; // the box's list: { close(refocus), shown() }
+let menu = null; // the box's list: { close(refocus), shown(), mode() "cmd" or "model" while shown }
 function attachMenu(ta, onModel) {
   const box = document.getElementById("slash");
   let mode = null, items = [], ats = [], sel = 0, eff = null; // eff: the effort level picked on the selected model row; ats: each row's matched letters
@@ -124,7 +124,7 @@ function attachMenu(ta, onModel) {
     q.focus();
   };
   const openModels = () => {
-    mode = "model"; frame(`<span class="title">Choose a model for this session</span>`);
+    mode = "model"; frame(`<span class="title">Claude version</span>`);
     items = MENU().models; ats = []; sel = Math.max(0, items.findIndex(m => m.value === modelValue())); eff = effortFor(items[sel]); draw(); syncActs();
     ta.focus();
   };
@@ -145,7 +145,7 @@ function attachMenu(ta, onModel) {
   }
   ta.addEventListener("keydown", e => { if (mode === "model") menuKey(e); });
   ta.addEventListener("blur", () => setTimeout(() => { if (mode === "model" && document.activeElement !== ta && !box.contains(document.activeElement)) close(); }, 120)); // the model button refocuses it
-  menu = { close, shown };
+  menu = { close, shown, mode: () => (shown() ? mode : null) };
 }
 
 /* ---------- a picked action: a piece in the box with Remove (P3.14) ----------
@@ -245,14 +245,14 @@ function renderAttachments() {
 /* the box's text as a draft keeps it: with the `!` of bash mode, or the picked action */
 const boxValue = ta => (ta.dataset.bash ? "!" : "") + boxText(ta);
 ui.useBox({ attachments, value: boxValue, render: renderAttachments });
-/* the header's model button and /model open the same picker */
+/* the box row's Claude version button and /model open the same picker */
 export function openModelPicker() {
   const ta = document.getElementById("msg"); if (!ta) return;
   ta.focus(); ta.openModels?.();
 }
 
 /* ---------- the box's buttons (P3.1, P3.3, P3.5, P3.15) ----------
-   A row under the box: Actions on the left; on the right "Send to background" while Claude's foreground command
+   A row under the box: Actions and the Claude version ("Opus 5.5 · Thinking: Medium", P3.16) on the left; on the right "Send to background" while Claude's foreground command
    or subagent runs, Stop while Claude works (beside Send, which stays), and Send. A view with no box (a subagent,
    a shell or monitor) has the row in the box's place with what acts on what it shows: Stop for a run that can be
    stopped, or for Claude's turn in its foreground step's view. Each acts on one click; only Close chat asks, in
@@ -346,7 +346,7 @@ document.addEventListener("click", e => {
 });
 
 /* the row, drawn once per box; each frame shows or hides its buttons from the state */
-const ROW = `<div class="c-row"><button class="btn" type="button" data-box="actions" aria-haspopup="listbox" title="Your actions and Claude's commands">Actions</button><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden title="Stop Claude (Esc)">Stop</button><button class="btn primary" type="button" data-box="send" disabled title="Send (Enter)">Send</button></div>`;
+const ROW = `<div class="c-row"><button class="btn" type="button" data-box="actions" aria-haspopup="listbox" title="Your actions and Claude's commands">Actions</button><button class="btn" type="button" data-box="model" id="model-label" aria-haspopup="listbox" title="Claude version"></button><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden title="Stop Claude (Esc)">Stop</button><button class="btn primary" type="button" data-box="send" disabled title="Send (Enter)">Send</button></div>`;
 const VROW = `<div class="c-row"><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden>Stop</button></div>`;
 export function syncActs() {
   const box = conv()?.querySelector(".dock .composer"); if (!box) return;
@@ -359,7 +359,9 @@ export function syncActs() {
     show("stop", canInterrupt(s));
     const send = show("send", true); send.disabled = !(draftIn(ta) || (ta.dataset.bash && ta.value.trim()));
     send.textContent = ta.dataset.bash ? "Run" : "Send";
-    const a = show("actions", true); a.disabled = Boolean(ta.dataset.bash); a.setAttribute("aria-expanded", String(Boolean(menu?.shown())));
+    const a = show("actions", true); a.disabled = Boolean(ta.dataset.bash); a.setAttribute("aria-expanded", String(Boolean(menu?.mode() === "cmd")));
+    const m = show("model", true), label = modelName(); if (m.textContent !== label) m.textContent = label;
+    m.setAttribute("aria-expanded", String(menu?.mode() === "model"));
   } else {
     const b = s && stoppable(s), step = Boolean(shownBg()?.step) && canInterrupt(s);
     show("bg", bgSteps(s).length > 0);
@@ -377,6 +379,7 @@ document.addEventListener("click", e => {
   else if (k === "stop") { if (ta || shownBg()?.step) stopClaude(); else stopShown(); }
   else if (k === "bg") toBackground();
   else if (k === "actions" && ta) ta.openActions?.();
+  else if (k === "model" && ta) { if (menu?.mode() === "model") menu.close(true); else openModelPicker(); }
 });
 
 /* ---------- what didn't go comes back to its session's box, before what you typed since ----------

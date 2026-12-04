@@ -13,7 +13,7 @@
 // "Continued in <name>"; closing every chat leaves an empty one. Writes chats-*.png.
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, keyTable, spySent, serverSend, clickOn, writeScript, shot as shotTo } from './helpers.mjs';
+import { records, keyTable, spySent, serverSend, clickOn, fromHeadMenu, writeScript, shot as shotTo } from './helpers.mjs';
 
 const G = 'c4a7c4a7-0000-4000-8000-0000000000a1'; // open, in "garden"
 const L = 'c4a7c4a7-0000-4000-8000-0000000000a2'; // open, in "lisbon"
@@ -126,18 +126,71 @@ check('the row works, then shows no status word', await until(quietRow(S), 8000)
 await clickOn(c, '.c-head [data-h="open-folder"]');
 check('Open folder asks to open the chat\'s folder', await until(`__plumie.sent('openFolder').some(m => m.sid === '${S}')`));
 
+// ---------- the chat's menu: Close chat's arrow (decision 25) ----------
+const menuText = () => ev(`[...document.querySelectorAll('#head-menu .hm-it')].map(b => b.textContent).join('|')`);
+const focusK = () => ev(`document.activeElement?.dataset?.k ?? document.activeElement?.id ?? ''`);
+const shownActs = () => ev(`[...document.querySelectorAll('.c-head .c-acts button')].filter(b => b.getClientRects().length).map(b => b.textContent || b.getAttribute('aria-label')).join('|')`);
+check('the header holds Close chat and its arrow, the menu shut', (await shownActs()) === 'Close chat|More for this chat' && (await ev(`document.querySelector('.c-head [data-head-menu]')?.getAttribute('aria-expanded')`)) === 'false'
+  && !(await ev('__plumie.head().menu')), await shownActs());
+await clickOn(c, '.c-head [data-head-menu]');
+check('a click on the arrow opens the menu: Find, Rename…, Connections, its first item focused', await until(`__plumie.head().menu`) && (await menuText()) === 'Find⌘F|Rename…|Connections' && (await focusK()) === 'find', await menuText());
+await K.esc();
+check('Esc closes it, the focus back on the arrow, nothing else closed', !(await ev('__plumie.head().menu')) && (await focusK()) === 'more' && (await ev('__plumie.current()')) === S, await focusK());
+await K.down();
+check('↓ on the arrow opens it with Find focused', await until(`__plumie.head().menu`) && (await focusK()) === 'find', await focusK());
+await K.down(); await K.down(); await K.down();
+check('↓ moves down and stops at Connections', (await focusK()) === 'connections', await focusK());
+await K.up();
+check('↑ moves up to Rename…', (await focusK()) === 'rename', await focusK());
+await K.tab();
+check('Tab closes it', await until(`!__plumie.head().menu`), await focusK());
+await clickOn(c, '.c-head [data-head-menu]'); await until(`__plumie.head().menu`);
+await clickOn(c, '#log');
+check('a click elsewhere closes it', await until(`!__plumie.head().menu`));
+await clickOn(c, '.c-head [data-head-menu]'); await until(`__plumie.head().menu`);
+await K.g();
+check('a letter closes it and types in the box', await until(`!__plumie.head().menu && document.activeElement?.id === 'msg' && document.getElementById('msg').value.endsWith('g')`), await ev(`document.getElementById('msg').value`));
+await ev(`(t => { t.value = t.value.slice(0, -1); t.dispatchEvent(new Event('input')); })(document.getElementById('msg'))`);
+
 // ---------- Rename ----------
-await clickOn(c, '.c-head [data-h="rename"]');
-check('Rename turns the title into a field with Save and Cancel, focused', await until(`__plumie.head().renaming && document.activeElement?.id === 'title-input'`)
-  && (await text('.c-head .c-edit')) === 'Save Cancel');
+await clickOn(c, '.c-head [data-head-menu]'); await until(`__plumie.head().menu`);
+await K.down(); await K.enter();
+check('Rename… from the keyboard (↓, Enter) turns the title into a field with Save and Cancel, focused', await until(`__plumie.head().renaming && document.activeElement?.id === 'title-input'`)
+  && (await text('.c-head .c-edit')) === 'Save Cancel' && !(await ev('__plumie.head().menu')));
 await K.esc();
 check('Esc cancels it', !(await ev('__plumie.head().renaming')) && !(await sent('rename')).length);
-await clickOn(c, '.c-head [data-h="rename"]');
+await fromHeadMenu(c, '[data-h="rename"]');
+check('Rename… by a click does the same', await until(`__plumie.head().renaming && document.activeElement?.id === 'title-input'`));
 await ev(`document.getElementById('title-input').select()`);
 await type('Garden summary, December');
 await clickOn(c, '.c-head [data-h="rename-save"]');
 check('Save renames it: the header and the row', await until(`document.querySelector('.c-head .c-title')?.textContent === 'Garden summary, December' && document.querySelector('.row[data-id="${S}"] .r-title')?.textContent === 'Garden summary, December'`, 8000)
   && (await sent('rename')).at(-1)?.title === 'Garden summary, December', await text('.c-head .c-title'));
+
+// ---------- the header in a window 900 wide with a long title (decision 25), light and dark, the menu shut and open ----------
+// shots in the state folder, or in PLUMIE_HEADER_SHOTS when set
+const LONG = 'Garden club notes: a one-page summary of the autumn meeting, the seed swap and who brings what to the December potluck';
+const rename = async (title) => { await fromHeadMenu(c, '[data-h="rename"]'); await until(`document.activeElement?.id === 'title-input'`); await ev(`document.getElementById('title-input').select()`); await type(title); await K.enter(); await until(`document.querySelector('.c-head .c-title')?.textContent === ${JSON.stringify(title)}`, 8000); };
+await rename(LONG);
+await c.cdp('Emulation.setDeviceMetricsOverride', { width: 900, height: 820, deviceScaleFactor: 2, mobile: false }); await sleep(200);
+const geo = () => ev(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), t = r('.c-head > .c-title'), a = r('.c-head .c-acts'), m = r('.c-head .c-works'), cl = r('.c-head .c-close'), mo = r('.c-head .c-more');
+  return { titleLines: Math.round(t.height / parseFloat(getComputedStyle(document.querySelector('.c-head > .c-title')).lineHeight)), actsTop: Math.abs(a.top - t.top) < 4, metaPastActs: m.right > a.left + 1, gap: mo.left - cl.right, arrowW: mo.width, sameH: Math.abs(mo.height - cl.height) < 0.5 }; })()`);
+const g9 = await geo();
+check('900 wide: the long title wraps whole, the buttons on its line, Works in runs under them, the arrow a separate half at least 30 px wide',
+  g9.titleLines >= 2 && g9.actsTop && g9.metaPastActs && g9.gap < 0 && g9.arrowW >= 30 && g9.sameH && !(await ev(`document.querySelector('.c-head > .c-title').textContent.endsWith('…')`)), JSON.stringify(g9));
+const out = process.env.PLUMIE_HEADER_SHOTS || state; fs.mkdirSync(out, { recursive: true });
+const headShot = async (name) => { const r = await ev(`(() => { const t = document.querySelector('#conv .thread').getBoundingClientRect(); return { x: t.x, y: t.y, width: t.width, height: 300 }; })()`); await shotTo(c, path.join(out, `header-${name}.png`), r); };
+for (const theme of ['light', 'dark']) {
+  await c.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(250);
+  await headShot(`${theme}-closed`);
+  await clickOn(c, '.c-head [data-head-menu]'); await until(`__plumie.head().menu`); await sleep(100);
+  await headShot(`${theme}-open`);
+  await K.esc();
+}
+await c.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false }); await sleep(200);
+await rename('Garden summary, December');
+check('Enter in the name field saves it, back to the short title', (await ev(`document.querySelector('.c-head .c-title')?.textContent`)) === 'Garden summary, December');
 
 // ---------- Move to group… ----------
 await clickOn(c, '.c-head [data-h="groups"]');

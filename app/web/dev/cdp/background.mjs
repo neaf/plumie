@@ -91,7 +91,7 @@ check('the background Agent is not marked', !(await ev(`[...document.querySelect
 
 // the row's Send to background: there while a foreground step runs (the CLI registers it about 2 s in)
 check('a foreground step runs: "Send to background" in the box\'s row, between Actions and Stop', await c.until(`__plumie.buttons().some(b => b.k === 'bg')`, 5000)
-  && (await boxButtons(c)) === 'actions,bg,stop,send' && (await ev(`__plumie.buttons().find(b => b.k === 'bg').label`)) === 'Send to background' && (await bgShown()), await boxButtons(c));
+  && (await boxButtons(c)) === 'actions,model,bg,stop,send' && (await ev(`__plumie.buttons().find(b => b.k === 'bg').label`)) === 'Send to background' && (await bgShown()), await boxButtons(c));
 await c.cdp('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(stateDir, 'background-asking.png'), Buffer.from(r.result.data, 'base64')));
 const before = await ev(`document.querySelector('#log .ln.tool > details.fold > summary[data-fg]').getBoundingClientRect().top`);
 
@@ -169,7 +169,7 @@ check('the turn ending hides it (and Stop)', await c.until(`!__plumie.buttons().
 await ev(`__plumie.inject({ t: 'session', id: '${A}', state: { ...__plumie.cur().state, status: 'busy', light: 'green', tone: 'green', word: 'Thinking', mark: 'work', since: Date.now() } })`);
 check('the turn running again: it is back', await c.until(`__plumie.buttons().some(b => b.k === 'bg')`, 2000), await boxButtons(c));
 await ev(`(s => __plumie.inject({ t: 'items', sid: '${A}', agent: null, total: s.total, upsert: s.items.filter(i => i.fg).map(i => { const { fg, ...rest } = i; return rest; }) }))(__plumie.cur())`);
-check('the steps no longer foreground: it hides, Stop stays', await c.until(`__plumie.buttons().map(b => b.k).join() === 'actions,stop,send'`, 2000), await boxButtons(c));
+check('the steps no longer foreground: it hides, Stop stays', await c.until(`__plumie.buttons().map(b => b.k).join() === 'actions,model,stop,send'`, 2000), await boxButtons(c));
 check('nothing more sent', (await sent()).length === 2);
 
 // the main turn over, a background subagent and shell running: no live line at all (2026-11-26); the panel and

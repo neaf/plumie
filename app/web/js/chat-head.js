@@ -1,5 +1,6 @@
-/* The chat's header, main conversation (Plumie P3, P2.2, P2.5, P5.6, P8.4): the title, or Rename's field with Save
-   and Cancel; the buttons Rename, Claude version, Find, Connections and Close chat; and two small lines: "Works in
+/* The chat's header, main conversation (Plumie P3, P2.2, P2.5, P5.6, P8.4): the title, wrapping, or Rename's field
+   with Save and Cancel; on the title's line Close chat and its arrow, whose menu holds Find, Rename… and Connections;
+   under them, the full width, the Now line and two small lines: "Works in
    <folder>" with "Open folder" ("moved or deleted" when it is gone), and the chat's group, or "Not in a group", with
    "Move to group…", which opens the group list under them: the groups, "Not in a group" and "New group…" (a name
    field with Save and Cancel). An empty chat has only its title and the buttons that work before a message.
@@ -23,7 +24,7 @@ export const renaming = () => rn.sid !== null && rn.sid === cur()?.id;
 export const groupListShown = () => gp.sid !== null && gp.sid === cur()?.id;
 
 function titleHTML(s, empty) {
-  if (!renaming()) return `<h2 class="c-title" title="${esc(empty ? "New chat" : s.title)}">${esc(empty ? "New chat" : s.title)}</h2>`;
+  if (!renaming()) return `<h2 class="c-title c-wrap" title="${esc(empty ? "New chat" : s.title)}">${esc(empty ? "New chat" : s.title)}</h2>`;
   return `<div class="c-title c-edit"><input class="fld" id="title-input" value="${esc(s.title)}" aria-label="Chat name" maxlength="200"><button class="btn sm primary" type="button" data-h="rename-save">Save</button><button class="btn sm" type="button" data-h="rename-cancel">Cancel</button></div>`;
 }
 function worksHTML(s) {
@@ -46,22 +47,60 @@ function groupListHTML(s) {
     </div>${gp.naming ? "" : `<div class="acts"><button class="btn sm quiet" type="button" data-h="groups-close">Cancel</button></div>`}</div>
   </div>`;
 }
-/* the main conversation's header; `findBtn` and `modelBtn` are the view's own (transcript.js) */
-export function headHTML(s, { findBtn, modelBtn, nowLine }) {
+/* The header's one button row (decision 28, prototype/plumie/header-storyboard.html, option A): "Close chat" and,
+   joined to it by a 1px line, its arrow, which opens the chat's menu: Find (⌘F), Rename… and Connections. Only a
+   click on the arrow opens it; its keys are a Mac menu button's (headMenuKey). Each item is the one way to its
+   action; ⌘F and ⌘W stay as extras. An empty chat has nothing to close yet: Close chat greyed, the menu only what
+   works before a message. */
+const hm = { sid: null }; // the chat's menu open for this chat
+export const headMenuShown = () => hm.sid !== null && hm.sid === cur()?.id;
+const CHEV = `<svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4"/></svg>`;
+const item = (attrs, label, key = "") => `<button class="hm-it" type="button" role="menuitem" tabindex="-1" ${attrs}><span>${label}</span>${key ? `<kbd>${key}</kbd>` : ""}</button>`;
+function actsHTML(s, empty) {
+  const open = headMenuShown();
+  const items = `${empty ? "" : item('data-find data-k="find"', "Find", "⌘F")}${empty || renaming() ? "" : item('data-h="rename" data-k="rename"', "Rename…")}${slot("connections", s)}`;
+  return `<div class="c-acts"><span class="c-split" role="group" aria-label="Close chat, and more for this chat">`
+    + `<button class="btn c-close" type="button" data-close-chat data-k="close"${empty ? ' disabled title="Nothing to close before your first message"' : ' title="Close chat (⌘W)"'}>Close chat</button>`
+    + `<button class="btn c-more" type="button" data-head-menu data-k="more" aria-haspopup="menu" aria-controls="head-menu" aria-expanded="${open}" aria-label="More for this chat" title="Find, Rename and Connections">${CHEV}</button>`
+    + `<div class="hm" id="head-menu" role="menu" aria-label="This chat"${open ? "" : " hidden"}>${items}</div></span></div>`;
+}
+/* the main conversation's header; `nowLine` is the view's own (transcript.js) */
+export function headHTML(s, { nowLine }) {
   const empty = isEmptyChat(s);
-  const acts = `<div class="c-acts">${empty || renaming() ? "" : `<button class="btn quiet" type="button" data-h="rename">Rename</button>`}${modelBtn}${empty ? "" : findBtn}${slot("connections", s)}${empty ? "" : `<button class="btn quiet" type="button" data-close-chat title="Close chat (⌘W)">Close chat</button>`}</div>`;
+  const acts = actsHTML(s, empty);
   if (empty) return `${titleHTML(s, true)}${acts}`;
-  return `${titleHTML(s, false)}${nowLine}${worksHTML(s)}${groupLineHTML(s)}${acts}${groupListShown() ? groupListHTML(s) : ""}`;
+  return `${titleHTML(s, false)}${acts}${nowLine}${worksHTML(s)}${groupLineHTML(s)}${groupListShown() ? groupListHTML(s) : ""}`;
 }
 
-/* a header render while you type keeps the field, its text and caret */
+/* a header render while you type keeps the field, its text and caret; a focused button or menu item keeps the focus */
 export function keepFields(head, render) {
   const keep = ["title-input", "gp-input"].map(id => { const el = document.getElementById(id); return el && { id, value: el.value, a: el.selectionStart, b: el.selectionEnd, focus: document.activeElement === el }; }).filter(Boolean);
+  const a = document.activeElement, k = head?.contains(a) ? a.dataset?.k : null;
   render();
   for (const k of keep) {
     const el = document.getElementById(k.id); if (!el) continue;
     el.value = k.value; if (k.focus) { el.focus({ preventScroll: true }); el.setSelectionRange(k.a, k.b); }
   }
+  if (k) head.querySelector(`[data-k="${k}"]`)?.focus({ preventScroll: true });
+}
+
+/* the chat's menu: open with the focus on an item (the first, or the last for ↑), so its keys work at once */
+const menuItems = () => [...(document.getElementById("head-menu")?.querySelectorAll(".hm-it:not(:disabled)") ?? [])];
+function openHeadMenu(at = 0) {
+  const s = cur(); if (!s) return;
+  hm.sid = s.id;
+  const m = document.getElementById("head-menu"); if (!m) return;
+  m.hidden = false; document.querySelector("[data-head-menu]")?.setAttribute("aria-expanded", "true");
+  const its = menuItems(); its[at < 0 ? its.length - 1 : 0]?.focus({ preventScroll: true });
+}
+/* closes it in place (no redraw, so an item's own click handler still finds it); `refocus` puts the focus on the arrow */
+export function closeHeadMenu(refocus = false) {
+  if (hm.sid === null) return false;
+  const was = headMenuShown(); hm.sid = null;
+  const m = document.getElementById("head-menu"), more = document.querySelector("[data-head-menu]");
+  if (m) m.hidden = true; more?.setAttribute("aria-expanded", "false");
+  if (refocus && was) more?.focus({ preventScroll: true });
+  return was;
 }
 
 let redraw = () => {};
@@ -93,8 +132,9 @@ function newGroup() {
   act({ t: "ownGroup", sid: s.id, group: newId(), name });
   redraw();
 }
-/* Esc (keys.js): the Rename field or the group list closes first; true when one did */
+/* Esc (keys.js): the chat's menu, the Rename field or the group list closes first; true when one did */
 export function escapeHead() {
+  if (closeHeadMenu(true)) return true;
   if (renaming()) { endRename(false); return true; }
   if (groupListShown()) { if (gp.naming) { gp.naming = false; redraw(); } else { gp.sid = null; redraw(); } return true; }
   return false;
@@ -102,8 +142,32 @@ export function escapeHead() {
 
 const conv = document.getElementById("conv");
 /* a press on a header button keeps the field's focus and text; its click acts */
-conv.addEventListener("mousedown", e => { if (e.target.closest(".c-head .c-edit button, .c-head .gp-new button")) e.preventDefault(); });
+conv.addEventListener("mousedown", e => { if (e.target.closest(".c-head .c-edit button, .c-head .gp-new button, .c-head .hm")) e.preventDefault(); });
+/* a press anywhere but the menu and its arrow closes the menu (WebKit doesn't focus a clicked button, so no blur does) */
+document.addEventListener("mousedown", e => { if (hm.sid !== null && !e.target.closest?.("#head-menu, [data-head-menu]")) closeHeadMenu(); }, true);
+/* the focus leaving the menu and its arrow (Tab, a letter typed into the box) closes it */
+conv.addEventListener("focusout", e => {
+  if (hm.sid === null || !e.target.closest?.(".c-split")) return;
+  const to = e.relatedTarget;
+  if (to && !to.closest?.(".c-split")) closeHeadMenu();
+});
+/* a Mac menu button's keys: ↓ or ↑ on the arrow opens the menu; in it ↓ ↑ move (stopping at the ends), Home and
+   End, Enter and Space do the item, Tab closes it; Esc is keys.js's (escapeHead) */
+conv.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const more = e.target.closest?.("[data-head-menu]"), inMenu = e.target.closest?.("#head-menu");
+  if (more && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); openHeadMenu(e.key === "ArrowUp" ? -1 : 0); return; }
+  if (!inMenu) return;
+  const its = menuItems(), i = its.indexOf(e.target);
+  const to = e.key === "ArrowDown" ? Math.min(i + 1, its.length - 1) : e.key === "ArrowUp" ? Math.max(i - 1, 0) : e.key === "Home" ? 0 : e.key === "End" ? its.length - 1 : null;
+  if (to !== null) { e.preventDefault(); its[to]?.focus({ preventScroll: true }); return; }
+  if ((e.key === "Enter" || e.key === " ") && i >= 0) { e.preventDefault(); its[i].click(); return; } // on the key's press, as a Mac menu
+  if (e.key === "Tab") closeHeadMenu();
+});
 conv.addEventListener("click", e => {
+  const more = e.target.closest(".c-head [data-head-menu]");
+  if (more) { if (headMenuShown()) closeHeadMenu(true); else openHeadMenu(); return; }
+  if (e.target.closest(".c-head #head-menu .hm-it")) closeHeadMenu(); // then the item's own handler acts on it
   const b = e.target.closest(".c-head [data-h], .c-head [data-gp-pick]"); if (!b) return;
   const s = cur(); if (!s) return;
   const h = b.dataset.h;

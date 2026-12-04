@@ -98,7 +98,9 @@ kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line)
 .c-crumb { flex: 0 1 auto; max-width: 60%; min-width: 2em; line-height: 16px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .c-crumb:focus-visible { outline-offset: 1px; }
 .c-title > .c-name { flex: 1 1 auto; min-width: 33%; overflow: hidden; text-overflow: ellipsis; }
-.c-acts { grid-row: 1 / 6; grid-column: 2; display: flex; gap: 7px; align-items: center; }
+/* the buttons share the title's line only; the lines under it run the header's full width (Plumie P3, decision 25) */
+.c-acts { grid-row: 1; grid-column: 2; display: flex; gap: 7px; align-items: center; }
+.c-head > .c-now, .c-head > .c-meta { grid-column: 1 / -1; }
 .missing { padding: 27px; max-width: 60ch; }
 
 .log { position: relative; overflow-y: auto; padding: 11px 16px 12.5px; min-height: 0; flex: 1 1 0; }
@@ -837,7 +839,6 @@ body:not(.drop-gaps) .g-gap { display: none; }
 
 .composer button, .composer .attach img, .composer .slash { cursor: default; }
 .composer > .g { align-self: start; }
-.model-btn { font-size: 12px; color: var(--ink-2); }
 
 /* main conversation row: tinted by the session's state (green = the agent is running); the edge marks that you're viewing it */
 .main-row { box-shadow: none; }
@@ -1217,6 +1218,24 @@ body { background: none; image-rendering: auto; }
 .c-slot { display: contents; }
 /* Move to group…: a short list under the header's lines */
 .headpop { grid-column: 1 / -1; margin-top: 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--raise); box-shadow: var(--bevel); }
+/* a long title wraps, so the header shows it whole (P8.1); a helper's or a run's title line keeps one line */
+.c-head > .c-title.c-wrap { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+/* Close chat and its arrow (decision 25, header-storyboard.html option A): one pill in two halves, the 1px line
+   between them their shared border, the arrow a target of its own; the menu under it with hard edges, no blur */
+.c-split { position: relative; display: inline-flex; }
+.c-split > .btn { position: relative; }
+.c-split > .c-close { border-top-right-radius: 0; border-bottom-right-radius: 0; padding-right: 11px; }
+.c-split > .c-more { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; min-width: 32px; padding: 0 10px 0 9px; display: inline-grid; place-items: center; }
+.c-split > .btn:hover, .c-split > .btn:focus-visible { z-index: 1; }
+.c-more .chev { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.c-more[aria-expanded="true"] { background: var(--sel); border-color: var(--link); box-shadow: none; z-index: 1; }
+.hm { position: absolute; top: calc(100% + 5px); right: 0; z-index: 6; min-width: 190px; padding: 4px; display: grid; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; box-shadow: var(--bevel), 0 2px 0 var(--lo); }
+.hm[hidden] { display: none; }
+.hm-it { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; align-items: baseline; gap: 24px; padding: 4px 9px; border-radius: 5px; font-size: 12.5px; color: var(--ink); white-space: nowrap; cursor: default; }
+.hm-it:hover, .hm-it:focus-visible { background: var(--sel); }
+.hm-it:focus-visible { box-shadow: inset 0 0 0 1px var(--link); }
+.hm-it kbd { border: 0; background: none; padding: 0; font-size: 11.5px; color: var(--ink-3); }
+.hm .c-slot { display: contents; }
 
 /* the folder list and "Works in" over the box (P2.3): rows raised by hard edges, the picked one blue */
 .dock-own:empty { display: none; }
@@ -1276,7 +1295,6 @@ body { background: none; image-rendering: auto; }
    the step or message it is about, in the log's mono with its buttons in the sans, and stays until fixed.
    ===================================================================================================== */
 .thread { position: relative; }
-.c-acts [data-connections][aria-pressed="true"] { background: var(--raise-2); border-color: var(--ink-3); box-shadow: inset 0 1px 0 var(--lo); }
 .conns { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; flex-direction: column; min-height: 0; background: var(--panel); font-family: var(--sans); border-radius: 0 0 10px 10px; }
 .cn-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 9px 14.5px; border-bottom: 1px solid var(--line-2); }
 .cn-head b { font-size: 14px; }

@@ -73,7 +73,7 @@ await clear();
 await ev(`document.getElementById('msg').focus()`);
 await type('/model');
 await K.enter();
-check('/model + Enter opens the picker', await ev(`document.querySelector('#slash .head')?.textContent.startsWith('Choose a model')`));
+check('/model + Enter opens the picker', await ev(`document.querySelector('#slash .head')?.textContent.startsWith('Claude version')`));
 check('picker lists the models', JSON.stringify((await box())?.map((n) => n.replace(/^❯\s*/, ''))) === JSON.stringify(['Default', 'Fixture Large', 'Fixture Small']), JSON.stringify(await box()));
 check('the effort row under the selected model', await ev(`document.querySelectorAll('#slash .eff').length === 1 && !!document.querySelector('#slash [aria-selected="true"] .eff')`));
 await K.down();
@@ -87,16 +87,17 @@ await sleep(400);
 const sm = await ev(`JSON.stringify(__plumie.sent('setModel'))`);
 check('Enter sends setModel with the effort', /"model":"fixture-large","effort":"medium"/.test(sm), sm);
 check('the picker closed and the box is empty', (await box()) === null && (await val()) === '');
-check('header shows the Claude version and how hard it thinks', (await ev(`document.getElementById('model-label').textContent`)) === 'Claude version: Fixture Large, Thinking: Medium', await ev(`document.getElementById('model-label').textContent`));
+check('the box row\'s button names the Claude version and how hard it thinks, after Actions, titled "Claude version"; not in the header', (await ev(`document.getElementById('model-label').textContent`)) === 'Fixture Large · Thinking: Medium'
+  && await ev(`(b => b.closest('.dock .c-row') && b.title === 'Claude version' && b.previousElementSibling?.dataset.box === 'actions' && !document.querySelector('.c-head #model-label'))(document.getElementById('model-label'))`), await ev(`document.getElementById('model-label').textContent`));
 await sleep(1200);
 const st = JSON.parse(readFileSync(stateDir + '/state.json', 'utf8'));
 check('stored per session', JSON.stringify(st.models['11111111-0000-4000-8000-000000000001']) === '{"model":"fixture-large","effort":"medium"}', JSON.stringify(st.models));
 
-// the header button opens the same picker, on the current model; a model without effort has no row
+// the box row's button opens the same picker, on the current model; a model without effort has no row
 await K.esc();
 await clickOn(c, '#model-label');
 await sleep(300);
-check('the model button opens the picker, with Close', await ev(`document.querySelector('#slash .head')?.textContent.startsWith('Choose a model') && !!document.querySelector('#slash [data-menu-close]')`));
+check('the Claude version button opens the picker, with Close, the button expanded', await ev(`document.querySelector('#slash .head')?.textContent.startsWith('Claude version') && !!document.querySelector('#slash [data-menu-close]') && document.getElementById('model-label').getAttribute('aria-expanded') === 'true'`));
 check('the current model is marked and selected', await ev(`document.querySelector('#slash [aria-selected="true"] .n').textContent.startsWith('❯') && document.querySelector('#slash [aria-selected="true"] .n').textContent.includes('Fixture Large')`));
 check('its stored effort is the boxed one', await ev(`document.querySelector('#slash .eff-o[aria-checked="true"]')?.textContent === 'medium'`));
 await K.down();
@@ -105,7 +106,11 @@ await ev(`document.querySelectorAll('#slash .it')[0].dispatchEvent(new MouseEven
 await ev(`document.querySelector('#slash [aria-selected="true"] [data-eff="high"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
 await sleep(300);
 check('hover moves the effort row, a click on a level picks both', /"model":"default","effort":"high"/.test(await ev(`JSON.stringify(__plumie.sent('setModel').at(-1))`)), await ev(`JSON.stringify(__plumie.sent('setModel').at(-1))`));
-check('Default shows the CLI\'s current model', (await ev(`document.getElementById('model-label').textContent`)) === 'Claude version: Default (Fixture Large), Thinking: High', await ev(`document.getElementById('model-label').textContent`));
+check('Default names what runs, the CLI\'s current model', (await ev(`document.getElementById('model-label').textContent`)) === 'Fixture Large · Thinking: High', await ev(`document.getElementById('model-label').textContent`));
+await clickOn(c, '#model-label'); await sleep(300);
+check('and the list marks Default as picked', await ev(`(n => n.startsWith('❯') && n.includes('Default'))(document.querySelector('#slash [aria-selected="true"] .n').textContent)`), await ev(`document.querySelector('#slash [aria-selected="true"] .n')?.textContent`));
+await clickOn(c, '#model-label'); await sleep(200);
+check('a second click on the button closes the list', (await box()) === null);
 
 // a typed bare name of a bundled skill goes as its harness: form, not refused (FR-HAR-03, R5.16)
 await K.esc();

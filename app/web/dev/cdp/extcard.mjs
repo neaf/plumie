@@ -35,7 +35,7 @@ const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)})?.textCo
 let n = 0;
 const shot = () => shotTo(c, `${stateDir}/extcard-${++n}.png`);
 const open = async (sid) => { await ev(`document.querySelector('.row[data-id^="${sid.slice(0, 8)}"]').click()`); await sleep(800); };
-const row = (sid) => ev(`(() => { const r = document.querySelector('.row[data-id^="${sid.slice(0, 8)}"]'); return r && { state: r.dataset.state, word: r.querySelector('.r-state').textContent.trim() }; })()`);
+const row = (sid) => ev(`(() => { const r = document.querySelector('.row[data-id^="${sid.slice(0, 8)}"]'); return r && { state: r.dataset.state, word: r.querySelector('.r-state')?.textContent.trim() ?? '' }; })()`);
 
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
 await c.load(url, `document.querySelectorAll('#groups .row').length >= 3`);
@@ -100,7 +100,7 @@ await shot();
 await open(D);
 check('driven: no card', !(await ev(`!!document.querySelector('.dock .qa-card')`)));
 check('driven: Not answered (Plumie quit)', (await ev(`document.querySelector('.log').textContent.includes('Not answered (Plumie quit)')`)));
-check('driven: row your turn', (await row(D))?.state === 'amber', JSON.stringify(await row(D)));
+check('driven: row a finished turn, no word (P8.2, 2026-12-04)', (r => r?.state === 'grey' && r.word === '')(await row(D)), JSON.stringify(await row(D)));
 
 // 5. the Dock badge counts the two (the shell polls GET /api/badge)
 const badge = async () => { const u = new URL(url); u.pathname = '/api/badge'; return (await (await fetch(u)).json()).badge; };

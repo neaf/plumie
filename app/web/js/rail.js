@@ -7,7 +7,7 @@
    over sooner gets no card and no Past line. Your run waiting for input (`input`) is quiet: the still shell mark,
    "waiting for input" (R8.2, 2026-12-01). A detached process Claude left running (state.js detachedBg,
    2026-11-30) is a command card from when it is found. */
-import { store, cur, view, mounted, nowish, agentsOf, agentById, agentName, bgById, bgAll, agentMs, isClaudeBg } from "./state.js";
+import { store, cur, view, mounted, nowish, agentsOf, agentById, agentName, bgById, bgAll, agentMs, isClaudeBg, isEmptyChat } from "./state.js";
 import { bgState, cardDue, whoHTML, canStop } from "./runs.js";
 import { esc, live, took, hhmm, cronWords } from "./format.js";
 import { ind, kind, KG, kindKey, bgMarkKey, sessionMark } from "./marks.js";
@@ -78,6 +78,10 @@ const pastShown = (list, A, B) => list.length <= PAST ? list
    stopped (runs.js canStop) has Stop on its own card, always drawn, beside its time (Plumie P3.9); a press on it
    stops the run and doesn't open it. A subagent has none: Plumie has no way to stop one on its own. */
 const stopHTML = (s, x) => x.bg && x.running && canStop(s, x.bg) ? `<button class="btn kstop" type="button" data-stop-bg="${esc(x.key)}" title="Stop it">Stop</button>` : "";
+/* the Main chat line's mark and word: a finished turn with no row word (P8.2, 2026-12-04) shows an empty mark box
+   and no word, only the queued count if there is one; an empty chat reads New chat */
+const mainMark = s => rowState(s).word || isEmptyChat(s) ? sessionMark(s) : `<span class="ind" aria-hidden="true"></span>`;
+const mainWord = s => [rowState(s).word || (isEmptyChat(s) ? "New chat" : ""), s.state.detail?.queued ? `${s.state.detail.queued} waiting` : ""].filter(Boolean).join(", ");
 /* A: the subagent shown, B: the shell or monitor shown (R7.2: each opens in the pane, no card expands) */
 export function railHTML(s, A, B = null) { // exported for the escape test
   if (!hasBackground(s)) return "";
@@ -87,7 +91,7 @@ export function railHTML(s, A, B = null) { // exported for the escape test
   const attrs = x => x.agent ? `data-agent="${esc(x.agent.id)}" aria-current="${!!(A && A.id === x.agent.id)}"` : `data-bg="${esc(x.key)}" aria-current="${!!(B && B.toolUseId === x.key)}"`;
   return `<aside class="rail panel" aria-label="Background work" data-sid="${esc(s.id)}">
     <div class="now">
-      <button class="main-row" data-back-main data-state="${s.state.light}" aria-current="${!A && !B}">${sessionMark(s)}<b>Main chat</b><span class="m">${(n => n ? `${n} running in the background` : "Nothing running in the background")(now.filter(x => x.running && (!x.bg || isClaudeBg(x.bg))).length)}</span><span class="w">${esc((rowState(s).word || "New chat") + (s.state.detail?.queued ? `, ${s.state.detail.queued} waiting` : ""))}</span></button>
+      <button class="main-row" data-back-main data-state="${s.state.light}" aria-current="${!A && !B}">${mainMark(s)}<b>Main chat</b><span class="m">${(n => n ? `${n} running in the background` : "Nothing running in the background")(now.filter(x => x.running && (!x.bg || isClaudeBg(x.bg))).length)}</span><span class="w">${esc(mainWord(s))}</span></button>
       ${(function kids(xs) { return xs.length ? `<div class="kids">${xs.map(x => { if (x.cron) return cronHTML(x); const ks = x.kids, stop = stopHTML(s, x); return `<div class="kid${ks.length ? " parent" : ""}" data-line="${esc(x.key)}"><i class="tg"></i><button class="card kc-${kindKey(x)}${x.running ? "" : " ended"}${x.waiting ? " waiting" : ""}${x.waits ? " waits" : ""}${x.input ? " input" : ""}${stop ? " has-stop" : ""}" ${attrs(x)}>${x.waits ? ind("pause") : x.waiting || x.input ? ind("s_" + kindKey(x)) : x.running ? ind(bgMarkKey(x)) : `<span class="pm">${ind(bgMarkKey(x))}${ind("s_" + kindKey(x))}</span>`}<span class="n">${whoHTML(x.who)}${esc(x.name)}</span><span class="m"><span class="kw">${esc(kindWord(x))}</span>, ${x.waits ? "waits for input" : x.input ? "waiting for input" : `started ${x.who === "you" ? "by you " : ""}${hhmm(x.start)}`}${x.waiting ? ", waiting on its background work" : ""}${x.agent && x.agent.noReport ? ", ended without a report" : ""}</span><span class="d">${x.running ? live(x.start, x.ms) : took(x.ms)}</span></button>${stop}${kids(ks)}</div>`; }).join("")}</div>` : ""; })(now)}
     </div>
     ${(rv => rv.length ? `<div class="review"><h3>Reports to read <span class="cnt">${rv.length}</span></h3>

@@ -494,7 +494,7 @@ const waitView = () => ev(`(() => { const card = document.querySelector('.rail .
   const moving = (e) => e ? (e.querySelector('.ind')?.getAnimations({ subtree: true }) || []).filter((a) => a.playState === 'running').length : -1, row = document.querySelector('#groups .row[data-id^="88888888"]');
   return JSON.stringify({ card: !!card, cardMoves: moving(card), cardM: card?.querySelector('.m')?.textContent || '', shell: !!sh, shellMoves: moving(sh), main: document.querySelector('.main-row .m')?.textContent, word: document.querySelector('.main-row .w')?.textContent,
     mainMoves: moving(document.querySelector('.rail .main-row')), sideMoves: moving(row?.querySelector('.r-side')),
-    pastAgent: !!document.querySelector('.rail .pr[data-agent="${WA}"]'), pastShell: document.querySelector('.rail .pr[data-bg="toolu_dsh"]')?.innerHTML || '', side: row?.querySelector('.r-state')?.textContent || '', sub: row?.querySelector('[data-line="a:${WA}"]')?.textContent.trim() || '' }); })()`).then(JSON.parse);
+    pastAgent: !!document.querySelector('.rail .pr[data-agent="${WA}"]'), pastShell: document.querySelector('.rail .pr[data-bg="toolu_dsh"]')?.innerHTML || '', side: row?.querySelector('.r-state')?.textContent || '', sideMark: row?.querySelector('.r-side')?.innerHTML ?? null, mainMark: document.querySelector('.rail .main-row > .ind')?.innerHTML ?? null, sub: row?.querySelector('[data-line="a:${WA}"]')?.textContent.trim() || '' }); })()`).then(JSON.parse);
 let w = await waitView();
 check('a subagent waiting on its own background work stays in the running part with the still kind mark and says so',
   w.card && w.cardMoves === 0 && /^helper, started .*, waiting on its background work$/.test(w.cardM) && !w.pastAgent, JSON.stringify(w));
@@ -513,7 +513,8 @@ fs.appendFileSync(path.join(wdir, WT, 'subagents', `agent-${WA}.jsonl`), wsc({ t
 fs.appendFileSync(path.join(wdir, `${WT}.jsonl`), wnote(32, 'finished', 'All 40 pages benched.'));
 check('after its report the subagent moves to Past', await c.until(`!!document.querySelector('.rail .pr[data-agent="${WA}"]') && !document.querySelector('.rail .now .card[data-agent="${WA}"]')`, 12000));
 w = await waitView();
-check("its shell is in Past as done, not stopped, Main conversation runs nothing, and the chat is your turn again", /class="chk"/.test(w.pastShell) && !/var\(--ink-3\)"\/><\/svg>/.test(w.pastShell) && w.main === 'Nothing running in the background' && w.word === 'Your turn' && /^Your turn, /.test(w.side), JSON.stringify(w));
+// a finished turn has no word and an empty mark box, in the panel and the sidebar (P8.2, 2026-12-04)
+check("its shell is in Past as done, not stopped, Main conversation runs nothing, and the chat shows no word and no mark again", /class="chk"/.test(w.pastShell) && !/var\(--ink-3\)"\/><\/svg>/.test(w.pastShell) && w.main === 'Nothing running in the background' && w.word === '' && w.mainMark === '' && w.side === '' && w.sideMark === '', JSON.stringify(w));
 
 // ---------- 2026-12-01: a subagent left with work the CLI still lists, and one that ended without a word: done ----------
 // Under the script no `ps` runs, so the leftover's tasks end by the fallback: its report went back long ago, nothing since.

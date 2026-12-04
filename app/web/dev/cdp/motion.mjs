@@ -87,8 +87,9 @@ const squares = await ev(`[...document.querySelectorAll('#mt [data-k="stopped"] 
 check('squares stay square at 9 to 64 px', squares.length === 0, squares.slice(0, 4).join(', '));
 await ev(`document.getElementById('mt').remove()`);
 
-// placement: the mark in the centre of its sidebar box, and on the ● of the transcript gutter
-const off = await ev(`[...document.querySelectorAll('#groups .r-side')].map(b => { const i = b.querySelector('.ind').getBoundingClientRect(), r = b.getBoundingClientRect();
+// placement: the mark in the centre of its sidebar box, and on the ● of the transcript gutter (a finished turn's box
+// is empty, P8.2)
+const off = await ev(`[...document.querySelectorAll('#groups .r-side')].filter(b => b.querySelector('.ind')).map(b => { const i = b.querySelector('.ind').getBoundingClientRect(), r = b.getBoundingClientRect();
   return Math.max(Math.abs(i.left + i.width / 2 - r.left - r.width / 2), Math.abs(i.top + i.height / 2 - r.top - r.height / 2)); })`);
 check('sidebar marks centred in their box', off.length > 0 && off.every((d) => d < .3), JSON.stringify(off));
 const gut = await ev(`(() => { const log = document.querySelector('.log-inner');

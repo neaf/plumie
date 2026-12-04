@@ -68,7 +68,9 @@ const fl = () => ev('__plumie.folderList()');
 const L8 = () => ev('JSON.stringify(__plumie.layout())');
 
 // ---------- the list: Plumie's words, flat while there is no group ----------
-check('rows read "Your turn" with how long, the grey square', /^Your turn, /.test(await rowText(G)) && JSON.stringify(await ev(`__plumie.row('${G}')`)) === JSON.stringify({ word: 'Your turn', mark: 'stopped', tone: 'amber' }), await rowText(G));
+// a finished turn has no status word, no age and an empty mark box (P8.2, 2026-12-04)
+const quietRow = (sid) => `(r => !!r && !r.classList.contains('empty') && !r.querySelector('.r-state') && !r.querySelector('.r-side').children.length && !r.querySelector('.r-side').title)(document.querySelector('.row[data-id="${sid}"]'))`;
+check('a finished chat\'s row has no status word and an empty mark box', (await ev(quietRow(G))) && JSON.stringify(await ev(`__plumie.row('${G}')`)) === JSON.stringify({ word: '', mark: null, tone: 'grey' }), await ev(`document.querySelector('.row[data-id="${G}"]')?.outerHTML`));
 check('no group: no "Not in a group" heading', (await ev(`!document.querySelector('#groups .th')`)) && (await ev(`document.querySelectorAll('#groups .row').length`)) === 3);
 check('New chat sits at the top of the sidebar, Past chats under the list', (await text('.side-head #new')) === 'New chat' && (await text('.side-past #past-chats')) === 'Past chats');
 
@@ -120,7 +122,7 @@ check('the first message makes the chat\'s folder in the chats folder', await un
 const S = await ev('__plumie.current()'), dated = fs.readdirSync(path.join(state, 'Plumie'))[0];
 check('the header reads "Works in <its name>" with Open folder; the line over the box is gone', await until(`!document.getElementById('works')`)
   && (await text('.c-head .c-works')) === `Works in ${dated} Open folder` && (await text('.c-head .c-group')) === 'Not in a group Move to group…');
-check('the row works, then reads "Your turn"', await until(`/^Your turn/.test(document.querySelector('.row[data-id="${S}"] .r-state')?.textContent || '')`, 8000), await rowText(S));
+check('the row works, then shows no status word', await until(quietRow(S), 8000), await rowText(S));
 await clickOn(c, '.c-head [data-h="open-folder"]');
 check('Open folder asks to open the chat\'s folder', await until(`__plumie.sent('openFolder').some(m => m.sid === '${S}')`));
 

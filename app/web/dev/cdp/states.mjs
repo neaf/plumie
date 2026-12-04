@@ -32,12 +32,15 @@ const want = [
   // another process with a foreground Bash waiting for days: running a command, Working on the row (2026-11-27)
   ['f7f7', 'green', /^Running a command$/, /^Working$/, 'class="k rot"', /^Running Run the tests \d+h \d+m$/],
 ];
-// before the writer's first answer (20 s after the sessions open) f6f6 reads your turn: no answer is your turn (2026-11-30)
+// before the writer's first answer (20 s after the sessions open) the backend's word for f6f6 is your turn (2026-11-30), but
+// Plumie doesn't ask the writer: its helpers run after the turn ended, so the row reads "Waiting for Claude" at once,
+// with no age (P8.2)
 const f6early = await row('f6f6');
-check('f6f6: before the writer answers, your turn with the still square', f6early?.state === 'amber' && /^Your turn, /.test(f6early?.word ?? '') && (f6early?.mark ?? '').includes('<rect'), JSON.stringify(f6early));
+check('f6f6: before the writer answers, the row already waits for Claude with the still ring', f6early?.state === 'grey' && f6early?.word === 'Waiting for Claude' && (f6early?.mark ?? '').includes('r="4.8"')
+  && /^(Your turn|Waiting)$/.test(f6early?.backend ?? ''), JSON.stringify(f6early));
 let n = 0;
 for (const [p, state, backend, word, mark, line] of want) {
-  if (p === 'f6f6') await c.until(`document.querySelector('.row[data-id^="f6f6"] .r-state')?.textContent.trim() === 'Waiting for Claude'`, 40000);
+  if (p === 'f6f6') await c.until(`__plumie.data().find(x => x.id.startsWith('f6f6'))?.state.word === 'Waiting'`, 40000);
   const r = await row(p);
   check(`${p}: row state ${state}`, r?.state === state, JSON.stringify(r?.state));
   check(`${p}: the backend's word`, backend.test(r?.backend ?? ''), JSON.stringify(r?.backend));

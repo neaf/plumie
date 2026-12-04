@@ -500,8 +500,9 @@ check('a subagent waiting on its own background work stays in the running part w
   w.card && w.cardMoves === 0 && /^helper, started .*, waiting on its background work$/.test(w.cardM) && !w.pastAgent, JSON.stringify(w));
 check('its own background shell runs under it, with the moving mark', w.shell && w.shellMoves > 0 && !w.pastShell, JSON.stringify(w));
 // motion means an agent is doing something: the main turn is over and background work runs, so the main mark is still;
-// the rail fixture's script has no writer, and with no answer the session is your turn (2026-11-30)
-check('the chat card counts it, and the chat is your turn with no moving mark, in the panel and the sidebar, with no sub-line', w.main === '1 running in the background' && w.word === 'Your turn' && /^Your turn, /.test(w.side) && w.mainMoves === 0 && w.sideMoves === 0 && w.sub === '', JSON.stringify(w));
+// the rail fixture's script has no writer, so the backend's word is your turn (2026-11-30); Plumie asks no writer: a
+// helper runs after the turn ended, so the chat waits for Claude, with no age (P8.2)
+check('the chat card counts it, and the chat waits for Claude with no moving mark, in the panel and the sidebar, with no sub-line', w.main === '1 running in the background' && w.word === 'Waiting for Claude' && w.side === 'Waiting for Claude' && w.mainMoves === 0 && w.sideMoves === 0 && w.sub === '', JSON.stringify(w));
 check('no live line once the main turn is over, though its subagent and shell run', await ev(`!document.querySelector('#log .liveln')`), await ev(`document.querySelector('#log .liveln')?.textContent || ''`));
 await shot('rail-waiting');
 // its shell ends (notified in its own file), it reports: the subagent and its shell go to Past, the shell done, not stopped
@@ -512,7 +513,7 @@ fs.appendFileSync(path.join(wdir, WT, 'subagents', `agent-${WA}.jsonl`), wsc({ t
 fs.appendFileSync(path.join(wdir, `${WT}.jsonl`), wnote(32, 'finished', 'All 40 pages benched.'));
 check('after its report the subagent moves to Past', await c.until(`!!document.querySelector('.rail .pr[data-agent="${WA}"]') && !document.querySelector('.rail .now .card[data-agent="${WA}"]')`, 12000));
 w = await waitView();
-check("its shell is in Past as done, not stopped, and Main conversation runs nothing", /class="chk"/.test(w.pastShell) && !/var\(--ink-3\)"\/><\/svg>/.test(w.pastShell) && w.main === 'Nothing running in the background' && w.word === 'Your turn', JSON.stringify(w));
+check("its shell is in Past as done, not stopped, Main conversation runs nothing, and the chat is your turn again", /class="chk"/.test(w.pastShell) && !/var\(--ink-3\)"\/><\/svg>/.test(w.pastShell) && w.main === 'Nothing running in the background' && w.word === 'Your turn' && /^Your turn, /.test(w.side), JSON.stringify(w));
 
 // ---------- 2026-12-01: a subagent left with work the CLI still lists, and one that ended without a word: done ----------
 // Under the script no `ps` runs, so the leftover's tasks end by the fallback: its report went back long ago, nothing since.

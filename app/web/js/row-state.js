@@ -4,8 +4,9 @@
    the turning arc while Claude thinks, the moving `>_` while the turn waits on a command, the shrinking rings while it
    tidies up, the dashes turning backwards while it tries again, the frozen arc with no sign of progress, the two red
    bars when it needs you, the still ring while it waits on what runs in the background, the squares once stopped or
-   failed. The words are Synopia's details in Plumie's words (the word table): "Command running, 2m 14s", "Thinking,
-   2 waiting" (messages Claude reads next), "Trying again (4 of 10) in 3s", "No sign of progress for 16 min".
+   failed. The words are Synopia's where they are plain ("Running a command, 2m 14s", "Thinking, 2 queued"), and the
+   live line's where it already says the same thing ("Tidying up a long chat", "Trying again (4 of 10) in 3s", "No
+   sign of progress for 16 min"), so one state reads one way.
    Signed out (P1.3) keeps the red bars, and a finished turn whose connection waits on a sign-in reads "Needs you,
    sign-in" (trouble.js signInFor). Done shows only in Past chats (past-chats.js). A finished turn that is none of
    these, Synopia's "Your turn" and "Idle", has no word, no age and an empty mark box, as an empty chat (P1.1, P8.2;
@@ -29,12 +30,12 @@ export function rowState(s) {
   const st = s.state, d = st.detail || {};
   if (isEmptyChat(s)) return { word: "", text: "", mark: null, tone: "grey" };
   /* the queue is in these words only, never in the mark, short so the line stays whole (R8.2, 2026-12-02) */
-  const queued = d.queued ? `, ${esc(d.queued)} waiting` : "";
+  const queued = d.queued ? `, ${esc(d.queued)} queued` : "";
   const out = st.needsYou === "signin" || st.status === "signedout" || st.status === "refreshing";
   const r = out ? { word: "Signed out", mark: "pause", tone: "red", text: w => `${w}, ${age(st.since)}` }
     : st.light === "red" ? { word: "Needs you", text: w => `${w}, ${age(st.since)}` }
     : st.light !== "green" && signInFor.has(s.id) ? { word: "Needs you, sign-in", mark: "pause", tone: "red", text: w => `${w}, ${age(st.since)}` }
-    : st.command ? { word: "Command running", text: w => `${w}, ${cmdTimer(st.command)}${queued}` }
+    : st.command ? { word: "Running a command", text: w => `${w}, ${cmdTimer(st.command)}${queued}` }
     : st.status === "busy" ? { word: "Thinking", text: w => `${w}${queued}` }
     : st.status === "compacting" ? { word: "Tidying up a long chat" }
     : st.status === "retrying" ? { word: retryWord(d.retry), text: w => `${w}${d.retry ? ` ${until(d.retry.at)}` : ""}` }

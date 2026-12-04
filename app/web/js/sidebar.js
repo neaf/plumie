@@ -16,15 +16,15 @@ import { hidePastChats } from "./past-chats.js";
 /* the chats in sidebar order (⌘⇧[ ], keys.js; the chat after a closed one, main.js) */
 export let KEYS = [];
 
-/* one chat row (exported for the escape test) */
+/* one chat row (exported for the escape test), as Synopia's (R4.2): a chat with no message yet has no row (P8.1,
+   2026-12-04, the author: "we were supposed to restore Synopia layout"); a gone folder says so in the chat (P7.8) */
 export function rowHTML(s) {
-  const st = rowState(s), empty = isEmptyChat(s);
-  return `<button class="row${empty ? " empty" : ""}" data-id="${esc(s.id)}" data-state="${st.tone}" aria-current="${s.id === current}">
+  const st = rowState(s);
+  return `<button class="row" data-id="${esc(s.id)}" data-state="${st.tone}" aria-current="${s.id === current}">
     <span class="r-main">
-      <span class="r-title">${esc(empty ? "New chat" : s.title)}</span>
+      <span class="r-title">${esc(s.title)}</span>
       ${st.word ? `<span class="r-state">${st.text}</span>` : ""}
-      ${s.now && !empty ? `<span class="r-now" data-line="now">${esc(s.now)}</span>` : ""}
-      ${s.gone ? `<span class="r-note">Folder moved or deleted</span>` : ""}
+      ${s.now ? `<span class="r-now" data-line="now">${esc(s.now)}</span>` : ""}
       ${subLines(s)}
     </span>
     <span class="tg" aria-hidden="true"></span><span class="cap ct" aria-hidden="true"></span><span class="cap cb" aria-hidden="true"></span>
@@ -93,11 +93,12 @@ function editHTML(g, i, n) {
 export function renderSide() {
   scanGrace();
   const l = layout(), byId = id => store.sessions.get(id);
-  const shown = ids => ids.filter(id => store.sessions.has(id));
+  /* the rows: open chats, but not one with no message yet (it gets its row with its first message, as Synopia's) */
+  const shown = ids => ids.filter(id => store.sessions.has(id) && !isEmptyChat(store.sessions.get(id)));
   const placed = new Set([...l.groups.flatMap(g => g.ids), ...l.others]);
   const groups = l.groups.map(g => ({ ...g, ids: shown(g.ids) })).filter(g => g.ids.length);
   /* a chat the backend's layout doesn't hold yet (its `layout` frame is on the way) shows last here */
-  const others = [...shown(l.others), ...data.map(s => s.id).filter(id => !placed.has(id))];
+  const others = [...shown(l.others), ...shown(data.map(s => s.id).filter(id => !placed.has(id)))];
   KEYS = [...groups.flatMap(g => g.ids), ...others];
   if (editing && !groups.some(g => g.id === editing) && l.groups.some(g => g.id === editing && !g.ids.some(id => store.sessions.has(id)))) editing = null;
   const typing = document.getElementById("g-input"), typed = typing && typing.dataset.group === (editing || renaming) ? typing.value : null;

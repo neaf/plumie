@@ -2,14 +2,14 @@
 // usage: node chats.mjs make <claude-dir>   writes the fixture and its state (run.sh does this first)
 //        node chats.mjs <url> <state-dir> <claude-dir>
 // Checks, acting through the buttons and window.__plumie: the sidebar's rows in Plumie's words, under "Not in a group" with no group;
-// New chat at the top makes one empty chat ("New chat", an empty mark box, no word, "Works in: a new folder for this
+// New chat makes one empty chat (no row until its first message, as Synopia's; "Works in: a new folder for this
 // chat" with Change, "Ask Claude…"), and New chat or ⌘N again shows it; Change opens the folder list over the box,
 // Cancel closes it, "Add a folder…" without a picker says so, with the dev fallback's folder it is added and picked,
 // "A new folder for this chat" picks back; the first message makes the dated folder in the chats folder, the header
 // then reads "Works in <name>" with Open folder; Rename with Save and Cancel; Move to group… with New group…, an
 // existing group and Not in a group's heading; a group's Edit: rename, Move up, Remove group; Past chats in the card's
 // place, its search with no match and a match, a past chat opened back; Close chat shows the next chat; a missing
-// folder: the row's note, the header's word, the box's line, Continue in another folder through the folder list,
+// folder: no note on the row (decision 30), the header's word, the box's line, Continue in another folder through the folder list,
 // "Continued in <name>"; closing every chat leaves an empty one. Writes chats-*.png.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -82,9 +82,9 @@ check('the foot: New chat, Past chats, the look switch at its right; the head on
 await clickOn(c, '#new');
 check('New chat makes an empty chat and shows it, the box focused', await until(`__plumie.cur()?.id.startsWith('new-') && __plumie.focused() === 'msg'`), JSON.stringify(await ev('[__plumie.current(), __plumie.focused()]')));
 const N = await ev('__plumie.current()');
-check('its row: "New chat", an empty mark box, no word, at the top', (await text(`.row[data-id="${N}"] .r-title`)) === 'New chat'
-  && (await ev(`(r => !r.querySelector('.r-state') && !r.querySelector('.r-side .ind'))(document.querySelector('.row[data-id="${N}"]'))`))
-  && (await ev(`document.querySelector('#groups .row').dataset.id`)) === N);
+// as Synopia's sidebar, a chat with no message yet has no row: it gets one with its first message (P8.1, decision 30)
+check('it has no row yet; the other rows stay, none of them current', !(await ev(`!!document.querySelector('.row[data-id="${N}"]')`))
+  && (await ev(`document.querySelectorAll('#groups .row').length`)) === 3 && !(await ev(`!!document.querySelector('#groups .row[aria-current="true"]')`)));
 check('its header: the title "New chat", no folder line yet', (await text('.c-head .c-title')) === 'New chat' && !(await ev(`!!document.querySelector('.c-head .c-works')`)));
 check('"Works in: a new folder for this chat" with Change over the box, "Ask Claude…"', (await text('#works')) === 'Works in: a new folder for this chat Change'
   && (await ev(`document.getElementById('msg').placeholder`)) === 'Ask Claude…');
@@ -266,8 +266,8 @@ check('Close chat on a chat with nothing running closes it at once; the next one
 
 // ---------- a missing folder ----------
 await clickOn(c, `.row[data-id="${B}"]`);
-check('a moved folder: the row says so, the header marks it, the box is one line with one button', await until(`__plumie.current() === '${B}' && __plumie.cur().gone === true`)
-  && (await text(`.row[data-id="${B}"] .r-note`)) === 'Folder moved or deleted' && (await text('.c-head .c-works')) === 'Works in Book club moved or deleted'
+check('a moved folder: the row as any other (Synopia\'s), the header marks it, the box is one line with one button', await until(`__plumie.current() === '${B}' && __plumie.cur().gone === true`)
+  && !(await ev(`!!document.querySelector('.row[data-id="${B}"] .r-note') || /moved or deleted/.test(document.querySelector('.row[data-id="${B}"]').textContent)`)) && (await text('.c-head .c-works')) === 'Works in Book club moved or deleted'
   && (await text('.gone-line')) === "This chat's folder was moved or deleted. Continue in another folder", await text('.gone-line'));
 check('the chat stays readable', (await ev(`document.getElementById('log').textContent.includes('reading-list.md')`)));
 await clickOn(c, '.gone-line [data-gone]');

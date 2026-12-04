@@ -37,10 +37,10 @@ test("a running turn has Synopia's mark and details in Plumie's words", () => {
   const busy = { status: "busy", light: "green", tone: "green", word: "Thinking", mark: "work" };
   assert.deepEqual(row(busy), { word: "Thinking", mark: "work", tone: "green" });
   assert.equal(row({ ...busy, background: 1 }).word, "Thinking"); // a running turn keeps its word while helpers run
-  assert.equal(text({ ...busy, detail: { queued: 2 } }), "Thinking, 2 waiting");
+  assert.equal(text({ ...busy, detail: { queued: 2 } }), "Thinking, 2 queued");
   const cmd = { ...busy, word: "Running a command", mark: "k_shell", command: { id: "t1", since: Date.now() - 134_000, obj: "Run the tests" } };
-  assert.deepEqual(row(cmd), { word: "Command running", mark: "k_shell", tone: "green" });
-  assert.match(text({ ...cmd, detail: { queued: 1 } }), /^Command running, 2m 1\ds, 1 waiting$/);
+  assert.deepEqual(row(cmd), { word: "Running a command", mark: "k_shell", tone: "green" });
+  assert.match(text({ ...cmd, detail: { queued: 1 } }), /^Running a command, 2m 1\ds, 1 queued$/);
   assert.deepEqual(row({ status: "compacting", light: "green", tone: "green", word: "Compacting", mark: "compact" }), { word: "Tidying up a long chat", mark: "compact", tone: "green" });
   const retry = { status: "retrying", light: "green", tone: "amber", word: "Retrying, attempt 4 of 10", mark: "ratelimit", detail: { retry: { attempt: 4, max: 10, at: Date.now() + 3_000, text: "" } } };
   assert.deepEqual(row(retry), { word: "Trying again (4 of 10)", mark: "ratelimit", tone: "amber" });

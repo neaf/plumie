@@ -19,7 +19,7 @@ const want = [
   // mark and details in Plumie's words (R4.2, R8.2, Plumie P8.2, decision 30). The mark shows only what the agent
   // does, never the queue (R8.2, 2026-12-02)
   // the live line in Plumie's words (the word table, P3.17, P7.4, P7.5)
-  ['a1a1', 'green', /^Thinking$/, /^Thinking, 1 waiting$/, 'class="k rot"', 'Thinking Claude reads your message at its next step'],
+  ['a1a1', 'green', /^Thinking$/, /^Thinking, 1 queued$/, 'class="k rot"', 'Thinking Claude reads your message at its next step'],
   ['b2b2', 'green', /^Compacting$/, /^Tidying up a long chat$/, 'class="cr"', /^Tidying up a long chat$/],
   ['c3c3', 'amber', /^Retrying, attempt 3 of 10$/, /^Trying again \(3 of 10\) in \d+s$/, 'class="rl"', /^Trying again \(3 of 10\) in \d+s · Rate limited \(HTTP 429\)$/],
   ['d4d4', 'red', /^Needs you, sign-in expired$/, /^Signed out, \d+ min$/, 'class="bars"', null],
@@ -30,7 +30,7 @@ const want = [
   ['f6f6', 'grey', /^Waiting$/, /^Waiting for Claude$/, 'r="4.8"', false],
   // the author's mix: a turned-down tool earlier, a subagent, a shell and a monitor running, and its main turn open in
   // another process with a foreground Bash waiting for days: running a command, the moving shell mark (2026-11-27)
-  ['f7f7', 'green', /^Running a command$/, /^Command running, \d+h \d+m$/, 'class="k bounce"', /^Running Run the tests \d+h \d+m$/],
+  ['f7f7', 'green', /^Running a command$/, /^Running a command, \d+h \d+m$/, 'class="k bounce"', /^Running Run the tests \d+h \d+m$/],
 ];
 // before the writer's first answer (20 s after the sessions open) the backend's word for f6f6 is your turn (2026-11-30), but
 // Plumie doesn't ask the writer: its helpers run after the turn ended, so the row reads "Waiting for Claude" at once,
@@ -75,7 +75,7 @@ for (const [p, state, backend, word, mark, line] of want) {
     check(`${p}: transcript line`, typeof line === 'string' ? live.includes(line) : line.test(live), JSON.stringify(live));
     if (p === 'f7f7') {
       const cmd = await ev(`(() => { const L = document.querySelector('.liveln'), m = document.querySelector('.rail .main-row'); return { cls: L.classList.contains('cmd'), bounce: !!L.querySelector('.g .bounce'), word: getComputedStyle(L.querySelector('b')).color, card: m?.querySelector('.w')?.textContent, cardMark: !!m?.querySelector('.ind .bounce') }; })()`);
-      check(`${p}: the live line and the Main conversation card take the shell mark, "Running" in the shell colour`, cmd.cls && cmd.bounce && cmd.word === 'rgb(11, 122, 130)' && cmd.card === 'Command running' && cmd.cardMark, JSON.stringify(cmd));
+      check(`${p}: the live line and the Main conversation card take the shell mark, "Running" in the shell colour`, cmd.cls && cmd.bounce && cmd.word === 'rgb(11, 122, 130)' && cmd.card === 'Running a command' && cmd.cardMark, JSON.stringify(cmd));
     }
   } else {
     const st = await ev(`document.querySelector('#log .eline[data-trouble="signedout"] .msg')?.textContent.trim() ?? ''`);

@@ -8,14 +8,16 @@
 // Desktop" outside the chat's folder, "new" or +N −M in one column, the loupe (Show in Finder, reachable by Tab)
 // always drawn; no kind word, no Ready for you, Done reading, Copy file or Open, and no sidebar line for them; the
 // name opens by kind (a page and a document to `open`, a text file to the preview); a changed file's preview with
-// "Claude changed N lines", at its first change, Details and Hide details; the first 5 lines and "Show N more", the
-// one overflow control, on a reply of every kind too (made-kinds-closed/open-<theme>.png); the counts ("new" too)
+// "Claude changed N lines", at its first change, Details and Hide details; the first 5 lines and Synopia's quiet
+// "and N more files (click to expand)" on the guide, no pill, opening and folding back by click, Enter or Space
+// (made-photos-closed/open-<theme>.png, 9 files), the one overflow control, on a reply of every kind too
+// (made-kinds-closed/open-<theme>.png); the counts ("new" too)
 // toggling the diff in place, cut at 20 lines with "Show all N lines", a second click closing it (made-diff-<theme>.png); a
 // gone file grey with no link, back once put back and the chat shown again; a file name in Claude's text opens on a
 // plain click.
 import fs from 'node:fs';
 import path from 'node:path';
-import { shot, png, clickOn, line } from './helpers.mjs';
+import { shot, png, clickOn, line, keyTable } from './helpers.mjs';
 
 const SID = 'f1f1f1f1-0000-4000-8000-0000000000f1', OTHER = 'f2f2f2f2-0000-4000-8000-0000000000f2';
 const ts = (i) => new Date(Date.UTC(2026, 11, 1, 9, 40, i)).toISOString();
@@ -23,7 +25,7 @@ const where = (dir) => {
   const chat = path.join(dir, 'Plumie', '2026-12-01 09.40'), desk = path.join(dir, 'Desktop');
   const f = (n) => path.join(chat, n);
   return { chat, desk, members: f('members.txt'), flyer: f('flyer.html'), pdf: f('price-list.pdf'), notes: f('notes.txt'), gone: f('old-poster.txt'), vol: path.join(desk, 'volunteers.txt'),
-    sign: f('stall-sign.txt'), photos: Array.from({ length: 7 }, (_, i) => f(`stall-photo-0${i + 1}.png`)), rota: f('rota.txt'), oldRota: f('old-rota.txt') };
+    sign: f('stall-sign.txt'), photos: Array.from({ length: 9 }, (_, i) => f(`stall-photo-0${i + 1}.png`)), rota: f('rota.txt'), oldRota: f('old-rota.txt') };
 };
 const ROTA = Array.from({ length: 30 }, (_, i) => `Slot ${String(i + 1).padStart(2, '0')}: ${['Ada', 'Bruno', 'Chloe'][i % 3]}`).join('\n') + '\n';
 const MEMBERS = Array.from({ length: 80 }, (_, i) => `Member ${String(i + 1).padStart(2, '0')}   07700 900 ${String(100 + i)}`);
@@ -66,7 +68,7 @@ if (process.argv[2] === 'make') {
     said(22, 'The flyer is ready: `flyer.html`. There is no `poster-final.html` yet.'),
     you(30, 'Take photos of the stall layout.'),
     ...W.photos.flatMap((p, k) => write(32 + 2 * k, p, 'png')),
-    said(50, 'Seven photos are in the folder.'),
+    said(50, 'Nine photos are in the folder.'),
     // one new and three changed, the review shot's reply
     you(60, 'Make a sign and tidy the lists.'),
     ...write(62, W.sign, 'Bake sale, Saturday 10 to 2\n'),
@@ -97,7 +99,8 @@ const { connect, sleep } = await import('./cdp.mjs');
 const [url, stateDir, claudeDir] = process.argv.slice(2);
 const W = where(claudeDir);
 const c = await connect();
-const { ev, check, until } = c;
+const { ev, check, until, key } = c;
+const K = keyTable(key);
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 await c.load(url + `#${SID.slice(0, 8)}`, `__plumie.current() === '${SID}'`);
 const logText = () => fs.readFileSync(path.join(stateDir, 'backend.log'), 'utf8');
@@ -113,7 +116,7 @@ check('the chat shows its file lines', await until(`document.querySelectorAll('#
 check('the moved file reads Moved or deleted once looked at', await until(`!!${LINE(W.gone)}?.classList.contains('gone')`, 5000));
 check('the deleted file reads Moved or deleted once looked at', await until(`!!${LINE(W.oldRota)}?.classList.contains('gone')`, 5000));
 const heads = await ev(`[...document.querySelectorAll('#log .ln.files')].map(b => b.querySelector('.name').textContent + b.querySelector('.name + .dim').textContent)`);
-check('a heading per reply: how many files, each kind with its count', JSON.stringify(heads) === JSON.stringify(['1 file: changed', '5 files: 4 new, 1 moved or deleted', '7 files: new', '4 files: 1 new, 3 changed', '10 files: 1 new, 5 changed, 1 moved or deleted, 3 unnamed']), JSON.stringify(heads));
+check('a heading per reply: how many files, each kind with its count', JSON.stringify(heads) === JSON.stringify(['1 file: changed', '5 files: 4 new, 1 moved or deleted', '9 files: new', '4 files: 1 new, 3 changed', '10 files: 1 new, 5 changed, 1 moved or deleted, 3 unnamed']), JSON.stringify(heads));
 check('the kinds add up to the total', heads.every((h) => { const [, total, rest] = h.match(/^(\d+) files?: (.*)$/); const ns = rest.split(', ').map((w) => +w.split(' ')[0]); return ns.every(Number.isNaN) || ns.reduce((a, b) => a + b, 0) === +total; }), JSON.stringify(heads));
 const fl = await lineOf(W.flyer);
 check('a new page: its name a link, then "new", then the loupe, on one line', fl && fl.name === 'flyer.html' && fl.link && fl.counts === 'new' && fl.buttons.join(',') === 'flyer.html,new,loupe:Show in Finder' && !fl.mark
@@ -139,34 +142,60 @@ const last = await ev(`(() => { const b = document.querySelectorAll('#log .ln.fi
 check('the last reply: 1 new and 3 changed, with their counts', JSON.stringify(last.counts) === JSON.stringify(['new', '+2 −1', '+1 −1', '+3 −2']), JSON.stringify(last.counts));
 await shot(c, path.join(stateDir, `made-reply-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), { x: last.x, y: last.y, width: last.width, height: last.height });
 
-// the first 5, then Show N more
+// the first 5, then Synopia's expand line (decision 35): quiet text on the guide, no pill
 const photos = () => ev(`${JSON.stringify(W.photos)}.map(p => !document.querySelector('#log .fx[data-file="' + p + '"]').hidden)`);
-check('7 photos: the first 5 show', JSON.stringify(await photos()) === JSON.stringify([true, true, true, true, true, false, false]), JSON.stringify(await photos()));
+const FIVE = JSON.stringify([true, true, true, true, true, false, false, false, false]);
+check('9 photos: the first 5 show', JSON.stringify(await photos()) === FIVE, JSON.stringify(await photos()));
 const PHOTOS = `document.querySelectorAll('#log .ln.files')[2]`;
-check('then "Show 2 more"', (await ev(`${PHOTOS}.querySelector('[data-fx="more"]')?.textContent`)) === 'Show 2 more');
+const xl = () => ev(`(() => { const b = ${PHOTOS}.querySelector('[data-fx="more"]'); if (!b) return null; const h = b.querySelector('.hint'), cs = getComputedStyle(b), dim = getComputedStyle(${PHOTOS}.querySelector('.name + .dim'));
+  return { text: b.innerText.replace(/\\s+/g, ' ').trim(), tag: b.tagName, guide: !!b.previousElementSibling?.classList.contains('lcorner'), pill: b.classList.contains('btn') || !!${PHOTOS}.querySelector('.fxs .btn'),
+    flat: cs.backgroundColor === 'rgba(0, 0, 0, 0)' && cs.borderTopWidth === '0px' && cs.borderRadius === '2px', grey: cs.color === dim.color, quieter: !!h && getComputedStyle(h).color !== cs.color,
+    font: cs.fontSize === dim.fontSize && cs.fontWeight === dim.fontWeight, expanded: b.getAttribute('aria-expanded'), afterFifth: b.parentElement.previousElementSibling?.dataset.file === ${JSON.stringify(W.photos[4])} }; })()`);
+const x0 = await xl();
+check('then "and 4 more files (click to expand)", a button on the guide in the heading\'s grey, the hint fainter', x0?.text === 'and 4 more files (click to expand)' && x0.tag === 'BUTTON' && x0.guide && x0.grey && x0.quieter && x0.font && x0.expanded === 'false' && x0.afterFifth, JSON.stringify(x0));
+check('no pill button: no fill, no border', !x0.pill && x0.flat, JSON.stringify(x0));
 await ev(`${PHOTOS}.querySelector('[data-fx="more"]').setAttribute('id', 'more-photos')`);
+const pclip = await ev(`(() => { const b = ${PHOTOS}; b.scrollIntoView({ block: 'start' }); const r = b.getBoundingClientRect(); return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 12), width: Math.min(640, r.width + 32), height: 0 }; })()`);
+const pshot = async (n) => shot(c, path.join(stateDir, `made-photos-${n}-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), { ...pclip, height: await ev(`${PHOTOS}.getBoundingClientRect().height + 24`) });
+await pshot('closed');
 await clickOn(c, '#more-photos');
-check('Show 2 more shows the other 2 and goes', (await photos()).every(Boolean) && !(await ev(`!!${PHOTOS}.querySelector('[data-fx="more"]')`)));
+const x1 = await xl();
+check('a click shows the other 4 under it; the line stays, "and 4 more files", its hint gone', (await photos()).every(Boolean) && x1?.text === 'and 4 more files' && x1.expanded === 'true', JSON.stringify(x1));
+await sleep(100);
+await pshot('open');
 await ev(`__plumie.render('log')`);
-check('a redraw keeps them shown', (await photos()).every(Boolean));
+check('a redraw keeps them shown', (await photos()).every(Boolean) && (await xl())?.expanded === 'true');
+await ev(`${PHOTOS}.querySelector('[data-fx="more"]').setAttribute('id', 'more-photos')`); // the redraw drew a new line
+await clickOn(c, '#more-photos');
+check('a second click folds them back', JSON.stringify(await photos()) === FIVE && (await xl())?.text === 'and 4 more files (click to expand)');
+// keyboard: Tab from the 5th line's loupe reaches the line; Enter opens, Space folds back
+await ev(`${LINE(W.photos[4])}.querySelector('.fx-find').focus()`);
+await K.tab();
+check('Tab reaches the line after the 5th line\'s loupe', await ev(`document.activeElement?.dataset.fx === 'more'`), await ev(`document.activeElement?.outerHTML.slice(0, 80)`));
+/* K.enter sends no text, and a button activates on Enter's "\r" keypress: send the key with its text, as a keyboard does */
+const EN = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+await c.cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...EN, text: '\r' }); await c.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...EN });
+check('Enter on it shows the rest', await until(`${JSON.stringify(W.photos)}.every(p => !document.querySelector('#log .fx[data-file="' + p + '"]').hidden)`, 2000));
+await K.space();
+check('Space on it folds them back', await until(`${JSON.stringify(W.photos)}.slice(5).every(p => document.querySelector('#log .fx[data-file="' + p + '"]').hidden)`, 2000));
 
-// every kind under one reply: one "Show N more" for the hidden lines, each line saying what it is, no second line
+// every kind under one reply: one expand line for the hidden lines, each line saying what it is, no second line
 const KINDS = `document.querySelectorAll('#log .ln.files')[4]`;
 const kinds = () => ev(`(() => { const b = ${KINDS}; return { lines: [...b.querySelectorAll('.fx[data-file]')].map(l => ({ name: l.querySelector('.fn').textContent, what: (l.querySelector('.fc') || l.querySelector('.gw')).textContent,
-  link: !!l.querySelector('[data-fx="open"]'), loupe: !!l.querySelector('[data-fx="reveal"]'), shown: !l.hidden })), more: [...b.querySelectorAll('[data-fx="more"]')].map(e => e.textContent), other: b.querySelectorAll('.fx:not([data-file]):not(:has([data-fx="more"]))').length,
+  link: !!l.querySelector('[data-fx="open"]'), loupe: !!l.querySelector('[data-fx="reveal"]'), shown: !l.hidden })), more: [...b.querySelectorAll('[data-fx="more"]')].map(e => e.innerText.replace(/\\s+/g, ' ').trim()), other: b.querySelectorAll('.fx:not([data-file]):not(:has([data-fx="more"]))').length,
   text: b.textContent }; })()`);
 const k0 = await kinds();
 const kclip = await ev(`(() => { const b = ${KINDS}; b.scrollIntoView({ block: 'start' }); const r = b.getBoundingClientRect(); return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 12), width: Math.min(640, r.width + 32), height: 0 }; })()`);
 const kheight = async () => ev(`${KINDS}.getBoundingClientRect().height + 24`);
 await shot(c, path.join(stateDir, `made-kinds-closed-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), { ...kclip, height: await kheight() });
-check('10 files, 7 lines: the first 5 show, then one "Show 2 more", and no other overflow line', k0.lines.length === 7 && k0.lines.filter(l => l.shown).length === 5 && JSON.stringify(k0.more) === '["Show 2 more"]' && k0.other === 0 && !/more file/.test(k0.text), JSON.stringify(k0));
+check('10 files, 7 lines: the first 5 show, then one "and 2 more files (click to expand)", and no other overflow line', k0.lines.length === 7 && k0.lines.filter(l => l.shown).length === 5 && JSON.stringify(k0.more) === '["and 2 more files (click to expand)"]' && k0.other === 0 && (k0.text.match(/more file/g) || []).length === 1, JSON.stringify(k0));
 check('each line says what it is: new, its counts, changed with no counts (a shell edit), Moved or deleted', JSON.stringify(k0.lines.map(l => l.what)) === JSON.stringify(['new', '+1 −1', '+1 −0', '+1 −0', '+1 −1', 'changed', 'Moved or deleted']), JSON.stringify(k0.lines.map(l => l.what)));
 check('a deleted file has no link and no loupe; the others have both', k0.lines.every(l => l.what === 'Moved or deleted' ? !l.link && !l.loupe : l.link && l.loupe), JSON.stringify(k0.lines));
 check('the heading\'s unnamed files say why in a tooltip', /didn't name/.test(await ev(`${KINDS}.querySelector('.name + .dim').title`)));
 await ev(`${KINDS}.querySelector('[data-fx="more"]').setAttribute('id', 'more-kinds')`);
 await clickOn(c, '#more-kinds');
 const k1 = await kinds();
-check('Show 2 more shows all the rest and goes', k1.lines.every(l => l.shown) && k1.more.length === 0 && k1.other === 0, JSON.stringify(k1));
+check('the line shows all the rest, its hint gone', k1.lines.every(l => l.shown) && JSON.stringify(k1.more) === '["and 2 more files"]' && k1.other === 0, JSON.stringify(k1));
 await sleep(100);
 await shot(c, path.join(stateDir, `made-kinds-open-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), { ...kclip, height: await kheight() });
 

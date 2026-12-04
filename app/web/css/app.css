@@ -320,8 +320,11 @@ details.step > summary::-webkit-details-marker { display: none; }
 .fx > :first-child { grid-column: 1; } /* each line starts a row, a gone one too (it has no loupe) */
 .fx-n { min-width: 0; overflow-wrap: anywhere; }
 .fx-n .ind { font-size: 10px; margin-right: 1ch; }
-.fx-w { grid-column: 2 / -1; }
-.fx-more .btn { font: 500 11.5px/1.3 var(--sans); padding: 2.5px 11px; }
+/* past the first 5, Synopia's quiet expand line (decision 35): "and N more files" grey, "(click to expand)" as a fold's hint */
+.fx-x { all: unset; grid-column: 2 / -1; color: var(--ink-3); cursor: pointer; border-radius: 2px; }
+.fx-x .hint { color: var(--faint); }
+.fx-x[aria-expanded="true"] .hint { display: none; }
+.fx-x:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 .fx .fn { all: unset; color: var(--link); cursor: pointer; overflow-wrap: anywhere; }
 .fx .fn:hover { text-decoration: underline; text-underline-offset: 2.5px; }
 .fx .fn:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; border-radius: 2px; }

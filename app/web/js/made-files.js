@@ -2,7 +2,8 @@
    A heading line ("2 files: 1 new, 1 changed"), then one line per file, as Synopia's Files changed row (R5.9): its
    name as a link (its path inside the chat's folder, or its name and "in <folder>" outside it), "new" or its `+N −M`
    line counts, and a loupe that shows it in Finder. The counts ("new" too) toggle the diff in place, in the view an Edit
-   step expands to, cut at 20 lines with "Show all N lines" (decision 33). The first FIRST show, then "Show N more". The heading names each
+   step expands to, cut at 20 lines with "Show all N lines" (decision 33). The first FIRST show, then Synopia's quiet
+   "and N more files (click to expand)" on the guide, which folds the rest open and back (decision 35). The heading names each
    kind with its count, so they add up: new, changed, moved or deleted, and unnamed (files a shell command changed that
    Claude Code counted but didn't list; they have no line). One the backend lists
    as gone (made-files.ts, the session's `files.gone`) is grey with a dashed square, "Moved or deleted" and no link.
@@ -17,7 +18,7 @@ import { ind } from "./marks.js";
 import { previewClick } from "./preview.js";
 
 export const FIRST = 5; // P5.2, decision 24
-const shownAll = new Set(); // the file blocks whose "Show N more" was clicked, by block key, so a redraw keeps them open
+const shownAll = new Set(); // the file blocks whose "and N more files" line is open, by block key, so a redraw keeps them open
 /* the file lines whose diff is open, and those opened past the cut ("Show all N lines"), by `<block key>|<path>` */
 const openDiffs = new Set(), fullDiffs = new Set();
 let redraw = () => {};
@@ -45,10 +46,12 @@ export function filesBlockHTML(files, key, s, more = 0, g = "") {
   const what = kinds.length > 1 ? kinds.map(([k, w]) => `${k} ${w}`).join(", ") : kinds[0][1];
   const unnamed = more ? ` title="A command changed ${more > 1 ? `${more} more files` : "1 more file"} that Claude Code counted but didn't name"` : "";
   const all = shownAll.has(key);
-  const lines = files.map((f, i) => lineHTML(f, { gone: gone.has(f.abs), cwd, hidden: !all && i >= FIRST, key })).join("");
+  const lines = files.map((f, i) => lineHTML(f, { gone: gone.has(f.abs), cwd, hidden: !all && i >= FIRST, key }));
+  /* past the first FIRST, Synopia's expand line on the guide: its "and N more files" and a fold's "(click to expand)"
+     (R5.6, R5.9), the hint gone while open; a second click folds them back, as a fold's summary does (decision 35) */
   const rest = files.length - FIRST;
-  const moreBtn = rest > 0 && !all ? `<div class="fx fx-more"><span></span><div class="fx-w"><button class="btn" type="button" data-fx="more" data-key="${esc(key)}">Show ${rest} more</button></div></div>` : "";
-  return `<div class="ln tool files"><span class="g"${g}>●</span><div><span class="name">${total} file${total > 1 ? "s" : ""}</span><span class="dim"${unnamed}>: ${what}</span><div class="fxs">${lines}${moreBtn}</div></div></div>`;
+  if (rest > 0) lines.splice(FIRST, 0, `<div class="fx fx-more">${LEAD}<button class="fx-x" type="button" data-fx="more" data-key="${esc(key)}" aria-expanded="${all}">and ${rest} more file${rest > 1 ? "s" : ""} <span class="hint">(click to expand)</span></button></div>`);
+  return `<div class="ln tool files"><span class="g"${g}>●</span><div><span class="name">${total} file${total > 1 ? "s" : ""}</span><span class="dim"${unnamed}>: ${what}</span><div class="fxs">${lines.join("")}</div></div></div>`;
 }
 
 function lineHTML(f, { gone, cwd, hidden, key }) {
@@ -83,11 +86,11 @@ document.addEventListener("click", e => {
     case "reveal": request({ t: "open", path: abs, reveal: true }); break;
     case "diff": { const k = b.dataset.dk; if (!openDiffs.delete(k)) openDiffs.add(k); redraw(); break; }
     case "all": fullDiffs.add(b.dataset.dk); redraw(); break;
-    case "more": {
-      shownAll.add(b.dataset.key);
-      const block = b.closest(".files");
-      block.querySelectorAll(".fx[hidden]").forEach(l => { l.hidden = false; });
-      fx.remove();
+    case "more": { // in place, no redraw: the rest show, or fold back, under the line
+      const k = b.dataset.key, all = !shownAll.delete(k);
+      if (all) shownAll.add(k);
+      b.setAttribute("aria-expanded", all);
+      [...b.closest(".fxs").querySelectorAll(".fx[data-file]")].slice(FIRST).forEach(l => { l.hidden = !all; });
       break;
     }
   }

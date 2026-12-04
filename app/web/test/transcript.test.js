@@ -74,16 +74,18 @@ test("the files Claude made: a heading, one line per file with its name a link, 
   assert.match(out, />v\.txt<\/button> <span class="dim fw">in Desktop<\/span>/);
 });
 
-test("over 5 files the first 5 show, then Show N more (Plumie decision 24)", () => {
+test("over 5 files the first 5 show, then Synopia's expand line (Plumie decisions 24 and 35)", () => {
   const ps = Array.from({ length: 40 }, (_, i) => ({ file: `~/w/p${i}.jpg`, abs: `/Users/fixture/w/p${i}.jpg`, add: 1, del: 0, created: true, hunks: [] }));
   const html = filesHTML(ps, "k", 0, null, { ...s, cwd: "~/w" });
   assert.equal((html.match(/<div class="fx[^"]*" data-file="[^"]*"(?: data-changed="\d+")?>/g) || []).length, 5);
   assert.equal((html.match(/ hidden>/g) || []).length, 35);
-  assert.match(html, />Show 35 more</);
+  assert.match(html, /<div class="fx fx-more"><span class="lcorner" aria-hidden="true"><\/span><button class="fx-x" type="button" data-fx="more" data-key="k" aria-expanded="false">and 35 more files <span class="hint">\(click to expand\)<\/span><\/button><\/div>/);
+  assert.ok(!/class="btn"/.test(html), "no pill button");
   const unnamed = filesHTML(ps.slice(0, 7), "k3", 3, null, { ...s, cwd: "~/w" });
   assert.match(unnamed, /<span class="name">10 files<\/span><span class="dim" title="[^"]+">: 7 new, 3 unnamed<\/span>/, "files the shell changed past its list count as unnamed");
-  assert.match(unnamed, />Show 2 more</);
-  assert.ok(!/>and \d+ more/.test(unnamed) && (unnamed.match(/class="fx fx-more"/g) || []).length === 1, "no second overflow line");
+  assert.match(unnamed, />and 2 more files <span class="hint">/);
+  assert.ok((unnamed.match(/>and \d+ more/g) || []).length === 1 && (unnamed.match(/class="fx fx-more"/g) || []).length === 1, "no second overflow line");
+  assert.match(filesHTML(ps.slice(0, 6), "k4", 0, null, { ...s, cwd: "~/w" }), />and 1 more file </);
 });
 
 test("R5.9: edits in a sibling worktree show in Files changed while the turn runs and after it ends; a diff from the input has no line numbers", () => {

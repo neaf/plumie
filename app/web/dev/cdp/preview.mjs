@@ -59,7 +59,7 @@ const logText = () => fs.readFileSync(path.join(stateDir, 'backend.log'), 'utf8'
 const K = keyTable(key);
 const type = async (s) => { for (const ch of s) await c.cdp('Input.insertText', { text: ch }); };
 const shown = () => ev(`__plumie.preview().shown`);
-const row = (p) => `document.querySelector('#log .fx[data-file="${p}"] [data-fx="open"]')`; // the file line's Open (made-files.js)
+const row = (p) => `document.querySelector('#log .fx[data-file="${p}"] [data-fx="open"]')`; // the file line's name, a link (made-files.js)
 const clickAt = async (sel, opts = {}) => {
   const r = await ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + Math.min(20, b.width / 2), y: b.top + b.height / 2 }; })()`);
   const mod = opts.alt ? 1 : 0;

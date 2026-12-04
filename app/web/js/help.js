@@ -37,9 +37,8 @@ const PARTS = [
     ["Move to group…", "Puts the chat in a group of the list."],
   ]],
   ["What Claude made", [
-    ["Open", "Opens a file Claude made or changed."],
-    ["Show in Finder, Copy file", "Show the file in Finder, or copy it to paste somewhere else."],
-    ["Done reading", "Clears \"Ready for you\" from a file."],
+    ["A file's name", "Opens a file Claude made or changed."],
+    ["Show in Finder", "The magnifier after a file shows it in Finder."],
   ]],
   ["When something goes wrong", [
     ["Copy what happened", `Copies a plain text of what went wrong, without your chats. ${HOW}`],

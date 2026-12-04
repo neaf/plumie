@@ -1,16 +1,14 @@
 // The web view and its safety net: the page never navigates, so any
 // navigation away from the backend origin is cancelled, new windows are
 // refused, and only http and https URLs go to the default browser.
-// The page's messages to the shell: "Copy file" (Plumie P5.2), a file on the
-// pasteboard as Finder's Copy puts it, which the page's own clipboard can't; and
-// "Add a folder…"'s folder picker (P2.3), which replies with the folder chosen.
+// The page's one message to the shell: "Add a folder…"'s folder picker (P2.3),
+// which replies with the folder chosen.
 import Cocoa
 import WebKit
 
-final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply {
+final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
   let web: WKWebView
   private var origin: (host: String, port: Int)?
-  static let copyFile = "copyFile"
 
   override init() {
     web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
@@ -22,21 +20,7 @@ final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     // "Add a folder…" (Plumie P2.3): the page's `window.webkit.messageHandlers.pickFolder.postMessage({})` resolves
     // with the chosen folder's path, or null (folder-pick.js). Handlers outlive removeAllUserScripts.
     web.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "pickFolder")
-    web.configuration.userContentController.add(self, name: PageView.copyFile)
     syncChrome()
-  }
-
-  /// `window.webkit.messageHandlers.copyFile.postMessage(path)`: only from the backend's
-  /// page, only an absolute path to something that is there; the file's URL goes on the
-  /// general pasteboard, so a paste into Mail or Messages attaches it.
-  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-    guard message.name == PageView.copyFile, let o = origin,
-          message.frameInfo.securityOrigin.host == o.host, message.frameInfo.securityOrigin.port == o.port,
-          let path = message.body as? String, path.hasPrefix("/"),
-          FileManager.default.fileExists(atPath: path) else { return }
-    let board = NSPasteboard.general
-    board.clearContents()
-    board.writeObjects([URL(fileURLWithPath: path) as NSURL])
   }
 
   /// The page's root for the integrated title bar: the classes `in-app` (the

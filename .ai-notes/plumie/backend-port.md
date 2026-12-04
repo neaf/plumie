@@ -48,7 +48,7 @@ Protocol: one `VERSION = 10` (Synopia's base was 9) covers all four branches. It
 | `src/store.ts` | `REVIEWED_MAX` from 1000 to 4000 | The file read marks share the list |
 | `test/made-files.test.ts`, `open`, `router`, `status`, `store` tests; golden `hello.json`, `session.json` | New and updated | |
 
-Shell, not the backend, for completeness: `app/shell/Backend.swift` passes `--badge needs,ready`; `app/shell/WebView.swift` adds the `copyFile` message handler (a file on the pasteboard). Synopia keeps its default badge unless it decides otherwise.
+Shell, not the backend, for completeness: `app/shell/Backend.swift` passes `--badge needs` (it was `needs,ready`, and `WebView.swift` had a `copyFile` handler, until Plumie dropped "Ready for you" and Copy file on 2026-12-04; the backend's `ready`, `files.ready` and `fileRead` stay, unused by Plumie's page). Synopia keeps its default badge unless it decides otherwise.
 
 ## Asks (backend commit 88ca6ac)
 

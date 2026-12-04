@@ -1,6 +1,6 @@
 // The files a turn changed, with a Bash command's edits (bashEditDiff, R5.9), as Plumie's file lines (P5.2) on the
 // fixture tree's tools session, whose invented home isn't on this Mac: every file there reads gone (P5.7). The lines,
-// their buttons and Ready for you on real files are the `made` check's.
+// their links, counts and loupes on real files are the `made` check's.
 // usage: node files.mjs <url> <state-dir>
 // Checks: the lines are unfolded, a file edited by a tool and by the shell shows once, "and 2 more files", the total,
 // the files gone with no buttons, and the Bash step stays a "Bash(…)" line. An expanded Edit or Write step shows its
@@ -18,7 +18,7 @@ const c = await connect();
 const { ev, check, until } = c;
 await c.load(url + '#11111111', `__plumie.current()?.startsWith('11111111')`);
 check('the files block shows', await until(`!!document.querySelector('.ln.files')`));
-check('the file lines are not folded (P5.2: every Open on screen)', await ev(`!document.querySelector('.ln.files details')`));
+check('the file lines are not folded (P5.2: every file on screen)', await ev(`!document.querySelector('.ln.files details')`));
 const names = () => ev(`[...document.querySelectorAll('.ln.files .fx[data-file] .fn')].map(n => n.textContent)`);
 const rows = await names();
 check('notes.md once, edited by a tool and by the shell', rows.filter((r) => r === 'notes.md').length === 1, JSON.stringify(rows));

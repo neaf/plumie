@@ -108,7 +108,7 @@ async function before() {
   check('a card each in the chat\'s tree: its call\'s name, "command left running", started at, a live age, a moving mark',
     cs.length === 2 && cs.every((x) => /^command left running, started \d/.test(x.m) && /\d/.test(x.d) && x.moving) && cs.some((x) => x.n.includes(M_NAME)) && cs.some((x) => x.n.includes(Q_NAME)), JSON.stringify(cs));
   check('the Main conversation card counts them as running in the background', await ev(`document.querySelector('.rail .main-row .m').textContent === '2 running in the background'`));
-  check('the chat\'s background line counts them, and the sidebar row has no sub-line (P3.9)', await ev(`document.querySelector('#bgline .txt')?.textContent === '2 commands running' && !document.querySelector('.row[data-id="${S}"] .r-agent:not(.r-review)')`),
+  check('the chat\'s background line counts them, and the sidebar row has no sub-line (P3.9)', await ev(`document.querySelector('#bgline .txt')?.textContent === '2 commands running' && !document.querySelector('.row[data-id="${S}"] .r-agent')`),
     await ev(`document.querySelector('#bgline')?.textContent ?? 'no line'`));
   const stops = () => ev(`[...document.querySelectorAll('.rail .now .kid button.kstop[data-stop-bg^="detached:"]')].map(b => b.dataset.stopBg + ':' + b.textContent + ':' + !!b.closest('.kid').querySelector(':scope > .card.has-stop')).sort()`);
   check('each card has its Stop, always drawn, the card marked has-stop', JSON.stringify(await stops()) === JSON.stringify([m.id, q.id].map((id) => `${id}:Stop:true`).sort())

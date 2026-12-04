@@ -244,9 +244,9 @@ final class Backend {
     // The backend is Synopia's, the same code: --app names it Plumie, so its state and log folders, env
     // names, session mark and MCP server are Plumie's (identity.ts, docs/Daemon files.md "The app's identity").
     args += ["--app", "Plumie"]
-    // The Dock badge counts the chats that need you and the files Claude made that you haven't opened
-    // (Plumie decision 4), not subagent deliverables: the backend's --badge, inherited by a successor.
-    args += ["--badge", "needs,ready"]
+    // The Dock badge counts the chats that need you, not subagent deliverables nor the files Claude made
+    // (Plumie decision 4, dropped 2026-12-04): the backend's --badge, inherited by a successor.
+    args += ["--badge", "needs"]
     let env = ProcessInfo.processInfo.environment
     if let dir = env["PLUMIE_STATE_DIR"], !dir.isEmpty { args += ["--state-dir", stateDir.path] }
     // PLUMIE_SDK_SCRIPT=<fixture claude dir> runs the scripted SDK over that tree and its

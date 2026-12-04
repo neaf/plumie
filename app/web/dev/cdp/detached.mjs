@@ -15,9 +15,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { records, writeScript, keyTable, shot as shotTo, clickOn, boxButtons } from './helpers.mjs';
 
-const S = 'd7d7d7d7-0000-4000-8000-0000000000d1';
+// the session's id is this run's own (from its state folder: `make` gets <state>/claude, the check <state>): its jobs
+// carry the mark PLUMIE_SESSION=<id>, and a backend shows, and killAll ends, every process with a mark of its own
+// sessions, so two runs at once (other worktrees' run.sh all) with one id saw and killed each other's jobs
+const S = `d7d7d7d7-0000-4000-8000-${createHash('sha1').update(process.argv[2] === 'make' ? path.dirname(path.resolve(process.argv[3])) : path.resolve(process.argv[3])).digest('hex').slice(0, 12)}`;
 const CWD = '/tmp/plumie-detached';
 const { you, said } = records(CWD);
 const files = (stateDir) => ({ log: path.join(stateDir, 'detached-measure.log'), started: path.join(stateDir, 'detached-started'), pids: path.join(stateDir, 'detached-pids.json'),
@@ -25,7 +29,11 @@ const files = (stateDir) => ({ log: path.join(stateDir, 'detached-measure.log'),
   // time limit, or a shell where `ps` shows no environment, so the mark below finds nothing)
   jobs: path.join(stateDir, 'jobs.pids') });
 // the commands as Claude would run them; the first writes a line a second, so its view grows
-const MEASURE = `sh -c 'echo measuring; i=0; while [ $i -lt 600 ]; do i=$((i+1)); echo "step $i"; sleep 1; done'`;
+// A shell (its environment hidden from ps) over one long-lived marked process, awk, so the job is found by a climb
+// through the shell. Not a shell loop of `sleep 1`s: the job is found from a marked process seen in both of the
+// backend's ps listings, and at a load average over 100 the listings came more than a second apart, so no 1 s
+// `sleep` was in both and the job never showed (2026-12-04)
+const MEASURE = `sh -c "echo measuring; awk 'BEGIN { for (i = 1; i <= 600; i++) { print \\"step \\" i; fflush(); system(\\"sleep 1\\") } }'"`;
 const QUIET = 'sleep 600';
 // the Bash calls' descriptions: what the runs are named by
 const M_NAME = 'Start the long measurement', Q_NAME = 'Keep a quiet job running', T_NAME = 'Run the browser tests';

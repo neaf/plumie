@@ -6,16 +6,41 @@ How Synopia's automated checks run, and the browser and test-runner facts they d
 
 | Command | Runs |
 |---|---|
-| `app/check.sh` | backend unit tests, `swiftc -typecheck` of the shell, `node --check` of every page script and the page unit tests (`node --test app/web/test/*.test.js`); one pass or fail line each |
-| `app/check.sh --page` | the above, then `run.sh all` (42 suites); four pass lines. `words` is Plumie's principle 4: it reads the visible text of the main screens and fails on any of the word table's "never shown" words, skipping what Claude or the user wrote (a `.theirs` span, replies, titles, names Claude gave); a new string Plumie shows has to pass it |
-| `app/web/dev/cdp/run.sh <suite>` | one page suite; the list and what each covers is at the top of `run.sh` |
-| `app/web/dev/cdp/run.sh all` | every suite, 4 at a time (`SYNOPIA_CDP_JOBS`), a table of suite and result in suite order, failures under it; each suite's full output stays in the folder it prints |
+| `app/check.sh` | backend unit tests, `swiftc -typecheck` of the shell, a parse of every page script and the page unit tests (`node --test app/web/test/*.test.js`), the three at once; one pass or fail line each |
+| `app/check.sh --changed` | the above, then `run.sh changed`: only the page suites the change against `main` can break (below, "The cheap path"); four pass lines. While you work, never the gate |
+| `app/check.sh --page` | the above, then `run.sh all` (42 suites); four pass lines. The gate before a merge. `words` is Plumie's principle 4: it reads the visible text of the main screens and fails on any of the word table's "never shown" words, skipping what Claude or the user wrote (a `.theirs` span, replies, titles, names Claude gave); a new string Plumie shows has to pass it |
+| `app/check.sh --times …` | with either: each part's seconds, and each page suite's row with its seconds |
+| `app/web/dev/cdp/run.sh <suite>` | one page suite; the list and what each covers is at the top of `run.sh`. `PLUMIE_CDP_STEPS=1` prints each check as it is recorded, with the seconds since the one before: where a slow suite spends its time |
+| `app/web/dev/cdp/run.sh [--times] all` | every suite, one per core at a time (`PLUMIE_CDP_JOBS`), the longest first (`SLOW`); prints the failing suites and their failures, then one result line (`pass: 42/42 suites, N checks, S s, J at a time, load L`); `--times` prints every suite's row with its seconds. Each suite's full output stays in the folder it prints |
+| `app/web/dev/cdp/run.sh [--times] <suite> <suite>…` | those suites, as `all` runs them |
+| `app/web/dev/cdp/run.sh [--times] changed [base]` | the suites a change against `base` (default `main`) can break, as `all` runs them |
 | `app/web/dev/cdp/run.sh perf` | the performance budgets, opt-in and never in `all` or `--page`: `stream` and `find` with `SYNOPIA_PERF=1`, one at a time, the load first (below, "Performance budgets") |
 | `SYNOPIA_CDP_THEME=dark app/web/dev/cdp/run.sh <suite>` | the suite with the system appearance dark |
 | `app/dev.sh --script` | the backend on the scripted SDK over a copy of the fixture tree below (`--claude-dir <tree>` for another), for looking at the page by hand; prints the URL to open |
 | `app/web/dev/compare.sh` | screenshots of `prototype/app.html` and the port side by side in `/tmp/synopia-compare/shots/` |
 
 - Each `run.sh` run starts its own headless browser (a temp `--user-data-dir`, `--remote-debugging-port=0`, the port read from `DevToolsActivePort`) and its own backend (`--port 0`, the port read from the ready line) on a fresh state folder. A `trap` stops both on exit, Ctrl-C and a timeout too, and only its own: its pids, then anything still naming its `--state-dir` or `--user-data-dir`. So two runs, other agents' runs and an open app never share anything, and no `main.ts` outlives its run.
+
+### The cheap path: `--changed`
+
+`run.sh changed [base]` (`changedSuites`) reads the files changed against the merge base with `base`: committed, staged, unstaged and new. It maps them simply and on the safe side:
+
+| Changed | Suites |
+|---|---|
+| a suite's own file (`app/web/dev/cdp/<suite>.mjs`) | that suite |
+| the page's CSS, fonts, images and icons | `STYLE` in `run.sh`: the suites that read colours, sizes, positions or the visible text, and `dark` |
+| a page module (`app/web/js/`), `index.html`, `vendor/`, the harness (`cdp.mjs`, `helpers.mjs`, `run.sh`, `chrome.sh`, `backend.sh`), the backend's code, dev scripts or fixtures | every suite |
+| `app/harness/` | `harness` and `menu` |
+| docs, notes, prototypes, the Swift shell, unit tests and goldens | none: `check.sh`'s fast parts run those |
+
+A suite that starts asserting a colour or a layout goes into `STYLE`. A page module maps to every suite because each suite loads the whole page. `--page` stays the one gate before a merge.
+
+### Many at a time
+
+`run.sh all` runs one suite per core at once (8 on the baseline machine). Each run has its own Chrome (its own profile, a debugging port Chrome picks), its own backend (port 0), its own state folder and its own temp files, so runs share nothing: within one `run.sh all`, two at once in other worktrees, or with the app open. What can still meet, and how each is kept apart (2026-12-04):
+- Processes found by a session's mark: `detached`'s jobs carry `PLUMIE_SESSION=<its session id>`, and a backend shows, and the check's teardown kills, every process with a mark of its own sessions. With one fixed id, two `detached` runs at once (two worktrees) saw each other's jobs on the page and killed each other's: the session's id is now made from the run's state folder.
+- Fixed folders under `/tmp` that the made-up sessions' records name (`/tmp/plumie-<suite>`): every run writes the same files there, and the backend only reads them. A check writes a file of its own (a shot, an output) into its state folder, never a fixed folder, and copies shots for people into `$PLUMIE_SHOTS` only when it is set: `agenttools`, `mcp` and `find` copied theirs into fixed `/tmp` folders, where one run's shot replaced another's.
+- The longest suites start first (`SLOW` in `run.sh`), so none of them starts last and runs alone at the end.
 
 ### Time limits
 
@@ -72,7 +97,7 @@ A step has one or more of: `call` (a call of one of Synopia's own tools, `{tool,
 - Folders (R3.11, Plumie P7.8): a session whose folder is missing reads "Folder moved or deleted" on its row and has no message field. Folders under the script's `home` count as there without a stat (`Scripted.pretendFolder`, through `Sessions` `pretendFolder`), and `run.sh` makes the `/tmp/…` folders the tree's records name (`sandboxes.mjs`) for every suite but `chats`, which keeps its moved folder (`<state>/fx/Book club`) missing. `chats.mjs make` writes the run's folders under `<state>/fx/` and its `state.json`: three open chats and one closed, a past chat.
 - New chats (Plumie P2.2): `run.sh` sets `PLUMIE_CHATS_DIR=<state>/Plumie` and `cdp.mjs` hands it to the page before each load, as the shell does, so a check's new chats make their dated folders there, never in `~/Plumie`. "Add a folder…" in a check: write the folder to `<state>/pick-folder` (the backend's dev fallback, docs/WKWebView and AppKit.md "The folder picker") before pressing it.
 - Forks: a query with `resume` and `forkSession` gets a new id and a copy of the old transcript under the new cwd's project folder; a process that took only `shouldQuery: false` context still sends `system/init`.
-- Real processes (2026-11-30): `detached`'s `bash` steps leave two `nohup` jobs running (`sleep 600` and a loop writing a line a second to the run's state folder, at most 10 min), each from its own Bash call, 3 s apart (a start window is whole seconds). A third call (2026-12-01) is a test run whose double-forked `/bin/sleep 6` and `sh -c 'sleep 8'` re-parent to launchd while it runs and exit within the 30 s minimum life: the check watches every run the page shows, four times a second, and fails if one of them ever does. The jobs show only 30 s after their calls, so the first phase takes about 45 s. `run.sh` always runs its second phase after a backend restart, which stops one with x, x and SIGKILLs every process with the check's made-up session's mark and every pid it saw. It needs `ps -E` to show environments, which a sandboxed shell (the Bash tool's) doesn't (docs/macOS.md); 2026-12-02 an agent's shell showed none with the sandbox off too, so there it fails "the two `nohup` jobs reach the page". Each job's step writes its pid to `<state>/jobs.pids`, and `run.sh`'s teardown SIGKILLs those and their children, so a failed or cut-short run leaves no job behind (the mark alone found none there).
+- Real processes (2026-11-30): `detached`'s `bash` steps leave two `nohup` jobs running (`sleep 600`, and a shell over an awk loop writing a line a second to the run's state folder, at most 10 min: a shell loop of `sleep 1`s was missed at a load average over 100, since the backend finds a job from a marked process seen in both of its `ps` listings and no 1 s `sleep` lived across both), each from its own Bash call, 3 s apart (a start window is whole seconds). A third call (2026-12-01) is a test run whose double-forked `/bin/sleep 6` and `sh -c 'sleep 8'` re-parent to launchd while it runs and exit within the 30 s minimum life: the check watches every run the page shows, four times a second, and fails if one of them ever does. The jobs show only 30 s after their calls, so the first phase takes about 45 s. `run.sh` always runs its second phase after a backend restart, which stops one with x, x and SIGKILLs every process with the check's made-up session's mark and every pid it saw. It needs `ps -E` to show environments, which a sandboxed shell (the Bash tool's) doesn't (docs/macOS.md); 2026-12-02 an agent's shell showed none with the sandbox off too, so there it fails "the two `nohup` jobs reach the page". Each job's step writes its pid to `<state>/jobs.pids`, and `run.sh`'s teardown SIGKILLs those and their children, so a failed or cut-short run leaves no job behind (the mark alone found none there).
 - The script writes to the tree's transcripts as a CLI would, so `run.sh`, `dev.sh --script` and the backend tests run on a copy.
 
 ## Comparing with the prototype
@@ -123,7 +148,7 @@ A script added with `Page.addScriptToEvaluateOnNewDocument` is not subject to th
 
 Two `run.sh all` at once pass, but `tween` and `motion` sample animation frames, so they are steadier with one browser running. Source: runs on the baseline machine, 2026-11-24.
 
-`run.sh all` runs 4 suites at a time: about 80 s for 31 suites, against about 270 s one after the other; 3 runs passed. At 6 at a time it takes about 64 s, but `steps` "Shell in Claude's turn" (a timing check) failed once in 2 runs, so 4 is the default. A check that fails with the load is a wall-clock assertion to remove (above, "No wall-clock assertions in `--page`"), not a reason for fewer at a time. Source: runs on the baseline machine (8 cores), 2026-11-26.
+`run.sh all` ran 4 suites at a time until 2026-12-04: about 80 s for 31 suites (2026-11-26), 259 s for 42 at a load average of 36 (2026-12-04). Since then one per core, the longest first: 95 s for 42 at a load average of 12. A check that fails with the load is a wall-clock assertion or a race to remove (above, "No wall-clock assertions in `--page`"), not a reason for fewer at a time. Source: runs on the baseline machine (8 cores).
 
 ### A shell view is a terminal
 
@@ -158,7 +183,7 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 - `c.check(name, ok)` passes only when `ok === true`. A truthy string, number or object fails, with what it got. Compare explicitly or use `!!`.
 - `c.print()` prints `N/M pass` and the failures and sets exit code 1 on a failure. A check that recorded nothing prints `FAIL no checks ran`. Never `process.exit(0)` after it.
 - Wait with `c.until(expr, ms)` (default 5000; `until` in `helpers.mjs`), never a fixed sleep, and never assert a duration (above, "No wall-clock assertions in `--page`"). It polls until the value is `=== true`; a throw counts as not yet, and a throw on the last try is rethrown. A suite has no `until` of its own.
-- `helpers.mjs` holds the shared pieces: `until`, `sleep`, `PageError`, `keyTable(c.key)` (letters, Shift letters, `esc`, `enter`, `tab`, `space`, `backspace`, `slash`, arrows, `next`/`prev` for Cmd-Shift-]/[, `cmdF`), `shot(c, file, clip)`, the test API wrappers `page(c)`, `spySent(c)` and `inject(c, msg)`, `serverSend(url, ...msgs)` (frames to the backend from a socket of its own, for state the page must find at load, such as a group made with `newGroup` and `moveSession`), and the record builders `line`, `fresh` and `records(cwd, ts)` with `rec`, `you`, `said` and `tool`. It imports nothing from `cdp.mjs`, so `make` modes use it without a browser.
+- `helpers.mjs` holds the shared pieces: `until`, `sleep`, `PageError`, `keyTable(c.key)` (letters, Shift letters, `esc`, `enter`, `tab`, `space`, `backspace`, `slash`, arrows, `next`/`prev` for Cmd-Shift-]/[, `cmdF`), `shot(c, file, clip)`, `clickOn(c, sel)` (a real press and release that lands: when a redraw between the measure, the press and the release sent the click elsewhere, it is sent again, at most 3 times; 2026-12-04, `chats` lost the header's "Move to group…" click so under load), the test API wrappers `page(c)`, `spySent(c)` and `inject(c, msg)`, `serverSend(url, ...msgs)` (frames to the backend from a socket of its own, for state the page must find at load, such as a group made with `newGroup` and `moveSession`), and the record builders `line`, `fresh` and `records(cwd, ts)` with `rec`, `you`, `said` and `tool`. It imports nothing from `cdp.mjs`, so `make` modes use it without a browser.
 - When two page actions must both happen before a server reply, do them in one `ev`.
 - `crc32` from `node:zlib` (Node 22.2+) builds the PNG fixtures in `images.mjs` 11.
 - A new suite goes in `SUITES` and the header list in `run.sh`; a fixture it writes goes through the `make` branch there.

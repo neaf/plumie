@@ -5,7 +5,7 @@
 // usage: node app/web/dev/check-web.mjs   (app/check.sh runs it for its web line)
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, resolve, relative } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import vm from 'node:vm';
 
 const web = resolve(import.meta.dirname, '..');
@@ -26,9 +26,7 @@ const walk = (file) => {
   if (modules.has(file)) return;
   modules.add(file);
   const src = readFileSync(file, 'utf8');
-  // app/web/package.json says "type": "module", so node parses js/ files as modules
-  const r = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
-  if (r.status !== 0) bad.push(`${relative(web, file)}: ${(r.stderr.match(/^\w*Error: .*$/m) || [r.stderr.trim()])[0]}`);
+  // (each is parsed as a module below, `parse`, all at once)
   graph.set(file, []);
   for (const spec of importsOf(src)) {
     if (!spec.startsWith('.')) { bad.push(`${relative(web, file)}: imports ${spec} (only relative files)`); continue; }
@@ -38,6 +36,21 @@ const walk = (file) => {
   }
 };
 for (const e of entries) if (existsSync(e)) walk(e);
+// each parses as a module: app/web/package.json says "type": "module", so `node --check` parses js/ files as modules.
+// In this process when node runs with --experimental-vm-modules (check.sh does): a SourceTextModule parses without
+// linking or running. Else a `node --check` each, all at once: one after another they took 8 s of the web line,
+// each node's start-up (a process start costs about 0.2 s on this machine)
+const parse = (file) => new Promise((done) => {
+  if (vm.SourceTextModule) {
+    try { new vm.SourceTextModule(readFileSync(file, 'utf8'), { identifier: file }); } catch (e) { bad.push(`${relative(web, file)}: ${e.name}: ${e.message}`); }
+    return done();
+  }
+  execFile(process.execPath, ['--check', file], { encoding: 'utf8' }, (e, _out, err) => {
+    if (e) bad.push(`${relative(web, file)}: ${(err.match(/^\w*Error: .*$/m) || [err.trim()])[0]}`);
+    done();
+  });
+});
+await Promise.all([...modules].map(parse));
 
 // no import cycles: a module that needs one the other way gets a hook (main.js wires them)
 const done = new Set(), path = [];

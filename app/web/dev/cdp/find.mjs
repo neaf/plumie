@@ -97,10 +97,10 @@ await enter();
 check('Enter: the next match, 3 of 4', await countIs('3 of 4'));
 m = await cur();
 check('it is in the reply, on screen', m?.seen && m.block === `m${N - 3}:0` && m.text === 'quokka', JSON.stringify(m));
-fs.mkdirSync('/tmp/plumie-find', { recursive: true });
 await sleep(150);
 await shot(c, path.join(stateDir, `find-${THEME}.png`));
-fs.copyFileSync(path.join(stateDir, `find-${THEME}.png`), `/tmp/plumie-find/find-${THEME}.png`);
+// a copy in $PLUMIE_SHOTS only when set: a fixed folder was shared by every run at once, other worktrees' too
+if (process.env.PLUMIE_SHOTS) { fs.mkdirSync(process.env.PLUMIE_SHOTS, { recursive: true }); fs.copyFileSync(path.join(stateDir, `find-${THEME}.png`), path.join(process.env.PLUMIE_SHOTS, `find-${THEME}.png`)); }
 await enter(true);
 check('Shift+Enter: the one before, 2 of 4', await countIs('2 of 4'));
 check('the bar has Previous, Next and Close, the steps enabled', (await ev(STEPS)) === 'Previous,Next,Close', await ev(STEPS));
@@ -177,7 +177,11 @@ await ev(`document.querySelector('#conv [data-agent="${AID}"], .rail [data-agent
 check('the subagent view', await until(`__plumie.view() === '${AID}' && __plumie.mounted() === '${SID}|${AID}'`));
 await K.cmdF();
 await until(`document.activeElement?.id === 'tf-q'`);
-await ev(`document.getElementById('log').scrollTop = 0`);
+// at the top, and kept there: the first match counts from the top of the view (find.js firstBelow), and a view still
+// settling (its items, its place) moved it after a single set on a loaded machine ("2 of 3")
+await c.until(`(async () => { const l = document.getElementById('log'); l.scrollTop = 0;
+  for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+  return l.scrollTop === 0; })()`);
 await type('wallaby');
 check('the subagent view finds its own matches: 1 of 3', await countIs('1 of 3'), JSON.stringify(await F()));
 check('the find names the subagent', (await sent('find')).pop()?.view === AID);

@@ -2,16 +2,20 @@
 # Runs every check: the backend unit tests, a type check of the shell and its DaemonFilesTest, and a
 # check of the page scripts (classic and modules). Prints one pass or fail line per part, plus
 # the names of failing tests, and exits nonzero if any part fails.
-#   app/check.sh          the fast parts, no Chrome
-#   app/check.sh --page   then every headless page check (app/web/dev/cdp/run.sh all)
+#   app/check.sh             the fast parts, no Chrome
+#   app/check.sh --changed   then the page suites a change against main can break (run.sh changed): while you work
+#   app/check.sh --page      then every headless page check (app/web/dev/cdp/run.sh all): the gate before a merge
+#   --times (with any of them) adds each part's seconds, and each page suite's row with its seconds
 set -uo pipefail
-page=0
-case "${1:-}" in --page) page=1 ;; "") ;; *) echo "usage: app/check.sh [--page]" >&2; exit 2 ;; esac
+page=""; times=0
+for a in "$@"; do
+  case $a in --page) page=all ;; --changed) page=changed ;; --times) times=1 ;; *) echo "usage: app/check.sh [--page|--changed] [--times]" >&2; exit 2 ;; esac
+done
 app="$(cd "$(dirname "$0")" && pwd)"
 failed=0
-out="$(mktemp "${TMPDIR:-/tmp}/plumie-check.XXXXXX")"
-ledger="$(mktemp "${TMPDIR:-/tmp}/plumie-check-pids.XXXXXX")"
-trap 'rm -f "$out" "$ledger"' EXIT
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/plumie-check.XXXXXX")"
+ledger="$tmp/pids"; : > "$ledger"
+trap 'rm -rf "$tmp"' EXIT
 # Run from inside a Plumie session, nothing here may carry its mark: the session would show the tests'
 # processes as its detached runs (docs/macOS.md "Processes by an environment variable"). Everything started
 # is tagged with this run instead, and the processes tests own are listed in the ledger, for the leak guard.
@@ -19,78 +23,96 @@ trap 'rm -f "$out" "$ledger"' EXIT
 # Synopia and read its tooling names, SYNOPIA_TEST_RUN and SYNOPIA_TEST_LEDGER.
 unset PLUMIE_SESSION SYNOPIA_SESSION
 export SYNOPIA_TEST_RUN=$$ SYNOPIA_TEST_LEDGER="$ledger"
+# --times: a part's seconds after its line
+took() { [ $times -eq 1 ] && echo "  ($(( SECONDS - $1 )) s)"; return 0; }
 
+# The three parts run at once, each into its own files, and print in this order: the shell's and the page scripts'
+# few seconds hide under the backend's
 # Backend, then the leak guard (test/end): no process the suite started is still alive
-node --experimental-strip-types --disable-warning=ExperimentalWarning \
-  --test --test-reporter=tap "$app"/backend/test/*.test.ts >"$out" 2>&1; suite=$?
-guard="$(mktemp "${TMPDIR:-/tmp}/plumie-check-guard.XXXXXX")"
-node --experimental-strip-types --disable-warning=ExperimentalWarning \
-  --test --test-reporter=tap "$app"/backend/test/end/*.test.ts >"$guard" 2>&1; leaks=$?
-if [ $suite -eq 0 ] && [ $leaks -eq 0 ]; then
-  echo "backend: pass ($(sed -n 's/^# pass //p' "$out" | tail -1) tests, none left running)"
-else
-  failed=1
-  [ $suite -eq 0 ] || { echo "backend: fail ($(sed -n 's/^# fail //p' "$out" | tail -1) failing)"; grep -E '^ *not ok ' "$out" | sed -E 's/^( *)not ok [0-9]+ - /\1  /'; }
-  [ $leaks -eq 0 ] || { echo "backend: fail (processes left running, now ended)"; grep -E "^ *[+-] +'[0-9]+ " "$guard" | sed 's/^ */  /'; }
-fi
-rm -f "$guard"
+backend() {
+  local out="$tmp/backend.out" guard="$tmp/backend.guard" t=$SECONDS suite leaks
+  node --experimental-strip-types --disable-warning=ExperimentalWarning \
+    --test --test-reporter=tap "$app"/backend/test/*.test.ts >"$out" 2>&1; suite=$?
+  node --experimental-strip-types --disable-warning=ExperimentalWarning \
+    --test --test-reporter=tap "$app"/backend/test/end/*.test.ts >"$guard" 2>&1; leaks=$?
+  if [ $suite -eq 0 ] && [ $leaks -eq 0 ]; then
+    echo "backend: pass ($(sed -n 's/^# pass //p' "$out" | tail -1) tests, none left running)$(took $t)"
+  else
+    [ $suite -eq 0 ] || { echo "backend: fail ($(sed -n 's/^# fail //p' "$out" | tail -1) failing)"; grep -E '^ *not ok ' "$out" | sed -E 's/^( *)not ok [0-9]+ - /\1  /'; }
+    [ $leaks -eq 0 ] || { echo "backend: fail (processes left running, now ended)"; grep -E "^ *[+-] +'[0-9]+ " "$guard" | sed 's/^ */  /'; }
+    return 1
+  fi
+}
 
 # Shell
-shopt -s nullglob
-swift=("$app"/shell/*.swift)
-if [ ${#swift[@]} -eq 0 ]; then
-  failed=1
-  echo "shell: fail (no Swift files in app/shell)"
-elif ! swiftc -typecheck "${swift[@]}" >"$out" 2>&1; then
-  failed=1
-  echo "shell: fail (typecheck)"
-  grep -E 'error:' "$out" | head -20
-else
-  # DaemonFilesTest: DaemonFiles.swift on the goldens, as a plain binary (no window)
-  bin="$(mktemp -d "${TMPDIR:-/tmp}/plumie-shelltest.XXXXXX")"
-  if ! swiftc "$app"/shell/DaemonFiles.swift "$app"/shell/test/DaemonFilesTest.swift -o "$bin/t" >"$out" 2>&1; then
-    failed=1
-    echo "shell: fail (DaemonFilesTest build)"
-    grep -E 'error:' "$out" | head -20
-  elif "$bin/t" "$app/shell/test/golden" >"$out" 2>&1; then
-    echo "shell: pass (typecheck, $(sed -n 's/.*pass (\(.*\))/\1/p' "$out") in DaemonFilesTest)"
-  else
-    failed=1
-    echo "shell: fail (DaemonFilesTest)"
-    sed '1d' "$out" | head -20
+shell() {
+  local out="$tmp/shell.out" t=$SECONDS swift bin
+  shopt -s nullglob
+  swift=("$app"/shell/*.swift)
+  if [ ${#swift[@]} -eq 0 ]; then
+    echo "shell: fail (no Swift files in app/shell)"; return 1
+  elif ! swiftc -typecheck "${swift[@]}" >"$out" 2>&1; then
+    echo "shell: fail (typecheck)"
+    grep -E 'error:' "$out" | head -20; return 1
   fi
-  rm -rf "$bin"
-fi
+  # DaemonFilesTest: DaemonFiles.swift on the goldens, as a plain binary (no window)
+  bin="$tmp/shelltest"; mkdir -p "$bin"
+  if ! swiftc "$app"/shell/DaemonFiles.swift "$app"/shell/test/DaemonFilesTest.swift -o "$bin/t" >"$out" 2>&1; then
+    echo "shell: fail (DaemonFilesTest build)"
+    grep -E 'error:' "$out" | head -20; return 1
+  elif "$bin/t" "$app/shell/test/golden" >"$out" 2>&1; then
+    echo "shell: pass (typecheck, $(sed -n 's/.*pass (\(.*\))/\1/p' "$out") in DaemonFilesTest)$(took $t)"
+  else
+    echo "shell: fail (DaemonFilesTest)"
+    sed '1d' "$out" | head -20; return 1
+  fi
+}
 
 # Page scripts: each parses as index.html loads it (classic or module), and module imports resolve; then
-# the page's unit tests (app/web/test: the pure parts of the modules, in Node)
-if ! node "$app"/web/dev/check-web.mjs >"$out" 2>&1; then
-  failed=1
-  echo "web: fail"
-  sed '$d' "$out" | sed 's/^/  /' | head -20
-else
+# the page's unit tests (app/web/test: the pure parts of the modules, in Node). --experimental-vm-modules lets
+# check-web.mjs parse each module in its own process (vm.SourceTextModule) instead of a node start per file
+web() {
+  local out="$tmp/web.out" t=$SECONDS n c m
+  if ! node --experimental-vm-modules --disable-warning=ExperimentalWarning "$app"/web/dev/check-web.mjs >"$out" 2>&1; then
+    echo "web: fail"
+    sed '$d' "$out" | sed 's/^/  /' | head -20; return 1
+  fi
   read -r n c m < <(tail -1 "$out")
   if node --test --test-reporter=tap "$app"/web/test/*.test.js >"$out" 2>&1; then
-    echo "web: pass ($n files: $c classic, $m modules; $(sed -n 's/^# pass //p' "$out" | tail -1) tests)"
+    echo "web: pass ($n files: $c classic, $m modules; $(sed -n 's/^# pass //p' "$out" | tail -1) tests)$(took $t)"
   else
-    failed=1
     echo "web: fail ($(sed -n 's/^# fail //p' "$out" | tail -1) failing tests)"
-    grep -E '^ *not ok ' "$out" | sed -E 's/^( *)not ok [0-9]+ - /\1  /'
+    grep -E '^ *not ok ' "$out" | sed -E 's/^( *)not ok [0-9]+ - /\1  /'; return 1
   fi
-fi
+}
 
-# Page checks: headless Chrome against the scripted SDK, each in its own Chrome and backend
-if [ $page -eq 1 ]; then
+backend >"$tmp/backend.line" 2>&1 & b=$!
+shell >"$tmp/shell.line" 2>&1 & s=$!
+web >"$tmp/web.line" 2>&1 & w=$!
+# a TERM or Ctrl-C here reaches the parts (and the tests' own teardown) at once
+trap 'kill -TERM $b $s $w 2>/dev/null; wait; exit 130' INT TERM
+for part in "$b backend" "$s shell" "$w web"; do
+  wait "${part%% *}" || failed=1
+  cat "$tmp/${part#* }.line"
+done
+
+# Page checks: headless Chrome against the scripted SDK, each in its own Chrome and backend; all of them (--page) or
+# those a change can break (--changed). run.sh prints the failing suites, then its result line
+if [ -n "$page" ]; then
+  t=$SECONDS; out="$tmp/page.out"; flag=(); [ $times -eq 1 ] && flag=(--times)
   # waited as a background child, so a TERM or Ctrl-C here reaches it at once and each run's teardown runs
-  "$app"/web/dev/cdp/run.sh all >"$out" 2>&1 & pages=$!
+  "$app"/web/dev/cdp/run.sh ${flag[@]+"${flag[@]}"} "$page" >"$out" 2>&1 & pages=$!
   trap 'kill -TERM "$pages" 2>/dev/null; wait "$pages"; exit 130' INT TERM
   if wait "$pages"; then
-    echo "page: pass ($(grep -c '^[a-z]* *pass ' "$out") checks)"
+    r="$(grep -E '^pass: ' "$out" | tail -1)"; r="${r#pass: }"
+    echo "page: pass (${r:-no suites})$( [ "$page" = changed ] && sed -n 's/^changed against \([^:]*\): \(.*\)$/; the change against \1: \2/p' "$out")"
+    [ $times -eq 1 ] && grep -E '^[a-z]+ +(pass|FAIL) ' "$out" | sed 's/^/  /'
   else
     failed=1
     echo "page: fail"
-    sed -n '2,$p' "$out" | grep -v ' pass [0-9]*/[0-9]*$'
+    grep -v -E '^(changed against |[a-z]+ +pass )' "$out" | sed 's/^/  /'
   fi
+  [ $times -eq 1 ] && echo "  ($((SECONDS - t)) s)"
 fi
 
 exit $failed

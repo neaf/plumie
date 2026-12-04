@@ -1,6 +1,10 @@
 #!/bin/bash
 # Runs a page check over CDP against the scripted SDK (app/backend/dev/scripted-sdk.ts), in a fresh state folder.
-#   app/web/dev/cdp/run.sh all     every check below, 4 at a time (PLUMIE_CDP_JOBS): a table of check and result, the failures under it
+#   app/web/dev/cdp/run.sh [--times] all   every check below, one per core at a time (PLUMIE_CDP_JOBS): the failing suites and their
+#                                  failures, then one line with the result and the time; --times: every suite's row with its seconds
+#   app/web/dev/cdp/run.sh [--times] <suite> <suite>…   those suites, as `all` runs them
+#   app/web/dev/cdp/run.sh [--times] changed [base]     the suites a change against base (default main) can break (`changedSuites`
+#                                  below; app/check.sh --changed): a cheap check while you work, never the gate before a merge
 #   app/web/dev/cdp/run.sh perf    the performance budgets, opt-in and never in `all`: stream and find with PLUMIE_PERF=1, one at a time,
 #                                  each bounding the main thread's longest task and summed work from a Chrome trace; run it on a quiet machine
 #   app/web/dev/cdp/run.sh dnd     drop rules (R4.5), then a backend restart and the restored layout
@@ -35,10 +39,10 @@
 #   app/web/dev/cdp/run.sh copy    the copy button on a reply's code blocks (R5.10, 2026-12-01), light and dark: always drawn at the top right in the block's own right margin, no text covered or moved, a click copies the exact text (a stubbed clipboard), the still check for 1.5 s on a fake clock, Tab and Enter, none on your prompt's block, with shots
 #   app/web/dev/cdp/run.sh stream  a long reply with three tables streamed in small deltas while the view resizes, scrolls and switches: the live line, tables while it streams, three landed, then a reload (R5.10); its main-thread budgets only under `perf`
 #   app/web/dev/cdp/run.sh sendnow  Send now (R9.8, P3.5): the queue heading "Claude reads this/these next" and its Send now, gone with nothing queued, a card waiting or not driven, one sendNow with the draft, the bands land, f types; the background route's row reads "in the background", the interrupt route's struck-through "set aside" line (2026-11-26), with shots
-#   app/web/dev/cdp/run.sh agenttools  Plumie's tools for agents (R3.15): a scripted session calls start_session, the permission card, the new session under the caller in its group or a new group, shown only when you look at the caller, Allow for this chat, the step's link, with shots (also in /tmp/plumie-start-session/)
-#   app/web/dev/cdp/run.sh mcp    Connections (P6, P7.2): the header menu's item opens the list over the chat, words and mark shapes, only the buttons each state allows, Shared by this folder, Details, Sign in waits for the browser with Cancel then Connected and "Signed in" fades, Sign out, Reconnect, Turn off and on, a failed sign-in's sentence on its row, Close and Esc, the official page; /mcp isn't a way in; a connection failing mid-turn: the line at its step, Reconnect, Open Connections, Copy what happened, "works again"; a Terminal chat; /unknowncmd works only in a terminal (R5.16), with shots (also in /tmp/plumie-mcp/shots/)
+#   app/web/dev/cdp/run.sh agenttools  Plumie's tools for agents (R3.15): a scripted session calls start_session, the permission card, the new session under the caller in its group or a new group, shown only when you look at the caller, Allow for this chat, the step's link, with shots (also in $PLUMIE_SHOTS when set)
+#   app/web/dev/cdp/run.sh mcp    Connections (P6, P7.2): the header menu's item opens the list over the chat, words and mark shapes, only the buttons each state allows, Shared by this folder, Details, Sign in waits for the browser with Cancel then Connected and "Signed in" fades, Sign out, Reconnect, Turn off and on, a failed sign-in's sentence on its row, Close and Esc, the official page; /mcp isn't a way in; a connection failing mid-turn: the line at its step, Reconnect, Open Connections, Copy what happened, "works again"; a Terminal chat; /unknowncmd works only in a terminal (R5.16), with shots (also in $PLUMIE_SHOTS when set)
 #   app/web/dev/cdp/run.sh creds   Claude Code missing (P1.2), retried requests (R8.2) and signed out (P1.3): the missing screen with the official page, Try again and Copy what happened; the retry's attempt, sentence and countdown; the signed-out line at the unanswered message with How to sign in, Try again, Copy what happened and Details, no dock line or refresh command, with shots
-#   app/web/dev/cdp/run.sh find    find in the transcript (R5.12e, R9.9) on a generated long transcript: ⌘F with nothing focused and from the box, the header Find, the count, Enter and Shift+Enter, the bar's Previous and Next (greyed with No matches) and Close, ⌘G, a match in an earlier page, one in a collapsed group, Esc and Close keep the place, a subagent's own transcript, with a shot; its main-thread budgets only under `perf` (also in /tmp/plumie-find/)
+#   app/web/dev/cdp/run.sh find    find in the transcript (R5.12e, R9.9) on a generated long transcript: ⌘F with nothing focused and from the box, the header Find, the count, Enter and Shift+Enter, the bar's Previous and Next (greyed with No matches) and Close, ⌘G, a match in an earlier page, one in a collapsed group, Esc and Close keep the place, a subagent's own transcript, with a shot; its main-thread budgets only under `perf` (also in $PLUMIE_SHOTS when set)
 #   app/web/dev/cdp/run.sh harness the rules line and card (R3.17, R5.17, FR-HAR-05 to -07) with an invented bundle and the scripted assessment: the grey line, the card in place, one conflict at a time, picks by click, Choose, Close and Esc, /rules typed in the box, a folder's AGENTS.md never compared, your CLAUDE.md compared again at a process start, the merged wording's field on one click, the decisions in the next process's append, /rules listing every finding and a clash, a changed decision, a question card taking the dock, dark mode, with shots
 #   app/web/dev/cdp/run.sh schedule  scheduled tasks (R7.1, 2026-11-30): a still line per task in the panel's tree with its clock and its schedule in words, the sidebar's mirror, the one-shot's turn with no message of yours (the task's line in the log, Claude's reply, "Worked for"), its line gone after, none left: no panel, with shots
 #   app/web/dev/cdp/run.sh detached  detached processes (R7.1, R7.2, 2026-11-30, 2026-12-01): two real `nohup … &` jobs the scripted SDK's Bash steps leave running are cards marked "detached", named by their calls, 30 s after them, with a moving mark and sidebar sub-lines; a test run's short-lived re-parented helpers and a foreground one never show; the file one's view is a read-only terminal growing with its file, the /dev/null one's says so; its view's Stop stops one (Past: "detached, stopped"), each card has a Stop; after a backend restart the other is found again and its card's Stop stops it; it kills what it started, with shots
@@ -54,7 +58,48 @@ set -uo pipefail
 unset PLUMIE_SESSION
 here="$(cd "$(dirname "$0")" && pwd)"
 SUITES=(dnd gap grouporder keys menu states earlier csp files made steps preview tween images rail motion extcard asks restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools sendnow mcp creds find harness schedule detached resources memory words)
+times=0; [ "${1:-}" = --times ] && { times=1; shift; }
 name="${1:-}"
+# several suite names: those through the pool below, as `all` runs every suite (check.sh --changed)
+pool=(); if [ "$name" = all ]; then pool=("${SUITES[@]}"); elif [ "$name" != changed ] && [ $# -gt 1 ]; then pool=("$@"); name=all; fi
+
+# the suites that read colours, sizes or positions (computed styles, boxes, what shows), and dark: what a change to the
+# page's CSS, fonts or images can break. A suite that starts asserting a colour or a layout goes here
+STYLE=(asks background bang copy csp dark earlier files gap grouporder harness images keys mcp memory motion preview queued rail resources restore scroll sendnow states steps tables titles tween words)
+# changedSuites <base>: the suites for the files changed against <base> (committed, staged, unstaged and new), mapped
+# simply and on the safe side: a suite's own file, that suite; the page's CSS, fonts and images, STYLE; the page's
+# modules, index.html, the harness (cdp.mjs, helpers.mjs, these scripts), the backend's code or fixtures, every suite;
+# docs, notes, prototypes, the shell and unit tests, none (app/check.sh's fast parts run those)
+changedSuites() {
+  local root base f all=0 out=() css=0
+  root="$(git -C "$here" rev-parse --show-toplevel)" || return 1
+  base="$(git -C "$root" merge-base HEAD "$1")" || { echo "run.sh: no merge base with $1" >&2; return 1; }
+  while read -r f; do
+    case $f in
+      app/web/dev/cdp/*.mjs) s="$(basename "$f" .mjs)"
+        case " ${SUITES[*]} " in *" $s "*) out+=("$s") ;; *) all=1 ;; esac ;;
+      app/web/dev/cdp/*|app/web/dev/chrome-bin.sh) all=1 ;;
+      app/web/css/*|app/web/fonts/*|app/web/img/*|app/web/icon/*) css=1 ;;
+      app/web/test/*|app/web/dev/*) ;;
+      app/web/*) all=1 ;;
+      app/backend/test/*.test.ts|app/backend/test/support/*|app/backend/test/golden/*|app/backend/test/end/*) ;;
+      app/backend/*.md|app/backend/dev/same-backend.sh) ;;
+      app/backend/*) all=1 ;;
+      app/harness/*) out+=(harness menu) ;;
+    esac
+  done < <({ git -C "$root" diff --name-only "$base"; git -C "$root" ls-files --others --exclude-standard; } | sort -u)
+  if [ $all -eq 1 ]; then printf '%s\n' "${SUITES[@]}"; return; fi
+  [ $css -eq 1 ] && out+=("${STYLE[@]}")
+  # in SUITES order, each once
+  for s in "${SUITES[@]}"; do case " ${out[*]} " in *" $s "*) echo "$s" ;; esac; done
+}
+if [ "$name" = changed ]; then
+  list="$(changedSuites "${2:-main}")" || exit 2
+  # nothing a page suite reads changed: no suite runs, and that passes
+  [ -n "$list" ] || { echo "pass: no page suite reads what changed against ${2:-main}"; exit 0; }
+  read -r -d '' -a pool <<<"$list"; name=all
+  echo "changed against ${2:-main}: ${#pool[@]} of ${#SUITES[@]} suites"
+fi
 
 # Each run's time limit in seconds: past it the run stops its check and its teardown runs, and it fails with
 # "FAIL timeout", so one hang can't stall the whole run. 180 s for a check; a check that runs past about 2 minutes on
@@ -70,41 +115,59 @@ limitOf() {
 if [ "$name" = all ]; then
   logs="$(mktemp -d "${TMPDIR:-/tmp}/plumie-cdp-all.XXXXXX")"
   failed=0; fails=""
-  # PLUMIE_CDP_JOBS suites at a time (default 4): each run has its own Chrome, backend and state
-  jobs="${PLUMIE_CDP_JOBS:-4}"
+  # PLUMIE_CDP_JOBS suites at a time (default: the machine's cores): each run has its own Chrome, backend, ports and
+  # state folder, so they share nothing (docs/Page checks.md "Many at a time")
+  jobs="${PLUMIE_CDP_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
+  # the longest suites start first, so none of them starts last and runs alone at the end (seconds measured 2026-12-04,
+  # 8 at a time); the rest in SUITES order
+  SLOW=(detached memory bang tween schedule scroll states dnd dark chats mcp rail images tables)
+  order=(); for s in "${SLOW[@]}"; do case " ${pool[*]} " in *" $s "*) order+=("$s") ;; esac; done
+  for s in "${pool[@]}"; do case " ${SLOW[*]} " in *" $s "*) ;; *) order+=("$s") ;; esac; done
   # one suite: its run stops itself at its limit; one that doesn't (stuck in a step a signal waits for) is
   # SIGKILLed 60 s later, and whatever still names its state or profile folder (its backend, its Chrome) with it
   one() {
     local s=$1 dirs="$logs/$s.dirs" lim; lim=$(( $(limitOf "$1") + 60 ))
+    local t0=$SECONDS
     PLUMIE_CDP_DIRS="$dirs" "$here/run.sh" "$s" > "$logs/$s.log" 2>&1 & local p=$!
     ( exec 2>/dev/null; sleep "$lim" && kill -0 "$p" || exit 0
       echo "FAIL timeout: killed past ${lim}s" >> "$logs/$s.log"; kill -9 "$p" 2>/dev/null
       while read -r d; do [ -n "$d" ] && pkill -9 -f -- "$d" 2>/dev/null; done < "$dirs" ) & local w=$!
     # the whole run stopped: this run's teardown first, and no watchdog left sleeping
     trap 'kill -TERM "$p" 2>/dev/null; wait "$p"; pkill -P "$w" 2>/dev/null; kill "$w" 2>/dev/null; exit 130' INT TERM
-    wait "$p"; echo $? > "$logs/$s.code"
+    wait "$p"; echo $? > "$logs/$s.code"; echo $((SECONDS - t0)) > "$logs/$s.secs"
     pkill -P "$w" 2>/dev/null; kill "$w" 2>/dev/null; wait "$w" 2>/dev/null
   }
   trap 'pkill -TERM -P $$; wait; exit 130' INT TERM
-  for s in "${SUITES[@]}"; do
+  for s in "${pool[@]}"; do
+    case " ${SUITES[*]} " in *" $s "*) ;; *) echo "run.sh: no suite $s" >&2; exit 2 ;; esac
+    # one log and result file per suite: a suite named twice would share them
+    [ "$(printf '%s\n' "${pool[@]}" | grep -cx "$s")" -eq 1 ] || { echo "run.sh: $s named twice (run several run.sh at once instead)" >&2; exit 2; }
+  done
+  start=$SECONDS
+  for s in "${order[@]}"; do
     while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do sleep 0.2; done
     one "$s" &
   done
   wait
-  printf '%-10s %s\n' check result
-  for s in "${SUITES[@]}"; do
+  [ $times -eq 1 ] && printf '%-10s %-12s %s\n' check result time
+  nfail=0; checks=0
+  for s in "${pool[@]}"; do
     code="$(cat "$logs/$s.code" 2>/dev/null || echo 1)"
     pass=0; total=0
     while read -r a b; do pass=$((pass + a)); total=$((total + b)); done < <(sed -n 's/^\([0-9]*\)\/\([0-9]*\) pass$/\1 \2/p' "$logs/$s.log")
+    checks=$((checks + total))
     if [ $code -eq 0 ] && [ "$total" -gt 0 ] && [ "$pass" -eq "$total" ]; then r="pass $pass/$total"
     else
-      failed=1; r="FAIL $pass/$total"; [ $code -ne 0 ] && [ "$pass" -eq "$total" ] && r="$r (exit $code)"
+      failed=1; nfail=$((nfail + 1)); r="FAIL $pass/$total"; [ $code -ne 0 ] && [ "$pass" -eq "$total" ] && r="$r (exit $code)"
       f="$(grep -E '^FAIL|Error|error:' "$logs/$s.log" | head -8)"; [ -n "$f" ] || f="$(tail -5 "$logs/$s.log")"
       fails="$fails$s:"$'\n'"$(sed 's/^/  /' <<<"$f")"$'\n'
     fi
-    printf '%-10s %s\n' "$s" "$r"
+    # by default only a failing suite's row; --times: every row, with its seconds
+    if [ $times -eq 1 ]; then printf '%-10s %-12s %4ss\n' "$s" "$r" "$(cat "$logs/$s.secs" 2>/dev/null || echo '?')"
+    elif [ "${r%% *}" = FAIL ]; then printf '%-10s %s\n' "$s" "$r"; fi
   done
   [ -n "$fails" ] && printf '\n%s' "$fails"
+  echo "$( [ $failed -eq 0 ] && echo pass || echo FAIL ): $(( ${#pool[@]} - nfail ))/${#pool[@]} suites, $checks checks, $((SECONDS - start)) s, $jobs at a time, load $(sysctl -n vm.loadavg | cut -d' ' -f2)"
   echo "logs: $logs"
   exit $failed
 fi

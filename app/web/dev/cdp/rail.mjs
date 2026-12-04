@@ -324,7 +324,9 @@ const wheel = async (dy, done) => {
   const p = await ev(`(b => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 }))(document.querySelector('#log .term-box').getBoundingClientRect())`);
   // the terminal's scroll settles after the events (its DOM scroll catches up): done only when it holds 300 ms on
   for (let round = 0; round < 20; round++) {
-    for (let i = 0; i < 100 && !(await ev(done)); i++) await c.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p.x, y: p.y, deltaX: 0, deltaY: dy });
+    // each wheel event scrolls the terminal about a line, whatever its delta, and one waits about a frame for its
+    // ack: ten sent at once take about as long as one (2026-12-04: the two scrolls took 77 s one at a time)
+    for (let i = 0; i < 100 && !(await ev(done)); i += 10) await Promise.all(Array.from({ length: 10 }, () => c.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p.x, y: p.y, deltaX: 0, deltaY: dy })));
     await sleep(300);
     if (await ev(done)) return true;
   }

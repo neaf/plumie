@@ -10,8 +10,8 @@ Read first:
 
 Commands (Node 22.13+ on PATH; `(cd app/backend && npm ci)` once):
 - `app/check.sh --page`: must print four pass lines before any change is done. `app/check.sh` alone skips the page checks.
-- While you work, run `app/check.sh` and only the page suites your change touches (`app/web/dev/cdp/run.sh <suite>`). Run the full `--page` once, before the merge; after a rebase, again only when the incoming commits touch the files you changed.
-- `app/web/dev/cdp/run.sh <suite>`: one page check. `app/build.sh`: the app. `app/dev.sh [--script]`: the backend for a browser.
+- While you work, run `app/check.sh --changed`: the fast parts, then only the page suites your change against `main` can break (a CSS change: the suites that read colours or layout, and `dark`; a suite's own file: that suite; a page module or the backend: every suite). Run the full `--page` once, before the merge; after a rebase, again only when the incoming commits touch the files you changed.
+- `app/web/dev/cdp/run.sh <suite> [<suite>…]`: one page check, or several in parallel. `--times` (on `check.sh` or `run.sh`) shows each part's and suite's seconds. `app/build.sh`: the app. `app/dev.sh [--script]`: the backend for a browser.
 - `app/backend/dev/same-backend.sh <synopia repo>`: Plumie runs Synopia's backend as it is (`app/backend`, `protocol.js`; Plumie's names come from `--app Plumie`, `identity.ts`), so a backend change goes to both repos until this prints "same backend".
 - `app/backend/dev/same-backend.sh <plumie repo>`: Plumie runs this same backend (`app/backend`, `protocol.js`; its identity is `--app`, `identity.ts`), so a backend change goes to both repos until this prints "same backend".
 

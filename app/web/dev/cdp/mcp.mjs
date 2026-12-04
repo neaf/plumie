@@ -11,7 +11,7 @@
 // with Reconnect, Open Connections and Copy what happened, no Try again; Copy what happened copies the plain text
 // (versions, the hint, the connection's state and raw error, the step's names; no chat text, no path); Open
 // Connections opens the list; Reconnect turns it "<name> works again", which stays. A chat Terminal holds: its
-// note and no buttons. Writes mcp-*.png (also to /tmp/plumie-mcp/shots/).
+// note and no buttons. Writes mcp-*.png (also to $PLUMIE_SHOTS when set).
 // usage: node mcp.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node mcp.mjs <url> <state-dir> <claude-dir>
 import fs from 'node:fs';
@@ -70,13 +70,14 @@ if (process.argv[2] === 'make') {
 const { connect, sleep } = await import('./cdp.mjs');
 const [url, stateDir] = process.argv.slice(2);
 const theme = process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light';
-const OUT = '/tmp/plumie-mcp/shots';
-fs.mkdirSync(OUT, { recursive: true });
+// a copy in $PLUMIE_SHOTS only when set: a fixed folder was shared by every run at once, other worktrees' too
+const OUT = process.env.PLUMIE_SHOTS;
+if (OUT) fs.mkdirSync(OUT, { recursive: true });
 const c = await connect();
 const { ev, check, until, key } = c;
 const K = keyTable(key);
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
-const shot = async (name) => { const f = await shotTo(c, path.join(stateDir, `mcp-${name}.png`)); fs.copyFileSync(f, path.join(OUT, `${name}-${theme}.png`)); };
+const shot = async (name) => { const f = await shotTo(c, path.join(stateDir, `mcp-${name}.png`)); if (OUT) fs.copyFileSync(f, path.join(OUT, `${name}-${theme}.png`)); };
 await c.load(`${url}#${D.slice(0, 8)}`, `__plumie.current() === '${D}' && !!__plumie.mounted() && __plumie.cur().state.driven === true`);
 const type = (t) => c.cdp('Input.insertText', { text: t });
 const boxValue = () => ev(`document.getElementById('msg').value`);

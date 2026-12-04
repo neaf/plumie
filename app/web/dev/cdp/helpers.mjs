@@ -59,11 +59,22 @@ export const page = (c) => ({
 });
 // A real click (a mouse press and release through CDP) at the middle of the first element matching `sel`, scrolled
 // into view first: the page's mousedown handlers run as for a person's click. False when no element matches.
+// A real click, pressed and released, that lands: when the element was redrawn or moved between the measure, the press
+// and the release (a server frame redrawing the header; the gap grows with the machine's load), the click goes to
+// another element or to none, and it is sent again, at most 3 times. "Landed" is a click event on the element or
+// inside it (a capture listener); a click that loaded another document counts as landed (never sent twice).
 export async function clickOn(c, sel) {
-  const r = await c.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' });
-    const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
-  if (!r) return false;
-  await c.mouse('mousePressed', r.x, r.y); await c.mouse('mouseReleased', r.x, r.y);
+  const S = JSON.stringify(sel);
+  for (let n = 0; n < 3; n++) {
+    const r = await c.ev(`(() => { const e = document.querySelector(${S}); if (!e) return null; e.scrollIntoView({ block: 'nearest' });
+      if (window.__synClickL) document.removeEventListener('click', window.__synClickL, true);
+      window.__synClicked = false; window.__synClickL = (ev) => { if (ev.target?.closest?.(${S})) window.__synClicked = true; };
+      document.addEventListener('click', window.__synClickL, true);
+      const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+    if (!r) return n > 0; // gone after a click that missed: what it did removed it
+    await c.mouse('mousePressed', r.x, r.y); await c.mouse('mouseReleased', r.x, r.y);
+    if (await until(c.ev, `window.__synClicked !== false`, 1000)) return true;
+  }
   return true;
 }
 // An item of the chat header's menu (Find, Rename…, Connections; decision 25), as a person picks it: a click on the

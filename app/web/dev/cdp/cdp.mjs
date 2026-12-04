@@ -58,8 +58,11 @@ export async function connect(port = +process.env.PLUMIE_CHROME_PORT, limit = 18
   }
   const results = [];
   // passes only on true: a truthy string or number is a failure, so every check states what it expects
+  // PLUMIE_CDP_STEPS=1: each check's line as it is recorded, with the seconds since the one before (where a slow suite spends its time)
+  let lastAt = Date.now();
   const check = (name, ok, extra = '') => {
     const pass = ok === true;
+    if (process.env.PLUMIE_CDP_STEPS === '1') { const now = Date.now(); console.log(`${((now - lastAt) / 1000).toFixed(1).padStart(5)} s ${pass ? 'pass' : 'FAIL'} ${name}`); lastAt = now; }
     const got = pass || typeof ok === 'boolean' ? '' : ` (got ${typeof ok} ${JSON.stringify(ok)?.slice(0, 80)})`;
     results.push((pass ? 'pass' : 'FAIL') + ' ' + name + got + (extra && !pass ? ' ' + extra : ''));
   };

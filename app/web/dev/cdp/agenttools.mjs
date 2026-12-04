@@ -3,7 +3,7 @@
 // in its group and shows it (you were looking at the caller); the caller stays open; the step reads
 // "Start session(<title>)" with a link to the new session. A second call, allowed by the rule with no card while
 // you look at another session, only adds the row. A caller in no group gets a new group named after it. The
-// step's link opens the session. Shots go to the state folder and /tmp/plumie-start-session/.
+// step's link opens the session. Shots go to the state folder (and, with PLUMIE_SHOTS, there).
 // usage: node agenttools.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node agenttools.mjs <url> <state-dir> <claude-dir>
 import fs from 'node:fs';
@@ -49,9 +49,10 @@ if (process.argv[2] === 'make') {
 const { connect, sleep } = await import('./cdp.mjs');
 const [url, stateDir] = process.argv.slice(2);
 const theme = process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light';
-const OUT = '/tmp/plumie-start-session';
-fs.mkdirSync(OUT, { recursive: true });
-const shot = async (name) => { const f = await shotTo(c, path.join(stateDir, `agenttools-${name}.png`)); fs.copyFileSync(f, path.join(OUT, `${name}-${theme}.png`)); };
+// a copy in $PLUMIE_SHOTS only when set: a fixed folder was shared by every run at once, other worktrees' too
+const OUT = process.env.PLUMIE_SHOTS;
+if (OUT) fs.mkdirSync(OUT, { recursive: true });
+const shot = async (name) => { const f = await shotTo(c, path.join(stateDir, `agenttools-${name}.png`)); if (OUT) fs.copyFileSync(f, path.join(OUT, `${name}-${theme}.png`)); };
 // A and B in the group Billing, C in none, stored before the page loads
 await serverSend(url, { t: 'newGroup', sid: B, onto: A, group: 'g-bill', name: 'Billing' });
 const c = await connect();

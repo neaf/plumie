@@ -43,11 +43,12 @@ await K.slash();
 check('/ types a slash and opens nothing', (await box()) === '/' && (await ev('document.getElementById("slash").hidden')));
 await clear();
 // Esc closes the nearest open thing: the Actions list, then the find bar; with nothing open and no turn it does nothing
-await clickOn(c, '.dock .c-row [data-box="actions"]'); await sleep(100);
-check('Actions opens its list, its find field focused', !(await ev('document.getElementById("slash").hidden')) && (await focused()) === 'act-q');
-await K.cmdF(); await sleep(100);
-check('⌘F opens find over it', (await focused()) === 'tf-q');
-await ev('document.getElementById("msg").focus()');
+// (find first: the Actions list closes itself 120 ms after its field loses the focus to one outside the box, so with
+// ⌘F after it the list was still open only when the check focused the box within 120 ms, which a loaded machine missed)
+await K.cmdF(); await c.until(`document.activeElement?.id === 'tf-q'`);
+check('⌘F opens find', (await focused()) === 'tf-q');
+await clickOn(c, '.dock .c-row [data-box="actions"]'); await c.until(`document.activeElement?.id === 'act-q'`);
+check('Actions opens its list over it, its find field focused', !(await ev('document.getElementById("slash").hidden')) && (await focused()) === 'act-q' && (await ev('__plumie.find().shown')));
 await K.esc();
 check('Esc: the Actions list closes first, the find bar stays', (await ev('document.getElementById("slash").hidden')) && (await ev('__plumie.find().shown')));
 await K.esc();

@@ -83,14 +83,14 @@ t = await tree();
 check('the one-shot that fired leaves the tree', t.length === 1 && t[0].n === WEEKDAYS.prompt, JSON.stringify(t));
 await shot('schedule-fired.png');
 
-// a scheduled job counts like background work for Waiting (R8.2, 2026-11-30, the user: "One simple PR that I still want
-// to track to completion but forget about it when I can."): nothing runs, one job is scheduled
-const word = () => ev(`(() => { const r = document.querySelector('.row[data-id="${S}"]'); return { row: r?.querySelector('.r-state')?.textContent.trim() ?? '', card: document.querySelector('.rail .main-row .w')?.textContent ?? '', still: !!r?.querySelector('.r-side') && r.querySelector('.r-side').getAnimations({ subtree: true }).length === 0 }; })()`);
+// Synopia counts a scheduled job like background work for its Waiting (R8.2, 2026-11-30); Plumie doesn't: a scheduled
+// task runs nothing until it fires, so with nothing running the row stays your turn, whatever the writer says (P8.2)
+const word = () => ev(`(() => { const r = document.querySelector('.row[data-id="${S}"]'); return { row: r?.querySelector('.r-state')?.textContent.trim() ?? '', card: document.querySelector('.rail .main-row .w')?.textContent ?? '', backend: __plumie.cur()?.state.word ?? '' }; })()`);
 let w = await word();
 check('scheduled, before the writer answers: your turn', /^Your turn/.test(w.row), JSON.stringify(w));
-check('scheduled, the writer says the user waits: the row and the panel\'s chat card read "Waiting for Claude", the mark still',
-  await c.until(`document.querySelector('.row[data-id="${S}"] .r-state')?.textContent.trim() === 'Waiting for Claude'`, 40000)
-  && (w = await word()).card === 'Waiting for Claude' && w.still, JSON.stringify(w));
+check('scheduled, the writer says the user waits: the backend says Waiting, the row and the panel\'s chat card still your turn',
+  await c.until(`__plumie.cur()?.state.word === 'Waiting'`, 40000)
+  && /^Your turn/.test((w = await word()).row) && w.card === 'Your turn', JSON.stringify(w));
 
 // the last one deleted: no line, no panel, and with nothing scheduled your turn, whatever the writer says
 check('the last one gone: no line in the tree or the sidebar, and no panel', await c.until(`!document.querySelector('.rail') && !document.querySelector('.row[data-id="${S}"] .r-agent.kc-cron')`, 20000));

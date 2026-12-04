@@ -10,6 +10,13 @@
 import { isEmptyChat, signInFor } from "./state.js";
 import { esc, age } from "./format.js";
 
+/* Waiting for Claude (P8.2): the turn is over, not stopped or failed, and Claude's background work runs, as the
+   backend counts it (status.ts backgroundOf: helpers, background commands and watchers). Synopia's own "Waiting"
+   (`resting`, `word`) also asks the writer whether the user is blocked, and counts scheduled jobs; Plumie asks neither:
+   a running helper is Waiting for Claude at once, a scheduled task alone is Your turn, and the last job ending is
+   Your turn again. */
+const waitsForClaude = st => st.status === "idle" && !st.stopped && (st.background || 0) > 0;
+
 export function rowState(s) {
   const st = s.state;
   if (isEmptyChat(s)) return { word: "", text: "", mark: null, tone: "grey" };
@@ -18,7 +25,7 @@ export function rowState(s) {
     : st.light === "red" ? { word: "Needs you", mark: "pause", tone: "red", age: true }
     : st.light !== "green" && signInFor.has(s.id) ? { word: "Needs you, sign-in", mark: "pause", tone: "red", age: true }
     : st.light === "green" ? { word: "Working", mark: "work", tone: "green" }
-      : st.resting && st.word === "Waiting" ? { word: "Waiting for Claude", mark: "s_agent", tone: "grey" }
+      : waitsForClaude(st) ? { word: "Waiting for Claude", mark: "s_agent", tone: "grey" }
         : st.status === "failed" ? { word: "Failed", mark: "failed", tone: "red", age: true }
           : st.stopped ? { word: "Stopped", mark: "stopped", tone: "amber", age: true }
             : { word: "Your turn", mark: "stopped", tone: "amber", age: true };

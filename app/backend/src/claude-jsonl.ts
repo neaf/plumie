@@ -199,6 +199,14 @@ export type TaskNote = {
 };
 const WAITING = /\bis waiting on its own background work\s*$/;
 
+// A finished background subagent's notification in the CLI's own shape (docs/Claude Code transcripts.md,
+// "Background work"; `<output-file>`, `<note>` and `<usage>` left out: Synopia doesn't know them), for a report
+// recovered from the subagent's own file (docs/Agent SDK.md, "A recovered report"). taskNotes reads it back.
+export function agentDoneNote(n: { agent: string; toolUseId: string; description: string; text: string }): string {
+  return `<task-notification>\n<task-id>${n.agent}</task-id>\n<tool-use-id>${n.toolUseId}</tool-use-id>\n<status>completed</status>\n`
+    + `<summary>Agent "${n.description}" finished</summary>\n<result>${n.text}</result>\n</task-notification>`;
+}
+
 export function taskNotes(text: string): TaskNote[] {
   const out: TaskNote[] = [];
   for (const tn of text.matchAll(/<task-notification>([\s\S]*?)<\/task-notification>/g)) {

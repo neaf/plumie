@@ -367,11 +367,14 @@ class ReadState {
   outFiles = new Map<string, string>(); // tool_use id -> a background shell's output file (its result, or its end notification)
   events = new Map<string, OutEvent[]>(); // task id -> a monitor's events, oldest first (the last MAX_EVENTS)
   taskIds: Map<string, string>; // tool_use id -> the SDK task id (background_tasks_changed lists these)
-  reportKind = new Map<string, 'message' | 'result'>(); // agent id -> where its report came from
+  // agent id -> where its report came from; `handback`: recovered from its own file (recover), none here
+  reportKind = new Map<string, 'message' | 'result' | 'handback'>();
   reportAt = new Map<string, string>(); // agent id -> when its own report message landed here
   // A subagent's file: when its latest SubagentHandback got a result that isn't an error, and when it last
   // called any tool (docs/Claude Code transcripts.md, "A subagent left with work the CLI still lists").
   handback: string | null = null;
+  handbackText = ''; // that SubagentHandback's `message`: its report
+  handbackDrafts = new Map<string, string>(); // SubagentHandback tool_use id -> its `message`, until its result
   lastUseAt: string | null = null;
   // A turn a repeat "waiting" notification opened between turns: its text-only replies fold into that line.
   fold: { line: string; ids: string[] } | null = null;
@@ -458,6 +461,7 @@ export class Transcript {
   get lastTs(): string | null { return this.r.lastTs; }
   get apiError(): { text: string; status: number | null; credential: boolean } | null { return this.r.apiError; }
   get handback(): string | null { return this.r.handback; }
+  get handbackText(): string { return this.r.handbackText; }
   get lastUseAt(): string | null { return this.r.lastUseAt; }
 
   get title(): string | null {
@@ -504,6 +508,7 @@ export class Transcript {
       const over = !this.agentRunning(aid), tid = a.meta?.toolUseId;
       a.sub?.setOver(over);
       if (over && tid && r.byId.get(tid)?.state === 'running') this.refreshTool(tid);
+      if (over) this.recover(aid);
     }
     // Subagents' shells and monitors: their own changes, and all of a changed subagent's (they end with it).
     const bg = new Set(r.changedBg);
@@ -708,7 +713,10 @@ export class Transcript {
         r.results.set(tid, res.isError);
         const call = r.bash.get(tid);
         if (call && call.end === null) call.end = u.ts ?? call.start;
-        if (!res.isError && u.ts && r.byId.get(tid)?.name === 'SubagentHandback') r.handback = u.ts; // its report went back
+        if (!res.isError && u.ts && r.byId.get(tid)?.name === 'SubagentHandback') { // its report went back
+          r.handback = u.ts;
+          r.handbackText = r.handbackDrafts.get(tid) ?? '';
+        }
         if (res.outputFile) r.outFiles.set(tid, res.outputFile);
         // A shell or monitor started in the background runs from its result, not its tool use: a permission card
         // or check can hold the tool use first (docs/Claude Code transcripts.md#quirk-a-background-shell-starts-at-its-result).
@@ -889,7 +897,8 @@ export class Transcript {
     // A subagent's last message comes back as <result>: its report, unless it sent one itself. While it
     // waits on its own background work that message isn't its report yet.
     const tool = r.byId.get(tid);
-    if (n.result !== null && !n.waiting && n.taskId && tool && (tool.name === 'Agent' || tool.name === 'Task') && !r.reportKind.has(n.taskId)) {
+    // (a recovered report gives way to it: the delivered one, or the CLI's own after all)
+    if (n.result !== null && !n.waiting && n.taskId && tool && (tool.name === 'Agent' || tool.name === 'Task') && (r.reportKind.get(n.taskId) ?? 'handback') === 'handback') {
       r.reportKind.set(n.taskId, 'result');
       this.put({ id: `report:${n.taskId}`, k: 'report', ts, agent: n.taskId, text: clip(n.result.trim(), 3000) });
     }
@@ -961,6 +970,7 @@ export class Transcript {
       if (r.bash.size > BASH_KEPT) r.bash.delete(r.bash.keys().next().value as string);
     }
     if (b.edit && !r.results.has(tid)) r.inputEdits.set(tid, b.edit);
+    if (name === 'SubagentHandback') r.handbackDrafts.set(tid, str(b.input.message));
     if (name === 'Monitor' || (name === 'Bash' && b.background)) {
       r.bg.set(tid, {
         toolUseId: tid, taskId: r.taskIds.get(tid) ?? null, kind: name === 'Monitor' ? 'monitor' : 'shell', description: b.description,
@@ -1545,6 +1555,39 @@ export class Transcript {
     const use = msOf(sub?.lastUseAt), resumed = msOf(this.r.resumes.get(aid));
     if ((use !== null && use > ms) || (resumed !== null && resumed > ms)) return null;
     return at;
+  }
+
+  // A background subagent of this conversation handed its report back, but the process ended before the turn that
+  // brings it here (docs/Claude Code transcripts.md, "A subagent its process ended before its report turn"): its
+  // own SubagentHandback's message is its report, the same item a report gets. Only once that process is gone (its
+  // end after the handback, or the resumed CLI's `stopped` notification after it): until then the CLI's own report
+  // is still on its way. Its own report or a notification's <result> later replaces it in place.
+  private recover(aid: string): void {
+    const r = this.r, a = this.agentMeta.get(aid), tid = a?.meta?.toolUseId ?? '';
+    const text = a?.sub?.handbackText.trim() ?? '';
+    if (!text || r.reportKind.has(aid) || !tid || !r.bgTool.get(tid)) return;
+    const tool = r.byId.get(tid);
+    if (!tool || (tool.name !== 'Agent' && tool.name !== 'Task')) return;
+    const at = this.handedBack(aid), ms = msOf(at);
+    if (!at || ms === null) return;
+    const note = this.noteOf(tid);
+    if (!this.endedBefore(at) && !(note?.status === 'stopped' && (msOf(note.end) ?? 0) > ms)) return;
+    r.reportKind.set(aid, 'handback');
+    r.changedAgents.add(aid);
+    this.put({ id: `report:${aid}`, k: 'report', ts: at, agent: aid, text: clip(text, 3000) });
+  }
+
+  // The reports recover() took from the subagents' own files that Claude hasn't had yet: session.ts sends each as
+  // the CLI's <task-notification> before your next message (recoveredNote), and once that lands here it is the
+  // report's own record.
+  recovered(): { agent: string; toolUseId: string; description: string; text: string }[] {
+    const out: { agent: string; toolUseId: string; description: string; text: string }[] = [];
+    for (const [aid, kind] of this.r.reportKind) {
+      const a = this.agentMeta.get(aid);
+      if (kind !== 'handback' || !a?.meta?.toolUseId || !a.sub) continue;
+      out.push({ agent: aid, toolUseId: a.meta.toolUseId, description: a.meta.description, text: a.sub.handbackText.trim() });
+    }
+    return out;
   }
 
   // A subagent left with work the CLI still lists (docs/Claude Code transcripts.md, "A subagent left with work

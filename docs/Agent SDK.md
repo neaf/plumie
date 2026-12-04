@@ -69,6 +69,15 @@ What `cliSpawner` passes: `stdio: ['pipe', 'pipe', 'pipe']`, `detached: true` (t
 - `session.result` in the backend log gives each result's `subtype`, `queued_turn_count` and `origin.kind`, so a turn left working after its result can be told apart later (the case of 2026-12-04 left no such line).
 - Code: `status.ts` `settling`, `SETTLE_MS`; `session.ts` `settling`, `armIdle`, `onMessage` (`session.result`); `sessions.ts` `settling`; `main.ts` `busy`. Test: `sessions.test.ts` "settling: a process whose background subagent just ended owes the turn for its report …".
 
+#### A recovered report
+
+When the process ended in that gap anyway, the transcript recovers the report from the subagent's own file (docs/Claude Code transcripts.md, "A subagent its process ended before its report turn"), and Claude gets it the way a late report reaches it: as the CLI's `<task-notification>` for that agent (`<task-id>` the agent id, `<tool-use-id>` its Agent call, `<status>completed</status>`, `<summary>Agent "<description>" finished</summary>`, `<result>` the report; no `<output-file>`, `<note>` or `<usage>`, which Synopia doesn't know).
+
+- It starts no turn of its own. The CLI's own report starts one, but its process is gone and the resumed CLI only says the subagent "didn't finish"; a turn nobody asked for would cost a model call. It goes as a `shouldQuery: false` message right before your next message, between turns only (sdk.d.ts: such messages join the transcript and merge into the next user message that queries).
+- Live run RR-1 (2026-12-04, SDK 0.3.330, CLI 2.1.330, haiku; `app/backend/perf/recovered-report.mjs`, its session files deleted after; shapes only): the context message and then a prompt. The CLI wrote `queue-operation` enqueue and dequeue, then one `user` record with the text as sent, `queueTranscriptOnly`, `promptSource: 'sdk'`, the message's uuid, then your prompt's record. Claude answered the prompt from the report's text. The stream had a `system/init` and a `result` with no assistant message for the context, then the prompt's turn, as for bash mode's notes.
+- The record is read as that agent's notification with a `<result>`: the report item stays where it is with the record's text, the agent reads finished (not stopped by the resume's word before it), and the transcript lists it no more, so a restart doesn't send it again. Each `Session` sends one once meanwhile.
+- Code: `session.ts` `recoveredNotes`, `input`; `transcripts.ts` `recovered`; `claude-jsonl.ts` `agentDoneNote`; `transcript.ts` `recover`. Test: `transcript.test.ts` "a report recovered from the subagent's own handback …".
+
 ## Scheduled tasks
 
 2026-11-30, the user: "Is the cron going to work in synopia?". Claude in a session can schedule a prompt (CronCreate, ScheduleWakeup, `/loop`). Such a task fires only while the session's Claude Code process runs and is idle, so Synopia's 30-minute idle end used to stop it from firing.

@@ -283,6 +283,11 @@ export class Transcripts {
     return out;
   }
 
+  // The reports recovered from subagents' own files that Claude hasn't had yet (Transcript.recovered).
+  recovered(id: string): ReturnType<Transcript['recovered']> {
+    return this.live.get(id)?.t.recovered() ?? [];
+  }
+
   // Where a background shell's or monitor's output is (task-output.ts reads it).
   outputOf(sid: string, toolUseId: string): BgOutput | undefined {
     return this.get(sid)?.outputOf(toolUseId);

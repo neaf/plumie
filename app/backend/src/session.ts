@@ -16,6 +16,7 @@ import type { Content, Cron, Image, InterruptResult, McpControl, MenuSource, Plu
 import type { Append } from './bundle.ts';
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
 import { cardOf } from './agent-tools.ts';
+import { agentDoneNote } from './claude-jsonl.ts';
 import { SessionStatus, queuesBehind } from './status.ts';
 import type { Running, StatusEntry, Timer } from './status.ts';
 import type { Terminal } from './cli-terminals.ts';
@@ -193,6 +194,7 @@ export class Session {
   private held: Prompt[] = []; // sent while a card waits
   private heldBangs: BangEnd[] = []; // `!` commands that ended while a card waits: they go with the held messages
   private notes: Context[] = []; // the lines for `!` commands you typed into that ended during a turn (noteBang)
+  private recoveredSent = new Set<string>(); // agent ids whose recovered report went to Claude (recoveredNotes)
   private takeover: Prompt | null = null; // your message that takes it back from a terminal
   private terminal: Terminal | null = null; // the terminal's CLI that holds it (read-only while set)
   private stream = new StreamPreview();
@@ -343,6 +345,7 @@ export class Session {
   private input(list: Input[]): void {
     if (!list.length) return;
     const prompt = list.some((m) => m.kind !== 'context'); // a turn: yours, or a `!` command's end
+    if (prompt && !this.status.working) list = [...this.recoveredNotes(), ...list];
     if (prompt && this.notes.length) list = [...this.notes.splice(0), ...list]; // they go with the next message
     if (this.state === 'starting' || this.state === 'ending') {
       this.queue.push(...list);
@@ -363,6 +366,21 @@ export class Session {
       this.status.turnStarted();
     }
     this.d.log('sessions.send', { sid: this.id, n: list.length, prompt });
+  }
+
+  // A helper's report recovered from its own file (Transcript.recovered: its process ended before the turn that brings
+  // it) goes to Claude as the CLI's own notification would, as context that joins your next message (docs/Agent
+  // SDK.md, "A recovered report"); between turns only, never into a running one. Once its record lands, the
+  // transcript has the report and lists it no more; sent once per session object meanwhile.
+  private recoveredNotes(): Context[] {
+    const out: Context[] = [];
+    for (const r of this.d.transcripts.recovered(this.id)) {
+      if (this.recoveredSent.has(r.agent)) continue;
+      this.recoveredSent.add(r.agent);
+      out.push({ kind: 'context', text: agentDoneNote(r), uuid: randomUUID() });
+    }
+    if (out.length) this.d.log('session.recovered', { sid: this.id, n: out.length });
+    return out;
   }
 
   // No card waits any more, or the turn ended: the messages held behind the cards go to Claude.

@@ -7,7 +7,7 @@ import { Tailer, SubagentWatcher } from '../src/tail.ts';
 import type { JsonRecord, Span } from '../src/tail.ts';
 import { Transcript, sessionDirOf, clip, previewOf } from '../src/transcript.ts';
 import { findTranscript, readLine } from '../src/transcripts.ts';
-import { resultTextIn } from '../src/claude-jsonl.ts';
+import { resultTextIn, agentDoneNote } from '../src/claude-jsonl.ts';
 import { ASK_STALE_MS, transcriptStatus } from '../src/status.ts';
 import type { Item } from '../src/transcript.ts';
 
@@ -1135,6 +1135,62 @@ test('a subagent whose meta says finished with no notification: over, ended with
   assert.equal(byId(t, 'toolu_pyt').state, 'stopped', 'the thread moved past it');
   t.pushAll([toolResult('p-r1', ago(8), 'toolu_pyt')]);
   assert.equal(byId(t, 'toolu_pyt').state, 'done', 'a result that comes after all wins');
+});
+
+// The shape of 2026-12-04 in invented terms (docs/Claude Code transcripts.md, "A subagent its process ended before
+// its report turn"): the report and the notification only enqueued in the main file, the process gone.
+test('a report recovered from the subagent\'s own handback when its process ended before the report turn', () => {
+  const sc = { isSidechain: true, agentId: 'rrrr0001' };
+  const meta = { agentType: 'general-purpose', description: 'Count the plums', toolUseId: 'toolu_rag', requestShape: 'background', finished: true };
+  const main = new Transcript({ home: HOME });
+  main.pushAll([typed('r-u1', 'Count the plums in the background', ago(40)),
+    replied('r-a1', ago(39), [{ type: 'tool_use', id: 'toolu_rag', name: 'Agent', input: { description: 'Count the plums', prompt: 'x', run_in_background: true } }]),
+    { ...toolResult('r-r1', ago(39), 'toolu_rag', { content: 'Async agent launched successfully.' }), toolUseResult: { isAsync: true, status: 'async_launched', agentId: 'rrrr0001' } },
+    replied('r-a2', ago(38), [{ type: 'text', text: 'Started.' }]),
+    { type: 'queue-operation', operation: 'enqueue', timestamp: ago(20), content: 'Another Claude session sent a message.' },
+    { type: 'queue-operation', operation: 'enqueue', timestamp: ago(20), content: '<task-notification>\n<task-id>rrrr0001</task-id>\n<status>completed</status>\n</task-notification>' },
+    { type: 'queue-operation', operation: 'dequeue', timestamp: ago(20) }]);
+  const sub = new Transcript({ home: HOME, sidechain: true });
+  sub.pushAll([
+    { ...typed('r-s0', 'Count the plums.', ago(39)), ...sc },
+    { ...replied('r-s1', ago(21), [{ type: 'tool_use', id: 'toolu_rhb', name: 'SubagentHandback', input: { message: 'Seven plums, all ripe.' } }]), ...sc },
+    { ...toolResult('r-s2', ago(20), 'toolu_rhb', { content: 'Delivered.' }), ...sc },
+  ]);
+  main.setAgent('rrrr0001', meta, sub);
+  main.takeChanges();
+  assert.equal(main.items.some((i) => i.k === 'report'), false, 'the process may still bring its own report: none yet');
+  assert.deepEqual(main.recovered(), []);
+  main.processEnded(ago(19)); // the process ended after the handback
+  main.takeChanges();
+  const rep = main.items.find((i) => i.k === 'report')!;
+  assert.deepEqual([rep.id, rep.agent, rep.text, rep.ts], ['report:rrrr0001', 'rrrr0001', 'Seven plums, all ripe.', ago(20)], 'its handback is its report');
+  const a = main.getAgent('rrrr0001')!;
+  assert.deepEqual([a.running, a.noReport], [false, undefined], 'over, with its report');
+  assert.deepEqual(main.recovered(), [{ agent: 'rrrr0001', toolUseId: 'toolu_rag', description: 'Count the plums', text: 'Seven plums, all ripe.' }], 'for Claude, with your next message');
+
+  // the resumed CLI's own word (no tool use id, no result), then the recovered one sent as context before your message
+  main.pushAll([
+    { type: 'user', uuid: 'r-n1', timestamp: ago(5), promptSource: 'system', origin: { kind: 'task-notification' }, queueTranscriptOnly: true,
+      message: { role: 'user', content: '<task-notification>\n<task-id>rrrr0001</task-id>\n<status>stopped</status>\n<summary>Background agent "Count the plums" didn\'t finish before the previous session ended</summary>\n</task-notification>' } },
+    { type: 'user', uuid: 'r-n2', timestamp: ago(4), promptSource: 'sdk', queueTranscriptOnly: true, message: { role: 'user', content: agentDoneNote(main.recovered()[0]) } },
+    typed('r-u2', 'Did it come back?', ago(4)),
+  ]);
+  main.takeChanges();
+  const reps = main.items.filter((i) => i.k === 'report');
+  assert.deepEqual(reps.map((i) => [i.id, i.text]), [['report:rrrr0001', 'Seven plums, all ripe.']], 'one report, now from its record');
+  assert.deepEqual(main.recovered(), [], 'Claude has it: not sent again');
+  assert.deepEqual([main.getAgent('rrrr0001')!.stopped, byId(main, 'toolu_rag').state], [false, 'done'], 'finished, not stopped');
+
+  // the CLI's own report record, when it does land, needs no recovery
+  const own = new Transcript({ home: HOME });
+  own.pushAll([typed('o-u1', 'Go', ago(40)),
+    replied('o-a1', ago(39), [{ type: 'tool_use', id: 'toolu_rag', name: 'Agent', input: { description: 'Count the plums', prompt: 'x', run_in_background: true } }]),
+    { ...toolResult('o-r1', ago(39), 'toolu_rag', { content: 'Async agent launched successfully.' }), toolUseResult: { isAsync: true, status: 'async_launched', agentId: 'rrrr0001' } },
+    { type: 'user', uuid: 'o-m1', timestamp: ago(20), isMeta: true, message: { role: 'user', content: 'Another Claude session sent a message. <agent-message from="rrrr0001">The report follows: Seven plums.</agent-message>' } }]);
+  own.setAgent('rrrr0001', meta, sub);
+  own.processEnded(ago(19));
+  own.takeChanges();
+  assert.deepEqual(own.recovered(), []);
 });
 
 test('a stale card: a question in a transcript quiet for 12 hours is your turn, not needs you', () => {

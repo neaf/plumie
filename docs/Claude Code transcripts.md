@@ -253,7 +253,7 @@ A tool call a permission check said no to never runs. The CLI writes its `tool_r
 | TaskStop | `{task_id, task_type, command, message}` |
 
 - Explore agents launch async even without `run_in_background`.
-- A task ends with a `<task-notification>` holding `<task-id>`, `<tool-use-id>`, `<status>` (`completed`, `failed`, `killed` for a stopped shell) and `<summary>`.
+- A task ends with a `<task-notification>` holding `<task-id>`, `<tool-use-id>`, `<status>` (`completed`, `failed`, `killed` for a stopped shell, `stopped` for a subagent a resumed process found unfinished, see "A subagent its process ended before its report turn") and `<summary>`.
 - A subagent woken again after its first end notifies with `<task-id>` only, or with the tool use id of what woke it; the code maps the agent id back to its own Agent tool use. See "A subagent waiting on its own background work".
 - A monitor's event notification has no `<tool-use-id>` and does not end the monitor.
 - A foreground subagent's shells are stopped by the CLI when that subagent ends.
@@ -332,6 +332,15 @@ Seen 2026-12-01 in a live session (invented terms here): a background subagent's
 - Rule: a subagent whose meta says `finished: true` and that has no notification of any kind (not even "waiting") is over, whatever its last record, its process alive or not. A resume and a "waiting" wait both follow a notification, so neither is lost. With no report it has `noReport: true`: "ended without a report" on its panel card and Past line, the still mark of an ended subagent. Its Agent step in the main transcript reads done.
 
 Code: `transcript.ts` `agentRunning`, `getAgent` (`noReport`), `refreshTool` (the Agent step). Test: `transcript.test.ts` "a subagent whose meta says finished with no notification …", page check `rail`.
+
+### A subagent its process ended before its report turn
+
+Seen 2026-12-04 in a live SDK-driven session (described here in invented terms), and reproduced in live run HG-1 (docs/Agent SDK.md, "A background helper's end and the turn it owes").
+
+- A normal end, in the main file: `queue-operation` enqueue (the report), `queue-operation` enqueue whose `content` is the `<task-notification>` (`<task-id>`, `<tool-use-id>`, `<output-file>`, `<status>completed</status>`, `<summary>`, `<note>`, `<result>`, `<usage>`), a dequeue, then the report as a `user` record (`isMeta`, `promptSource: 'system'`, `turnOrigin: 'peer'`, `origin.kind: 'peer'`, `Another Claude session sent a message …`), which opens a turn. The notification follows as a `queued_command` attachment (`commandMode: 'task-notification'`) taken into that turn, or as its own `user` record and turn (`origin.kind: 'task-notification'`).
+- The process ended in between (2026-12-04: 2 s after the subagent's last record): the main file kept the two enqueues and the dequeue and nothing more, no report record and no notification record. The subagent's own file ends on its `SubagentHandback` result, and its meta says `finished: true`. Read now, it is over with no report (see "A subagent that ended without a word").
+- The next process on resume writes a `queue-operation` enqueue and dequeue and a `user` record (`promptSource: 'system'`, `origin.kind: 'task-notification'`, `queueTranscriptOnly`) whose `<task-notification>` has `<task-id>` (the agent id), `<status>stopped</status>`, `<summary>Background agent "<description>" didn't finish before the previous session ended</summary>`, `<output-file>`, `<note>`, and no `<tool-use-id>` or `<result>`; your prompt's record follows it in the same turn. Synopia reads it as the subagent's stopped end (the agent id maps it to its Agent step). The report it handed back is not in the main file.
+- The fix is upstream of the file: Synopia keeps the process through that turn (`status.ts` `settling`).
 
 ### A step with no result
 

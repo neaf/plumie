@@ -46,16 +46,13 @@
 :root[data-theme="dark"] ::selection { background: #264F78; }
 :root[data-theme="dark"] .btn.primary { background: #238636; border-color: #2EA043; color: #FFFFFF; }
 :root[data-theme="dark"] .btn.primary:hover { background: #2EA043; }
-/* New session on the dark frame: a pill a step above it; Open session stays quiet */
+/* New chat on the dark frame: a pill a step above it; Past chats stays quiet (Plumie P2.1, P8.3) */
 :root[data-theme="dark"] .side-foot .btn { background: #3B2B36; border-color: #4C3B48; color: var(--frame-ink); box-shadow: var(--bevel), 0 1px 0 rgba(0, 0, 0, .45); }
 :root[data-theme="dark"] .side-foot .btn:hover { background: #453341; border-color: #4C3B48; }
-:root[data-theme="dark"] .side-foot .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); }
-:root[data-theme="dark"] .side-foot .btn.quiet:hover { background: var(--frame-2); color: var(--frame-ink); }
-/* New chat, Past chats and a group's Edit buttons (Plumie P2.1, P8.3, P8.4): the same pills on the dark frame */
-:root[data-theme="dark"] .side-head .btn, :root[data-theme="dark"] .side-past .btn, :root[data-theme="dark"] .g-edit .btn:not(.primary):not(.quiet) { background: #3B2B36; border-color: #4C3B48; color: var(--frame-ink); box-shadow: var(--bevel), 0 1px 0 rgba(0, 0, 0, .45); }
-:root[data-theme="dark"] .side-head .btn:hover, :root[data-theme="dark"] .side-past .btn:hover { background: #453341; border-color: #4C3B48; }
-:root[data-theme="dark"] .side-past .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); box-shadow: none; }
-:root[data-theme="dark"] .side-past .btn.quiet:hover, :root[data-theme="dark"] .side-past .btn[aria-pressed="true"] { background: var(--frame-2); color: var(--frame-ink); }
+:root[data-theme="dark"] .side-foot .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); box-shadow: none; }
+:root[data-theme="dark"] .side-foot .btn.quiet:hover, :root[data-theme="dark"] .side-foot .btn.quiet[aria-pressed="true"] { background: var(--frame-2); color: var(--frame-ink); }
+/* a group's Edit buttons (Plumie P8.4): the same pills on the dark frame */
+:root[data-theme="dark"] .g-edit .btn:not(.primary):not(.quiet) { background: #3B2B36; border-color: #4C3B48; color: var(--frame-ink); box-shadow: var(--bevel), 0 1px 0 rgba(0, 0, 0, .45); }
 :root[data-theme="dark"] .g-edit .btn.primary { background: #238636; border-color: #2EA043; }
 
 /* ---------- sidebar: the open row runs into the dark canvas, so it keeps the dark set too ---------- */

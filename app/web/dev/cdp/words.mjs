@@ -70,13 +70,6 @@ let hits = await scan(['.side', '#past-view']);
 check('Past chats: no never-shown word', !hits.length, say(hits));
 await clickOn(c, '#pc-back');
 
-/* Help */
-await clickOn(c, '#help');
-await until(`!!document.getElementById('help-view') && !document.getElementById('help-view').hidden`, 3000);
-hits = await scan(['.side', '#help-view']);
-check('Help: no never-shown word', !hits.length, say(hits));
-await clickOn(c, '#help-back');
-
 /* a chat's Connections */
 await fromHeadMenu(c, '[data-connections]');
 await until(`__plumie.mcp().shown && !/Reading/.test(document.getElementById('mcp-rows')?.textContent || '')`, 6000);

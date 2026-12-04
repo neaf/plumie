@@ -125,8 +125,6 @@ document.addEventListener("click", e => {
   connAction(sid, name, a);
 });
 const sessionOf = sid => store.sessions.get(sid);
-/* the sidebar footer's "Copy what happened" (P7.9): always drawn, the same log with no line of the page's own */
-document.getElementById("side-copy").title = HINT;
 const folderName = sid => folderOf(sessionOf(sid));
 /* main.js hands in the log's render, so this module stays below transcript.js */
 let redraw = () => {};

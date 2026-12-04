@@ -12,7 +12,6 @@ import { bgOf, bgState, scanGrace } from "./rail.js";
 import { nowish } from "./state.js";
 import { rowState } from "./row-state.js";
 import { hidePastChats } from "./past-chats.js";
-import { hideHelp } from "./help.js";
 
 /* the chats in sidebar order (⌘⇧[ ], keys.js; the chat after a closed one, main.js) */
 export let KEYS = [];
@@ -103,7 +102,7 @@ export function renderSide() {
   const el = document.getElementById("groups"), before = lineSnap(el); el.innerHTML = html;
   tweenLines(el, before);
   rendered.forEach(f => f(el));
-  el.querySelectorAll(".row").forEach(b => { b.onclick = () => { hidePastChats(); hideHelp(); select(b.dataset.id); picked(); }; });
+  el.querySelectorAll(".row").forEach(b => { b.onclick = () => { hidePastChats(); select(b.dataset.id); picked(); }; });
   const inp = document.getElementById("g-input");
   if (inp) {
     if (typed === null) { inp.focus(); inp.select(); } else { inp.value = typed; inp.focus(); } // a render while you type keeps what you typed

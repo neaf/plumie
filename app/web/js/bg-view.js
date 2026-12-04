@@ -114,7 +114,7 @@ const msOf = (b, st) => (b.end ? new Date(b.end) : st === "timed out" ? new Date
 export const titleWithCrumb = (s, title, shown = title) => `<h2 class="c-title"><button class="link c-crumb" data-back title="Back to the chat">‹ ${esc(s.title)}</button><span class="c-name" title="${esc(title)}">${esc(shown)}</span></h2>`;
 
 /* The header: its name, how it runs, and whose it is, on the lines a subagent's header uses (R5.1). */
-export function bgHeaderHTML(s, b, modelLabel) {
+export function bgHeaderHTML(s, b) {
   const st = bgState(b), ms = msOf(b, st), owner = b.agentId && agentById(s, b.agentId);
   const now = st === "running" ? `${b.waiting ? (b.own ? "Waiting for input" : "Waits for input") : "Running"}, ${live(b.start, ms)}` : `${endOf(st)[0]}, ${took(ms)}`;
   const back = `“<span class="theirs">${esc(s.title)}</span>”`; // the title is Claude's words (words.mjs skips them)
@@ -126,7 +126,7 @@ export function bgHeaderHTML(s, b, modelLabel) {
   return `${titleWithCrumb(s, title)}
         <p class="c-now">${now}. ${kindWord(b)}, started ${hhmm(b.start)}.</p>
         <p class="c-meta">${hears} ${whose}</p>
-      <div class="c-acts">${FIND_BTN}<button class="btn quiet model-btn" id="model-label" title="Change the Claude version">${esc(modelLabel)}</button></div>`;
+      <div class="c-acts">${FIND_BTN}</div>`;
 }
 /* every view's header has Find (P3.10): the find bar over what the view shows, as ⌘F (find.js) */
 export const FIND_BTN = `<button class="btn quiet" type="button" data-find title="Find (⌘F)">Find</button>`;

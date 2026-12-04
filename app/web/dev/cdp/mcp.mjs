@@ -16,7 +16,7 @@
 //        node mcp.mjs <url> <state-dir> <claude-dir>
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, terminal, keyTable, spySent, clickOn, shot as shotTo } from './helpers.mjs';
+import { records, terminal, keyTable, spySent, clickOn, fromHeadMenu, shot as shotTo } from './helpers.mjs';
 
 const CWD = '/tmp/plumie-mcp-check/Garden party';
 const D = 'c5c5c5c5-0000-4000-8000-0000000000d1'; // driven: its process runs
@@ -86,16 +86,16 @@ const row = (name) => ev(`(() => { const r = document.querySelector('#mcp-rows .
     acts: [...r.querySelectorAll('.bt .btn')].map(a => a.textContent), subs: [...r.querySelectorAll('.sub')].map(s => s.textContent), err: [...r.querySelectorAll('.sub.err')].map(s => s.textContent).join(''), raw: r.querySelector('.raw')?.textContent ?? null }; })()`);
 const wordIs = (name, w, ms = 6000) => until(`document.querySelector('#mcp-rows .cr[data-name="${name}"] .wd')?.textContent === ${JSON.stringify(w)}`, ms);
 const clickAct = (name, act) => clickOn(c, `#mcp-rows .cr[data-name="${name}"] .btn[data-act="${act}"]`);
-const BTN = '.c-head [data-connections]';
+const BTN = '[data-connections]'; // in the header's chat menu (decision 25), picked through fromHeadMenu
 
 // 1. the header's button opens the list over the chat, under the header; Close brings the chat back, draft kept
 await ev(`document.getElementById('msg').focus()`);
 await type('a draft of mine');
-check('the header has "Connections", with no mark or count', await ev(`(() => { const b = document.querySelector('${BTN}'); return !!b && b.tagName === 'BUTTON' && b.textContent === 'Connections' && !b.querySelector('.ind, svg, .badge') && b.getAttribute('aria-pressed') === 'false'; })()`), await ev(`document.querySelector('.c-head .c-acts')?.innerHTML`));
+check('the header\'s chat menu has "Connections", with no mark or count', await ev(`(() => { const b = document.querySelector('.c-head #head-menu ${BTN}'); return !!b && b.tagName === 'BUTTON' && b.getAttribute('role') === 'menuitem' && b.textContent === 'Connections' && !b.querySelector('.ind, svg, .badge'); })()`), await ev(`document.querySelector('.c-head .c-acts')?.innerHTML`));
 const sent = await spySent(c);
-check('a click opens the list', await clickOn(c, BTN) && await until(`__plumie.mcp().shown === true`), JSON.stringify(await panel()));
-check('it lies over the chat under the header, which stays; the button reads pressed', await ev(`(() => { const l = document.getElementById('mcp-list').getBoundingClientRect(), h = document.querySelector('.c-head').getBoundingClientRect(), g = document.getElementById('log').getBoundingClientRect(), d = document.querySelector('.dock').getBoundingClientRect();
-  return Math.abs(l.top - h.bottom) <= 1.5 && l.left <= g.left + 1 && l.right >= g.right - 1 && l.bottom >= d.bottom - 1 && document.querySelector('${BTN}').getAttribute('aria-pressed') === 'true'; })()`), await ev(`JSON.stringify([document.getElementById('mcp-list').getBoundingClientRect(), document.querySelector('.c-head').getBoundingClientRect()])`));
+check('a click opens the list', await fromHeadMenu(c, BTN) && await until(`__plumie.mcp().shown === true`), JSON.stringify(await panel()));
+check('it lies over the chat under the header, which stays; the menu closed', await ev(`(() => { const l = document.getElementById('mcp-list').getBoundingClientRect(), h = document.querySelector('.c-head').getBoundingClientRect(), g = document.getElementById('log').getBoundingClientRect(), d = document.querySelector('.dock').getBoundingClientRect();
+  return Math.abs(l.top - h.bottom) <= 1.5 && l.left <= g.left + 1 && l.right >= g.right - 1 && l.bottom >= d.bottom - 1 && !__plumie.head().menu; })()`), await ev(`JSON.stringify([document.getElementById('mcp-list').getBoundingClientRect(), document.querySelector('.c-head').getBoundingClientRect()])`));
 check('its head: "Connections", "for this chat", Close', /^Connections\s*for this chat\s*Close$/.test(await ev(`document.querySelector('#mcp-list .cn-head').textContent.trim()`)), await ev(`document.querySelector('#mcp-list .cn-head').textContent`));
 check('the list has every connection, Plumie\'s own too', await until(`__plumie.mcp().servers.map(s => s.name).join() === 'calendar,docs,localdb,plumie,portal,search,wiki'`), JSON.stringify((await panel()).servers.map((s) => s.name)));
 await wordIs('localdb', 'Not working');
@@ -146,15 +146,15 @@ await shot('failed-sign-in');
 
 // 6. the official page; Close and Esc; the button again
 check('"How to add a connection" opens the official page', await clickOn(c, '#mcp-list .cn-foot a') && await until(`__plumie.sent('open').some(m => m.url === 'https://code.claude.com/docs/en/mcp')`, 2000), JSON.stringify(await sent('open')));
-check('Close: the chat is back, its draft kept, the button not pressed', await clickOn(c, '#mcp-close') && await until(`__plumie.mcp().shown === false`, 2000) && (await boxValue()) === 'a draft of mine' && await ev(`document.querySelector('${BTN}').getAttribute('aria-pressed') === 'false'`), JSON.stringify([await panel(), await boxValue()]));
-await clickOn(c, BTN);
+check('Close: the chat is back, its draft kept', await clickOn(c, '#mcp-close') && await until(`__plumie.mcp().shown === false`, 2000) && (await boxValue()) === 'a draft of mine', JSON.stringify([await panel(), await boxValue()]));
+await fromHeadMenu(c, BTN);
 await until(`__plumie.mcp().shown === true`, 2000);
 await K.j();
 check('a letter does nothing while it is open', (await panel()).shown && (await boxValue()) === 'a draft of mine', await boxValue());
 await K.esc();
 check('Esc closes it', (await panel()).shown === false);
-await clickOn(c, BTN); await until(`__plumie.mcp().shown === true`, 2000);
-check('the button again closes it', await clickOn(c, BTN) && await until(`__plumie.mcp().shown === false`, 2000));
+await fromHeadMenu(c, BTN); await until(`__plumie.mcp().shown === true`, 2000);
+check('Connections again closes it', await fromHeadMenu(c, BTN) && await until(`__plumie.mcp().shown === false`, 2000));
 
 // 7. /mcp is no way in: not listed in Actions, not sent when typed
 await ev(`(() => { const ta = document.getElementById('msg'); ta.value = ''; ta.dispatchEvent(new Event('input')); ta.focus(); })()`);
@@ -225,7 +225,7 @@ await shot('works-again');
 // 10. a chat Terminal holds: the note, its rows with no buttons
 await ev(`document.querySelector('.row[data-id="${T}"]').click()`);
 await until(`__plumie.current() === '${T}' && !!__plumie.mounted()`);
-await clickOn(c, BTN);
+await fromHeadMenu(c, BTN);
 check('a chat open in Terminal: the note, no buttons', await until(`__plumie.mcp().shown && document.getElementById('mcp-note').textContent === 'This chat is open in Terminal, so its connections are changed there.'`, 3000) && (await ev(`document.querySelectorAll('#mcp-rows .btn').length`)) === 0, await ev(`document.getElementById('mcp-list')?.textContent`));
 await K.esc();
 await sleep(50);

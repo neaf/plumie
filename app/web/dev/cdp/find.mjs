@@ -8,7 +8,7 @@
 // perf) also no main-thread task over 200 ms and the main thread's summed work under a budget (a Chrome trace).
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, keyTable, shot, spySent, clickOn } from './helpers.mjs';
+import { records, keyTable, shot, spySent, clickOn, fromHeadMenu } from './helpers.mjs';
 
 const SID = 'f1f1f1f1-0000-4000-8000-0000000000f1', AID = 'f2f2f2f2', N = 1200, CWD = '/tmp/plumie-find';
 const ts = (s) => new Date(Date.UTC(2026, 10, 20, 9, 0, 0) + s * 7000).toISOString();
@@ -133,10 +133,10 @@ await sleep(300);
 check('the view stays where the match put it', (await ev(`document.getElementById('log').scrollTop`)) === before && (await ev('JSON.stringify(__plumie.anchor())')) === anchor);
 check('the bar had the focus: the box has it back', (await ev('__plumie.focused()')) === 'msg', await ev('__plumie.focused()'));
 
-// the header's Find button; No matches greys the steps; the Close button
-check('the header has a Find button', (await ev(`document.querySelector('#conv .c-head [data-find]')?.textContent`)) === 'Find');
-await clickOn(c, '#conv .c-head [data-find]');
-check('the Find button opens the bar, its field focused', await until(`__plumie.find().shown && __plumie.focused() === 'tf-q'`));
+// Find in the header's chat menu (decision 25); No matches greys the steps; the Close button
+check('the header\'s chat menu has Find, with ⌘F beside it', (await ev(`document.querySelector('#conv .c-head #head-menu [data-find]')?.textContent`)) === 'Find⌘F');
+await fromHeadMenu(c, '[data-find]');
+check('Find opens the bar, its field focused, the menu closed', await until(`__plumie.find().shown && __plumie.focused() === 'tf-q' && !__plumie.head().menu`));
 await type('no such animal');
 check('"No matches"', await countIs('No matches'));
 check('with no matches Previous and Next are disabled', (await ev(STEPS)) === 'Previous-,Next-,Close', await ev(STEPS));
@@ -145,7 +145,7 @@ check('a disabled Next does nothing, the field keeps the focus', (await F()).cou
 await ev(`document.getElementById('tf-q').focus()`); // so the next check reads the Close button alone
 await clickOn(c, '#tf-find [data-find-close]');
 check('the Close button closes the bar, the box has the focus back', await until(`!__plumie.find().shown && !document.getElementById('tf-find') && __plumie.focused() === 'msg'`));
-await clickOn(c, '#conv .c-head [data-find]');
+await fromHeadMenu(c, '[data-find]');
 await until(`__plumie.focused() === 'tf-q'`);
 await type('quokka');
 await countIs('2 of 4');

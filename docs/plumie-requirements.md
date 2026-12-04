@@ -1,6 +1,6 @@
 # Plumie: functional requirements
 
-2026-12-03. This is Plumie's source of truth for behaviour. The storyboards in `prototype/plumie/` (asks, chats, chat, files, connections) draw it and keep the options that lost; where a storyboard and this page differ, this page wins.
+2026-12-03. This is Plumie's source of truth for behaviour. The storyboards in `prototype/plumie/` (asks, chats, chat, files, connections, header) draw it and keep the options that lost; where a storyboard and this page differ, this page wins.
 
 Rule for every choice: keep every function, reach each one the simplest way, and take the less invasive decision. Ids such as R5.13 and FR-BOX-01 point to the Synopia behaviour a requirement keeps or replaces, in `docs/requirements.md` and `docs/functional-requirements.md`. P ids are stable: a removed one isn't reused.
 
@@ -11,7 +11,7 @@ Plumie is a Mac app that gives people who aren't developers a plainer way to use
 ## 2. Design principles
 
 1. **One visible, labelled control per action.** Check: every action works with the mouse alone, on a control with a word on it or in its tooltip. Standard Mac shortcuts may exist as extras; a single-letter key never does anything.
-2. **Nothing hides behind hover, right-click, drag, double-click or a modifier-click.** Check: with the pointer outside the window, every control is drawn. Drag may exist as an extra beside a visible button.
+2. **Nothing hides behind hover, right-click, drag, double-click or a modifier-click.** Check: with the pointer outside the window, every control is drawn, or is an item in a menu whose labelled button is drawn (decision 25). Drag may exist as an extra beside a visible button.
 3. **No modes.** Check: when no other text field has focus, typing goes to the message box.
 4. **Plumie's own words.** Check: a page check finds none of the "never shown" words below in the visible text. Raw details appear only after a click on "Details".
 5. **A message the user must act on stays.** Check: every error stays where it happened until fixed or dismissed, with a button that fixes it. Only confirmations ("Copied", "Signed in") fade.
@@ -55,7 +55,8 @@ Each key does exactly what its button does, as an extra.
 | Find, Next, Previous, Close find | ⌘F; Enter or ⌘G; Shift+⌘G; Esc |
 | Close chat | ⌘W |
 | Save and Cancel in a name field (Rename, New group…, Edit) | Enter, Esc |
-| Close a list (folders, Actions, Claude version) | Esc |
+| Close a list (folders, Actions, Claude version, the chat's menu) | Esc |
+| The chat's menu (the arrow beside Close chat) | ↓ or ↑ on the arrow opens it (Enter and Space too, as any button); in it ↓ ↑, Home, End, Enter or Space does the item, Tab closes it |
 | The button beside a card's text field ("Next", "Send answers", "Don't allow", "Send changes") | Enter in that field; Esc does "Back" |
 | Attach an image | ⌘V, or drop it on the window |
 
@@ -78,14 +79,14 @@ Plumie never installs anything, never signs in for the user and never edits Clau
 - **P2.2** Each new chat gets its own new folder in `~/Plumie/` (decision 10), named by the date and time of its first message, such as `2026-12-03 14.05`. Until the first message, "Works in: a new folder for this chat" with "Change" sits above the box. After it, the header's first small line reads "Works in <folder name>" with "Open folder". from: R3.3, FR-SES-19
 - **P2.3** "Change" opens the folder list in place, above the box: "A new folder for this chat", the folders the user has added, each with "Remove from list", and "Add a folder…", which opens the Mac folder picker. Every new chat starts with "A new folder for this chat"; the last folder used isn't remembered. When two added folders share a name, each adds "in <its parent folder>". A missing folder in the list is dimmed, reads "Moved or deleted", has only "Remove from list" and can't be picked; adding a folder of the same name replaces it. The user never types a path, and the app never searches the disk. from: R3.3, FR-SES-19, R3.13, NFR-13
 - **P2.4** A chat's folder can't change after the first message. from: Q7
-- **P2.5** Claude writes the title and the "Now" line. A "Rename" button in the chat header turns the title into a field with "Save" and "Cancel". Claude stops rewriting a title the user renamed. from: R3.4, FR-SES-05, R5.16
+- **P2.5** Claude writes the title and the "Now" line. "Rename…" in the chat header's menu (P3) turns the title into a field with "Save" and "Cancel". Claude stops rewriting a title the user renamed. from: R3.4, FR-SES-05, R5.16
 - **P2.6** `~/Plumie/` and the chat's folder are made when the first message is sent, and made again if they were deleted. Nothing is asked. new
 
 ### P3 The chat
 
-The chat's header holds the title and the chat's own buttons: "Rename", "Claude version: <name>", "Find", "Connections" and "Close chat". Its two small lines hold "Works in <folder name>" with "Open folder", and "Move to group…".
+The chat's header holds the title and, on the title's line, one button in two halves: "Close chat", and beside it, across a 1px line, an arrow that opens the chat's menu: "Find" (⌘F), "Rename…" and "Connections" (decision 25). Only a click on the arrow opens the menu. A long title wraps onto more lines; it never ends in "…" there. Under the title, the full width of the header, are the "Now" line and two small lines: "Works in <folder name>" with "Open folder", and the group with "Move to group…". Before the first message, Close chat is greyed and the menu holds only Connections. A helper's or a command's view has "Find" as a button of its own.
 
-- **P3.1** The message box always takes typing. Under it, a button row: "Attach" and "Actions" on the left, "Send" on the right, greyed while the box is empty. Enter sends; Shift+Enter starts a new line. The placeholder reads "Ask Claude…". from: R5.13, FR-BOX-01, R9.1
+- **P3.1** The message box always takes typing. Under it, a button row: "Attach", "Actions" and the Claude version (P3.16) on the left, "Send" on the right, greyed while the box is empty. Enter sends; Shift+Enter starts a new line. The placeholder reads "Ask Claude…". from: R5.13, FR-BOX-01, R9.1
 - **P3.2** "Attach" adds files and screenshots; dropping or pasting does the same. Each attachment shows its name and "Remove" as a word, never a hover cross; an image also shows its picture. An attachment Claude can't read says why in red on itself, and Send waits until it is removed. from: R5.13, FR-BOX-02
 - **P3.3** While Claude works, "Stop" appears left of "Send"; Send stays, so the user can still add a message. Stop asks nothing; the turn ends with "Stopped by you after 42s", and messages Claude hadn't read go back into the box. Esc does the same. from: R9.4, FR-KEY-04
 - **P3.4** A live line says what Claude does in plain words: "Thinking", "Reading 4 files", "Looking in <connection name>". from: R5.5, FR-VIEW-03, R8.2
@@ -95,13 +96,13 @@ The chat's header holds the title and the chat's own buttons: "Rename", "Claude 
 - **P3.8** A turn's steps fold into one line such as "Read 12 files, searched twice". "Show steps" opens the list; a step's raw form sits under its "Details". from: R5.6, FR-VIEW-05
 - **P3.9** Background work is one line between the chat and the box, shown while something runs or a scheduled task is set up: "2 helpers working, 1 command running, 1 scheduled task", with "Show", which opens the list in place and turns into "Hide". The list holds only what runs or is set up: running helpers with "Show steps" and "Stop", running commands with "Show output" and "Stop", and scheduled tasks. What ends leaves the list and stays in the chat: a helper's report lands as a folded line with "Read it", and a stopped command leaves a line with "Show output". from: R5.7, R5.8, R5.12, R7.1, R7.2, FR-VIEW-06, FR-VIEW-07, FR-VIEW-13, FR-BG-01 to FR-BG-06, FR-BG-09
 - **P3.9a** Scheduled tasks Claude sets up (repeating or one-off) show in the same list, each with its prompt's first line and "Repeats <schedule in words>" or "Runs at <time>". A task has no Stop: to cancel one, the user asks Claude in the chat. A chat with a scheduled task stays open for it. A run the task makes shows in the chat like any turn, marked "Scheduled task". Known gap carried over from Synopia: a run that falls due while Plumie is closed or restarting is missed. from: FR-BG-08, FR-STAT-02
-- **P3.10** A "Find" button in the header opens a find bar with the count ("2 of 5" or "No matches"), "Previous", "Next" and "Close"; ⌘F, ⌘G, Shift+⌘G and Esc do the same. from: R5.12e, FR-VIEW-22, R9.9
+- **P3.10** "Find" in the header's menu (P3) opens a find bar with the count ("2 of 5" or "No matches"), "Previous", "Next" and "Close"; ⌘F, ⌘G, Shift+⌘G and Esc do the same. from: R5.12e, FR-VIEW-22, R9.9
 - **P3.11** The chat stays where the user reads while replies arrive; "Jump to latest" appears when they are not at the end. from: R5.12d, FR-VIEW-21
 - **P3.12** A long chat loads its start on "Show earlier". from: R5.12a, FR-VIEW-14
 - **P3.13** After a restart or a crash the app shows the same chat, scroll place, draft and half-answered card. from: R3.9, FR-STATE-01, FR-STATE-02
 - **P3.14** "Actions" opens a list above the box, with its own find field and "Close": the user's own skills and commands first, then Claude's built-in commands under "Built into Claude", each by plain name with a one-line description. Built-in commands that a Plumie button already does (Claude version, Connections, Find) are left out. Picking one puts it in the box as a labelled piece with "Remove"; the user adds what it's for and presses Send. Typing `/` is just text. With none of the user's own, the list says "Your Claude has no actions of its own." from: R5.14, FR-BOX-04
 - **P3.15** "Close chat" in the header asks "Close this chat? Claude stops working on it." with "Close" and "Cancel" only when closing would stop something: Working, Waiting for Claude, Needs you, or a scheduled task. Otherwise it closes at once. ⌘W does the same. The chat moves to Past chats, and the next chat in the list shows. from: R3.6, FR-SES-04, R9.6
-- **P3.16** "Claude version: <name>" in the header opens the list of versions Claude offers, with how hard it thinks as "Thinking: Low, Medium, High" (the levels Claude lists). The choice holds for this chat. from: R3.7
+- **P3.16** The Claude version is a button on the box's row, after "Actions", named for what runs and how hard it thinks: "Opus 5.5 · Thinking: Medium", its tooltip "Claude version". With "Default" chosen it names the version Default runs now; the list marks "Default" as picked. It opens, above the box, the list of versions Claude offers, with how hard it thinks as "Thinking: Low, Medium, High" (the levels Claude lists); a second click closes it. The choice holds for this chat. A helper's or a command's view has no box, so no version button. from: R3.7
 - **P3.17** While Claude tidies up a long chat, the live line reads "Tidying up a long chat" with Synopia's shrinking rings, and Stop still works. Then one line stays in the chat: "Tidied up a long chat at 15:02. Claude now works from a summary of the earlier part; all of it stays here to read." Nothing above it leaves the view. from: FR-STAT-02
 
 ### P4 Claude's asks: questions, permissions, plans
@@ -133,7 +134,7 @@ Showing files inside Plumie waits for a later round (decision D4). P5.1 is retir
 
 The connections are whatever the user's Claude CLI has configured: the user's own, plus the shared ones of the chat's folder. Plumie shows them and offers only what the CLI offers.
 
-- **P6.1** "Connections" in the chat header opens the list over the chat, in the chat's place, with "Close" to bring the chat back. Each row shows a status word and a distinct shape: Connected, Connecting, Needs sign-in, Not working, Off. A folder's shared connection has the second line "Shared by this folder". The Connections button itself carries no mark or count. from: R5.15, FR-BOX-05
+- **P6.1** "Connections" in the chat header's menu (P3) opens the list over the chat, in the chat's place, with "Close" to bring the chat back. Each row shows a status word and a distinct shape: Connected, Connecting, Needs sign-in, Not working, Off. A folder's shared connection has the second line "Shared by this folder". The Connections item itself carries no mark or count. from: R5.15, FR-BOX-05
 - **P6.2** A row shows only the buttons its state allows: "Sign in", "Sign out" (only on a connection that signs in), "Reconnect", "Turn off", "Turn on", and "Details" on a Not working row, which shows the raw error. "Sign in" opens the browser; the row reads "Waiting for the browser…" with the turning mark and one button, "Cancel". Success turns it Connected and "Signed in" fades. A failure leaves one sentence on the row and "Sign in"; Cancel leaves no error. from: R5.15, FR-BOX-05
 - **P6.3** The live line and the step line name the connection, such as "Looking in <connection name>". from: R5.5, R8.2
 - **P6.4** Plumie doesn't add or remove connections. The list has "How to add a connection", a link to the official page. new
@@ -154,7 +155,7 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 
 ### P8 List of chats
 
-- **P8.1** Each sidebar row shows a status mark with its word, the title and what Claude does now. A long title ends in "…" on the row; the header shows it whole. from: R4.2, FR-SIDE-02
+- **P8.1** Each sidebar row shows a status mark with its word, the title and what Claude does now. A long title ends in "…" on the row; the header shows it whole, wrapping onto more lines. from: R4.2, FR-SIDE-02
 - **P8.2** A row's status word and mark: Working (any running turn; "Thinking" and the steps stay on the chat's live line), a turning arc; Needs you, two red bars seesawing; Waiting for Claude, a still green ring; Your turn and Stopped, a grey square; Failed, a red square; Done, a grey check, shown only in Past chats on a chat the user closed. An open chat that finished is Your turn, and Idle merges into it. Running marks always move. from: R8.1 to R8.3, FR-STAT-01, FR-STAT-03
 - **P8.3** A "Past chats" button under the list opens Past chats in the conversation card, with a search field and "Back to chat". When nothing matches, one plain line says so and the field keeps its text. Opening a past chat puts it back in its old group. from: R3.2, FR-SES-03
 - **P8.4** "Move to group…", on the header's second small line, lists the groups, "Not in a group" and "New group…". Each group heading has one "Edit" button: a name field with "Save" and "Cancel", "Move up", "Move down" and "Remove group". Removing a group moves its chats to "Not in a group". There are no "…" buttons. Dragging rows and groups works as an extra. from: R4.3 to R4.7, FR-SIDE-03 to FR-SIDE-05
@@ -199,13 +200,14 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 15. **"Done":** shown only in Past chats. Why: marking an open chat as done would need a new "seen" state; an open chat that finished is "Your turn".
 16. **Close chat asks only when it would stop Claude** (P3.15). Why: otherwise nothing is lost, since Past chats reopens the chat with its whole history. Asking every time, as the earlier draft did, lost.
 17. **Ordering groups and chats:** "Move up" and "Move down" in each group's Edit are the visible way to reorder groups; chats in a group keep newest first. Dragging stays as an extra for both. Why: every function keeps a visible button, and drag costs nothing for those who use it. Dropping drag, which the storyboard recommended, would have lost reordering chats inside a group.
-18. **The Claude version:** chosen from a header button, with effort shown as "Thinking: Low, Medium, High" (P3.16). Why: Synopia lets the user choose it there; read-only, as the earlier draft had it, would drop a function.
+18. **The Claude version:** chosen from a button, with effort shown as "Thinking: Low, Medium, High" (P3.16). Why: Synopia lets the user choose it; read-only, as the earlier draft had it, would drop a function. Superseded in part by decision 25 (2026-12-04): the button moved from the header to the box's row.
 19. **Claude's built-in commands:** listed in Actions under "Built into Claude", except those a Plumie button already does (P3.14). Why: commands such as tidying up on demand stay reachable, with one way to do each thing.
 20. **Scheduled tasks have no Stop:** the user asks Claude to cancel one. Why: no documented call cancels a task, and a Stop that sends a message in the user's name would write for them.
 21. **A folder's shared connections:** they start without asking, as in Synopia today, show "Shared by this folder" and have "Turn off" (P6.5). Why: it is what Claude Code does for every Agent SDK client, the row says where it came from, and asking would mean Plumie writing Claude's settings. The author accepted the design as recommended (2026-12-03).
 22. **No "Try again" on a failed connection's line** (P7.2). Why: Claude has already answered without the connection; after Reconnect the user says what to do next, so Plumie writes nothing for them.
 23. **No mark on the Connections button.** Why: the problem shows in the chat at the step that hit it; a mark would be a second place for the same news.
 24. **Many files under one reply:** the first 5, then "Show N more" (P5.2). Why: forty lines of buttons would push Claude's reply off the screen.
+25. **The chat's header** (the author, 2026-12-04, picked option A of `prototype/plumie/header-storyboard.html`; P3, P2.5, P3.1, P3.10, P3.16, P6.1, P8.1, principle 2): "Close chat" with an arrow beside it, across a 1px line, whose menu holds Find, Rename… and Connections. The Claude version moved to the box's row as "<name> · Thinking: <level>", naming what runs, with Default marked in its list. The buttons share only the title's line; the title wraps, and the Now, Works in and group lines run the full width. The menu has a Mac menu button's keys; ⌘F and ⌘W stay. Principle 2's check allows an item in a menu whose labelled button is drawn. Why: five text buttons took the title's room, and the version label alone was the widest. The split's known risk, a near miss on the arrow closing the chat, is met by two separate halves, an arrow wide enough to hit, the menu opening only from the arrow, and P3.15's question whenever closing would stop something. Not picked: option B, a "Chat" menu button with Close chat beside it, the same menu behind a second button; option C, Find, a "Chat" menu and Close chat, which the storyboard recommended to keep Find one click. The author picked A. The version as a short header button lost because it kept half the width and "Medium" alone doesn't say what it is; as a menu item, because which version runs was hidden. The storyboard is design history; this page wins where they differ.
 
 ## 6. Later ideas
 

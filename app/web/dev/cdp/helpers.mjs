@@ -66,7 +66,14 @@ export async function clickOn(c, sel) {
   await c.mouse('mousePressed', r.x, r.y); await c.mouse('mouseReleased', r.x, r.y);
   return true;
 }
-// The message box's row of buttons shown (window.__plumie.buttons()): "actions,stop,send" and so on
+// An item of the chat header's menu (Find, Rename…, Connections; decision 25), as a person picks it: a click on the
+// arrow beside Close chat, then one on the item. False when the arrow, the open menu or the item isn't there.
+export async function fromHeadMenu(c, item) {
+  if (!(await clickOn(c, '#conv .c-head [data-head-menu]'))) return false;
+  if (!(await c.until(`document.getElementById('head-menu')?.hidden === false`, 2000))) return false;
+  return clickOn(c, `#head-menu ${item}`);
+}
+// The message box's row of buttons shown (window.__plumie.buttons()): "actions,model,stop,send" and so on
 export const boxButtons = (c) => c.ev(`__plumie.buttons().map(b => b.k).join(',')`);
 // Starts recording what the page sends (from now on, the earlier record dropped); returns sent(...types),
 // the frames of those types (all with none) sent since.

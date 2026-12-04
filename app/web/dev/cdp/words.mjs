@@ -7,7 +7,7 @@
 // "Now" lines Claude writes, and the words of Claude's asks (its options, question headers and reason).
 // usage: run.sh words (or node words.mjs <url>)
 import { connect, sleep } from './cdp.mjs';
-import { clickOn } from './helpers.mjs';
+import { clickOn, fromHeadMenu } from './helpers.mjs';
 
 const [url] = process.argv.slice(2);
 const c = await connect();
@@ -78,7 +78,7 @@ check('Help: no never-shown word', !hits.length, say(hits));
 await clickOn(c, '#help-back');
 
 /* a chat's Connections */
-await clickOn(c, '[data-connections]');
+await fromHeadMenu(c, '[data-connections]');
 await until(`__plumie.mcp().shown && !/Reading/.test(document.getElementById('mcp-rows')?.textContent || '')`, 6000);
 hits = await scan(MAIN);
 check('Connections: no never-shown word', !hits.length, say(hits));

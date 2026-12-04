@@ -1,5 +1,5 @@
 /* Connections (Plumie P6, decisions 21 and 23; Synopia's MCP panel, FR-BOX-05, R5.15): "Connections" in the chat
-   header opens this list over the chat, in its place under the header, and "Close" (or the button again, or Esc)
+   header's menu opens this list over the chat, in its place under the header, and "Close" (or the button again, or Esc)
    brings the chat back as it was. The backend owns what it shows (mcp.ts): each connection's status, the action
    running on it, its last action's error, sent whole as one `mcp` frame per chat; this module keeps the last
    frame of every chat (the chat's error lines read it too, trouble.js) and draws the shown one.
@@ -65,10 +65,9 @@ export function connAction(sid, name, action) {
 
 export const mcpShown = () => !!mp.el?.isConnected;
 
-/* the header's button, in its `connections` slot (chat-head.js): pressed while the list is open, no mark */
-const connectionsButton = () => `<button class="btn quiet" type="button" data-connections aria-pressed="${mcpShown()}" title="This chat's connections">Connections</button>`;
+/* the item in the header's chat menu, in its `connections` slot (chat-head.js), no mark; the list's Close is its pressed state */
+const connectionsButton = () => `<button class="hm-it" type="button" role="menuitem" tabindex="-1" data-connections data-k="connections" title="This chat's connections"><span>Connections</span></button>`;
 registerHeaderSlot("connections", connectionsButton);
-const pressed = () => document.querySelectorAll("[data-connections]").forEach(b => b.setAttribute("aria-pressed", String(mcpShown())));
 
 export function showMcp(sid) {
   const thread = document.querySelector("#conv .thread"), head = thread?.querySelector(".c-head");
@@ -90,14 +89,13 @@ export function showMcp(sid) {
   }
   if (mp.sid !== sid) mp.details.clear();
   mp.sid = sid;
-  draw(); pressed();
+  draw();
   document.activeElement?.blur?.();
   request({ t: "mcp", sid });
 }
 export function hideMcp() {
   mp.ro?.disconnect(); mp.ro = null;
   mp.el?.remove(); mp.el = null;
-  pressed();
 }
 
 /* a new hello: the shown list asks again (a frame lost with the old socket never comes) */

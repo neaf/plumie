@@ -84,16 +84,15 @@ t = await tree();
 check('the one-shot that fired leaves the tree', t.length === 1 && t[0].n === WEEKDAYS.prompt, JSON.stringify(t));
 await shot('schedule-fired.png');
 
-// a scheduled job counts like background work for Waiting (R8.2, 2026-11-30; Plumie decision 30): once the writer says
-// the user waits on it, the row and the panel's chat card read "Waiting for Claude" with the still ring; before, no word
+// Synopia counts a scheduled job like background work for its Waiting (R8.2, 2026-11-30); Plumie doesn't (6163d81): a
+// scheduled task runs nothing until it fires, so with nothing running the row shows no word, whatever the writer says (P8.2)
 const word = () => ev(`(() => { const r = document.querySelector('.row[data-id="${S}"]'); return { row: r?.querySelector('.r-state')?.textContent.trim() ?? null, side: r?.querySelector('.r-side')?.innerHTML ?? null, card: document.querySelector('.rail .main-row .w')?.textContent ?? null, cardMark: document.querySelector('.rail .main-row > .ind')?.innerHTML ?? null, backend: __plumie.cur()?.state.word ?? '' }; })()`);
 const quiet = w => w.row === null && w.side === '';
 let w = await word();
 check('scheduled, before the writer answers: no word, an empty mark box', quiet(w), JSON.stringify(w));
-check('scheduled, the writer says the user waits: the backend says Waiting, the row and the panel\'s chat card wait for Claude with the still ring',
+check('scheduled, the writer says the user waits: the backend says Waiting, the row and the panel\'s chat card still no word, no mark',
   await c.until(`__plumie.cur()?.state.word === 'Waiting'`, 40000)
-  && await c.until(`document.querySelector('.row[data-id="${S}"] .r-state')?.textContent.trim() === 'Waiting for Claude'`, 3000)
-  && (w = await word()).side.includes('r="4.8"') && w.card === 'Waiting for Claude' && w.cardMark.includes('r="4.8"'), JSON.stringify(w));
+  && quiet(w = await word()) && w.card === '' && w.cardMark === '', JSON.stringify(w));
 
 // the last one deleted: no line, no panel, and with nothing scheduled no word, whatever the writer says
 check('the last one gone: no line in the tree or the sidebar, and no panel', await c.until(`!document.querySelector('.rail') && !document.querySelector('.row[data-id="${S}"] .r-agent.kc-cron')`, 20000));

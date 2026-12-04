@@ -504,9 +504,9 @@ check('a subagent waiting on its own background work stays in the running part w
   w.card && w.cardMoves === 0 && /^helper, started .*, waiting on its background work$/.test(w.cardM) && !w.pastAgent, JSON.stringify(w));
 check('its own background shell runs under it, with the moving mark', w.shell && w.shellMoves > 0 && !w.pastShell, JSON.stringify(w));
 // motion means an agent is doing something: the main turn is over and background work runs, so the main mark is still;
-// the rail fixture's script has no writer, so the backend's word is your turn (2026-11-30), which shows no word and
-// no mark (decision 27); only the helper's sub-line moves (R4.2)
-check('the chat card counts it; the chat shows no word and no moving mark, in the panel and the sidebar, its helper on a sub-line', w.main === '1 running in the background' && w.word === '' && w.side === '' && w.mainMoves <= 0 && w.sideMoves <= 0 && w.sub === 'Run the page bench', JSON.stringify(w));
+// the rail fixture's script has no writer, so the backend's word is your turn (2026-11-30); Plumie asks no writer: a
+// helper runs after the turn ended, so the chat waits for Claude, with no age (P8.2, 6163d81); its helper on a sub-line (R4.2)
+check('the chat card counts it, and the chat waits for Claude with no moving mark, in the panel and the sidebar, its helper on a sub-line', w.main === '1 running in the background' && w.word === 'Waiting for Claude' && w.side === 'Waiting for Claude' && w.mainMoves === 0 && w.sideMoves === 0 && w.sub === 'Run the page bench', JSON.stringify(w));
 check('no live line once the main turn is over, though its subagent and shell run', await ev(`!document.querySelector('#log .liveln')`), await ev(`document.querySelector('#log .liveln')?.textContent || ''`));
 await shot('rail-waiting');
 // its shell ends (notified in its own file), it reports: the subagent and its shell go to Past, the shell done, not stopped

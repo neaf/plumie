@@ -16,6 +16,12 @@ import { esc, age, until, live } from "./format.js";
 /* a running command's timer, from its start (ms) */
 export const cmdTimer = c => live(new Date(c.since).toISOString(), nowish - c.since);
 
+/* Waiting for Claude (P8.2, 6163d81): the turn is over, not stopped or failed, and Claude's background work runs, as the
+   backend counts it (status.ts backgroundOf: helpers, background commands and watchers), whatever the writer says.
+   Synopia's own "Waiting" also asks the writer and counts scheduled jobs; Plumie doesn't: a helper running after the
+   turn reads Waiting for Claude at once (the author saw a blank row otherwise), and a scheduled task alone shows no word. */
+const waitsForClaude = st => st.status === "idle" && !st.stopped && (st.background || 0) > 0;
+
 /* "Trying again (4 of 10)", the live line's words (P7.4) */
 const retryWord = r => r && r.attempt ? `Trying again (${r.attempt}${r.max ? ` of ${r.max}` : ""})` : "Trying again";
 
@@ -33,7 +39,7 @@ export function rowState(s) {
     : st.status === "compacting" ? { word: "Tidying up a long chat" }
     : st.status === "retrying" ? { word: retryWord(d.retry), text: w => `${w}${d.retry ? ` ${until(d.retry.at)}` : ""}` }
     : st.status === "stale" ? { word: "No sign of progress", text: () => `No sign of progress for ${age(st.since)}` }
-    : st.resting && st.word === "Waiting" ? { word: "Waiting for Claude" }
+    : waitsForClaude(st) ? { word: "Waiting for Claude", mark: "s_agent", tone: "grey" }
     : st.status === "failed" ? { word: "Failed", text: w => `${w}, ${age(st.since)}` }
     : st.stopped ? { word: "Stopped", text: w => `${w}, ${age(st.since)}` }
     : null;

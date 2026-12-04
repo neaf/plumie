@@ -15,18 +15,20 @@ const WAITING = { word: "Waiting for Claude", mark: "s_agent", tone: "grey" };
 // a finished turn shows no word, no age and an empty mark box (P8.2, 2026-12-04: "Completely remove your turn indicator")
 const QUIET = { word: "", mark: null, tone: "grey" };
 
-test("Waiting for Claude is the backend's Waiting: the writer says the user waits on what runs or is scheduled", () => {
+test("a helper running after the turn ended is Waiting for Claude, before the writer answers or when it says no", () => {
+  assert.deepEqual(row({ background: 1 }), WAITING);
+  assert.equal(text({ background: 1 }), "Waiting for Claude"); // no age
+  assert.deepEqual(row({ background: 2, resting: false, word: "Your turn" }), WAITING);
   assert.deepEqual(row({ background: 1, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }), WAITING);
-  assert.equal(text({ background: 1, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }), "Waiting for Claude"); // no age
-  // a scheduled task alone counts, as in Synopia (R8.2, 2026-11-30)
-  assert.deepEqual(row({ background: 0, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }), WAITING);
+});
+
+test("a scheduled task alone is not Waiting for Claude, whatever the writer says", () => {
+  assert.deepEqual(row({ background: 0, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }), QUIET);
 });
 
 test("Synopia's Your turn and Idle show no word, no age and no mark", () => {
   assert.deepEqual(row({}), QUIET);
   assert.equal(text({}), "");
-  // helpers run but the writer hasn't said the user waits on them
-  assert.deepEqual(row({ background: 2 }), QUIET);
   // a report Claude hasn't read yet
   assert.deepEqual(row({ resting: true, word: "Idle", tone: "grey", mark: "s_agent" }), QUIET);
 });
@@ -34,6 +36,7 @@ test("Synopia's Your turn and Idle show no word, no age and no mark", () => {
 test("a running turn has Synopia's mark and details in Plumie's words", () => {
   const busy = { status: "busy", light: "green", tone: "green", word: "Thinking", mark: "work" };
   assert.deepEqual(row(busy), { word: "Thinking", mark: "work", tone: "green" });
+  assert.equal(row({ ...busy, background: 1 }).word, "Thinking"); // a running turn keeps its word while helpers run
   assert.equal(text({ ...busy, detail: { queued: 2 } }), "Thinking, 2 waiting");
   const cmd = { ...busy, word: "Running a command", mark: "k_shell", command: { id: "t1", since: Date.now() - 134_000, obj: "Run the tests" } };
   assert.deepEqual(row(cmd), { word: "Command running", mark: "k_shell", tone: "green" });

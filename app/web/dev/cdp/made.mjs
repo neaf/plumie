@@ -3,11 +3,13 @@
 // --dry-run, so `open` only logs its branch.
 // usage: node made.mjs make <claude-dir>   writes the chats and their files (run.sh does this first)
 //        node made.mjs <url> <state-dir> <claude-dir>
-// Checks: the heading and one line per file as Synopia's Files changed row (2026-12-04): the name a link, "in
+// Checks: the heading, its kinds adding up to its total (new, changed, moved or deleted, unnamed), and one line per
+// file as Synopia's Files changed row (2026-12-04): the guide against the name, the name a link, "in
 // Desktop" outside the chat's folder, "new" or +N −M in one column, the loupe (Show in Finder, reachable by Tab)
 // always drawn; no kind word, no Ready for you, Done reading, Copy file or Open, and no sidebar line for them; the
 // name opens by kind (a page and a document to `open`, a text file to the preview); a changed file's preview with
-// "Claude changed N lines", at its first change, Details and Hide details; the first 5 lines and "Show N more"; a
+// "Claude changed N lines", at its first change, Details and Hide details; the first 5 lines and "Show N more", the
+// one overflow control, on a reply of every kind too (made-kinds-closed/open-<theme>.png); a
 // gone file grey with no link, back once put back and the chat shown again; a file name in Claude's text opens on a
 // plain click.
 import fs from 'node:fs';
@@ -20,7 +22,7 @@ const where = (dir) => {
   const chat = path.join(dir, 'Plumie', '2026-12-01 09.40'), desk = path.join(dir, 'Desktop');
   const f = (n) => path.join(chat, n);
   return { chat, desk, members: f('members.txt'), flyer: f('flyer.html'), pdf: f('price-list.pdf'), notes: f('notes.txt'), gone: f('old-poster.txt'), vol: path.join(desk, 'volunteers.txt'),
-    sign: f('stall-sign.txt'), photos: Array.from({ length: 7 }, (_, i) => f(`stall-photo-0${i + 1}.png`)) };
+    sign: f('stall-sign.txt'), photos: Array.from({ length: 7 }, (_, i) => f(`stall-photo-0${i + 1}.png`)), rota: f('rota.txt'), oldRota: f('old-rota.txt') };
 };
 const MEMBERS = Array.from({ length: 80 }, (_, i) => `Member ${String(i + 1).padStart(2, '0')}   07700 900 ${String(100 + i)}`);
 
@@ -35,6 +37,8 @@ if (process.argv[2] === 'make') {
   fs.writeFileSync(W.vol, 'Ada\nBruno\n');
   for (const p of W.photos) fs.writeFileSync(p, png(4, 4));
   fs.writeFileSync(W.sign, 'Bake sale, Saturday 10 to 2\n');
+  fs.writeFileSync(W.rota, 'Ada 10 to 12\nBruno 12 to 2\n');
+  // old-rota.txt is made by Claude, then deleted: not written
   // old-poster.txt is made by Claude, then moved away by you: not written
   const base = (i) => ({ uuid: `m${i}`, timestamp: ts(i), cwd: W.chat, sessionId: SID });
   const write = (i, file, content) => [
@@ -68,6 +72,18 @@ if (process.argv[2] === 'make') {
     ...edit(66, W.notes, [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-Bring the tins.', '+Bring the cake tins.'] }]),
     ...edit(68, W.vol, [{ oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, lines: ['-Ada', '-Bruno', '+Ada L.', '+Bruno B.', '+Chloe'] }]),
     said(70, 'The sign is ready, and the lists are tidy.'),
+    // every kind under one reply, over 5 files: 1 new, 5 changed (one by a shell command, with no counts), 1 moved or
+    // deleted, and 3 the shell changed past the list Claude Code names (bashEditDiff's moreFiles): 10 files, 7 lines
+    you(80, 'Make a rota and tidy everything.'),
+    ...write(82, W.rota, 'Ada 10 to 12\nBruno 12 to 2\n'),
+    ...edit(84, W.members, [{ oldStart: 3, oldLines: 1, newStart: 3, newLines: 1, lines: ['-' + MEMBERS[2], '+Member 03   07700 900 303'] }]),
+    ...edit(86, W.notes, [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 2, lines: [' Bring the cake tins.', '+Bring a float.'] }]),
+    ...edit(88, W.vol, [{ oldStart: 3, oldLines: 0, newStart: 3, newLines: 1, lines: ['+Dev'] }]),
+    ...edit(90, W.sign, [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-Bake sale', '+Bake sale, Saturday 10 to 2'] }]),
+    { ...base(92), type: 'assistant', message: { id: 'msg_92', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_92', name: 'Bash', input: { command: 'sh tidy.sh', description: 'Tidy the folder' } }] } },
+    { ...base(93), type: 'user', toolUseResult: { stdout: '', stderr: '', interrupted: false, isImage: false, bashEditDiff: { files: [], changedFiles: [W.flyer], moreFiles: 3 } }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_92', content: '' }] } },
+    ...write(94, W.oldRota, 'An old rota.\n'),
+    said(96, 'The rota is ready, and everything is tidy.'),
   ];
   fs.writeFileSync(path.join(proj, `${SID}.jsonl`), recs.map(line).join(''));
   const b2 = (i) => ({ uuid: `o${i}`, timestamp: ts(i), cwd: W.chat, sessionId: OTHER });
@@ -90,11 +106,13 @@ const lineOf = (p) => ev(`(() => { const l = ${LINE(p)}; if (!l) return null; co
     buttons: [...l.querySelectorAll('button')].filter(b => b.getClientRects().length).map(b => b.dataset.fx === 'reveal' ? 'loupe:' + b.title : b.textContent),
     text: [...l.children].filter(e => !e.classList.contains('diff')).map(e => e.textContent).join(' ') }; })()`);
 
-check('the chat shows its file lines', await until(`document.querySelectorAll('#log .ln.files').length === 4`), await ev(`document.querySelectorAll('#log .ln.files').length`));
+check('the chat shows its file lines', await until(`document.querySelectorAll('#log .ln.files').length === 5`), await ev(`document.querySelectorAll('#log .ln.files').length`));
 // the backend looks at each file once: the one moved away reads gone
 check('the moved file reads Moved or deleted once looked at', await until(`!!${LINE(W.gone)}?.classList.contains('gone')`, 5000));
-const heads = await ev(`[...document.querySelectorAll('#log .ln.files')].map(b => b.querySelector('.name').textContent + ' ' + b.querySelector('.name + .dim').textContent)`);
-check('a heading per reply: how many files, new or changed', JSON.stringify(heads) === JSON.stringify(['1 file changed', '5 files new', '7 files new', '4 files 1 new, 3 changed']), JSON.stringify(heads));
+check('the deleted file reads Moved or deleted once looked at', await until(`!!${LINE(W.oldRota)}?.classList.contains('gone')`, 5000));
+const heads = await ev(`[...document.querySelectorAll('#log .ln.files')].map(b => b.querySelector('.name').textContent + b.querySelector('.name + .dim').textContent)`);
+check('a heading per reply: how many files, each kind with its count', JSON.stringify(heads) === JSON.stringify(['1 file: changed', '5 files: 4 new, 1 moved or deleted', '7 files: new', '4 files: 1 new, 3 changed', '10 files: 1 new, 5 changed, 1 moved or deleted, 3 unnamed']), JSON.stringify(heads));
+check('the kinds add up to the total', heads.every((h) => { const [, total, rest] = h.match(/^(\d+) files?: (.*)$/); const ns = rest.split(', ').map((w) => +w.split(' ')[0]); return ns.every(Number.isNaN) || ns.reduce((a, b) => a + b, 0) === +total; }), JSON.stringify(heads));
 const fl = await lineOf(W.flyer);
 check('a new page: its name a link, then "new", then the loupe, on one line', fl && fl.name === 'flyer.html' && fl.link && fl.counts === 'new' && fl.buttons.join(',') === 'flyer.html,loupe:Show in Finder' && !fl.mark
   && await ev(`(() => { const l = ${LINE(W.flyer)}, ys = [l.querySelector('.fn'), l.querySelector('.fc'), l.querySelector('.fx-find')].map(e => e.getBoundingClientRect()); return ys.every(r => r.top < ys[0].bottom && r.bottom > ys[0].top); })()`), JSON.stringify(fl));
@@ -107,12 +125,14 @@ check('the counts line up in one column', await ev(`new Set(${JSON.stringify([W.
 check('the loupe has a 1px line icon and is reached by Tab', await ev(`(() => { const b = document.querySelector('#log .fx[data-file="${W.flyer}"] .fx-find'), s = b.querySelector('svg'); return b.tabIndex === 0 && !b.disabled && s.getAttribute('stroke-width') === '1' && b.getAttribute('aria-label') === 'Show in Finder'; })()`));
 check('each line\'s guide is the transcript\'s drawn corner (.lcorner, R5.6): equal 1px arms', await ev(`[...document.querySelectorAll('#log .fx[data-file]:not([hidden])')].every(l => { const g = l.firstElementChild, r = g.getBoundingClientRect(), s = getComputedStyle(g);
   return g.classList.contains('lcorner') && r.width === r.height && r.width > 0 && s.borderLeftWidth === '1px' && s.borderBottomWidth === '1px' && s.borderLeftColor === s.borderBottomColor; })`));
+check('the name starts right after the guide\'s 3ch column, as a step\'s result does (.res): no column gap', await ev(`[...document.querySelectorAll('#log .fx[data-file]:not([hidden])')].every(l => { const fxs = l.closest('.fxs'), col = parseFloat(getComputedStyle(fxs).gridTemplateColumns);
+  return getComputedStyle(fxs).columnGap === '0px' && Math.abs(l.querySelector('.fx-n').getBoundingClientRect().left - fxs.getBoundingClientRect().left - col) < 1; })`));
 const gone = await lineOf(W.gone);
 check('a gone file: grey, the dashed square, "Moved or deleted", no link and no loupe', gone && gone.gone === 'Moved or deleted' && gone.mark && !gone.link && gone.buttons.length === 0 && await ev(`!!${LINE(W.gone)}.querySelector('.ind svg rect[stroke-dasharray]')`), JSON.stringify(gone));
 check('the sidebar row has no line for the files', await ev(`!document.querySelector('#groups .row[data-id="${SID}"] [data-line="review"]') && !/Ready for you/.test(document.getElementById('groups').textContent)`));
 await shot(c, path.join(stateDir, 'made-lines.png'));
 // the reply with one new and three changed files, on its own (made-reply-<theme>.png)
-const last = await ev(`(() => { const b = [...document.querySelectorAll('#log .ln.files')].pop(); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect();
+const last = await ev(`(() => { const b = document.querySelectorAll('#log .ln.files')[3]; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect();
   return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 12), width: Math.min(640, r.width + 32), height: r.height + 24, counts: [...b.querySelectorAll('.fx[data-file] .fc')].map(e => e.textContent) }; })()`);
 check('the last reply: 1 new and 3 changed, with their counts', JSON.stringify(last.counts) === JSON.stringify(['new', '+2 −1', '+1 −1', '+3 −2']), JSON.stringify(last.counts));
 await shot(c, path.join(stateDir, `made-reply-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), { x: last.x, y: last.y, width: last.width, height: last.height });
@@ -120,11 +140,33 @@ await shot(c, path.join(stateDir, `made-reply-${process.env.PLUMIE_CDP_THEME ===
 // the first 5, then Show N more
 const photos = () => ev(`${JSON.stringify(W.photos)}.map(p => !document.querySelector('#log .fx[data-file="' + p + '"]').hidden)`);
 check('7 photos: the first 5 show', JSON.stringify(await photos()) === JSON.stringify([true, true, true, true, true, false, false]), JSON.stringify(await photos()));
-check('then "Show 2 more"', (await ev(`document.querySelector('#log [data-fx="more"]')?.textContent`)) === 'Show 2 more');
-await clickOn(c, '#log [data-fx="more"]');
-check('Show 2 more shows the other 2 and goes', (await photos()).every(Boolean) && !(await ev(`!!document.querySelector('#log [data-fx="more"]')`)));
+const PHOTOS = `document.querySelectorAll('#log .ln.files')[2]`;
+check('then "Show 2 more"', (await ev(`${PHOTOS}.querySelector('[data-fx="more"]')?.textContent`)) === 'Show 2 more');
+await ev(`${PHOTOS}.querySelector('[data-fx="more"]').setAttribute('id', 'more-photos')`);
+await clickOn(c, '#more-photos');
+check('Show 2 more shows the other 2 and goes', (await photos()).every(Boolean) && !(await ev(`!!${PHOTOS}.querySelector('[data-fx="more"]')`)));
 await ev(`__plumie.render('log')`);
 check('a redraw keeps them shown', (await photos()).every(Boolean));
+
+// every kind under one reply: one "Show N more" for the hidden lines, each line saying what it is, no second line
+const KINDS = `document.querySelectorAll('#log .ln.files')[4]`;
+const kinds = () => ev(`(() => { const b = ${KINDS}; return { lines: [...b.querySelectorAll('.fx[data-file]')].map(l => ({ name: l.querySelector('.fn').textContent, what: (l.querySelector('.fc') || l.querySelector('.gw')).textContent,
+  link: !!l.querySelector('[data-fx="open"]'), loupe: !!l.querySelector('[data-fx="reveal"]'), shown: !l.hidden })), more: [...b.querySelectorAll('[data-fx="more"]')].map(e => e.textContent), other: b.querySelectorAll('.fx:not([data-file]):not(:has([data-fx="more"]))').length,
+  text: b.textContent }; })()`);
+const k0 = await kinds();
+const kclip = await ev(`(() => { const b = ${KINDS}; b.scrollIntoView({ block: 'start' }); const r = b.getBoundingClientRect(); return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 12), width: Math.min(640, r.width + 32), height: 0 }; })()`);
+const kheight = async () => ev(`${KINDS}.getBoundingClientRect().height + 24`);
+await shot(c, path.join(stateDir, `made-kinds-closed-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), { ...kclip, height: await kheight() });
+check('10 files, 7 lines: the first 5 show, then one "Show 2 more", and no other overflow line', k0.lines.length === 7 && k0.lines.filter(l => l.shown).length === 5 && JSON.stringify(k0.more) === '["Show 2 more"]' && k0.other === 0 && !/more file/.test(k0.text), JSON.stringify(k0));
+check('each line says what it is: new, its counts, changed with no counts (a shell edit), Moved or deleted', JSON.stringify(k0.lines.map(l => l.what)) === JSON.stringify(['new', '+1 −1', '+1 −0', '+1 −0', '+1 −1', 'changed', 'Moved or deleted']), JSON.stringify(k0.lines.map(l => l.what)));
+check('a deleted file has no link and no loupe; the others have both', k0.lines.every(l => l.what === 'Moved or deleted' ? !l.link && !l.loupe : l.link && l.loupe), JSON.stringify(k0.lines));
+check('the heading\'s unnamed files say why in a tooltip', /didn't name/.test(await ev(`${KINDS}.querySelector('.name + .dim').title`)));
+await ev(`${KINDS}.querySelector('[data-fx="more"]').setAttribute('id', 'more-kinds')`);
+await clickOn(c, '#more-kinds');
+const k1 = await kinds();
+check('Show 2 more shows all the rest and goes', k1.lines.every(l => l.shown) && k1.more.length === 0 && k1.other === 0, JSON.stringify(k1));
+await sleep(100);
+await shot(c, path.join(stateDir, `made-kinds-open-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), { ...kclip, height: await kheight() });
 
 // the loupe shows the file in Finder
 await ev('__plumie.spy()');

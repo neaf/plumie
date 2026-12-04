@@ -2,7 +2,7 @@
 // fixture tree's tools session, whose invented home isn't on this Mac: every file there reads gone (P5.7). The lines,
 // their links, counts and loupes on real files are the `made` check's.
 // usage: node files.mjs <url> <state-dir>
-// Checks: the lines are unfolded, a file edited by a tool and by the shell shows once, "and 2 more files", the total,
+// Checks: the lines are unfolded, a file edited by a tool and by the shell shows once, the 2 files past the CLI's list as "2 unnamed" in the heading (no line of their own), the total,
 // the files gone with no buttons, and the Bash step stays a "Bash(…)" line. An expanded Edit or Write step shows its
 // diff in the same markup as a file line's (its hidden diff, the preview's Details), +N −M on its line, a long one cut
 // at 20 lines with "Show all", from a closed group too; a failed edit shows its error and no diff; a subagent's edit
@@ -23,7 +23,7 @@ const names = () => ev(`[...document.querySelectorAll('.ln.files .fx[data-file] 
 const rows = await names();
 check('notes.md once, edited by a tool and by the shell', rows.filter((r) => r === 'notes.md').length === 1, JSON.stringify(rows));
 check('a path inside the chat\'s folder shows from there', rows.includes('scripts/tidy.sh') && rows.includes('.tidy-stamp'), JSON.stringify(rows));
-check('and 2 more files', (await ev(`[...document.querySelectorAll('.ln.files .fx:not([data-file]) .dim')].pop()?.textContent`)) === 'and 2 more files');
+check('the 2 files past the CLI\'s list: "2 unnamed" in the heading, no line', await until(`/, 2 unnamed$/.test(document.querySelector('.ln.files .name + .dim').textContent)`) && await ev(`!document.querySelector('.ln.files .fx:not([data-file])') && !/more file/.test(document.querySelector('.ln.files').textContent)`), await ev(`document.querySelector('.ln.files .name + .dim').textContent`));
 check('the total counts the more files', /^7 files$/.test(await ev(`document.querySelector('.ln.files .name').textContent`)));
 check('files not on this Mac read Moved or deleted, with no buttons (P5.7)', await until(`[...document.querySelectorAll('.ln.files .fx[data-file]')].every(l => l.classList.contains('gone') && !l.querySelector('button'))`, 5000));
 check('the Bash step is a step line, Bash(…), not a run row (R5.6, 2026-11-26)', await ev(`!document.querySelector('#log .runrow') && [...document.querySelectorAll('#log details.step > summary')].some(r => r.textContent.includes('Bash(Reword the second idea and add the tidy script)'))`));

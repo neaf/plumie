@@ -60,7 +60,7 @@ test("the files Claude made: a heading, one line per file with its name a link, 
   const p = (file, add, del, created = false) => ({ file, abs: file.replace("~", "/Users/fixture"), add, del, created, hunks: [{ o: 1, n: 1, lines: ["+x"] }] });
   const chat = { ...s, cwd: "~/Plumie/2026-12-01 09.40", files: { ready: ["/Users/fixture/Plumie/2026-12-01 09.40/flyer.html"], gone: ["/Users/fixture/Desktop/old.pdf"] } };
   const html = filesHTML([p("~/Plumie/2026-12-01 09.40/flyer.html", 3, 0, true), p("~/Plumie/2026-12-01 09.40/notes/list.txt", 1, 4), p("~/Desktop/old.pdf", 0, 2)], "k", 0, null, chat);
-  assert.match(html, /<span class="name">3 files<\/span> <span class="dim">1 new, 2 changed<\/span>/);
+  assert.match(html, /<span class="name">3 files<\/span><span class="dim">: 1 new, 1 changed, 1 moved or deleted<\/span>/, "each kind its word, adding up");
   assert.ok(!html.includes("<details"), "not folded: every file is on screen");
   const lines = [...html.matchAll(/class="fn"[^>]*>([^<]*)<\/(?:button|span)>(?:<\/span>)?<span class="(?:fc|gw)">(.*?)<\/span>(?=<button|<div|$)/g)].map(m => [m[1], m[2].replace(/<[^>]+>/g, "")]);
   assert.deepEqual(lines, [["flyer.html", "new"], ["notes/list.txt", "+1 −4"], ["old.pdf", "Moved or deleted"]]);
@@ -79,6 +79,10 @@ test("over 5 files the first 5 show, then Show N more (Plumie decision 24)", () 
   assert.equal((html.match(/<div class="fx[^"]*" data-file="[^"]*"(?: data-changed="\d+")?>/g) || []).length, 5);
   assert.equal((html.match(/ hidden>/g) || []).length, 35);
   assert.match(html, />Show 35 more</);
+  const unnamed = filesHTML(ps.slice(0, 7), "k3", 3, null, { ...s, cwd: "~/w" });
+  assert.match(unnamed, /<span class="name">10 files<\/span><span class="dim" title="[^"]+">: 7 new, 3 unnamed<\/span>/, "files the shell changed past its list count as unnamed");
+  assert.match(unnamed, />Show 2 more</);
+  assert.ok(!/>and \d+ more/.test(unnamed) && (unnamed.match(/class="fx fx-more"/g) || []).length === 1, "no second overflow line");
 });
 
 test("R5.9: edits in a sibling worktree show in Files changed while the turn runs and after it ends; a diff from the input has no line numbers", () => {

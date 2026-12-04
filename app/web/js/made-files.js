@@ -1,7 +1,9 @@
 /* The files Claude made, under the reply that made them (Plumie P5.2 to P5.7, prototype/plumie/files-storyboard.html).
    A heading line ("2 files: 1 new, 1 changed"), then one line per file, as Synopia's Files changed row (R5.9): its
    name as a link (its path inside the chat's folder, or its name and "in <folder>" outside it), "new" or its `+N −M`
-   line counts, and a loupe that shows it in Finder. The first FIRST show, then "Show N more". One the backend lists
+   line counts, and a loupe that shows it in Finder. The first FIRST show, then "Show N more". The heading names each
+   kind with its count, so they add up: new, changed, moved or deleted, and unnamed (files a shell command changed that
+   Claude Code counted but didn't list; they have no line). One the backend lists
    as gone (made-files.ts, the session's `files.gone`) is grey with a dashed square, "Moved or deleted" and no link.
    The name (openFile, also a path link's plain click, path-links.js): a page to the browser, an image or a document
    to its usual app (`open`), anything else to the preview, which marks what Claude changed (preview.js). The loupe is
@@ -29,14 +31,18 @@ export function filesBlockHTML(files, key, s, more = 0, g = "") {
   const total = files.length + more;
   if (!total) return "";
   const gone = new Set(s?.files?.gone || []), cwd = s?.cwd || "";
-  const made = files.filter(f => f.created).length, changed = files.length - made;
-  const what = made && changed ? `${made} new, ${changed} changed` : made ? "new" : "changed";
+  /* each kind its word, so the heading adds up: a gone file is neither new nor changed now; `more` are the files a
+     shell command changed past the list Claude Code names (bashEditDiff's moreFiles), which have no line */
+  const n = { new: 0, changed: 0, gone: 0 };
+  for (const f of files) n[gone.has(f.abs) ? "gone" : f.created ? "new" : "changed"]++;
+  const kinds = [[n.new, "new"], [n.changed, "changed"], [n.gone, "moved or deleted"], [more, "unnamed"]].filter(([k]) => k);
+  const what = kinds.length > 1 ? kinds.map(([k, w]) => `${k} ${w}`).join(", ") : kinds[0][1];
+  const unnamed = more ? ` title="A command changed ${more > 1 ? `${more} more files` : "1 more file"} that Claude Code counted but didn't name"` : "";
   const all = shownAll.has(key);
   const lines = files.map((f, i) => lineHTML(f, { gone: gone.has(f.abs), cwd, hidden: !all && i >= FIRST })).join("");
   const rest = files.length - FIRST;
   const moreBtn = rest > 0 && !all ? `<div class="fx fx-more"><span></span><div class="fx-w"><button class="btn" type="button" data-fx="more" data-key="${esc(key)}">Show ${rest} more</button></div></div>` : "";
-  const unlisted = more ? `<div class="fx fx-more">${LEAD}<div class="fx-w"><span class="dim">and ${more} more file${more > 1 ? "s" : ""}</span></div></div>` : "";
-  return `<div class="ln tool files"><span class="g"${g}>●</span><div><span class="name">${total} file${total > 1 ? "s" : ""}</span> <span class="dim">${what}</span><div class="fxs">${lines}${moreBtn}${unlisted}</div></div></div>`;
+  return `<div class="ln tool files"><span class="g"${g}>●</span><div><span class="name">${total} file${total > 1 ? "s" : ""}</span><span class="dim"${unnamed}>: ${what}</span><div class="fxs">${lines}${moreBtn}</div></div></div>`;
 }
 
 function lineHTML(f, { gone, cwd, hidden }) {

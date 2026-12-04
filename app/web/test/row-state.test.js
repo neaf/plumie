@@ -1,6 +1,6 @@
 // A row's status word and mark (row-state.js, R8.2, Plumie P8.2, decision 30) from the backend's session state
 // (status.ts sessionState): Synopia's state, mark and details, in Plumie's words; Synopia's "Your turn" and "Idle" show
-// nothing (decision 27).
+// Synopia's mark and no word (decision 27).
 import "./stub-dom.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,8 +12,10 @@ const chat = over => ({ id: "row-state-test", title: "A chat", items: [{ k: "you
 const row = over => (({ word, mark, tone }) => ({ word, mark, tone }))(rowState(chat(over)));
 const text = over => rowState(chat(over)).text.replace(/<[^>]+>/g, "");
 const WAITING = { word: "Waiting for Claude", mark: "s_agent", tone: "grey" };
-// a finished turn shows no word, no age and an empty mark box (P8.2, 2026-12-04: "Completely remove your turn indicator")
-const QUIET = { word: "", mark: null, tone: "grey" };
+// a finished turn shows no word and no age, with Synopia's still mark (P8.2, decision 27, 2026-12-04: "I lost idle
+// status indicators"): the grey square, or the still agent ring while a report waits
+const QUIET = { word: "", mark: "stopped", tone: "amber" };
+const QUIET_RING = { word: "", mark: "s_agent", tone: "grey" };
 
 test("a helper running after the turn ended is Waiting for Claude, before the writer answers or when it says no", () => {
   assert.deepEqual(row({ background: 1 }), WAITING);
@@ -23,14 +25,18 @@ test("a helper running after the turn ended is Waiting for Claude, before the wr
 });
 
 test("a scheduled task alone is not Waiting for Claude, whatever the writer says", () => {
-  assert.deepEqual(row({ background: 0, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }), QUIET);
+  assert.deepEqual(row({ background: 0, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }), QUIET_RING);
 });
 
-test("Synopia's Your turn and Idle show no word, no age and no mark", () => {
+test("Synopia's Your turn and Idle show Synopia's still mark, no word and no age", () => {
   assert.deepEqual(row({}), QUIET);
   assert.equal(text({}), "");
   // a report Claude hasn't read yet
-  assert.deepEqual(row({ resting: true, word: "Idle", tone: "grey", mark: "s_agent" }), QUIET);
+  assert.deepEqual(row({ resting: true, word: "Idle", tone: "grey", mark: "s_agent" }), QUIET_RING);
+});
+
+test("an empty chat has no mark (it has no row)", () => {
+  assert.equal(rowState({ id: "new-1", title: "", items: [], total: 0, state: { ...idle } }).mark, null);
 });
 
 test("a running turn has Synopia's mark and details in Plumie's words", () => {

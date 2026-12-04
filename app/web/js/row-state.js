@@ -9,8 +9,9 @@
    sign of progress for 16 min"), so one state reads one way.
    Signed out (P1.3) keeps the red bars, and a finished turn whose connection waits on a sign-in reads "Needs you,
    sign-in" (trouble.js signInFor). Done shows only in Past chats (past-chats.js). A finished turn that is none of
-   these, Synopia's "Your turn" and "Idle", has no word, no age and an empty mark box, as an empty chat (P1.1, P8.2;
-   decision 27, 2026-12-04, "Completely remove your turn indicator"). */
+   these, Synopia's "Your turn" and "Idle", has no word and no age but keeps Synopia's mark, the backend's: the still
+   grey square, or the still agent ring while a report waits (P8.2; decision 27, 2026-12-04, "Completely remove your
+   turn indicator", then "I lost idle status indicators": the word goes, the mark stays). An empty chat has no row. */
 import { isEmptyChat, signInFor, nowish } from "./state.js";
 import { esc, age, until, live } from "./format.js";
 
@@ -44,7 +45,7 @@ export function rowState(s) {
     : st.status === "failed" ? { word: "Failed", text: w => `${w}, ${age(st.since)}` }
     : st.stopped ? { word: "Stopped", text: w => `${w}, ${age(st.since)}` }
     : null;
-  if (!r) return { word: "", text: "", mark: null, tone: "grey" };
+  if (!r) return { word: "", text: "", mark: st.mark, tone: st.tone };
   const w = esc(r.word);
   return { word: r.word, text: r.text ? r.text(w) : w, mark: r.mark || st.mark, tone: r.tone || st.tone };
 }

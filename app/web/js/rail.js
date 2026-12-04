@@ -78,9 +78,9 @@ const pastShown = (list, A, B) => list.length <= PAST ? list
    stopped (runs.js canStop) has Stop on its own card, always drawn, beside its time (Plumie P3.9); a press on it
    stops the run and doesn't open it. A subagent has none: Plumie has no way to stop one on its own. */
 const stopHTML = (s, x) => x.bg && x.running && canStop(s, x.bg) ? `<button class="btn kstop" type="button" data-stop-bg="${esc(x.key)}" title="Stop it">Stop</button>` : "";
-/* the Main chat line's mark and word: a finished turn with no row word (P8.2, 2026-12-04) shows an empty mark box
-   and no word, only the queued count if there is one; an empty chat reads New chat */
-const mainMark = s => (m => m ? ind(m) : isEmptyChat(s) ? sessionMark(s) : `<span class="ind" aria-hidden="true"></span>`)(rowState(s).mark);
+/* the Main chat line's mark and word, the row's (row-state.js): a finished turn with no row word (P8.2, decision 27)
+   shows the row's still mark and no word, only the queued count if there is one; an empty chat reads New chat */
+const mainMark = s => rowState(s).mark ? ind(rowState(s).mark) : sessionMark(s);
 const mainWord = s => [rowState(s).word || (isEmptyChat(s) ? "New chat" : ""), s.state.detail?.queued ? `${s.state.detail.queued} queued` : ""].filter(Boolean).join(", ");
 /* A: the subagent shown, B: the shell or monitor shown (R7.2: each opens in the pane, no card expands) */
 export function railHTML(s, A, B = null) { // exported for the escape test

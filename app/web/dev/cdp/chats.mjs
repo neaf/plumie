@@ -68,9 +68,9 @@ const fl = () => ev('__plumie.folderList()');
 const L8 = () => ev('JSON.stringify(__plumie.layout())');
 
 // ---------- the list: Plumie's words, under "Not in a group" while there is no group ----------
-// a finished turn has no status word, no age and an empty mark box (P8.2, 2026-12-04)
-const quietRow = (sid) => `(r => !!r && !r.classList.contains('empty') && !r.querySelector('.r-state') && !r.querySelector('.r-side').children.length && !r.querySelector('.r-side').title)(document.querySelector('.row[data-id="${sid}"]'))`;
-check('a finished chat\'s row has no status word and an empty mark box', (await ev(quietRow(G))) && JSON.stringify(await ev(`__plumie.row('${G}')`)) === JSON.stringify({ word: '', mark: null, tone: 'grey' }), await ev(`document.querySelector('.row[data-id="${G}"]')?.outerHTML`));
+// a finished turn has no status word and no age, with Synopia's still grey square (P8.2, decision 27, 2026-12-04)
+const quietRow = (sid) => `(r => !!r && !r.classList.contains('empty') && !r.querySelector('.r-state') && /<rect/.test(r.querySelector('.r-side .ind')?.innerHTML ?? '') && !r.querySelector('.r-side .ind .rot, .r-side .ind .bounce') && !r.querySelector('.r-side').title)(document.querySelector('.row[data-id="${sid}"]'))`;
+check('a finished chat\'s row has no status word and Synopia\'s grey square', (await ev(quietRow(G))) && JSON.stringify(await ev(`__plumie.row('${G}')`)) === JSON.stringify({ word: '', mark: 'stopped', tone: 'amber' }), await ev(`document.querySelector('.row[data-id="${G}"]')?.outerHTML`));
 check('no group: the "Not in a group" heading shows all the same (R4.3)', (await ev(`[...document.querySelectorAll('#groups .th')].map(t => t.textContent.trim()).join('|')`)) === 'Not in a group' && (await ev(`document.querySelectorAll('#groups .row').length`)) === 3);
 // the foot (decision 29): New chat, then Past chats, then the look switch at its right; the head holds only the title
 check('the foot: New chat, Past chats, the look switch at its right; the head only "Plumie"', JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot .btn')].map(b => b.textContent)`)) === '["New chat","Past chats"]'

@@ -86,12 +86,12 @@ for (const [p, state, backend, word, mark, line] of want) {
 }
 // a terminal session whose ended turn has a step auto mode blocked: a finished turn, not needs you (2026-11-27, the user:
 // "Use it only when we get the actual sdk flag like it was before."), and the step still says why (R8.2). Nothing of it
-// runs, so the writer's "waiting" doesn't make it wait (2026-11-30); a finished turn has no word and an empty mark box
-// (P8.2, 2026-12-04)
+// runs, so the writer's "waiting" doesn't make it wait (2026-11-30); a finished turn has no word, with Synopia's still
+// grey square (P8.2, decision 27, 2026-12-04)
 const blk = await row('a8a8');
-check('a8a8: row state grey', blk?.state === 'grey', JSON.stringify(blk?.state));
+check('a8a8: row state amber', blk?.state === 'amber', JSON.stringify(blk?.state));
 check('a8a8: no row word', blk?.word === '', JSON.stringify(blk?.word));
-check('a8a8: an empty mark box', blk?.mark === '', (blk?.mark ?? '').slice(0, 120));
+check('a8a8: the still grey square', /<rect/.test(blk?.mark ?? '') && /var\(--ink-3\)/.test(blk?.mark ?? '') && !/class="k (rot|bounce)/.test(blk?.mark ?? ''), (blk?.mark ?? '').slice(0, 120));
 await ev(`document.querySelector('.row[data-id^="a8a8"]').click()`); await sleep(1000);
 const stepRes = await ev(`[...document.querySelectorAll('.ln.tool.denied .body > details > summary.res, .ln.tool.denied .body > div.res')].map(e => e.textContent.trim()).join('|')`);
 check('a8a8: the step reads blocked by auto mode, not failed', /^[^|]+\(.*\), blocked by auto mode$/.test(stepRes) && !(await ev(`!!document.querySelector('.ln.tool.failed')`)), JSON.stringify(stepRes));

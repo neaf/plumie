@@ -100,7 +100,7 @@ await shot();
 await open(D);
 check('driven: no card', !(await ev(`!!document.querySelector('.dock .qa-card')`)));
 check('driven: Not answered (Plumie quit)', (await ev(`document.querySelector('.log').textContent.includes('Not answered (Plumie quit)')`)));
-check('driven: row a finished turn, no word (P8.2, 2026-12-04)', (r => r?.state === 'grey' && r.word === '')(await row(D)), JSON.stringify(await row(D)));
+check('driven: row a finished turn, no word, its tone amber (P8.2, decision 27)', (r => r?.state === 'amber' && r.word === '')(await row(D)), JSON.stringify(await row(D)));
 
 // 5. the Dock badge counts the two (the shell polls GET /api/badge)
 const badge = async () => { const u = new URL(url); u.pathname = '/api/badge'; return (await (await fetch(u)).json()).badge; };

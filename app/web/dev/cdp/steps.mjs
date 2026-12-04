@@ -334,5 +334,40 @@ await c.cdp('Emulation.clearDeviceMetricsOverride', {});
   }
   await c.cdp('Emulation.setEmulatedMedia', { features: [] });
 }
+
+// ---------- the live line always has words (R5.5, Plumie P3.4, P8.2; 2026-12-04, the author: "weird working line with
+// no label"), and a single running step's fold says it in the present: "Running a command", not "Ran a command" ----------
+{
+  await reload(`${url}#${S.slice(0, 8)}`, `__plumie.current() === '${S}' && !!__plumie.mounted()`);
+  // its words, and whether the word is drawn whole inside the line's box (not clipped to the mark alone)
+  const words = () => ev(`(() => { const l = document.querySelector('#log .liveln'); if (!l) return null; const b = l.querySelector('b'), o = l.querySelector('.oneln');
+    const br = b?.getBoundingClientRect(), or = o?.getBoundingClientRect();
+    return { text: l.textContent.replace(/\\s+/g, ' ').trim(), drawn: !!br && br.width > 0 && br.right <= or.right + 0.5 && getComputedStyle(b).visibility === 'visible' }; })()`);
+  const busy = (detail) => ev(`__plumie.inject({ t: 'session', id: '${S}', state: { ...__plumie.cur().state, command: null, status: 'busy', light: 'green', tone: 'green', mark: 'work', detail: ${JSON.stringify(detail)} } })`);
+  const bash = (id, obj, state = 'running') => ev(`(() => { const s = __plumie.cur(); __plumie.inject({ t: 'items', sid: s.id, agent: null, total: s.total + 1, upsert: [{ id: '${id}', k: 'you', ts: new Date(Date.now() - 2000).toISOString(), text: 'Build it.' }, { id: '${id}-t', k: 'tool', ts: new Date().toISOString(), name: 'Bash', verb: 'Ran', obj: ${JSON.stringify(obj)}, state: '${state}', input: ${JSON.stringify(obj ? 'npm run build' : '')} }] }); })()`);
+  const fold = (id) => ev(`[...document.querySelectorAll('#log .ln.tool > details.fold > summary')].find(s => s.closest('.ln').querySelector('[data-item="${id}-t"], [data-step="${id}-t"]'))?.textContent.replace(/\\s+/g, ' ').trim() ?? null`);
+  const cases = [
+    ['a running command with its description', 'lw1', 'Build the site', { phase: 'step', tool: 'Bash' }, 'Running Build the site'],
+    ['a running command with no description nor command yet', 'lw2', '', { phase: 'step', tool: 'Bash' }, 'Running a command'],
+    ['a running command, the backend naming no phase', 'lw3', '', {}, 'Running a command'],
+  ];
+  for (const [name, id, obj, detail, want] of cases) {
+    await bash(id, obj); await busy(detail);
+    await until(`document.querySelector('#log .liveln')?.textContent.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(want)}`, 3000);
+    const w = await words();
+    check(`the live line for ${name}: "${want}", the word drawn`, !!w && w.text === want && w.drawn, JSON.stringify(w));
+    const f = await fold(id);
+    check(`its fold, while it runs: "Running a command (click to expand)", no "1 running"`, f === 'Running a command (click to expand)', f);
+  }
+  // the step done: its fold is past again, and with no step running the live line says Thinking
+  await bash('lw3', '', 'done');
+  check('the step done, its fold reads "Ran a command"', await until(`[...document.querySelectorAll('#log .ln.tool > details.fold > summary')].some(s => s.closest('.ln').querySelector('[data-item="lw3-t"], [data-step="lw3-t"]') && s.textContent.replace(/\\s+/g, ' ').trim() === 'Ran a command (click to expand)')`, 3000), await fold('lw3'));
+  for (const [detail, want] of [[{}, 'Thinking'], [{ phase: 'model' }, 'Thinking waiting for Claude'], [{ phase: 'reply' }, 'Thinking writing the reply']]) {
+    await busy(detail);
+    await until(`document.querySelector('#log .liveln')?.textContent.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(want)}`, 3000);
+    const w = await words();
+    check(`no step running (${JSON.stringify(detail)}): the live line reads "${want}", the word drawn`, !!w && w.text === want && w.drawn, JSON.stringify(w));
+  }
+}
 c.print();
 c.close();

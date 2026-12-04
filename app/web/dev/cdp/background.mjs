@@ -86,7 +86,7 @@ check('the background subagent is flagged as background work', await ev(`__plumi
 check('the steps that can go carry the mark, the background Agent not: the Bash fold line, the step in it, the live line', (await ev(`document.querySelectorAll('#log [data-fg]').length`)) === 3
   && (await ev(`!!document.querySelector('#log .ln.tool > details.fold > summary[data-fg]') && !!document.querySelector('#log .liveln[data-fg]')`)), await ev(`document.querySelectorAll('#log [data-fg]').length`));
 const m = await fgs();
-check('the marked steps: the Bash fold line, its step in it and the foreground subagent', m.length === 3 && /^Ran a command/.test(m[0]) && /^Bash\(/.test(m[1]) && /Look around/.test(m[2]), JSON.stringify(m));
+check('the marked steps: the Bash fold line, its step in it and the foreground subagent', m.length === 3 && /^Running a command/.test(m[0]) && /^Bash\(/.test(m[1]) && /Look around/.test(m[2]), JSON.stringify(m));
 check('the background Agent is not marked', !(await ev(`[...document.querySelectorAll('#log .wgrid [data-fg]')].some(el => /Draft the notes/.test(el.textContent))`)));
 
 // the row's Send to background: there while a foreground step runs (the CLI registers it about 2 s in)

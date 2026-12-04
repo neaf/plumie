@@ -141,16 +141,21 @@ export function applyToolOutput(m) {
 function toolsHTML(run) {
   /* counted by Plumie's word for each step (stepKey): a connection's steps by its name, any step Plumie has no word
      for as "did a step" (P9.4) */
-  const counts = {}; run.forEach(t => { const k = stepCount(t); counts[k] = (counts[k] || 0) + 1; });
+  const counts = {}, runs = new Set(); run.forEach(t => { const k = stepCount(t); counts[k] = (counts[k] || 0) + 1; if (t.state === "running") runs.add(k); });
   const label = { Plan: n => `showed ${n} plans`, "Loaded tools": n => "got ready", Ran: n => `ran ${n} commands`, Read: n => `read ${n} files`, Edited: n => `edited ${n} files`, Wrote: n => `wrote ${n} files`,
     Searched: n => `searched ${n} times`, "Searched the web": n => `searched the web ${n} times`, Subagent: n => `started ${n} helpers`, Fetched: n => `fetched ${n} pages`, Skill: n => `used ${n} actions`, Watched: n => `started ${n} commands in the background`, "Start session": n => `started ${n} chats` };
   const one = { Plan: "showed a plan", "Loaded tools": "got ready", Ran: "ran a command", Read: "read 1 file", Edited: "edited 1 file", Wrote: "wrote 1 file", Searched: "searched once", "Searched the web": "searched the web", Subagent: "started a helper", Fetched: "fetched 1 page", Skill: "used an action", Watched: "started a command in the background", "Start session": "started a chat" };
-  const said = new Set(Object.values(SAID));
+  /* a single step that still runs says so in the present, in the live line's words: "Running a command", never
+     "Ran a command" while it runs (2026-12-04, the author: "weird working line"); a count of several stays past */
+  const doing = { Plan: "showing a plan", "Loaded tools": "getting ready", Ran: "running a command", Read: "reading 1 file", Edited: "changing 1 file", Wrote: "writing 1 file", Searched: "searching",
+    "Searched the web": "searching the web", Subagent: "starting a helper", Fetched: "reading a web page", Skill: "using an action", Watched: "starting a command in the background", "Start session": "starting a chat" };
+  const said = new Set(Object.values(SAID)), now = v => counts[v] === 1 && runs.has(v);
   /* html: a connection's name is the user's own, in its span (words.mjs skips it) */
-  let text = Object.entries(counts).map(([v, n]) => v.startsWith(CONN) ? `looked in <span class="theirs">${esc(v.slice(CONN.length))}</span>${n === 1 ? "" : ` ${n} times`}`
-    : esc(said.has(v) ? `${v}${n === 1 ? "" : ` ${n} times`}` : n === 1 ? (one[v] || "did a step") : (label[v] || (n => `did ${n} steps`))(n))).join(", ");
+  let text = Object.entries(counts).map(([v, n]) => v.startsWith(CONN) ? `${now(v) ? "looking" : "looked"} in <span class="theirs">${esc(v.slice(CONN.length))}</span>${n === 1 ? "" : ` ${n} times`}`
+    : esc(said.has(v) ? `${v}${n === 1 ? "" : ` ${n} times`}` : now(v) ? (doing[v] || "doing a step") : n === 1 ? (one[v] || "did a step") : (label[v] || (n => `did ${n} steps`))(n))).join(", ");
   text = text.charAt(0).toUpperCase() + text.slice(1);
-  const fails = run.filter(t => t.state === "failed").length, running = run.filter(t => t.state === "running").length;
+  /* "1 running" counts only the running steps the words don't name in the present already */
+  const fails = run.filter(t => t.state === "failed").length, running = run.filter(t => t.state === "running").length - Object.keys(counts).filter(now).length;
   /* one step's dot reads its state, as the step's own. "done" adds no class: it is the day separator's (.done, its
      margin and grey), which made a single done step's line 3.5px taller and grey, so it jumped when a second step came
      (2026-11-27, the user: "Changing from 1 Bash command to 2 Bash commands changes the row height by a pixel or two") */
@@ -489,7 +494,8 @@ const liveWord = t => connOf(t) ? "Looking in" : ING[t?.name] || null;
 const liveName = (s, t) => {
   if (isAgent(t)) { const a = agentByTool(s, t.toolUseId); return [`${kind(a?.fork ? "fork" : "sub")} `, esc(a ? a.description : t.obj || ""), ""]; }
   const c = connOf(t); if (c) return ["", `<span class="theirs">${esc(c)}</span>`, ""];
-  const o = String(t.obj || ""), shown = FILE_STEP.has(t.name) ? folderName(o) : t.name === "Bash" || ING[t.name] ? o : "";
+  /* a command with no description nor command yet (its input still on its way) is "a command": "Running a command" */
+  const o = String(t.obj || ""), shown = FILE_STEP.has(t.name) ? folderName(o) : t.name === "Bash" ? o || "a command" : ING[t.name] ? o : "";
   return ["", esc(shown), ""];
 };
 /* MCP and web tools keep the arc while they run, with their timer on the line (R8.2, 2026-11-27): their time goes to a server */

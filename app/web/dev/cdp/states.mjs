@@ -1,5 +1,5 @@
 // The session states of R8.2 that status.ts wires (queued, compacting, retrying, sign-in expired,
-// no updates, waiting on background work as the scripted writer answers, your turn before it does, running a command), on the states fixture's SDK script, and your turn after a
+// no updates, waiting on background work as the scripted writer answers, your turn before it does, running a command), on the states fixture's SDK script, and a finished turn (no word) after a
 // step auto mode blocked (2026-11-27: needs you comes only from the SDK): the sidebar's word and mark per row, the
 // transcript's last line, the signed-out line in the chat (creds.mjs has the rest, P1.3), and the sidebar's sub-lines nested
 // as the panel's tree (R4.2, 2026-11-27). Writes states-<n>.png in the state folder.
@@ -76,13 +76,14 @@ for (const [p, state, backend, word, mark, line] of want) {
   const shot = await c.cdp('Page.captureScreenshot', { format: 'png' });
   writeFileSync(`${stateDir}/states-${++n}.png`, Buffer.from(shot.result.data, 'base64'));
 }
-// a terminal session whose ended turn has a step auto mode blocked: your turn, not needs you (2026-11-27, the user: "Use it
-// only when we get the actual sdk flag like it was before."), and the step still says why (R8.2). Nothing of it runs, so
-// the writer's "waiting" doesn't make it wait (2026-11-30)
+// a terminal session whose ended turn has a step auto mode blocked: a finished turn, not needs you (2026-11-27, the user:
+// "Use it only when we get the actual sdk flag like it was before."), and the step still says why (R8.2). Nothing of it
+// runs, so the writer's "waiting" doesn't make it wait (2026-11-30); a finished turn has no word and an empty mark box
+// (P8.2, 2026-12-04)
 const blk = await row('a8a8');
-check('a8a8: row state amber', blk?.state === 'amber', JSON.stringify(blk?.state));
-check('a8a8: row word', /^Your turn, /.test(blk?.word ?? ''), JSON.stringify(blk?.word));
-check('a8a8: row mark', (blk?.mark ?? '').includes('<rect'), (blk?.mark ?? '').slice(0, 120));
+check('a8a8: row state grey', blk?.state === 'grey', JSON.stringify(blk?.state));
+check('a8a8: no row word', blk?.word === '', JSON.stringify(blk?.word));
+check('a8a8: an empty mark box', blk?.mark === '', (blk?.mark ?? '').slice(0, 120));
 await ev(`document.querySelector('.row[data-id^="a8a8"]').click()`); await sleep(1000);
 const stepRes = await ev(`[...document.querySelectorAll('.ln.tool.denied .body > details > summary.res, .ln.tool.denied .body > div.res')].map(e => e.textContent.trim()).join('|')`);
 check('a8a8: the step reads blocked by auto mode, not failed', /^[^|]+\(.*\), blocked by auto mode$/.test(stepRes) && !(await ev(`!!document.querySelector('.ln.tool.failed')`)), JSON.stringify(stepRes));

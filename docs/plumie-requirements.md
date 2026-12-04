@@ -34,7 +34,7 @@ Plumie is a Mac app that gives people who aren't developers a plainer way to use
 | Skills and slash commands | Actions, Built into Claude | slash command, skill, plugin, CLAUDE.md |
 | Stop a turn | Stop | interrupt |
 | A queued message | Claude reads this next | queued |
-| Status on a sidebar row | Working, Needs you, Waiting for Claude, Your turn, Stopped, Failed, Done | Idle, Running a command |
+| Status on a sidebar row | Working, Needs you, Waiting for Claude, Stopped, Failed, Done; a finished turn has no word (decision 26) | Idle, Your turn, Running a command |
 | What Claude does now, on the live line | Thinking, Reading 4 files, Looking in <connection name> | tool names |
 | Long-chat compaction | Tidying up a long chat | compacting context |
 | A retry | Trying again (4 of 10) | attempt 4 of 10 |
@@ -156,7 +156,7 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 ### P8 List of chats
 
 - **P8.1** Each sidebar row shows a status mark with its word, the title and what Claude does now. A long title ends in "…" on the row; the header shows it whole. from: R4.2, FR-SIDE-02
-- **P8.2** A row's status word and mark: Working (any running turn; "Thinking" and the steps stay on the chat's live line), a turning arc; Needs you, two red bars seesawing; Waiting for Claude, a still green ring; Your turn and Stopped, a grey square; Failed, a red square; Done, a grey check, shown only in Past chats on a chat the user closed. An open chat that finished is Your turn, and Idle merges into it. Running marks always move. from: R8.1 to R8.3, FR-STAT-01, FR-STAT-03
+- **P8.2** A row's status word and mark: Working (any running turn; "Thinking" and the steps stay on the chat's live line), a turning arc; Needs you, two red bars seesawing; Waiting for Claude, a still green ring; Stopped, a grey square; Failed, a red square; Done, a grey check, shown only in Past chats on a chat the user closed. An open chat that finished, and is none of these, shows no word, no age and an empty mark box, as an empty chat (P1.1); Idle merges into it. The background panel's "Main chat" line shows no word and no mark in that state either (decision 26). Running marks always move. from: R8.1 to R8.3, FR-STAT-01, FR-STAT-03
 - **P8.3** A "Past chats" button under the list opens Past chats in the conversation card, with a search field and "Back to chat". When nothing matches, one plain line says so and the field keeps its text. Opening a past chat puts it back in its old group. from: R3.2, FR-SES-03
 - **P8.4** "Move to group…", on the header's second small line, lists the groups, "Not in a group" and "New group…". Each group heading has one "Edit" button: a name field with "Save" and "Cancel", "Move up", "Move down" and "Remove group". Removing a group moves its chats to "Not in a group". There are no "…" buttons. Dragging rows and groups works as an extra. from: R4.3 to R4.7, FR-SIDE-03 to FR-SIDE-05
 - **P8.5** The list shows only chats started in Plumie. from: R3.1, FR-SES-01
@@ -197,7 +197,7 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 12. **"Allow for this chat", not "Always allow":** Why: the rule is forgotten when the chat closes, and "Always" says the opposite.
 13. **A message sent while a card waits:** it waits as "Claude reads this next" and goes after the last card is answered, as Synopia holds it (FR-SES-14). Why: the card stays the one place to answer.
 14. **Plan approval:** one "Approve", as Synopia. Claude Code's second approval, which also lets Claude change files without asking, is a setting, and Plumie keeps Claude's settings untouched; it is under Later ideas.
-15. **"Done":** shown only in Past chats. Why: marking an open chat as done would need a new "seen" state; an open chat that finished is "Your turn".
+15. **"Done":** shown only in Past chats. Why: marking an open chat as done would need a new "seen" state; an open chat that finished shows no word (decision 26).
 16. **Close chat asks only when it would stop Claude** (P3.15). Why: otherwise nothing is lost, since Past chats reopens the chat with its whole history. Asking every time, as the earlier draft did, lost.
 17. **Ordering groups and chats:** "Move up" and "Move down" in each group's Edit are the visible way to reorder groups; chats in a group keep newest first. Dragging stays as an extra for both. Why: every function keeps a visible button, and drag costs nothing for those who use it. Dropping drag, which the storyboard recommended, would have lost reordering chats inside a group.
 18. **The Claude version:** chosen from a header button, with effort shown as "Thinking: Low, Medium, High" (P3.16). Why: Synopia lets the user choose it there; read-only, as the earlier draft had it, would drop a function.
@@ -208,6 +208,7 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 23. **No mark on the Connections button.** Why: the problem shows in the chat at the step that hit it; a mark would be a second place for the same news.
 24. **Many files under one reply:** the first 5, then "Show N more" (P5.2). Why: forty lines of buttons would push Claude's reply off the screen.
 25. **Shell mode stays** (P3.1a; the author, 2026-12-04: "we should not really lose functionality. I just wanted better discoverability and movement in Plumie."). Plumie keeps Synopia's functions and makes them easier to find: Esc leaves the mode as Backspace does, and the placeholder and the `!` mark's tooltip say how.
+26. **No "Your turn" indicator** (P8.2; the author, 2026-12-04: "Completely remove your turn indicator."). A finished turn that isn't stopped, failed, waiting or needing you shows no status word, no age and an empty mark box on its sidebar row, and no word or mark on the background panel's "Main chat" line. Why: a quiet row already says Claude is done; only the states that need attention or are still moving get a word.
 
 ## 6. Later ideas
 

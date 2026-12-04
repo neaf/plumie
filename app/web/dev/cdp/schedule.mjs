@@ -2,9 +2,9 @@
 // (docs/Agent SDK.md, "Scheduled tasks"), so the panel's Main conversation tree has one still line each, with its clock,
 // its prompt and its schedule in words, and the sidebar row mirrors them (name and clock only); the one-shot fires with
 // no message of yours: the session works, the log shows the task's line (clock in the gutter, not your band), Claude's
-// reply and "Worked for"; its line leaves the tree; with the weekday one scheduled and nothing running the session reads
-// your turn, then "Waiting" once the scripted writer says the user waits (2026-11-30); the last one deleted leaves no
-// line and no panel, and your turn.
+// reply and "Worked for"; its line leaves the tree; with the weekday one scheduled and nothing running the row shows no
+// word (P8.2, 2026-12-04), even once the scripted writer says the user waits (2026-11-30); the last one deleted leaves no
+// line and no panel, and no word.
 // usage: node schedule.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node schedule.mjs <url> <state-dir> <claude-dir>; writes schedule-*.png
 import fs from 'node:fs';
@@ -84,16 +84,17 @@ check('the one-shot that fired leaves the tree', t.length === 1 && t[0].n === WE
 await shot('schedule-fired.png');
 
 // Synopia counts a scheduled job like background work for its Waiting (R8.2, 2026-11-30); Plumie doesn't: a scheduled
-// task runs nothing until it fires, so with nothing running the row stays your turn, whatever the writer says (P8.2)
-const word = () => ev(`(() => { const r = document.querySelector('.row[data-id="${S}"]'); return { row: r?.querySelector('.r-state')?.textContent.trim() ?? '', card: document.querySelector('.rail .main-row .w')?.textContent ?? '', backend: __plumie.cur()?.state.word ?? '' }; })()`);
+// task runs nothing until it fires, so with nothing running the row shows no word, whatever the writer says (P8.2)
+const word = () => ev(`(() => { const r = document.querySelector('.row[data-id="${S}"]'); return { row: r?.querySelector('.r-state')?.textContent.trim() ?? null, side: r?.querySelector('.r-side')?.innerHTML ?? null, card: document.querySelector('.rail .main-row .w')?.textContent ?? null, cardMark: document.querySelector('.rail .main-row > .ind')?.innerHTML ?? null, backend: __plumie.cur()?.state.word ?? '' }; })()`);
+const quiet = w => w.row === null && w.side === '';
 let w = await word();
-check('scheduled, before the writer answers: your turn', /^Your turn/.test(w.row), JSON.stringify(w));
-check('scheduled, the writer says the user waits: the backend says Waiting, the row and the panel\'s chat card still your turn',
+check('scheduled, before the writer answers: no word, an empty mark box', quiet(w), JSON.stringify(w));
+check('scheduled, the writer says the user waits: the backend says Waiting, the row and the panel\'s chat card still no word, no mark',
   await c.until(`__plumie.cur()?.state.word === 'Waiting'`, 40000)
-  && /^Your turn/.test((w = await word()).row) && w.card === 'Your turn', JSON.stringify(w));
+  && quiet(w = await word()) && w.card === '' && w.cardMark === '', JSON.stringify(w));
 
-// the last one deleted: no line, no panel, and with nothing scheduled your turn, whatever the writer says
+// the last one deleted: no line, no panel, and with nothing scheduled no word, whatever the writer says
 check('the last one gone: no line in the tree or the sidebar, and no panel', await c.until(`!document.querySelector('.rail') && !document.querySelector('.row[data-id="${S}"] .r-agent.kc-cron')`, 20000));
 w = await word();
-check('nothing scheduled, nothing running: your turn', /^Your turn/.test(w.row), JSON.stringify(w));
+check('nothing scheduled, nothing running: no word', quiet(w), JSON.stringify(w));
 c.print(); c.close();

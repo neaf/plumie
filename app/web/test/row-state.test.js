@@ -18,17 +18,25 @@ test("a helper running after the turn ended is Waiting for Claude, before the wr
   assert.deepEqual(row({ background: 1, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }), WAITING);
 });
 
-test("the last helper ending is Your turn again, with its age", () => {
-  const r = rowState(chat({ background: 0 }));
-  assert.equal(r.word, "Your turn");
-  assert.equal(r.mark, "stopped");
-  assert.match(r.text, /^Your turn, /);
-  // a report Claude hasn't read yet (Synopia's "Idle") merges into Your turn too
-  assert.equal(row({ background: 0, resting: true, word: "Idle" }).word, "Your turn");
+// a finished turn shows no word, no age and an empty mark box (P8.2, 2026-12-04: "Completely remove your turn indicator")
+const QUIET = { word: "", mark: null, tone: "grey" };
+
+test("the last helper ending leaves no word, no age and no mark", () => {
+  assert.deepEqual(row({ background: 0 }), QUIET);
+  assert.equal(rowState(chat({ background: 0 })).text, "");
+  // a report Claude hasn't read yet (Synopia's "Idle") shows no word either
+  assert.deepEqual(row({ background: 0, resting: true, word: "Idle" }), QUIET);
 });
 
 test("a scheduled task alone is not Waiting for Claude, whatever the writer says", () => {
-  assert.equal(row({ background: 0, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }).word, "Your turn");
+  assert.deepEqual(row({ background: 0, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }), QUIET);
+});
+
+test("a stopped turn keeps its word, its age and the grey square", () => {
+  const r = rowState(chat({ status: "stopped", stopped: true }));
+  assert.equal(r.word, "Stopped");
+  assert.equal(r.mark, "stopped");
+  assert.match(r.text, /^Stopped, /);
 });
 
 test("a running turn, a stop, a failure and an ask keep their own words while helpers run", () => {

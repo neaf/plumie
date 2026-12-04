@@ -4,17 +4,18 @@
    what it does stays on the chat's live line), the turning mark. Needs you: the two red bars; so does Signed out
    (P1.3), never "Working", and a finished turn whose connection waits on a sign-in reads "Needs you, sign-in"
    (trouble.js signInFor). Waiting for Claude: the turn is over and a helper or command still runs for it, the
-   still green ring. Your turn and Stopped: the grey square; Failed: the red one. Done shows only in Past chats
-   (past-chats.js). An empty chat has no word and an empty mark box (P1.1). The words that wait on you have how
-   long; the moving ones none. */
+   still green ring. Stopped: the grey square; Failed: the red one. Done shows only in Past chats (past-chats.js).
+   A finished turn that is none of these has no word, no age and an empty mark box, as an empty chat (P1.1, P8.2;
+   2026-12-04, "Completely remove your turn indicator"). The words that wait on you have how long; the moving ones
+   none. */
 import { isEmptyChat, signInFor } from "./state.js";
 import { esc, age } from "./format.js";
 
 /* Waiting for Claude (P8.2): the turn is over, not stopped or failed, and Claude's background work runs, as the
    backend counts it (status.ts backgroundOf: helpers, background commands and watchers). Synopia's own "Waiting"
    (`resting`, `word`) also asks the writer whether the user is blocked, and counts scheduled jobs; Plumie asks neither:
-   a running helper is Waiting for Claude at once, a scheduled task alone is Your turn, and the last job ending is
-   Your turn again. */
+   a running helper is Waiting for Claude at once, a scheduled task alone shows no word, and the last job ending
+   leaves no word again. */
 const waitsForClaude = st => st.status === "idle" && !st.stopped && (st.background || 0) > 0;
 
 export function rowState(s) {
@@ -28,6 +29,6 @@ export function rowState(s) {
       : waitsForClaude(st) ? { word: "Waiting for Claude", mark: "s_agent", tone: "grey" }
         : st.status === "failed" ? { word: "Failed", mark: "failed", tone: "red", age: true }
           : st.stopped ? { word: "Stopped", mark: "stopped", tone: "amber", age: true }
-            : { word: "Your turn", mark: "stopped", tone: "amber", age: true };
+            : { word: "", mark: null, tone: "grey" };
   return { ...r, text: r.age ? `${esc(r.word)}, ${age(st.since)}` : esc(r.word) };
 }

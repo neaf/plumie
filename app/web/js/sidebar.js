@@ -4,40 +4,55 @@
    `moveGroup` and `removeGroup` from a group's Edit, `moveToGroup` from the header's "Move to group…" (chat-head.js).
    Nothing here changes the layout itself, so a refused or unsent intent leaves the sidebar as the backend has it. */
 import { store, data, current, select, isEmptyChat } from "./state.js";
-import { esc, live } from "./format.js";
+import { esc } from "./format.js";
 import { act } from "./connection.js";
-import { ind } from "./marks.js";
+import { ind, bgMarkKey, kindKey } from "./marks.js";
 import { lineTweens } from "./tween.js";
-import { bgOf, bgState, scanGrace } from "./rail.js";
-import { nowish } from "./state.js";
-import { rowState } from "./row-state.js";
+import { bgOf, bgState, scanGrace, mainTree } from "./rail.js";
+import { whoHTML } from "./runs.js";
+import { rowState, cmdTimer } from "./row-state.js";
 import { hidePastChats } from "./past-chats.js";
 
 /* the chats in sidebar order (⌘⇧[ ], keys.js; the chat after a closed one, main.js) */
 export let KEYS = [];
 
-/* one chat row (exported for the escape test) */
+/* one chat row (exported for the escape test), as Synopia's (R4.2): a chat with no message yet has no row (P8.1,
+   2026-12-04, the author: "we were supposed to restore Synopia layout"); a gone folder says so in the chat (P7.8) */
 export function rowHTML(s) {
-  const st = rowState(s), empty = isEmptyChat(s);
-  return `<button class="row${empty ? " empty" : ""}" data-id="${esc(s.id)}" data-state="${st.tone}" aria-current="${s.id === current}">
+  const st = rowState(s);
+  return `<button class="row" data-id="${esc(s.id)}" data-state="${st.tone}" aria-current="${s.id === current}">
     <span class="r-main">
-      <span class="r-title">${esc(empty ? "New chat" : s.title)}</span>
+      <span class="r-title">${esc(s.title)}</span>
       ${st.word ? `<span class="r-state">${st.text}</span>` : ""}
-      ${s.now && !empty ? `<span class="r-now" data-line="now">${esc(s.now)}</span>` : ""}
-      ${s.gone ? `<span class="r-note">Folder moved or deleted</span>` : ""}
+      ${s.now ? `<span class="r-now" data-line="now">${esc(s.now)}</span>` : ""}
+      ${subLines(s)}
     </span>
     <span class="tg" aria-hidden="true"></span><span class="cap ct" aria-hidden="true"></span><span class="cap cb" aria-hidden="true"></span>
     <span class="merge-hint">+ New group</span>
     <span class="r-side"${st.word ? ` title="${esc(st.word)}"` : ""}>${st.mark ? ind(st.mark) : ""}</span>
   </button>`;
 }
-/* No sub-lines (Plumie P3.9, section 4 "Dropped": R4.2's background sub-lines): what runs in the background is the
-   chat's own background line, between its log and its box (bg-line.js). The row's word says whether it waits on
-   Claude ("Waiting for Claude") or on you. */
-export { rowState };
-
-/* a running command's timer, from its start (ms) */
-export const cmdTimer = c => live(new Date(c.since).toISOString(), nowish - c.since);
+/* The sub-lines: the panel's tree, item for item (R4.2, R7.1, Plumie P8.10, decision 30; 2026-11-27, the user:
+   "Render exactly what we have inside the right panel. Even if there's 10 items, 3 levels deep, it's fine."; 2026-12-04,
+   the author: "There was nothing wrong with left sidepanel in Synopia."). Each helper and command running in the
+   background, yours and the refresh too, has its own line under what started it, one level deeper each, in the
+   panel's order, with its name and kind mark. No count lines, no cap. The tree is rail.js's (mainTree), the chat's
+   scheduled tasks last, each its clock and its prompt (2026-11-30). The chat's background line (P3.9) stays. */
+function subLines(s) {
+  const lines = (x, d) => [subLine(x, d), ...x.kids.flatMap(y => lines(y, d + 1))];
+  return mainTree(s).flatMap(x => lines(x, 0)).join("");
+}
+/* one sub-line: an item of the tree at its depth, its mark and its name only. No timer and no state word: the mark
+   carries the state, the pause mark for the refresh waiting for input, the still kind mark for one that waits and
+   for your run waiting for input, "Waiting for input" on hover (R8.2, 2026-12-01); a command Claude left running
+   reads "Left running" on hover (the word table: never "detached")
+   (2026-11-27, the user: "First subagent is saying waiting -> I know spinner is not moving. Let's remove all the times.") */
+function subLine(x, depth) {
+  const k = kindKey(x), at = depth ? ` style="--depth:${depth}"` : "";
+  const mark = x.cron ? ind("s_cron") : x.waits ? ind("pause") : x.waiting || x.input ? ind("s_" + k) : x.running ? ind("k_" + k) : `${ind(bgMarkKey(x))}${ind("s_" + k)}`;
+  return `<span class="r-agent kc-${k}${x.waits ? " waits" : ""}${x.input ? " input" : ""}" data-line="${x.cron ? "" : x.agent ? "a:" : "b:"}${esc(x.key)}"${x.input ? ` title="Waiting for input"` : x.detached ? ` title="Left running"` : x.agent && x.agent.noReport ? ` title="Ended without a report"` : ""}${at}><i class="el"></i>${mark} <b class="kw">${whoHTML(x.who)}${esc(x.name)}</b></span>`;
+}
+export { rowState, cmdTimer };
 
 /* ---------- the groups: the backend's layout, closed chats' ids in it hidden ---------- */
 const layout = () => store.layout || { groups: [], others: [] };
@@ -52,8 +67,9 @@ export const shownGroups = () => layout().groups.map(g => ({ ...g, ids: g.ids.fi
 /* the group a chat is in, or null for Not in a group */
 export const groupOf = id => layout().groups.find(g => g.ids.includes(id)) || null;
 let editing = null; // the group whose Edit is open (P8.4)
-/* opens the Edit of a group, now or once the backend's layout has it (a new group from a drop, dnd.js) */
-export function startRename(group) { editing = group; }
+let renaming = null; // the group whose name field is open in its heading, from a double-click or a drop (R4.7)
+/* opens the name field of a group, now or once the backend's layout has it (a new group from a drop, dnd.js; R4.5) */
+export function startRename(group) { renaming = group; if (group) editing = null; }
 let picked = () => {};
 /* called after a row's click selected its chat (main.js: the whole page renders) */
 export function onPick(fn) { picked = fn; }
@@ -77,14 +93,15 @@ function editHTML(g, i, n) {
 export function renderSide() {
   scanGrace();
   const l = layout(), byId = id => store.sessions.get(id);
-  const shown = ids => ids.filter(id => store.sessions.has(id));
+  /* the rows: open chats, but not one with no message yet (it gets its row with its first message, as Synopia's) */
+  const shown = ids => ids.filter(id => store.sessions.has(id) && !isEmptyChat(store.sessions.get(id)));
   const placed = new Set([...l.groups.flatMap(g => g.ids), ...l.others]);
   const groups = l.groups.map(g => ({ ...g, ids: shown(g.ids) })).filter(g => g.ids.length);
   /* a chat the backend's layout doesn't hold yet (its `layout` frame is on the way) shows last here */
-  const others = [...shown(l.others), ...data.map(s => s.id).filter(id => !placed.has(id))];
+  const others = [...shown(l.others), ...shown(data.map(s => s.id).filter(id => !placed.has(id)))];
   KEYS = [...groups.flatMap(g => g.ids), ...others];
   if (editing && !groups.some(g => g.id === editing) && l.groups.some(g => g.id === editing && !g.ids.some(id => store.sessions.has(id)))) editing = null;
-  const typing = document.getElementById("g-input"), typed = typing && typing.dataset.group === editing ? typing.value : null;
+  const typing = document.getElementById("g-input"), typed = typing && typing.dataset.group === (editing || renaming) ? typing.value : null;
   /* the gap before a group (after the first) and after the last group: a drop target only while a chat is
      dragged (dnd.js), a new group of that chat alone there (R4.5, 2026-12-01) */
   const gap = before => `<div class="g-gap" data-gap="${esc(before)}" aria-hidden="true">New group</div>`;
@@ -92,32 +109,39 @@ export function renderSide() {
   for (const [i, g] of groups.entries()) {
     if (i) html += gap(g.id);
     html += `<section class="group tree" data-group="${esc(g.id)}">
-      ${editing === g.id ? editHTML(g, i, groups.length) : `<div class="th"><span class="g-name">${esc(g.name)}</span><button class="btn sm quiet g-edit-btn" type="button" data-g="edit" aria-label="Edit ${esc(g.name)}">Edit</button></div>`}
+      ${editing === g.id ? editHTML(g, i, groups.length)
+        : renaming === g.id ? `<div class="th"><input class="g-input" id="g-input" data-group="${esc(g.id)}" data-rename="1" value="${esc(g.name)}" aria-label="Group name"></div>`
+          : `<div class="th"><span class="g-name" title="Double-click to rename">${esc(g.name)}</span><button class="btn sm quiet g-edit-btn" type="button" data-g="edit" aria-label="Edit ${esc(g.name)}">Edit</button></div>`}
       ${g.ids.map(id => rowHTML(byId(id))).join("")}
     </section>`;
   }
-  /* "Not in a group" shows only once a group exists (P8.9) */
-  if (groups.length || others.length) html += gap("") + `<section class="group tree others${groups.length ? "" : " flat"}" data-group="others">${groups.length ? `<div class="th"><span class="g-name">Not in a group</span></div>` : ""}
+  /* "Not in a group" is a heading at the same level, always (R4.3) */
+  if (groups.length || others.length) html += gap("") + `<section class="group tree others" data-group="others"><div class="th"><span class="g-name">Not in a group</span></div>
     ${others.length ? others.map(id => rowHTML(byId(id))).join("") : `<div class="g-empty" data-drop-group="others">Drop a chat here to take it out of its group</div>`}</section>`;
   const el = document.getElementById("groups"), before = lineSnap(el); el.innerHTML = html;
   tweenLines(el, before);
   rendered.forEach(f => f(el));
   el.querySelectorAll(".row").forEach(b => { b.onclick = () => { hidePastChats(); select(b.dataset.id); picked(); }; });
+  /* a double-click on a group's name opens its name field in the heading (R4.7); the heading's drag starts only
+     after 5px (dnd.js), so the double-click stays one */
+  el.querySelectorAll(".group:not(.others) .g-name").forEach(n => n.ondblclick = () => { renaming = n.closest(".group").dataset.group; editing = null; renderSide(); });
   const inp = document.getElementById("g-input");
   if (inp) {
     if (typed === null) { inp.focus(); inp.select(); } else { inp.value = typed; inp.focus(); } // a render while you type keeps what you typed
     // Enter and Esc are taken: one left to WKWebView reaches AppKit, which beeps (docs/WKWebView and AppKit.md)
     inp.onkeydown = e => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); groupAct(e.key === "Enter" ? "save" : "cancel", inp.dataset.group); } };
+    if (inp.dataset.rename) inp.onblur = () => groupAct("save", inp.dataset.group); // leaving the heading's field keeps its name, as Synopia's
   }
 }
 
 /* a group's buttons: Edit, and in its Edit Save, Cancel, Move up, Move down and Remove group */
 function groupAct(what, group) {
   const l = layout(), groups = shownGroups(), i = groups.findIndex(g => g.id === group), g = l.groups.find(x => x.id === group);
-  if (what === "edit") { editing = group; renderSide(); return; }
+  if (what === "edit") { editing = group; renaming = null; renderSide(); return; }
   const inp = document.getElementById("g-input"), name = inp?.value.trim() ?? "";
   if (what === "save" || what === "cancel") {
-    editing = null;
+    if (editing !== group && renaming !== group) return; // already closed (Enter, then the field's blur)
+    editing = null; renaming = null;
     if (what === "save" && g && name && name !== g.name) act({ t: "renameGroup", group, name });
   } else if (what === "up" && i > 0) act({ t: "moveGroup", group, before: groups[i - 1].id });
   else if (what === "down" && i >= 0 && i < groups.length - 1) act({ t: "moveGroup", group, ...(groups[i + 2] ? { before: groups[i + 2].id } : {}) });
@@ -133,7 +157,7 @@ sideEl.addEventListener("click", e => {
   e.stopPropagation(); groupAct(b.dataset.g, group);
 });
 /* Esc with the Edit open and its field not focused (keys.js): it closes, as Cancel */
-export function closeGroupEdit() { if (!editing) return false; editing = null; renderSide(); return true; }
+export function closeGroupEdit() { if (!editing && !renaming) return false; editing = null; renaming = null; renderSide(); return true; }
 
 /* sub-line tweens (R8.1, tween.js): keyed by chat id and line (data-line), re-applied after every render */
 const sideTw = lineTweens({

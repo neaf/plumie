@@ -80,8 +80,8 @@ const pastShown = (list, A, B) => list.length <= PAST ? list
 const stopHTML = (s, x) => x.bg && x.running && canStop(s, x.bg) ? `<button class="btn kstop" type="button" data-stop-bg="${esc(x.key)}" title="Stop it">Stop</button>` : "";
 /* the Main chat line's mark and word: a finished turn with no row word (P8.2, 2026-12-04) shows an empty mark box
    and no word, only the queued count if there is one; an empty chat reads New chat */
-const mainMark = s => rowState(s).word || isEmptyChat(s) ? sessionMark(s) : `<span class="ind" aria-hidden="true"></span>`;
-const mainWord = s => [rowState(s).word || (isEmptyChat(s) ? "New chat" : ""), s.state.detail?.queued ? `${s.state.detail.queued} waiting` : ""].filter(Boolean).join(", ");
+const mainMark = s => (m => m ? ind(m) : isEmptyChat(s) ? sessionMark(s) : `<span class="ind" aria-hidden="true"></span>`)(rowState(s).mark);
+const mainWord = s => [rowState(s).word || (isEmptyChat(s) ? "New chat" : ""), s.state.detail?.queued ? `${s.state.detail.queued} queued` : ""].filter(Boolean).join(", ");
 /* A: the subagent shown, B: the shell or monitor shown (R7.2: each opens in the pane, no card expands) */
 export function railHTML(s, A, B = null) { // exported for the escape test
   if (!hasBackground(s)) return "";
@@ -122,7 +122,7 @@ const railTw = lineTweens({
    while something runs or a scheduled task is set up, "2 helpers working, 1 command running, 1 scheduled task", with
    each kind's mark (the running ones move, the task's clock is still). Its "Hide" puts the panel above away and
    "Show" brings it back, for every chat until the page reloads; the panel holds the list (each item opens its steps
-   or output, with Stop on a command), what ended, and the reports to read. It replaces the sidebar's sub-lines. */
+   or output, with Stop on a command), what ended, and the reports to read. The sidebar's sub-lines (R4.2, P8.10) name each item under its row. */
 let railOff = false;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function bgLineHTML(s) {

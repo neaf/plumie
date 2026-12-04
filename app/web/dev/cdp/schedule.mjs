@@ -63,7 +63,8 @@ check('the clock is still: no animation on it', await ev(`[...document.querySele
 check('"Nothing running in the background": a task is not work', await ev(`document.querySelector('.rail .main-row .m').textContent === 'Nothing running in the background'`));
 let s = await side();
 const bgl = await ev(`(() => { const l = document.querySelector('#bgline .bgline'); return l && { txt: l.querySelector('.txt').textContent, still: l.getAnimations({ subtree: true }).length === 0, btn: l.querySelector('button')?.textContent }; })()`);
-check('no sidebar sub-line; the chat\'s background line says "2 scheduled tasks", its clock still, with Hide (P3.9)', s.length === 0 && bgl?.txt === '2 scheduled tasks' && bgl.still && bgl.btn === 'Hide', JSON.stringify([s, bgl]));
+check('the sidebar row mirrors them: clock and prompt, no schedule, no timer (R4.2)', s.length === 2 && s.every((x) => x.clock) && s[0].t === WEEKDAYS.prompt && s[1].t === ONCE.prompt, JSON.stringify(s));
+check('the chat\'s background line says "2 scheduled tasks", its clock still, with Hide (P3.9)', bgl?.txt === '2 scheduled tasks' && bgl.still && bgl.btn === 'Hide', JSON.stringify([s, bgl]));
 await ev(`document.querySelector('[data-bgline]').click()`);
 check('Hide puts the panel away and turns into Show', await c.until(`!document.querySelector('#conv .rail') && document.querySelector('[data-bgline]')?.textContent === 'Show'`, 2000));
 await ev(`document.querySelector('[data-bgline]').click()`);
@@ -83,8 +84,8 @@ t = await tree();
 check('the one-shot that fired leaves the tree', t.length === 1 && t[0].n === WEEKDAYS.prompt, JSON.stringify(t));
 await shot('schedule-fired.png');
 
-// Synopia counts a scheduled job like background work for its Waiting (R8.2, 2026-11-30); Plumie doesn't: a scheduled
-// task runs nothing until it fires, so with nothing running the row shows no word, whatever the writer says (P8.2)
+// Synopia counts a scheduled job like background work for its Waiting (R8.2, 2026-11-30); Plumie doesn't (6163d81): a
+// scheduled task runs nothing until it fires, so with nothing running the row shows no word, whatever the writer says (P8.2)
 const word = () => ev(`(() => { const r = document.querySelector('.row[data-id="${S}"]'); return { row: r?.querySelector('.r-state')?.textContent.trim() ?? null, side: r?.querySelector('.r-side')?.innerHTML ?? null, card: document.querySelector('.rail .main-row .w')?.textContent ?? null, cardMark: document.querySelector('.rail .main-row > .ind')?.innerHTML ?? null, backend: __plumie.cur()?.state.word ?? '' }; })()`);
 const quiet = w => w.row === null && w.side === '';
 let w = await word();

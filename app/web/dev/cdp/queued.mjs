@@ -134,9 +134,9 @@ check('the live line is on a 1px rule edge to edge through its middle, taking no
   && Math.abs(rule.from) <= 0.5 && Math.abs(rule.to) <= 0.5 && Math.abs(rule.lineH) <= 0.5 && Math.abs(rule.mid) <= 0.01 && rule.under.every((x) => x === rule.panel), JSON.stringify(rule));
 check('the live line keeps its word (the Bash has run past 3 s: Running), without the "queued" sentence', await ev(`(() => { const l = document.querySelector('#log .liveln'); return /^Running Run the demo tests/.test(l.textContent) && !/next step/i.test(l.textContent); })()`), await ev(`document.querySelector('#log .liveln')?.textContent`));
 // the mark shows only what the agent does, the queue is in the words, whole (R8.2, 2026-12-02)
-// the row says Working with the turning mark (Plumie P8.2); the backend still counts the queue, which the chat shows
-check('the sidebar says Working, unclipped, with the turning mark and no queued centre; the backend counts the 2 waiting', await ev(`(() => { const r = document.querySelector('.row[data-id="${A}"]'), m = r.querySelector('.r-side'), s = r.querySelector('.r-state');
-  return s.textContent.trim() === 'Working' && s.scrollWidth <= s.clientWidth && !m.innerHTML.includes('mk-0550AE') && !!m.querySelector('.rot') && (st => st.detail.queued === 2 && st.word === 'Running a command')(__plumie.data().find(x => x.id === '${A}').state); })()`),
+// the row has Synopia's words, its timer and the 2 queued, with the moving shell mark (R8.2, Plumie decision 30)
+check('the sidebar says "Running a command, <time>, 2 queued", unclipped, with the shell mark and no queued centre', await ev(`(() => { const r = document.querySelector('.row[data-id="${A}"]'), m = r.querySelector('.r-side'), s = r.querySelector('.r-state');
+  return /^Running a command, .+, 2 queued$/.test(s.textContent.trim()) && s.scrollWidth <= s.clientWidth && !m.innerHTML.includes('mk-0550AE') && !!m.querySelector('.bounce') && (st => st.detail.queued === 2 && st.word === 'Running a command')(__plumie.data().find(x => x.id === '${A}').state); })()`),
   await ev(`document.querySelector('.row[data-id="${A}"]').textContent`));
 check('the live line keeps the shell mark beside the queue', await ev(`!!document.querySelector('#log .liveln.cmd > .g .bounce')`));
 // the running step, expanded (R5.6, 2026-11-27): its state line starts with the moving shell mark, the note says how to watch it

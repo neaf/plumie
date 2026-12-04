@@ -471,10 +471,21 @@ const sentHTML = s => waitingOf(s).filter(q => q.queued === false).map(q => [`q:
    queued input. The block ends the transcript and scrolls with it, not pinned (2026-11-25). A message Claude takes leaves the block and
    lands above the live line as your band, on Claude's side of it: the band and the line swap places, and nothing else
    moves (2026-11-25). Its heading, "Claude reads this next", has the one Send now (P3.5) while Claude can take
-   them at once. */
+   them at once. It sits on the latest band, right above the box where you just typed (Plumie decision 34), in one
+   block with that band (.q-last) so it keeps to the band's top whatever the bands' heights. */
 const queueHead = s => `<div class="q-head"><span>Claude reads ${queuedOf(s).length === 1 ? "this" : "these"} next</span>${canSendNow(s) ? `<button class="btn" type="button" data-send-now title="Claude reads every waiting message now">Send now</button>` : ""}</div>`;
-const queuedHTML = s => { const q = queuedOf(s); return q.length ? [["queue", `<div class="qpin">${queueHead(s)}${q.map(m =>
-  `<div class="prompt qc" data-key="q:${esc(m.id)}"><span class="g">${ind("waiting")}</span><div class="md">${youBody(m, null)}</div></div>`).join("")}</div>`]] : []; };
+const queuedBand = m => `<div class="prompt qc" data-key="q:${esc(m.id)}"><span class="g">${ind("waiting")}</span><div class="md">${youBody(m, null)}</div></div>`;
+const queuedHTML = s => { const q = queuedOf(s); return q.length ? [["queue", `<div class="qpin">${q.slice(0, -1).map(queuedBand).join("")}<div class="q-last">${queueHead(s)}${queuedBand(q[q.length - 1])}</div></div>`]] : []; };
+/* a message joining the queue takes the heading from the band before it: the heading slides down to the new band
+   (a layout tween, 2026-12-04) instead of jumping. Its place is read in the log's content, so the log's own scroll
+   to its end doesn't count; the animation starts before the frame is drawn, so it never shows at its new place first. */
+const QHEAD_TW = 180;
+const qHeadAt = inner => { const h = inner?.querySelector(".qpin .q-head"); return h ? h.getBoundingClientRect().top - inner.getBoundingClientRect().top : null; };
+function tweenQueueHead(inner, was) {
+  const now = qHeadAt(inner); if (was == null || now == null || Math.abs(now - was) < 0.5) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  inner.querySelector(".qpin .q-head").animate([{ transform: `translateY(${was - now}px)` }, { transform: "none" }], { duration: QHEAD_TW, easing: "ease-out" });
+}
 /* the "working" line closes the transcript, like the CLI's spinner line. Inside a turn it can read
    compacting, rate limited or no updates instead, and say a message you sent is queued. When it names
    the newest step and that step runs, a click expands it: the same open state as the step's own line
@@ -676,7 +687,9 @@ export function renderLog() {
   const log = document.getElementById("log");
   const follow = ui.atEnd(log) && document.visibilityState === "visible";
   const B = shownBg(); // a shell or monitor shows its output (bg-view.js)
-  patchChildren(log.querySelector(".log-inner"), B ? bgLogEntries(s, B, runView) : logEntries(s, view && agentById(s, view)));
+  const inner = log.querySelector(".log-inner"), headWas = qHeadAt(inner);
+  patchChildren(inner, B ? bgLogEntries(s, B, runView) : logEntries(s, view && agentById(s, view)));
+  tweenQueueHead(inner, headWas); // Send now follows the latest message
   if (B) syncRunDock(B); // the box's place follows the run: its `!` band while it can type
   syncActs(); // the box's buttons follow the turn, the queue and the run (composer.js)
   ui.afterLog(); // open diffs and folds stay open (ui-state.js)

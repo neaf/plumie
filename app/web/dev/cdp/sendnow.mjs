@@ -2,7 +2,7 @@
 // usage: node sendnow.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node sendnow.mjs <url> <state-dir> <claude-dir>
 // Checks: with nothing queued there is no heading and no Send now, and f just types; one queued: "Claude reads this
-// next" with Send now, two: "these next"; a card waiting takes Send now away (it comes first) and its going brings
+// next" with Send now, two: "these next", on the latest band; a card waiting takes Send now away (it comes first) and its going brings
 // it back; typing keeps them queued and sends nothing, the bands at half strength; Send now doesn't take the focus
 // from the box; with a draft one click sends one `sendNow` with it and the box empties; the backend's route (a
 // foreground Bash: backgroundTasks) takes the queue in, and the bands land, and the Bash stays a step whose shell
@@ -50,8 +50,8 @@ await ev('document.fonts.ready.then(() => true)');
 const sentOf = await spySent(c);
 const K = keyTable(key);
 const sent = () => sentOf('sendNow');
-const Q = '#log .qpin > .prompt.qc';
-const HEAD = '#log .qpin > .q-head';
+const Q = '#log .qpin .prompt.qc';
+const HEAD = '#log .qpin .q-head';
 const head = () => ev(`document.querySelector('${HEAD} > span')?.textContent ?? null`);
 const NOW = `${HEAD} [data-send-now]`;
 const nowBtn = () => ev(`(b => b && getComputedStyle(b).display !== 'none' ? b.textContent : null)(document.querySelector('${NOW}'))`);
@@ -72,7 +72,7 @@ await sendText(SECOND);
 await ev('document.activeElement?.blur()');
 check('two queued bands show', await c.until(`document.querySelectorAll('${Q}').length === 2`), String(await ev(`document.querySelectorAll('${Q}').length`)));
 check('two queued: "Claude reads these next", still one Send now', (await head()) === 'Claude reads these next' && (await ev(`document.querySelectorAll('#log [data-send-now]').length`)) === 1, await head());
-check('the heading sits first in the queue, above the bands', await ev(`document.querySelector('#log .qpin').firstElementChild.matches('.q-head')`));
+check('the heading sits on the latest band, right above the box (decision 34)', await ev(`(h => !!h && h.parentElement.matches('.q-last') && h.nextElementSibling === [...document.querySelectorAll('${Q}')].pop())(document.querySelector('${HEAD}'))`));
 await shot(c, path.join(stateDir, `sendnow-asking-${theme}.png`));
 
 // a card waiting comes first: no Send now while it shows; its going brings it back

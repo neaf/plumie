@@ -18,6 +18,7 @@ const shownAll = new Set(); // the file blocks whose "Show N more" was clicked, 
 
 /* what opens outside the preview, by the file's name: a page, an image, a document */
 const OUTSIDE = /\.(html?|png|jpe?g|gif|webp|svg|heic|tiff?|bmp|pdf|rtf|docx?|xlsx?|pptx?|odt|ods|odp|pages|numbers|key|epub)$/i;
+const LEAD = `<span class="lcorner" aria-hidden="true"></span>`; // the transcript's one drawn guide, as under a step (R5.6)
 const base = p => p.replace(/\/+$/, "").split("/").pop() || p;
 /* the loupe: a lens and its handle, 1px lines as the other icons */
 const LOUPE = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="5" r="3.5"/><path d="M7.6 7.6l3 3"/></svg>';
@@ -34,7 +35,7 @@ export function filesBlockHTML(files, key, s, more = 0, g = "") {
   const lines = files.map((f, i) => lineHTML(f, { gone: gone.has(f.abs), cwd, hidden: !all && i >= FIRST })).join("");
   const rest = files.length - FIRST;
   const moreBtn = rest > 0 && !all ? `<div class="fx fx-more"><span></span><div class="fx-w"><button class="btn" type="button" data-fx="more" data-key="${esc(key)}">Show ${rest} more</button></div></div>` : "";
-  const unlisted = more ? `<div class="fx fx-more"><span class="dim" aria-hidden="true">⎿</span><div class="fx-w"><span class="dim">and ${more} more file${more > 1 ? "s" : ""}</span></div></div>` : "";
+  const unlisted = more ? `<div class="fx fx-more">${LEAD}<div class="fx-w"><span class="dim">and ${more} more file${more > 1 ? "s" : ""}</span></div></div>` : "";
   return `<div class="ln tool files"><span class="g"${g}>●</span><div><span class="name">${total} file${total > 1 ? "s" : ""}</span> <span class="dim">${what}</span><div class="fxs">${lines}${moreBtn}${unlisted}</div></div></div>`;
 }
 
@@ -44,7 +45,7 @@ function lineHTML(f, { gone, cwd, hidden }) {
   const where = inside || !cwd ? "" : ` <span class="dim fw">in ${esc(base(f.abs.slice(0, f.abs.length - base(f.abs).length - 1)) || "your Mac")}</span>`;
   const changedN = f.created ? 0 : Math.max(f.add, f.del);
   const attrs = ` data-file="${esc(f.abs)}"${changedN && f.diff ? ` data-changed="${changedN}"` : ""}${hidden ? " hidden" : ""}`;
-  const lead = `<span class="dim" aria-hidden="true">⎿</span>`;
+  const lead = LEAD;
   if (gone) return `<div class="fx gone"${attrs}>${lead}<span class="fx-n">${ind("gone")}<span class="fn">${esc(name)}</span></span><span class="gw">Moved or deleted</span>${f.diff || ""}</div>`;
   const counts = f.created ? `<span class="new">new</span>` : f.add || f.del ? `<span class="add">+${f.add}</span> <span class="del">−${f.del}</span>` : `<span class="new">changed</span>`;
   return `<div class="fx"${attrs}>${lead}<span class="fx-n"><button class="fn" type="button" data-fx="open" data-path="${esc(f.abs)}">${esc(name)}</button>${where}</span><span class="fc">${counts}</span>`

@@ -130,7 +130,7 @@ kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line)
 .ln .dim, .res { color: var(--ink-3); }
 .res { display: grid; grid-template-columns: 3ch minmax(0, 1fr); }
 /* the guide into a result or a run's step: the drawn corner, as in the sidebar and the files list */
-.res > .lcorner { align-self: start; margin: 2px 0 0 3px; }
+.res > .lcorner, .fx > .lcorner { align-self: start; margin: 2px 0 0 3px; }
 .res.failed { color: var(--red); }
 details.fold > summary { cursor: pointer; list-style: none; }
 details.fold > summary::-webkit-details-marker { display: none; }
@@ -313,7 +313,6 @@ details.step > summary::-webkit-details-marker { display: none; }
 .fx { display: contents; }
 .fx[hidden] { display: none; }
 .fx > :first-child { grid-column: 1; } /* each line starts a row, a gone one too (it has no loupe) */
-.fx > .dim:first-child { user-select: none; }
 .fx-n { min-width: 0; overflow-wrap: anywhere; }
 .fx-n .ind { font-size: 10px; margin-right: 1ch; }
 .fx-w { grid-column: 2 / -1; }

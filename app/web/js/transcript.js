@@ -255,8 +255,8 @@ export function netPatches(steps) {
   return left.filter(p => !none.has(p.abs || p.file));
 }
 /* patches: an Edit's or Write's, and those of a Bash command (bashEditDiff). A bare one is a file the
-   shell changed with no diff. more: files the shell changed past its list. A line per file, unfolded, with its
-   buttons (made-files.js, Plumie P5.2); its diff rides along hidden, for the preview's marks and Details. */
+   shell changed with no diff. more: files the shell changed past its list. A line per file, unfolded, its name a
+   link (made-files.js, Plumie P5.2); its diff rides along hidden, for the preview's marks and Details. */
 export function filesHTML(patches, key, more = 0, ts = null, s = null) { // key: stable ids, so a redraw keeps "Show N more"
   let fileSeq = 0;
   more = Math.max(0, +more || 0);

@@ -1,5 +1,5 @@
 // Sidebar sub-line tweens (R8.1, R4.3, R4.4), on the scripted SDK. Puts two sessions in a group (so the guides
-// show), then adds and removes the "Ready for you" line on the first one (background work has no sub-line, Plumie P3.9), and
+// show), then adds and removes the `now` line on the first one (background work has no sub-line, Plumie P3.9), and
 // samples every frame (requestAnimationFrame) while the sidebar re-renders every 40 ms. Asserts: coming, the
 // height opens first and the line stays transparent until it is full, then it fades in; going, the line fades
 // out at full height, then the height closes; no jump (the first frame keeps the old height, no frame steps
@@ -49,10 +49,10 @@ await ev(`(() => {
   window.TW_PUT = put; window.TW_S = S;
   window.TW_CHANGE = { bgOn: () => put({ t: 'background', sid: TWID, upsert: [{ toolUseId: 'tw-bg', kind: 'shell', status: 'running', start: iso(), description: 'tween check' }] }),
     bgOff: () => put({ t: 'session', id: TWID, background: (S().background || []).filter(b => b.toolUseId !== 'tw-bg') }),
-    // the backend counts a file Claude created and nobody opened in the session's state (made-files.ts): the
-    // sidebar's "Ready for you: N files" line (Plumie P5.5)
-    revOn: () => put({ t: 'session', id: TWID, state: { ...S().state, ready: (S().state.ready || 0) + 1 } }),
-    revOff: () => put({ t: 'session', id: TWID, state: { ...S().state, ready: (S().state.ready || 0) - 1 } }) };
+    // the session's "now" line under its title (sidebar.js); each nowOn has new words, so a second one is a text-only change
+    nowOn: () => put({ t: 'session', id: TWID, now: 'Checking the tween ' + (window.TW_N = (window.TW_N || 0) + 1) }),
+    nowOff: () => put({ t: 'session', id: TWID, now: '' }) };
+  TW_CHANGE.nowOff(); __plumie.render('side'); // the line starts away
   const geo = () => { const r = row(); if (!r) return null; const b = r.getBoundingClientRect(), tg = r.querySelector('.tg').getBoundingClientRect(), nx = r.nextElementSibling?.getBoundingClientRect();
     return { top: b.top, h: b.height, tgTop: tg.top - b.top, tgBot: tg.bottom - b.bottom, gapNext: nx ? nx.top - b.bottom : null, dragging: r.classList.contains('dragging') }; };
   window.TW_GEO = geo;
@@ -104,36 +104,37 @@ async function aligned(name) {
   check(name + ': geometry afterwards equals a fresh render (lines, L corners, the guide and its tick, the mark box)', a === b, a + '\n  vs ' + b);
 }
 
-// the row's one sub-line left is "Ready for you: N files": background work has no sub-line (Plumie P3.9)
-for (const [name, on, off, key] of [['review line', 'revOn', 'revOff', 'review']]) {
+// the row's one sub-line that comes and goes is its `now` line: background work has no sub-line (Plumie P3.9), and
+// "Ready for you: N files" was dropped (2026-12-04)
+for (const [name, on, off, key] of [['now line', 'nowOn', 'nowOff', 'now']]) {
   judge(name + ' coming', await sample(on, key, 480), true); await aligned(name + ' coming');
   judge(name + ' going', await sample(off, key, 480), false); await aligned(name + ' going');
 }
 
 // a turn-around mid-way goes back from where it is: no jump
-const turn = await ev(`(async () => { const h0 = TW_GEO().h; TW_CHANGE.revOn(); await new Promise(r => setTimeout(r, 100)); const h1 = TW_GEO().h;
-  TW_CHANGE.revOff(); const h2 = TW_GEO().h; await new Promise(r => setTimeout(r, 450)); return { h0, h1, h2, h3: TW_GEO().h }; })()`);
+const turn = await ev(`(async () => { const h0 = TW_GEO().h; TW_CHANGE.nowOn(); await new Promise(r => setTimeout(r, 100)); const h1 = TW_GEO().h;
+  TW_CHANGE.nowOff(); const h2 = TW_GEO().h; await new Promise(r => setTimeout(r, 450)); return { h0, h1, h2, h3: TW_GEO().h }; })()`);
 check('turning round mid-way keeps the height (no jump), then closes', turn.h1 > turn.h0 + 0.5 && eq(turn.h2, turn.h1, 0.3) && eq(turn.h3, turn.h0, 0.05), JSON.stringify(turn));
 
-// a text-only change doesn't animate (the line's count changing)
-await ev(`TW_CHANGE.revOn()`); await sleep(450);
-const textOnly = await ev(`(() => { TW_CHANGE.revOn(); __plumie.render('side');
+// a text-only change doesn't animate (the line's words changing)
+await ev(`TW_CHANGE.nowOn()`); await sleep(450);
+const textOnly = await ev(`(() => { TW_CHANGE.nowOn(); __plumie.render('side');
   return document.getAnimations().filter(a => a.id === 'side-line').length; })()`);
 check('a line whose text alone changes does not animate', textOnly === 0, String(textOnly));
-await ev(`TW_CHANGE.revOff(); TW_CHANGE.revOff()`); await sleep(450);
+await ev(`TW_CHANGE.nowOff(); TW_CHANGE.nowOff()`); await sleep(450);
 
 // a row being dragged: a line comes mid-drag, the row stays dimmed and its guide aligned
 const r = await ev(`(() => { const b = [...document.querySelectorAll('#groups .row')].find(r => r.dataset.id === TWID).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
 await mouse('mousePressed', r.x, r.y); await mouse('mouseMoved', r.x + 8, r.y + 8); await mouse('mouseMoved', r.x + 12, r.y + 40);
-const dr = await sample('revOn', 'review', 420);
+const dr = await sample('nowOn', 'now', 420);
 check('dragged row stays dimmed through the tween', dr.frames.every((f) => f.dragging), String(dr.frames.filter((f) => !f.dragging).length));
 check('dragged row: guide spans the row on every frame', dr.frames.every((f) => eq(f.tgTop, dr.before.tgTop, 0.05) && eq(f.tgBot, dr.before.tgBot, 0.05)), '');
 await c.key('Escape', { vk: 27 }); await mouse('mouseReleased', r.x + 12, r.y + 40);
-await ev(`TW_CHANGE.revOff()`); await sleep(450);
+await ev(`TW_CHANGE.nowOff()`); await sleep(450);
 
 // reduced motion: both steps instant
 await reduce(true); await sleep(100);
-for (const [ch, key, coming] of [['revOn', 'review', true], ['revOff', 'review', false]]) {
+for (const [ch, key, coming] of [['nowOn', 'now', true], ['nowOff', 'now', false]]) {
   const res = await sample(ch, key, 120), fr = res.frames, end = fr.at(-1);
   check('reduced motion ' + (coming ? 'coming' : 'going') + ': instant (first frame final, nothing animates)', fr.every((f) => eq(f.h, end.h, 0.05) && (coming ? f.op === 1 : !f.line)) && !eq(end.h, res.before.h, 4) && res.anims === 0, JSON.stringify(fr[0]) + ' ' + res.anims);
 }

@@ -42,12 +42,9 @@ How the Swift shell hosts the page, and what WebKit and AppKit do that the page 
 - Workaround: the page intercepts every link and file click and sends `open` to the daemon (`/usr/bin/open`, see [macOS](macOS.md#opening-files-usrbinopen)). The shell allows only navigation to the backend origin and `about:blank`; any other main-frame navigation is cancelled and, for http and https, opened with `NSWorkspace`. `createWebViewWith` does the same and returns nil.
 - Code: `transcript.js` (the document click handler at its end); `WebView.swift` `decidePolicyFor`, `createWebViewWith`.
 
-## Copy file
+## Copy file (removed 2026-12-04)
 
-- Need: "Copy file" on a file line (Plumie P5.2) puts the file itself on the pasteboard, so a paste in Mail or Messages attaches it as Finder's Copy does.
-- Why the shell: the page's async clipboard writes text, HTML and PNG only; it can't put a file URL there. The backend could only with `osascript`, which Plumie doesn't use.
-- How: the one script message handler, `copyFile`. The page posts the absolute path (`window.webkit.messageHandlers.copyFile.postMessage(path)`); the shell takes it only from the backend's origin, only for an absolute path that exists, and writes it with `NSPasteboard.general.writeObjects([NSURL])` after `clearContents()`. Documented AppKit and WebKit calls; no permission or entitlement. In a browser (dev, checks) there is no `webkit` and the page copies the path as text; `made.mjs` stands in a handler to check what the page posts.
-- Code: `WebView.swift` `userContentController(_:didReceive:)`; `made-files.js` `copyFile`.
+- "Copy file" on a file line is gone (Plumie P5.2: "They can copy from finder"), and with it the shell's `copyFile` script message handler. What it relied on, kept for a later need: the page's async clipboard writes text, HTML and PNG only, so a file URL on the pasteboard takes the shell, `NSPasteboard.general.writeObjects([NSURL])` after `clearContents()`, taken only from the backend's origin; documented AppKit and WebKit calls, no permission or entitlement.
 
 ## JavaScript panels
 

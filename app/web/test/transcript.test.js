@@ -56,20 +56,21 @@ test("FR-NEED-09: a question left without a request after Plumie's process ended
   assert.match(text(out), /Not answered \(Plumie quit\)/);
 });
 
-test("the files Claude made: a heading, a line per file with its kind, where it is outside the chat's folder, and its buttons (Plumie P5.2)", () => {
+test("the files Claude made: a heading, one line per file with its name a link, new or its counts, and the loupe (Plumie P5.2)", () => {
   const p = (file, add, del, created = false) => ({ file, abs: file.replace("~", "/Users/fixture"), add, del, created, hunks: [{ o: 1, n: 1, lines: ["+x"] }] });
   const chat = { ...s, cwd: "~/Plumie/2026-12-01 09.40", files: { ready: ["/Users/fixture/Plumie/2026-12-01 09.40/flyer.html"], gone: ["/Users/fixture/Desktop/old.pdf"] } };
   const html = filesHTML([p("~/Plumie/2026-12-01 09.40/flyer.html", 3, 0, true), p("~/Plumie/2026-12-01 09.40/notes/list.txt", 1, 4), p("~/Desktop/old.pdf", 0, 2)], "k", 0, null, chat);
   assert.match(html, /<span class="name">3 files<\/span> <span class="dim">1 new, 2 changed<\/span>/);
-  assert.ok(!html.includes("<details"), "not folded: every Open is on screen");
-  const lines = [...html.matchAll(/<span class="fn">([^<]*)<\/span>(?:<span class="[^"]*">([^<]*)<\/span>)?/g)].map(m => [m[1], m[2]]);
-  assert.deepEqual(lines, [["flyer.html", "Page, new"], ["notes/list.txt", "Text, changed"], ["old.pdf", "Moved or deleted"]]);
-  assert.match(html, /flyer\.html<\/span><span class="dim fk">Page, new<\/span><span class="rdy">Ready for you<\/span>/);
-  assert.equal((html.match(/data-fx="open"/g) || []).length, 2, "a gone file has no buttons");
-  assert.equal((html.match(/data-fx="read"/g) || []).length, 1, "Done reading only on the file Ready for you");
+  assert.ok(!html.includes("<details"), "not folded: every file is on screen");
+  const lines = [...html.matchAll(/class="fn"[^>]*>([^<]*)<\/(?:button|span)>(?:<\/span>)?<span class="(?:fc|gw)">(.*?)<\/span>(?=<button|<div|$)/g)].map(m => [m[1], m[2].replace(/<[^>]+>/g, "")]);
+  assert.deepEqual(lines, [["flyer.html", "new"], ["notes/list.txt", "+1 −4"], ["old.pdf", "Moved or deleted"]]);
+  assert.equal((html.match(/data-fx="open"/g) || []).length, 2, "a gone file has no link");
+  assert.equal((html.match(/data-fx="reveal" title="Show in Finder"/g) || []).length, 2, "a loupe on each file that is there");
+  assert.ok(!/Ready for you|Done reading|Copy file|data-fx="read"|data-fx="copy"|>Open</.test(html), "no Ready for you, Done reading, Copy file nor Open (2026-12-04)");
+  assert.ok(!/Page|Text|Document/.test(html), "no kind word");
   assert.match(html, /data-changed="4"/, "a changed file says how many lines changed");
   const out = filesHTML([p("~/Desktop/v.txt", 1, 0, true)], "k2", 0, null, chat);
-  assert.match(out, /Text, new, in Desktop/);
+  assert.match(out, />v\.txt<\/button> <span class="dim fw">in Desktop<\/span>/);
 });
 
 test("over 5 files the first 5 show, then Show N more (Plumie decision 24)", () => {
@@ -91,7 +92,7 @@ test("R5.9: edits in a sibling worktree show in Files changed while the turn run
     const out = itemsHTML(items, busy, { ...s, cwd: "~/dev/demo" });
     const files = out.find(([k]) => k === "files:t1");
     assert.ok(files, `busy ${busy}: a Files changed block`);
-    assert.match(files[1], /<span class="fn">a\.ts<\/span><span class="dim fk">Text, changed, in src<\/span>/);
+    assert.match(files[1], />a\.ts<\/button> <span class="dim fw">in src<\/span><\/span><span class="fc"><span class="add">\+1<\/span> <span class="del">−1<\/span>/);
     assert.equal([...files[1].matchAll(/<span class="no">([^<]*)<\/span>/g)].map(m => m[1]).join(""), "");
   }
 });

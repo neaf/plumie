@@ -182,7 +182,7 @@ function runHooks(m) {
     return;
   }
   if (hooks.open) {
-    const r = [...document.querySelectorAll('#log .fx [data-fx="open"]')].pop(); // the last file line's Open (made-files.js)
+    const r = [...document.querySelectorAll('#log .fx [data-fx="open"]')].pop(); // the last file line's name (made-files.js)
     if (r) { hooks.open = null; r.click(); r.scrollIntoView({ block: "start" }); }
   }
 }

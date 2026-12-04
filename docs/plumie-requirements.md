@@ -15,7 +15,7 @@ Plumie is a Mac app that gives people who aren't developers a plainer way to use
 3. **No modes.** Check: when no other text field has focus, typing goes to the message box.
 4. **Plumie's own words.** Check: a page check finds none of the "never shown" words below in the visible text. Raw details appear only after a click on "Details".
 5. **A message the user must act on stays.** Check: every error stays where it happened until fixed or dismissed, with a button that fixes it. Only confirmations ("Copied", "Signed in") fade.
-6. **Anything Claude made opens with one click.** Check: every file Claude created or changed has an "Open" button in its chat.
+6. **Anything Claude made opens with one click.** Check: every file Claude created or changed has its name as a link in its chat.
 7. **No leading, nothing for one use or one company.** Check: no label, help text or example suggests a task (no sample prompts, templates, presets or tips), and none names a company, a repo or a tool besides the Claude CLI.
 8. **Stability over features.** Check: a fresh fork builds and passes its checks offline with no accounts, and data the app doesn't know shows as a plain step line, never a broken screen.
 9. **Synopia's look.** Check: the transcript is Synopia's plain monospace text (`prototype/app.html`), with no bubbles, avatars, rounded message cards or illustrations. Claude's words are in the monospace, Plumie's own words in the sans.
@@ -39,7 +39,7 @@ Plumie is a Mac app that gives people who aren't developers a plainer way to use
 | Long-chat compaction | Tidying up a long chat | compacting context |
 | A retry | Trying again (4 of 10) | attempt 4 of 10 |
 | A stall | No sign of progress for 16 min | No updates |
-| Files to look at | Ready for you, Done reading | For review, Mark reviewed |
+| A file Claude made or changed | its name, new, +3 −1, Show in Finder | For review, Mark reviewed, Ready for you |
 | Model and effort | Claude version, Thinking: Low, Medium, High | model, effort |
 | The background process | (nothing) | backend, daemon, pid, process |
 
@@ -123,12 +123,12 @@ The chat's header holds the title and the chat's own buttons: "Rename", "Claude 
 
 Showing files inside Plumie waits for a later round (decision D4). P5.1 is retired.
 
-- **P5.2** Under a reply that made or changed files, a heading line ("2 files: 1 new, 1 changed"), then one line per file: its name, its kind (page, image, document, text), "new" or "changed", and "in <folder name>" when the file is outside the chat's folder. "Open", "Show in Finder" and "Copy file" sit on the line below, always drawn. Over 5 files, the first 5 show, then "Show N more". from: R5.9, FR-VIEW-08
-- **P5.3** "Open" sends a page to the browser and an image or a document to its usual app, and shows a text file in the app's preview with "Open in app" and "Close". On a changed text file the preview marks the changed lines and says "Claude changed 4 lines in this file"; the line-by-line comparison sits under "Details". Open always shows the file as it is now. from: R5.9, FR-VIEW-09, FR-VIEW-10
+- **P5.2** Under a reply that made or changed files, a heading line ("2 files: 1 new, 1 changed"), then one line per file, as Synopia's Files changed row: the file's name as a link, with "in <folder name>" when the file is outside the chat's folder; then "new" for a file Claude created, or its line counts (`+3 −1`, green and red) for one it changed, the counts lined up in one column; then a small magnifier button, "Show in Finder", always drawn and reached by Tab. Over 5 files, the first 5 show, then "Show N more". (2026-12-04, the author: "I think it's generally noisy to have all the buttons there. I think we should get closer to Synopia. Maybe show the diff numbers and small loupe icon to reveal in Finder." Before, each file had a kind word such as "Text" and the buttons "Open", "Show in Finder" and "Copy file" on a second line; to copy a file, use Finder.) from: R5.9, FR-VIEW-08
+- **P5.3** A click on a file's name sends a page to the browser and an image or a document to its usual app, and shows a text file in the app's preview with "Open in app" and "Close". On a changed text file the preview marks the changed lines and says "Claude changed 4 lines in this file"; the line-by-line comparison sits under "Details". The preview always shows the file as it is now. from: R5.9, FR-VIEW-09, FR-VIEW-10
 - **P5.4** A file path in Claude's text is a link that opens on a plain click. A name of a file that isn't there stays plain text. from: R5.9, FR-VIEW-10a
-- **P5.5** A file Claude created has a blue mark and "Ready for you" on its line, and "Done reading" as its last button. The chat's sidebar row reads "Ready for you: 2 files", and the Dock badge counts them. Only "Open" and "Done reading" clear it; "Show in Finder" and "Copy file" don't. Changed files don't count, and a file that was moved or deleted stops counting. from: R10.1, R10.2, FR-REV-01
+- **P5.5** Dropped (2026-12-04): no "Ready for you" on created files, no "Done reading", no "Ready for you: N files" in the sidebar, and the Dock badge doesn't count files (decision 4).
 - **P5.6** "Open folder", on the header's "Works in" line (P2.2), opens the chat's folder in Finder from the first message on, once the folder exists. It is how the user finds all the chat's files again. new
-- **P5.7** A file that was moved or deleted reads "Moved or deleted" on its line, with no buttons. Plumie checks each time it shows the chat, so a file put back opens again. new
+- **P5.7** A file that was moved or deleted reads "Moved or deleted" on its line, with no link and no "Show in Finder". Plumie checks each time it shows the chat, so a file put back opens again. new
 
 ### P6 Connections
 
@@ -186,7 +186,7 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 1. **Helpers and background commands:** one line between the chat and the box, with "Show" (P3.9), no side panel. Why: everything stays reachable, and the user steers only the main chat.
 2. **Skills shipped with Plumie:** none; "Actions" shows what the user's Claude has. Why: a bundle would be a workflow of its own.
 3. **The sentence on a permission card:** Plumie writes it from a fixed sentence per kind of step (reading files, changing files, running a command, the web, a connection); any other kind shows Claude's description and the step's plain name. Why: Claude's own sentence can be wrong about what a command does, so it follows as "Claude's reason".
-4. **"Ready for you":** every file Claude created, and nothing else; only "Open" and "Done reading" clear it, and a file that's gone stops counting (P5.5). Why: changed files would flood the badge, the mark means "you haven't opened this" and nothing more, and a gone file could never be cleared by opening it. The `For review: ` helper prefix is a developer convention Plumie doesn't ship.
+4. **"Ready for you": dropped (2026-12-04).** Files Claude made get no mark, no "Done reading", no sidebar count and no Dock badge count (P5.5). The author: "Let's drop it, strip it closer to claude shell, try not to be smart on what is usable for PM or not." and "We said to drop done reading. They can copy from finder". Why: the file line shows what changed, as Claude Code does, and Plumie doesn't guess which files the user should read. Before, every file Claude created was "Ready for you" until "Open" or "Done reading". The `For review: ` helper prefix is a developer convention Plumie doesn't ship.
 5. **Chat folder names:** the date and time of the first message, never renamed. Why: renaming a folder Claude works in can break its paths.
 6. **How a fork gets the author's fixes:** tagged releases with short notes, no automatic pull. Why: nothing changes under the user without notice.
 7. **"Open with…":** no. Why: "Show in Finder" already reaches every app, so a second button is a duplicate way.
@@ -206,7 +206,7 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 21. **A folder's shared connections:** they start without asking, as in Synopia today, show "Shared by this folder" and have "Turn off" (P6.5). Why: it is what Claude Code does for every Agent SDK client, the row says where it came from, and asking would mean Plumie writing Claude's settings. The author accepted the design as recommended (2026-12-03).
 22. **No "Try again" on a failed connection's line** (P7.2). Why: Claude has already answered without the connection; after Reconnect the user says what to do next, so Plumie writes nothing for them.
 23. **No mark on the Connections button.** Why: the problem shows in the chat at the step that hit it; a mark would be a second place for the same news.
-24. **Many files under one reply:** the first 5, then "Show N more" (P5.2). Why: forty lines of buttons would push Claude's reply off the screen.
+24. **Many files under one reply:** the first 5, then "Show N more" (P5.2). Why: forty file lines would push Claude's reply off the screen.
 25. **Shell mode stays** (P3.1a; the author, 2026-12-04: "we should not really lose functionality. I just wanted better discoverability and movement in Plumie."). Plumie keeps Synopia's functions and makes them easier to find: Esc leaves the mode as Backspace does, and the placeholder and the `!` mark's tooltip say how.
 
 ## 6. Later ideas

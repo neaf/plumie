@@ -307,17 +307,26 @@ details.step > summary::-webkit-details-marker { display: none; }
 .adur { color: var(--ink-3); font-variant-numeric: tabular-nums; text-align: right; }
 
 /* ---------- the files Claude made, under its reply (Plumie P5.2, made-files.js; prototype/plumie/files-storyboard.html) ----------
-   a line per file (name, kind, new or changed, Ready for you), its buttons always drawn under it; a gone one grey */
-.fx { display: grid; grid-template-columns: 3ch minmax(0, 1fr); margin-top: 4px; }
+   one line per file as Synopia's Files changed row (R5.9, 2026-12-04): the name a link, "new" or +N −M aligned in a
+   column, the loupe (Show in Finder) after it, always drawn; a gone one grey */
+.fxs { display: grid; grid-template-columns: 3ch minmax(0, max-content) auto auto; justify-content: start; align-items: baseline; gap: 4px 2ch; margin-top: 4px; }
+.fx { display: contents; }
 .fx[hidden] { display: none; }
+.fx > :first-child { grid-column: 1; } /* each line starts a row, a gone one too (it has no loupe) */
 .fx > .dim:first-child { user-select: none; }
-.fx-l { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.2ch; min-width: 0; }
-.fx-l .fn { color: var(--ink); overflow-wrap: anywhere; }
-.fx-l .ind { font-size: 10px; align-self: center; }
-.fx-l .rdy { color: var(--link); font-weight: 700; }
-.fx-b { grid-column: 2; display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
-.fx-b .btn { font: 500 11.5px/1.3 var(--sans); padding: 2.5px 11px; }
-.fx-b .btn.ok { color: var(--green); border-color: var(--green); }
+.fx-n { min-width: 0; overflow-wrap: anywhere; }
+.fx-n .ind { font-size: 10px; margin-right: 1ch; }
+.fx-w { grid-column: 2 / -1; }
+.fx-more .btn { font: 500 11.5px/1.3 var(--sans); padding: 2.5px 11px; }
+.fx .fn { all: unset; color: var(--link); cursor: pointer; overflow-wrap: anywhere; }
+.fx .fn:hover { text-decoration: underline; text-underline-offset: 2.5px; }
+.fx .fn:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; border-radius: 2px; }
+.fx .fc { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fx-find { align-self: center; width: 18px; height: 18px; padding: 0; display: grid; place-items: center; margin-left: -1ch;
+  background: none; border: 1px solid transparent; border-radius: 4px; color: var(--ink-3); cursor: pointer; }
+.fx-find:hover { color: var(--ink); background: var(--sub); border-color: var(--line); }
+.fx-find:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+.fx-find svg { width: 12px; height: 12px; display: block; }
 .fx.gone .fn { color: var(--ink-3); }
 .fx.gone .gw { color: var(--ink-3); font: 400 11.5px/1.45 var(--sans); }
 /* the guide into a run's result (runs.js): the sidebar's sub-line corner (R4.4), two equal 7px legs, 1px */
@@ -640,7 +649,6 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .r-side .ind { font-size: 11px; }
 .r-agent .ind { font-size: 9px; vertical-align: -1px; }
 .r-agent .kind.g { vertical-align: -2px; }
-.r-review { color: var(--link); }
 .status .ind { font-size: 11px; margin-right: .3ch; vertical-align: -1px; }
 .main-row .ind { font-size: 11px; }
 .pr .pm { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; }
@@ -776,7 +784,6 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .side .row[data-state="green"] .r-state { color: #56D364; }
 .side .row[data-state="grey"] .r-state { color: #8C959F; }
 .side .row .r-agent { color: #9198A1; }
-.side .r-review { color: #58A6FF !important; }
 .side .row .r-side { border-color: var(--guide); background: #F6F8FA; }
 /* the open session: light like the canvas, normal light-theme text, kind colours back to the light set */
 .side .row[aria-current="true"] { background: var(--canvas); border-color: var(--canvas);
@@ -788,7 +795,6 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .side .row[aria-current="true"][data-state="green"] .r-state { color: var(--green); }
 .side .row[aria-current="true"][data-state="grey"] .r-state { color: var(--ink-3); }
 .side .row[aria-current="true"] .r-agent { color: var(--ink-3); }
-.side .row[aria-current="true"] .r-review { color: var(--link) !important; }
 .side .row[aria-current="true"] .r-side { background: var(--panel); }
 /* the guide keeps running through the light row */
 .side .tree .row[aria-current="true"] .tg::before, .side .tree .row[aria-current="true"] .tg::after { border-color: #8C959F; }
@@ -1077,7 +1083,6 @@ body { background: none; image-rendering: auto; }
 .side .row[data-state="amber"] .r-state { color: var(--frame-amber); }
 .side .row[data-state="green"] .r-state { color: var(--frame-green); }
 .side .row[data-state="grey"] .r-state { color: var(--frame-ink-3); }
-.side .r-review { color: var(--frame-blue) !important; }
 .side .row .r-side { background: var(--frame-3); border-color: var(--frame-guide); }
 .side { --mk-0550AE: #6CB6FF; --mk-0B7A82: #4FD3DC; --mk-0E6BA8: #79B8FF; --mk-1A7F37: #5FDB6E; --mk-7CC48F: #357F4D; --mk-8250DF: #C9A2FF; --mk-B6E0E3: #24525A; --mk-C6E9D0: #2A5640; --mk-E2D6F8: #4A3D72; }
 .side .ind { --red: var(--frame-red); --ink-3: var(--frame-ink-3); --link: var(--frame-blue); --dot-amber: var(--frame-amber); --amber: var(--frame-amber); --green: var(--frame-green); --line-2: var(--frame-line); }

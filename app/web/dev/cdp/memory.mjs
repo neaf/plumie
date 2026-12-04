@@ -80,7 +80,7 @@ if (process.argv[2] === 'make') {
 
 const { connect, sleep } = await import('./cdp.mjs');
 const [url] = process.argv.slice(2);
-const c = await connect(undefined, 300_000);
+const c = await connect();
 const { ev, cdp, check, until, key } = c;
 const KT = keyTable(key);
 const LOG = !!process.env.PLUMIE_MEMORY_LOG;

@@ -84,6 +84,10 @@ const ready = `__plumie.current() === '${S}' && !!__plumie.mounted() && __plumie
 await c.load(`${url}#${S.slice(0, 8)}`, ready);
 await ev('document.fonts.ready.then(() => true)');
 
+// every render of the streamed block counts its tables (the check's observer, off in the perf mode, whose trace it
+// would add to): read only at set moments, a stream a loaded machine drew between them showed none (2026-12-04)
+if (!PERF) await ev(`(() => { window.STREAM_MOST = 0; new MutationObserver(() => { STREAM_MOST = Math.max(STREAM_MOST, document.querySelectorAll('#log [data-key="stream"] .tw table').length); })
+  .observe(document.getElementById('log'), { childList: true, subtree: true }); return true; })()`);
 const streaming = PERF ? await c.trace() : null;
 await ev(`(() => { const ta = document.getElementById('msg'); ta.focus(); ta.value = 'Summarise the demo run.'; ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
 // the live line names the model's phase after "Thinking" (R5.5, 2026-11-27): no word back yet, then the reply
@@ -105,6 +109,7 @@ const landed = await c.until(`__plumie.cur().state.status !== 'busy' && __plumie
 await sleep(300);
 const during = streaming && await streaming();
 check('the reply lands', landed);
+if (!PERF) most = Math.max(most, await ev('STREAM_MOST'));
 check('tables show as tables while they stream', most >= 2, `most ${most}`);
 check('the landed reply holds three tables', await ev(`[...document.querySelectorAll('#log .ln.claude')].pop().querySelectorAll('.tw table').length`) === 3);
 if (during) perf('stream', during);

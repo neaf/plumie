@@ -23,7 +23,9 @@ const want = [
   ['b2b2', 'green', /^Compacting$/, /^Tidying up a long chat$/, 'class="cr"', /^Tidying up a long chat$/],
   ['c3c3', 'amber', /^Retrying, attempt 3 of 10$/, /^Trying again \(3 of 10\) in \d+s$/, 'class="rl"', /^Trying again \(3 of 10\) in \d+s · Rate limited \(HTTP 429\)$/],
   ['d4d4', 'red', /^Needs you, sign-in expired$/, /^Signed out, \d+ min$/, 'class="bars"', null],
-  ['e5e5', 'grey', /^No updates$/, /^No sign of progress for 1[56] min$/, 'arc frozen', /^No sign of progress for \d+ min$/],
+  // its last sign of progress 16 min before the backend's start (the script's `ago`), so the minutes grow with the time
+  // the suite takes to reach it: 17 at a load average of 12
+  ['e5e5', 'grey', /^No updates$/, /^No sign of progress for 1[5-9] min$/, 'arc frozen', /^No sign of progress for \d+ min$/],
   // its main turn is over and its background subagents run, and the scripted writer says the user waits on them:
   // "Waiting for Claude", the still ring, no live line; the panel's Main conversation card counts what runs and says
   // "Waiting", and only the sub-lines move (R8.2, 2026-11-30)

@@ -107,16 +107,19 @@ check('a posted band\'s left edge is 2.5px, whole: it starts at the log\'s edge,
 await sendText(FIRST);
 check('one waiting band shows', await c.until(`document.querySelectorAll('${Q}').length === 1 && !!document.querySelector('#log .q-head [data-send-now]')`), String(await queuedRows()));
 // the second, frame by frame: where the heading is drawn in the log's content, and how many bands wait; until it has
-// kept still for 10 frames after the second came (at least 20 frames, at most 300)
+// kept still for 10 frames after the second came (at least 20 frames, at most 300). The timeline runs at 0.1 meanwhile,
+// as in tween.mjs: a loaded machine drew the whole slide between two frames (549.9 then 585.3, 2026-12-04)
+await c.cdp('Animation.setPlaybackRate', { playbackRate: 0.1 });
 const slide = await ev(`new Promise(res => { const inner = document.querySelector('#log .log-inner'), out = []; let still = 0;
   const f = () => { const h = inner.querySelector('.qpin .q-head'), b = [...inner.querySelectorAll('${Q}')];
     const x = { n: b.length, head: h ? h.getBoundingClientRect().top - inner.getBoundingClientRect().top : null, on: h ? b.indexOf(h.nextElementSibling) : -1,
       last: b.length ? b[b.length - 1].getBoundingClientRect().top - inner.getBoundingClientRect().top : null }, p = out[out.length - 1];
-    still = p && x.n === 2 && x.head !== null && p.head !== null && Math.abs(x.head - p.head) <= 0.1 ? still + 1 : 0;
+    still = p && x.n === 2 && x.head !== null && p.head !== null && Math.abs(x.head - p.head) <= 0.1 && !h.getAnimations().length ? still + 1 : 0;
     out.push(x);
     if (out.length < 300 && (out.length < 20 || still < 10)) requestAnimationFrame(f); else res(out); };
   const ta = document.getElementById('msg'); ta.value = ${JSON.stringify(SECOND)}; ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   f(); })`);
+await c.cdp('Animation.setPlaybackRate', { playbackRate: 1 });
 check('two waiting bands show', await c.until(`document.querySelectorAll('${Q}').length === 2`), String(await queuedRows()));
 { const two = slide.filter((x) => x.n === 2), first = two[0], end = two[two.length - 1], from = slide.find((x) => x.n === 1)?.head;
   const steps = two.map((x, i) => i ? x.head - two[i - 1].head : 0);
@@ -290,7 +293,10 @@ check('idle session: sent, nothing waits, the prompt shows at once', (await ev(`
 check('sent at the end: your band ends the log, in view, and no copy of it moves across the log', tw.atEnd && tw.inView && once(tw), JSON.stringify(tw).slice(0, 600));
 // smooth is the page's request (a smooth scrollTo, never a jump); how many frames Chrome draws on the way is the
 // machine's speed, so it is printed, not asserted
-check('sent at the end: the log scrolls smoothly to the end (a smooth scroll asked, no jump, never back, at the end)', smooth(tw) && !jumped(tw) && settled(tw) && tw.out.every((x, i) => i === 0 || x.top >= tw.out[i - 1].top - 0.5),
+// "never back": the page never scrolls up; a frame at the log's end that a shorter end held lower is not a scroll
+// back (on a loaded machine the emptied box, which lowers the end, and your band, which raises it, land in
+// different frames: [9,9] then [4,4] then on to 73)
+check('sent at the end: the log scrolls smoothly to the end (a smooth scroll asked, no jump, never back, at the end)', smooth(tw) && !jumped(tw) && settled(tw) && tw.out.every((x, i) => i === 0 || x.top >= tw.out[i - 1].top - 0.5 || (tw.out[i - 1].top >= tw.out[i - 1].end - 0.5 && x.top >= x.end - 0.5)),
   JSON.stringify({ rest: tw.rest, calls: tw.calls, frames: tw.out.map((x) => [x.top, x.end]) }).slice(0, 600));
 console.log(`sent at the end: ${tw.out.length} frames sampled, ${between(tw)} on the way to the end`);
 check('the box empties at once', await ev(`document.getElementById('msg').value === ''`));

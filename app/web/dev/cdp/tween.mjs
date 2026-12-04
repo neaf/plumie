@@ -193,9 +193,14 @@ for (const [name, rm] of [['', false], ['reduced motion: ', true]]) {
   check(name + 'grace at 4 s: the panel keeps the running order (subagent before shell), the tree first', g.order.indexOf('tw-ag') >= 0 && g.order.indexOf('tw-ag') < g.order.indexOf('tw-rb') && g.before, JSON.stringify(g.order));
   // the mark carries the state, no duration (R4.2, 2026-11-27, the user: "Let's remove all the times.")
   check(name + 'grace at 4 s: the sidebar keeps the sub-lines and their still marks, the name alone, no duration', g.side && g.sideMarks === 2 && !g.sideLive && gs.side && gs.sideMarks === 2 && gs.sideText === 'rail tween check', JSON.stringify([g.sideText, gs.sideText]));
-  await sleep(5600 - (Date.now() - t0));
+  // past the grace: gone once its timer and the leaving tween have run, which a loaded machine runs late (a read
+  // at 5.6 s still found the panel's cards there at a load average of 8), so waited for, not read at a set time
+  await sleep(5000 - (Date.now() - t0));
+  const gone = `(() => { const k = (key) => RW.kid(key), ln = (line) => [...document.querySelectorAll('#groups .row')].find(r => r.dataset.id === TWID)?.querySelector('.r-main > [data-line="' + line + '"]');
+    return !k('tw-ag') && !k('tw-rb') && [ln('a:tw-ag'), ln('b:tw-rb')].every(l => !l || l.classList.contains('r-gone')) && [...document.querySelectorAll('.rail .pr .n')].some(n => n.textContent.includes('check')); })()`;
+  const left = await c.until(gone, 8000);
   const e = await graceState('tw-ag', 'a:tw-ag'), es = await graceState('tw-rb', 'b:tw-rb');
-  check(name + 'after about 5.3 s: gone from the tree and the sidebar, the shell in Past', !e.kid && !es.kid && !e.side && !es.side && es.past, JSON.stringify([e, es]));
+  check(name + 'after the grace: gone from the tree and the sidebar, the shell in Past', left && !e.kid && !es.kid && !e.side && !es.side && es.past, JSON.stringify([e, es]));
   await ev(`(() => { const s = TW_S(); TW_PUT({ t: 'session', id: TWID, background: s.background.filter(b => b.toolUseId !== 'tw-rb'), agents: s.agents.filter(a => a.id !== 'tw-ag') }); })()`); await sleep(400);
 }
 await reduce(false);

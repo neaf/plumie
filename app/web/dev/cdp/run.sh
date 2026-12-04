@@ -107,7 +107,7 @@ fi
 limitOf() {
   case $1 in
     detached|memory) echo 600 ;;
-    creds|find|harness|mcp|schedule|resources|bang) echo 360 ;;
+    creds|find|harness|mcp|schedule|resources|bang|rail) echo 360 ;;
     *) echo 180 ;;
   esac
 }
@@ -237,6 +237,8 @@ if [ "$name" = rail ]; then node "$here/rail.mjs" make "$fix" "$state/tasks" || 
 [ "$name" = chats ] || node "$here/sandboxes.mjs" "$fix" || exit 1
 PLUMIE_CHROME_PORT="$("$here/chrome.sh" "$profile")" || exit 1
 export PLUMIE_CHROME_PORT
+# the check's own guard (cdp.mjs connect) stops it at the same limit, not at a shorter one of its own
+export PLUMIE_CDP_CHECK_S="$limit"
 port=0 # the backend picks a free port; a restart reuses it
 # --no-open on every suite: a check never opens a real Finder or browser window (2026-12-03, the chats
 # suite's "Open folder" opened one per run on the author's screen)

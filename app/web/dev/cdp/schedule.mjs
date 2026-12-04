@@ -27,7 +27,9 @@ if (process.argv[2] === 'make') {
   // that turn's Stop lists the weekday one alone; later it is deleted
   const steps = [
     { after: 1500, crons: [WEEKDAYS, ONCE] },
-    { after: 4000, message: { type: 'system', subtype: 'session_state_changed', state: 'running' } },
+    // the steps play from the backend's start, not the page's load: the one-shot fires late enough for the load and
+    // the first checks on a loaded machine (at 5.5 s it fired before the page had loaded at a load average of 12)
+    { after: 14000, message: { type: 'system', subtype: 'session_state_changed', state: 'running' } },
     { message: { type: 'system', subtype: 'init', session_id: S } },
     { append: [{ type: 'user', isMeta: true, promptSource: 'system', turnOrigin: 'scheduled', message: { role: 'user', content: ONCE.prompt } }] },
     { after: 1500, append: [{ type: 'assistant', message: { id: 'msg-sched-reply', role: 'assistant', content: [{ type: 'text', text: 'Pushed the release branch.' }] } }] },
@@ -49,6 +51,7 @@ const c = await connect();
 const { ev, check } = c;
 const shot = (name) => shotTo(c, path.join(stateDir, name));
 await c.load(`${url}#${S.slice(0, 8)}`, `__plumie.current() === '${S}' && !!__plumie.mounted()`);
+await ev('__plumie.spy()'); // the frames from here on: the task's turn may start and end while the first checks run
 
 const tree = () => ev(`[...document.querySelectorAll('.rail .now .kid .card.sched')].map(x => ({ n: x.querySelector('.n').textContent, m: x.querySelector('.m').textContent, d: x.querySelector('.d').textContent, clock: !!x.querySelector(':scope > .ind svg'), tag: x.tagName }))`);
 const side = () => ev(`[...document.querySelectorAll('.row[data-id="${S}"] .r-agent.kc-cron')].map(x => ({ t: x.textContent.trim(), clock: !!x.querySelector('.ind svg') }))`);
@@ -73,7 +76,8 @@ await shot('schedule-tree.png');
 
 // the one-shot fires: a turn with no message of yours
 const bands = await ev(`document.querySelectorAll('#log .prompt').length`);
-check('the task\'s turn runs: the session works', await c.until(`__plumie.cur().state.status === 'busy' || __plumie.cur().state.status === 'thinking' || __plumie.cur().state.mark === 'work'`, 10000), JSON.stringify(await ev(`__plumie.cur().state`)));
+// a frame the server sent, not the state at one moment: the 2.5 s turn can end between two polls on a loaded machine
+check('the task\'s turn runs: the session works', await c.until(`__plumie.received('session').some(m => m.id === '${S}' && m.state && (m.state.status === 'busy' || m.state.status === 'thinking' || m.state.mark === 'work'))`, 25000), JSON.stringify(await ev(`__plumie.cur().state`)));
 check('its prompt shows as the task\'s line, not your band', await c.until(`!!document.querySelector('#log .ln.sched')`, 5000)
   && await ev(`document.querySelector('#log .ln.sched .name').textContent === 'Scheduled task' && document.querySelector('#log .ln.sched .md').textContent.trim() === ${JSON.stringify(ONCE.prompt)} && !!document.querySelector('#log .ln.sched > .g .ind svg')`)
   && await ev(`document.querySelectorAll('#log .prompt').length`) === bands);

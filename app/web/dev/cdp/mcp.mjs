@@ -47,7 +47,9 @@ if (process.argv[2] === 'make') {
     about: 'mcp.mjs: made up',
     menu: { commands: [{ name: 'compact', description: 'Clear the history but keep a summary', argumentHint: '' }, { name: 'mcp', description: 'Manage MCP servers', argumentHint: '' }], models: [] },
     mcp: {
-      loginMs: 2500, pendingMs: 2500, failLogin: ['wiki'],
+      // a sign-in lasts long enough for the check to see it wait and press Cancel on a loaded machine: at 2.5 s
+      // it finished first at a load average of 8 to 12, and the Cancel press landed on the Connected row's buttons
+      loginMs: 8000, pendingMs: 2500, failLogin: ['wiki'],
       servers: [
         { name: 'calendar', status: 'connected', kind: 'http', scope: 'user' },
         { name: 'docs', status: 'needs-auth', kind: 'http', scope: 'user' },
@@ -126,7 +128,7 @@ await shot('waiting');
 await clickAct('docs', 'cancel');
 check('Cancel: Needs sign-in again, with no error', await wordIs('docs', 'Needs sign-in', 3000) && (await row('docs')).err === '' && (await panel()).servers.find((s) => s.name === 'docs').fail === null, JSON.stringify(await row('docs')));
 await clickAct('docs', 'login');
-check('Sign in again: Connected', await wordIs('docs', 'Connected', 7000), JSON.stringify(await row('docs')));
+check('Sign in again: Connected', await wordIs('docs', 'Connected', 20000), JSON.stringify(await row('docs')));
 check('"Signed in" shows on the row, Sign out with it', (await row('docs')).subs.includes('Signed in') && (await row('docs')).acts.includes('Sign out'), JSON.stringify(await row('docs')));
 check('"Signed in" fades', await until(`!document.querySelector('#mcp-rows .cr[data-name="docs"] .sub.okm')`, 6000), JSON.stringify(await row('docs')));
 
@@ -141,7 +143,7 @@ check('Turn on: back', await clickAct('localdb', 'enable') && await until(`!['Of
 await clickAct('wiki', 'enable');
 await wordIs('wiki', 'Needs sign-in', 4000);
 await clickAct('wiki', 'login');
-check('a failed sign-in: one sentence on its row', await until(`/^Couldn't sign in to wiki: Authentication failed[^.]*\\.$/.test(document.querySelector('#mcp-rows .cr[data-name="wiki"] .sub.err')?.textContent ?? '')`, 6000), JSON.stringify(await row('wiki')));
+check('a failed sign-in: one sentence on its row', await until(`/^Couldn't sign in to wiki: Authentication failed[^.]*\\.$/.test(document.querySelector('#mcp-rows .cr[data-name="wiki"] .sub.err')?.textContent ?? '')`, 20000), JSON.stringify(await row('wiki')));
 check('…with Sign in, Turn off and Copy what happened, and no error on any other row', JSON.stringify((await row('wiki')).acts) === '["Sign in","Turn off","Copy what happened"]' && (await ev(`document.querySelectorAll('#mcp-rows .sub.err').length`)) === 1, JSON.stringify(await row('wiki')));
 await shot('failed-sign-in');
 

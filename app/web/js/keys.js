@@ -63,7 +63,7 @@ function sessionKey(e) {
   if (e.key === "Backspace" && !inField(e.target) && leaveBash(false)) { e.preventDefault(); return; }
   /* a field types its own keys; a focused button takes its Space and Enter */
   if (inField(e.target)) return;
-  if (e.target.closest?.("button, [role=button], a[href], summary") && (e.key === " " || e.key === "Enter")) return;
+  if (e.target.closest?.("button, [role=button], a[href], summary, #model-list") && (e.key === " " || e.key === "Enter")) return;
   /* its folder is gone: no field to type in; "Continue in another folder" is its button (P7.8) */
   if (cur()?.gone) return;
   if (e.key.length !== 1) return;
@@ -74,7 +74,7 @@ function sessionKey(e) {
 }
 
 /* Esc: the nearest open thing first. A field that owns its Esc (a card's text field, the find field, a group's
-   name, the credentials field) keeps it; then the Actions or version list, a question in the box or a
+   name, the credentials field) keeps it; then the Actions list, a question in the box or a
    take-back from the terminal, bash mode (composer.js), the find bar, the rules card, and only then Claude's turn. */
 function escape(e) {
   const t = e.target;

@@ -119,7 +119,7 @@ check('no veil', await ev(`!document.querySelector('.qveil')`));
 // the queue's heading (P3.15): what Claude reads next, and Send now while Claude can take them now
 const qhead = () => ev(`(() => { const h = document.querySelector('#log .qpin > .q-head'); return h && { first: h === h.parentElement.firstElementChild, text: h.querySelector('span')?.textContent, now: h.querySelector('[data-send-now]')?.textContent || null }; })()`);
 { const h = await qhead(); check('the queue opens with its heading "Claude reads these next" and a Send now button', !!h && h.first && h.text === 'Claude reads these next' && h.now === 'Send now', JSON.stringify(h)); }
-check("the box's row while Claude's foreground Bash runs: Actions, the Claude version, Send to background, Stop, Send", (await boxButtons(c)) === 'actions,model,bg,stop,send', await boxButtons(c));
+check("the box's row while Claude's foreground Bash runs: Actions, Send to background, Stop, Send (the model is in the header's menu)", (await boxButtons(c)) === 'actions,bg,stop,send', await boxButtons(c));
 // where the step sits (R5.6, 2026-11-26): Claude's running foreground Bash is a step line in its place, above the live line and the queue, with no field
 const rowAt = await ev(`(() => { const r = document.querySelector('#log :is([data-item="toolu_q1"], details.step[data-step="toolu_q1"]):not(.live)')?.closest('.ln.tool'), l = document.querySelector('#log .liveln'), q = document.querySelector('#log .qpin'); if (!r || !l || !q) return null;
   const F = Node.DOCUMENT_POSITION_FOLLOWING; return { text: r.textContent.replace(/\\s+/g, ' ').trim(), cls: r.className, runrow: r.classList.contains('runrow'), beforeLive: !!(r.compareDocumentPosition(l) & F), liveBeforeQueue: !!(l.compareDocumentPosition(q) & F), field: !!r.querySelector('input, textarea') }; })()`);
@@ -216,7 +216,7 @@ await typeDraft(''); await ev('document.activeElement.blur()');
 await ev(`document.querySelector('.row[data-id="${B}"]').click()`);
 await c.until(`__plumie.current() === '${B}' && !!__plumie.mounted()`);
 await c.until(`!document.getElementById('toast').classList.contains('show')`, 6000);
-check("an idle session's row: Actions, the Claude version and Send only, Send off with nothing to send", (await boxButtons(c)) === 'actions,model,send' && (await ev(`document.querySelector('.dock [data-box="send"]').disabled`)), await boxButtons(c));
+check("an idle session's row: Actions and Send only, Send off with nothing to send", (await boxButtons(c)) === 'actions,send' && (await ev(`document.querySelector('.dock [data-box="send"]').disabled`)), await boxButtons(c));
 await keep('default');
 await typeDraft('Read them again.');
 await keep('typed');

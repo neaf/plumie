@@ -91,7 +91,7 @@ changedSuites() {
   if [ $all -eq 1 ]; then printf '%s\n' "${SUITES[@]}"; return; fi
   [ $css -eq 1 ] && out+=("${STYLE[@]}")
   # in SUITES order, each once
-  for s in "${SUITES[@]}"; do case " ${out[*]} " in *" $s "*) echo "$s" ;; esac; done
+  for s in "${SUITES[@]}"; do case " ${out[*]:-} " in *" $s "*) echo "$s" ;; esac; done
 }
 if [ "$name" = changed ]; then
   list="$(changedSuites "${2:-main}")" || exit 2

@@ -155,9 +155,9 @@ Page unit tests: `app/web/test/*.test.js` (`node --test`; `stub-dom.js` gives in
 |---|---|
 | `main.swift` | Start AppKit on the main actor. |
 | `AppDelegate.swift` | Window, quit vs Stop All Work vs Restart Backend flows, one sheet at a time, error view. Shows the backend's `summary` sentence in the confirm; never names work kinds. |
-| `Menus.swift` | Menu bar; no ⌘⇧[ ]. |
-| `TitleBar.swift` | Integrated title bar, drag strip, double-click action. |
-| `WebView.swift` | WKWebView, chrome injection (`in-app`, `fullscreen`, `--titlebar`, `SYNOPIA_CLOCK24`), navigation policy, snapshot hook. No `confirm()` bridge. |
+| `Menus.swift` | Menu bar (App, Edit, View with the zoom items, Window); no ⌘⇧[ ]. |
+| `TitleBar.swift` | Integrated title bar, drag strip (as wide as the zoomed sidebar), double-click action. |
+| `WebView.swift` | WKWebView, chrome injection (`in-app`, `fullscreen`, `--titlebar`, `SYNOPIA_CLOCK24`), the page zoom's one owner (`pageZoom`, kept in UserDefaults), navigation policy, snapshot hook. No `confirm()` bridge. |
 | `DaemonFiles.swift` | The Swift reader of `daemon.json` (incl. `handover`), the HTTP reply types (ping, badge, quit-check) and the `daemon.log` tail for the error view. |
 | `Backend.swift` | Find or start the daemon (posix_spawn, with `--harness` when `config.json` names one), async HTTP with timeouts (ping, badge, quit-check, stop, restart), slow vs gone, loss handling with the handover field. The badge poll carries `HostState`'s query (2026-11-30). |
 | `HostState.swift` | What the Mac reports that the backend can't read (2026-11-30, FR-RES-02): the memory-pressure dispatch source's last level, `ProcessInfo.thermalState`, `NSApp.isActive`, as the badge poll's query items. No product logic. |

@@ -14,8 +14,13 @@ final class WindowFrame: NSView {
   var stripHeight: CGFloat = 28 {
     didSet { layoutStrip() }
   }
-  /// The sidebar column's width, the first track of `.app` in app.css: keep the two in sync.
+  /// The sidebar column's width in CSS px, the first track of `.app` in app.css: keep the two in sync.
   static let sidebarWidth: CGFloat = 270
+  /// The page's zoom (PageView.zoom): the sidebar is `sidebarWidth × zoom` points wide. The strip's
+  /// height is native and doesn't zoom.
+  var zoom: CGFloat = 1 {
+    didSet { layoutStrip() }
+  }
   private let strip = DragStrip()
   private var content: NSView?
   /// PLUMIE_DEBUG_DRAG=1 logs the strip's frame to stderr on every layout.
@@ -56,7 +61,7 @@ final class WindowFrame: NSView {
 
   private func layoutStrip() {
     let f = NSRect(x: 0, y: bounds.height - stripHeight,
-                   width: min(WindowFrame.sidebarWidth, bounds.width), height: stripHeight)
+                   width: min(WindowFrame.sidebarWidth * zoom, bounds.width), height: stripHeight)
     strip.frame = f
     if debug && f != logged {
       logged = f

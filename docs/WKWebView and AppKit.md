@@ -15,7 +15,15 @@ How the Swift shell hosts the page, and what WebKit and AppKit do that the page 
 
 - Symptom: the drag strip and the sidebar disagree after a CSS change.
 - Cause: the strip over the sidebar is native; its width can't be read from the page.
-- Workaround: 270 px in `app.css` (`.app` `grid-template-columns` first track) and `WindowFrame.sidebarWidth` (`TitleBar.swift`), kept equal by hand.
+- Workaround: 270 px in `app.css` (`.app` `grid-template-columns` first track) and `WindowFrame.sidebarWidth` (`TitleBar.swift`), kept equal by hand. The strip is `sidebarWidth × zoom` points wide (see Zoom).
+
+## Zoom
+
+- View > Zoom In (⌘+, and ⌘= through a hidden twin item with `allowsKeyEquivalentWhenHidden`), Zoom Out (⌘−) and Actual Size (⌘0) set `WKWebView.pageZoom` (macOS 11+, documented: the factor by which the web view scales its content relative to its bounds). It is Safari's ⌘+: the layout viewport shrinks by the factor, so one CSS px is `pageZoom` points, `100vh` is still the window, and `getBoundingClientRect`, `innerWidth` and the page's anchored menus all stay in CSS px and need no change.
+- Steps as Safari's: 50, 67, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300 %, clamped; the items are disabled at the ends (`validateMenuItem`). Kept in UserDefaults (`pageZoom`) and set on the view at init and again before every `load`, so whether a navigation keeps it doesn't matter.
+- The title bar doesn't zoom: it is native and stays 28 to 32 pt, the traffic lights where they were. So the shell passes `--titlebar` as `titlebar / pageZoom` px (three decimals), which the page lays out back to the same points, and widens the native drag strip to `270 × pageZoom` points to cover the zoomed sidebar. Fullscreen passes 0 as before.
+- The page's keys leave ⌘+, ⌘−, ⌘= and ⌘0 alone (`keys.js` returns on any ⌘ it doesn't use without `preventDefault`), so WKWebView hands them to the menu.
+- Code: `WebView.swift` zoom, `TitleBar.swift` `WindowFrame.zoom`, `AppDelegate.swift` `zoomPage`, `Menus.swift` View.
 
 ### Double-click on the strip
 

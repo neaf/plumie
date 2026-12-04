@@ -14,6 +14,8 @@ final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
     // Listed in Safari's Develop menu, so the page's memory and timelines can be inspected (macOS 13.3+).
     web.isInspectable = true
+    zoom = PageView.savedZoom()
+    web.pageZoom = zoom
     super.init()
     web.navigationDelegate = self
     web.uiDelegate = self
@@ -25,13 +27,47 @@ final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
 
   /// The page's root for the integrated title bar: the classes `in-app` (the
   /// sidebar keeps the drag strip's height free) and `fullscreen` (no strip), and
-  /// `--titlebar`, the strip's measured height. Set before the first paint of
+  /// `--titlebar`, the strip's measured height in the page's px (points over the zoom). Set before the first paint of
   /// every load, and live on a change.
   var fullscreen = false {
     didSet { if fullscreen != oldValue { syncChrome() } }
   }
   var titlebar: CGFloat = 28 {
     didSet { if titlebar != oldValue { syncChrome() } }
+  }
+
+  // MARK: Zoom (View > Zoom In, Zoom Out, Actual Size; Plumie P9.8)
+
+  /// Safari's steps. The page lays out in CSS px that are `zoom` points each, so the native title bar's
+  /// height reaches the page as `titlebar / zoom` px.
+  static let zoomSteps: [CGFloat] = [0.5, 0.67, 0.75, 0.85, 1, 1.15, 1.25, 1.5, 1.75, 2, 2.5, 3]
+  private static let zoomKey = "pageZoom"
+
+  /// The page's zoom, kept across launches in UserDefaults and set on the web view before every load.
+  private(set) var zoom: CGFloat = 1 {
+    didSet {
+      if zoom == oldValue { return }
+      web.pageZoom = zoom
+      UserDefaults.standard.set(Double(zoom), forKey: PageView.zoomKey)
+      syncChrome()
+    }
+  }
+
+  private static func savedZoom() -> CGFloat {
+    let saved = UserDefaults.standard.double(forKey: zoomKey)  // 0 when unset
+    guard saved > 0 else { return 1 }
+    return min(max(CGFloat(saved), zoomSteps.first!), zoomSteps.last!)
+  }
+
+  var canZoomIn: Bool { zoom < PageView.zoomSteps.last! }
+  var canZoomOut: Bool { zoom > PageView.zoomSteps.first! }
+
+  /// One step in (+1) or out (-1), from wherever the zoom is, clamped at both ends; 0 is actual size.
+  func stepZoom(_ direction: Int) {
+    let steps = PageView.zoomSteps
+    if direction > 0 { zoom = steps.first { $0 > zoom + 0.001 } ?? steps.last! }
+    else if direction < 0 { zoom = steps.last { $0 < zoom - 0.001 } ?? steps.first! }
+    else { zoom = 1 }
   }
 
   private func syncChrome() {
@@ -48,7 +84,7 @@ final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
       + (chats.map { "window.PLUMIE_CHATS_DIR = \($0);" } ?? "")
       + "document.documentElement.classList.add('in-app');"
       + "document.documentElement.classList.toggle('fullscreen', \(fullscreen));"
-      + "document.documentElement.style.setProperty('--titlebar', '\(fullscreen ? 0 : Int(titlebar))px');"
+      + "document.documentElement.style.setProperty('--titlebar', '\(fullscreen ? "0" : String(format: "%.3f", titlebar / zoom))px');"
     let scripts = web.configuration.userContentController
     scripts.removeAllUserScripts()
     scripts.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -63,6 +99,7 @@ final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     c.port = port
     c.path = "/"
     c.queryItems = [URLQueryItem(name: "token", value: token)]
+    web.pageZoom = zoom
     if let url = c.url { web.load(URLRequest(url: url)) }
   }
 

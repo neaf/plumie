@@ -1,4 +1,4 @@
-// The main menu: App, Edit and Window. The Edit items use the standard
+// The main menu: App, Edit, View and Window. The Edit items use the standard
 // selectors so ⌘C, ⌘V and the rest reach the web view. No item takes ⌘⇧[ or
 // ⌘⇧]: those belong to the page.
 import Cocoa
@@ -29,6 +29,17 @@ enum Menus {
     edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
     edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
     add(edit, to: main)
+
+    // Zoom the whole page as Safari does (AppDelegate.zoomPageIn). ⌘= zooms in too, the key without Shift,
+    // through a hidden twin of Zoom In. The page leaves ⌘+, ⌘−, ⌘= and ⌘0 to these items (keys.js).
+    let view = NSMenu(title: "View")
+    view.addItem(withTitle: "Zoom In", action: #selector(AppDelegate.zoomPageIn(_:)), keyEquivalent: "+")
+    let zoomInTwin = view.addItem(withTitle: "Zoom In", action: #selector(AppDelegate.zoomPageIn(_:)), keyEquivalent: "=")
+    zoomInTwin.isHidden = true
+    zoomInTwin.allowsKeyEquivalentWhenHidden = true
+    view.addItem(withTitle: "Zoom Out", action: #selector(AppDelegate.zoomPageOut(_:)), keyEquivalent: "-")
+    view.addItem(withTitle: "Actual Size", action: #selector(AppDelegate.zoomPageToActualSize(_:)), keyEquivalent: "0")
+    add(view, to: main)
 
     let window = NSMenu(title: "Window")
     window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")

@@ -3,7 +3,7 @@
 import Cocoa
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
   private var window: NSWindow!
   private let frame = WindowFrame()
   private let page = PageView()
@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     window.titlebarAppearsTransparent = true
     window.delegate = self
     frame.show(page.web)
+    frame.zoom = page.zoom
     window.contentView = frame
     let titlebar = window.frame.height - window.contentLayoutRect.height
     if titlebar > 0 {
@@ -76,6 +77,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   }
 
   func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
+
+  // MARK: View > Zoom In (⌘+, ⌘=), Zoom Out (⌘−), Actual Size (⌘0): the whole page, as Safari does (P9.8).
+
+  @objc func zoomPageIn(_ sender: Any?) { zoomPage(1) }
+  @objc func zoomPageOut(_ sender: Any?) { zoomPage(-1) }
+  @objc func zoomPageToActualSize(_ sender: Any?) { zoomPage(0) }
+
+  private func zoomPage(_ direction: Int) {
+    page.stepZoom(direction)
+    frame.zoom = page.zoom
+  }
+
+  /// Zoom In and Zoom Out are off at the ends of the steps, Actual Size at 100 %.
+  func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    switch item.action {
+    case #selector(zoomPageIn(_:)): return page.canZoomIn
+    case #selector(zoomPageOut(_:)): return page.canZoomOut
+    case #selector(zoomPageToActualSize(_:)): return page.zoom != 1
+    default: return true
+    }
+  }
 
   // ⌘Q quits only the app, without asking: the daemon and its work go on.
 

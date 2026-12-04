@@ -1,5 +1,6 @@
-// A row's status word and mark (row-state.js, Plumie P8.2) from the backend's session state (status.ts sessionState):
-// Waiting for Claude follows what runs in the background, not the writer's answer nor a scheduled task.
+// A row's status word and mark (row-state.js, R8.2, Plumie P8.2, decision 30) from the backend's session state
+// (status.ts sessionState): Synopia's state, mark and details, in Plumie's words; Synopia's "Your turn" and "Idle" show
+// nothing (decision 27).
 import "./stub-dom.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,39 +10,45 @@ import { rowState } from "../js/row-state.js";
 const idle = { status: "idle", since: Date.now() - 60_000, detail: {}, light: "amber", tone: "amber", word: "Your turn", mark: "stopped", command: null, background: 0, resting: false, stopped: false, needsYou: null, review: 0, ready: 0, driven: true };
 const chat = over => ({ id: "row-state-test", title: "A chat", items: [{ k: "you", id: "u1", text: "hello" }], state: { ...idle, ...over } });
 const row = over => (({ word, mark, tone }) => ({ word, mark, tone }))(rowState(chat(over)));
+const text = over => rowState(chat(over)).text.replace(/<[^>]+>/g, "");
 const WAITING = { word: "Waiting for Claude", mark: "s_agent", tone: "grey" };
-
-test("a helper running after the turn ended is Waiting for Claude, before the writer answers or when it says no", () => {
-  assert.deepEqual(row({ background: 1 }), WAITING);
-  assert.equal(rowState(chat({ background: 1 })).text, "Waiting for Claude"); // no age
-  assert.deepEqual(row({ background: 2, resting: false, word: "Your turn" }), WAITING);
-  assert.deepEqual(row({ background: 1, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }), WAITING);
-});
-
 // a finished turn shows no word, no age and an empty mark box (P8.2, 2026-12-04: "Completely remove your turn indicator")
 const QUIET = { word: "", mark: null, tone: "grey" };
 
-test("the last helper ending leaves no word, no age and no mark", () => {
-  assert.deepEqual(row({ background: 0 }), QUIET);
-  assert.equal(rowState(chat({ background: 0 })).text, "");
-  // a report Claude hasn't read yet (Synopia's "Idle") shows no word either
-  assert.deepEqual(row({ background: 0, resting: true, word: "Idle" }), QUIET);
+test("Waiting for Claude is the backend's Waiting: the writer says the user waits on what runs or is scheduled", () => {
+  assert.deepEqual(row({ background: 1, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }), WAITING);
+  assert.equal(text({ background: 1, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }), "Waiting for Claude"); // no age
+  // a scheduled task alone counts, as in Synopia (R8.2, 2026-11-30)
+  assert.deepEqual(row({ background: 0, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }), WAITING);
 });
 
-test("a scheduled task alone is not Waiting for Claude, whatever the writer says", () => {
-  assert.deepEqual(row({ background: 0, resting: true, word: "Waiting", tone: "grey", mark: "s_agent" }), QUIET);
+test("Synopia's Your turn and Idle show no word, no age and no mark", () => {
+  assert.deepEqual(row({}), QUIET);
+  assert.equal(text({}), "");
+  // helpers run but the writer hasn't said the user waits on them
+  assert.deepEqual(row({ background: 2 }), QUIET);
+  // a report Claude hasn't read yet
+  assert.deepEqual(row({ resting: true, word: "Idle", tone: "grey", mark: "s_agent" }), QUIET);
 });
 
-test("a stopped turn keeps its word, its age and the grey square", () => {
-  const r = rowState(chat({ status: "stopped", stopped: true }));
-  assert.equal(r.word, "Stopped");
-  assert.equal(r.mark, "stopped");
-  assert.match(r.text, /^Stopped, /);
+test("a running turn has Synopia's mark and details in Plumie's words", () => {
+  const busy = { status: "busy", light: "green", tone: "green", word: "Thinking", mark: "work" };
+  assert.deepEqual(row(busy), { word: "Thinking", mark: "work", tone: "green" });
+  assert.equal(text({ ...busy, detail: { queued: 2 } }), "Thinking, 2 waiting");
+  const cmd = { ...busy, word: "Running a command", mark: "k_shell", command: { id: "t1", since: Date.now() - 134_000, obj: "Run the tests" } };
+  assert.deepEqual(row(cmd), { word: "Command running", mark: "k_shell", tone: "green" });
+  assert.match(text({ ...cmd, detail: { queued: 1 } }), /^Command running, 2m 1\ds, 1 waiting$/);
+  assert.deepEqual(row({ status: "compacting", light: "green", tone: "green", word: "Compacting", mark: "compact" }), { word: "Tidying up a long chat", mark: "compact", tone: "green" });
+  const retry = { status: "retrying", light: "green", tone: "amber", word: "Retrying, attempt 4 of 10", mark: "ratelimit", detail: { retry: { attempt: 4, max: 10, at: Date.now() + 3_000, text: "" } } };
+  assert.deepEqual(row(retry), { word: "Trying again (4 of 10)", mark: "ratelimit", tone: "amber" });
+  assert.match(text(retry), /^Trying again \(4 of 10\) in \ds$/);
+  assert.match(text({ status: "stale", light: "green", tone: "grey", word: "No updates", mark: "stale", since: Date.now() - 16 * 60_000 }), /^No sign of progress for 16/);
 });
 
-test("a running turn, a stop, a failure and an ask keep their own words while helpers run", () => {
-  assert.equal(row({ status: "busy", light: "green", background: 1 }).word, "Working");
-  assert.equal(row({ status: "stopped", stopped: true, background: 1 }).word, "Stopped");
-  assert.equal(row({ status: "failed", background: 1 }).word, "Failed");
-  assert.equal(row({ status: "waiting", light: "red", needsYou: "permission", background: 1 }).word, "Needs you");
+test("a stop, a failure and an ask keep their own words and ages", () => {
+  assert.deepEqual(row({ status: "stopped", stopped: true, word: "Stopped", mark: "stopped" }), { word: "Stopped", mark: "stopped", tone: "amber" });
+  assert.match(text({ status: "stopped", stopped: true }), /^Stopped, /);
+  assert.equal(row({ status: "failed", word: "Failed", mark: "failed", background: 1 }).word, "Failed");
+  assert.deepEqual(row({ status: "waiting", light: "red", tone: "red", word: "Needs you", mark: "pause", needsYou: "permission" }), { word: "Needs you", mark: "pause", tone: "red" });
+  assert.deepEqual(row({ status: "signedout", light: "red", tone: "red", needsYou: "signin", mark: "pause" }), { word: "Signed out", mark: "pause", tone: "red" });
 });

@@ -122,7 +122,7 @@ const railTw = lineTweens({
    while something runs or a scheduled task is set up, "2 helpers working, 1 command running, 1 scheduled task", with
    each kind's mark (the running ones move, the task's clock is still). Its "Hide" puts the panel above away and
    "Show" brings it back, for every chat until the page reloads; the panel holds the list (each item opens its steps
-   or output, with Stop on a command), what ended, and the reports to read. It replaces the sidebar's sub-lines. */
+   or output, with Stop on a command), what ended, and the reports to read. The sidebar's sub-lines (R4.2, P8.10) name each item under its row. */
 let railOff = false;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function bgLineHTML(s) {

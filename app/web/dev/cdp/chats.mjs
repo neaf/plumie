@@ -1,7 +1,7 @@
 // Chats and folders (Plumie P1.1, P2.1-P2.6, P7.8, P8.1-P8.4, P8.9), on a made-up fixture with the scripted SDK.
 // usage: node chats.mjs make <claude-dir>   writes the fixture and its state (run.sh does this first)
 //        node chats.mjs <url> <state-dir> <claude-dir>
-// Checks, acting through the buttons and window.__plumie: the sidebar's rows in Plumie's words, flat with no group;
+// Checks, acting through the buttons and window.__plumie: the sidebar's rows in Plumie's words, under "Not in a group" with no group;
 // New chat at the top makes one empty chat ("New chat", an empty mark box, no word, "Works in: a new folder for this
 // chat" with Change, "Ask Claude…"), and New chat or ⌘N again shows it; Change opens the folder list over the box,
 // Cancel closes it, "Add a folder…" without a picker says so, with the dev fallback's folder it is added and picked,
@@ -67,11 +67,11 @@ const rowText = (sid) => text(`.row[data-id="${sid}"] .r-state`);
 const fl = () => ev('__plumie.folderList()');
 const L8 = () => ev('JSON.stringify(__plumie.layout())');
 
-// ---------- the list: Plumie's words, flat while there is no group ----------
+// ---------- the list: Plumie's words, under "Not in a group" while there is no group ----------
 // a finished turn has no status word, no age and an empty mark box (P8.2, 2026-12-04)
 const quietRow = (sid) => `(r => !!r && !r.classList.contains('empty') && !r.querySelector('.r-state') && !r.querySelector('.r-side').children.length && !r.querySelector('.r-side').title)(document.querySelector('.row[data-id="${sid}"]'))`;
 check('a finished chat\'s row has no status word and an empty mark box', (await ev(quietRow(G))) && JSON.stringify(await ev(`__plumie.row('${G}')`)) === JSON.stringify({ word: '', mark: null, tone: 'grey' }), await ev(`document.querySelector('.row[data-id="${G}"]')?.outerHTML`));
-check('no group: no "Not in a group" heading', (await ev(`!document.querySelector('#groups .th')`)) && (await ev(`document.querySelectorAll('#groups .row').length`)) === 3);
+check('no group: the "Not in a group" heading shows all the same (R4.3)', (await ev(`[...document.querySelectorAll('#groups .th')].map(t => t.textContent.trim()).join('|')`)) === 'Not in a group' && (await ev(`document.querySelectorAll('#groups .row').length`)) === 3);
 // the foot (decision 29): New chat, then Past chats, then the look switch at its right; the head holds only the title
 check('the foot: New chat, Past chats, the look switch at its right; the head only "Plumie"', JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot .btn')].map(b => b.textContent)`)) === '["New chat","Past chats"]'
   && (await ev(`(() => { const n = document.getElementById('new').getBoundingClientRect(), p = document.getElementById('past-chats').getBoundingClientRect(), t = document.getElementById('theme').getBoundingClientRect(); return Math.abs(n.top - p.top) < 2 && n.right <= p.left && p.right < t.left; })()`))

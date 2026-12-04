@@ -259,17 +259,18 @@ const sideTree = () => ev(`(() => { const r = document.querySelector('#groups .r
     depth: +(l.style.getPropertyValue('--depth') || 0), name: l.querySelector('b.kw').textContent, moving: l.getAnimations({ subtree: true }).some(a => a.playState === 'running'), text: l.textContent.replace(/\\s+/g, ' ').trim() }));
   const panel = [...document.querySelectorAll('.rail .now .kid')].filter(k => !k.classList.contains('gone')).map(k => { let d = 0; for (let x = k.parentElement; x; x = x.parentElement) if (x.classList?.contains('kid')) d++;
     return { key: k.dataset.line, depth: d, name: k.querySelector(':scope > .card .n').textContent }; });
-  const grouped = [...r.querySelectorAll('.r-main > *')].map(l => l.textContent.replace(/\\s+/g, ' ').trim()).filter(t => /\\d+ (shells?|monitors?|subagents?|forks?)\\b|\\bor monitors?\\b|\\d+ more\\b/.test(t));
+  const grouped = [...r.querySelectorAll('.r-main > *')].map(l => l.textContent.replace(/\\s+/g, ' ').trim()).filter(t => /\\d+ (shells?|monitors?|subagents?|forks?|helpers?|commands?)\\b|\\bor monitors?\\b|\\d+ more\\b/.test(t));
   return { side, panel, grouped }; })()`);
 const same = (st) => st.side.length === st.panel.length && st.side.every((l, i) => l.key === st.panel[i].key && l.depth === st.panel[i].depth && l.name === st.panel[i].name);
 const bare = (st) => st.side.length > 0 && st.side.every((l) => l.text === l.name.replace(/\s+/g, ' ').trim());
 {
-  // Plumie P3.9: no sub-lines on the row; the chat's background line between the log and the box says what runs, in
-  // words, with each kind's moving mark, and the panel holds the tree
   const st = await sideTree(), bl = await ev(`(() => { const l = document.querySelector('#bgline .bgline'); return l && { txt: l.querySelector('.txt').textContent, moving: l.getAnimations({ subtree: true }).filter(a => a.playState === 'running').length, above: !!(l.compareDocumentPosition(document.getElementById('msg')) & Node.DOCUMENT_POSITION_FOLLOWING) }; })()`);
-  check("no sub-lines on the row; the background line names what runs in words, its marks moving, above the box", st.side.length === 0 && st.panel.length === 4 && !st.grouped.length
-    && /^\d+ helpers? working, \d+ commands? running$/.test(bl?.txt || '') && bl.moving > 0 && bl.above, JSON.stringify([st, bl]));
-  void same; void bare;
+  check("the sidebar's sub-lines are the panel's tree: each item on its own line, named, at its depth, in its order; no count line (R4.2, P8.10)", same(st) && st.side.length === 4 && !st.grouped.length, JSON.stringify(st));
+  // the mark carries the state: a sub-line is its mark and its name, no timer and no word (R4.2, 2026-11-27, the user:
+  // "Let's remove all the times.")
+  check('a sub-line reads its name only: no timer, no state word', bare(st), JSON.stringify(st.side));
+  // the chat's background line between the log and the box says it in words too, with each kind's moving mark (P3.9)
+  check("the background line names what runs in words, its marks moving, above the box", /^\d+ helpers? working, \d+ commands? running$/.test(bl?.txt || '') && bl.moving > 0 && bl.above, JSON.stringify(bl));
 }
 check("the main transcript doesn't show them", await ev(`!/Resize the images|Watch the resize log|Optimise the images/.test(document.getElementById('log').textContent)`));
 // ---------- R7.2: a shell or monitor opens in the pane, as a subagent does ----------
@@ -503,9 +504,9 @@ check('a subagent waiting on its own background work stays in the running part w
   w.card && w.cardMoves === 0 && /^helper, started .*, waiting on its background work$/.test(w.cardM) && !w.pastAgent, JSON.stringify(w));
 check('its own background shell runs under it, with the moving mark', w.shell && w.shellMoves > 0 && !w.pastShell, JSON.stringify(w));
 // motion means an agent is doing something: the main turn is over and background work runs, so the main mark is still;
-// the rail fixture's script has no writer, so the backend's word is your turn (2026-11-30); Plumie asks no writer: a
-// helper runs after the turn ended, so the chat waits for Claude, with no age (P8.2)
-check('the chat card counts it, and the chat waits for Claude with no moving mark, in the panel and the sidebar, with no sub-line', w.main === '1 running in the background' && w.word === 'Waiting for Claude' && w.side === 'Waiting for Claude' && w.mainMoves === 0 && w.sideMoves === 0 && w.sub === '', JSON.stringify(w));
+// the rail fixture's script has no writer, so the backend's word is your turn (2026-11-30), which shows no word and
+// no mark (decision 27); only the helper's sub-line moves (R4.2)
+check('the chat card counts it; the chat shows no word and no moving mark, in the panel and the sidebar, its helper on a sub-line', w.main === '1 running in the background' && w.word === '' && w.side === '' && w.mainMoves <= 0 && w.sideMoves <= 0 && w.sub === 'Run the page bench', JSON.stringify(w));
 check('no live line once the main turn is over, though its subagent and shell run', await ev(`!document.querySelector('#log .liveln')`), await ev(`document.querySelector('#log .liveln')?.textContent || ''`));
 await shot('rail-waiting');
 // its shell ends (notified in its own file), it reports: the subagent and its shell go to Past, the shell done, not stopped
@@ -518,6 +519,8 @@ check('after its report the subagent moves to Past', await c.until(`!!document.q
 w = await waitView();
 // a finished turn has no word and an empty mark box, in the panel and the sidebar (P8.2, 2026-12-04)
 check("its shell is in Past as done, not stopped, Main conversation runs nothing, and the chat shows no word and no mark again", /class="chk"/.test(w.pastShell) && !/var\(--ink-3\)"\/><\/svg>/.test(w.pastShell) && w.main === 'Nothing running in the background' && w.word === '' && w.mainMark === '' && w.side === '' && w.sideMark === '', JSON.stringify(w));
+check('once they end, the sidebar row has no sub-line for them (R4.2)', await c.until(`(() => { const r = document.querySelector('#groups .row[data-id^="88888888"]'); return !!r && !r.querySelector('.r-agent[data-line="a:${WA}"]:not(.r-gone), .r-agent[data-line="b:toolu_dsh"]:not(.r-gone)'); })()`, 8000),
+  await ev(`document.querySelector('#groups .row[data-id^="88888888"] .r-main')?.textContent.replace(/\\s+/g, ' ') || ''`));
 
 // ---------- 2026-12-01: a subagent left with work the CLI still lists, and one that ended without a word: done ----------
 // Under the script no `ps` runs, so the leftover's tasks end by the fallback: its report went back long ago, nothing since.
@@ -573,8 +576,8 @@ await ev(`document.querySelector('[data-back]')?.click()`);
   check('Main conversation counts only Claude\'s background work, not yours nor Plumie\'s', /^(Nothing|\d) /.test(await ev(`document.querySelector('.rail .main-row .m').textContent`)) && !/[2-9] running/.test(await ev(`document.querySelector('.rail .main-row .m').textContent`)), await ev(`document.querySelector('.rail .main-row .m').textContent`));
   check('the run under 3 s gets its card once due', await c.until(`!!document.querySelector('.rail .now [data-bg="who-soon"] .who')`, 5000));
   await ev(`__plumie.render('side')`);
-  const ws = await sideTree(), wl = (k) => ws.panel.find((l) => l.key === k);
-  check('the panel shows your runs: "!" and the command; no refresh; no sub-line on the row (P3.9)', ws.side.length === 0 && !!wl('who-run') && wl('who-run').name === '!bin/rspec'
+  const ws = await sideTree(), wl = (k) => ws.side.find((l) => l.key === k);
+  check('the sidebar shows your runs as the panel does: "!" and the command; no refresh', same(ws) && bare(ws) && !!wl('who-run') && wl('who-run').name === '!bin/rspec'
     && !wl('creds:/tmp/fixture') && !wl('who-instant'), JSON.stringify(ws));
   await shot('rail-who');
   if (process.env.PLUMIE_SHOTS) await shotTo(c, path.join(process.env.PLUMIE_SHOTS, `rail-who-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), await ev(`(() => { const r = document.querySelector('.rail').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: Math.min(r.height, 520), scale: 1 }; })()`));
@@ -593,16 +596,42 @@ await ev(`document.querySelector('[data-back]')?.click()`);
     bg('tr-b5', 'shell', 10, { description: 'Run the date tests', command: 'npm test -- dates', agentId: 'tr-a2' }), bg('tr-b6', 'monitor', 11, { description: 'Watch the test log', command: 'tail -f test.log', agentId: 'tr-a2' })];
   await ev(`__plumie.inject({ t: 'session', id: '${sid}', agents: ${JSON.stringify(agents)}, background: ${JSON.stringify(background)}, bangs: [] })`);
   await sleep(700);
-  // the panel's tree holds them (the row has no sub-lines since Plumie P3.9); the background line counts them
-  const st = await sideTree(), mine = st.panel.filter((l) => l.key.startsWith('tr-'));
+  const st = await sideTree(), mine = st.side.filter((l) => l.key.startsWith('tr-'));
   const want = [['tr-f1', 0, 'Draft the changelog'], ['tr-a1', 0, 'Audit the export columns'], ['tr-a2', 1, 'Check the date formats'], ['tr-a3', 2, 'Read the locale tables'], ['tr-b5', 2, 'Run the date tests'],
     ['tr-b6', 2, 'Watch the test log'], ['tr-b4', 1, 'Export a sample file'], ['tr-a4', 0, 'Record export columns docs'], ['tr-b1', 0, 'Serve the export preview'], ['tr-b2', 0, 'npm run watch:css'], ['tr-b3', 0, 'Tail the server log']];
   check('3 levels: a subagent under a subagent under a subagent, its own shell and monitor beside it', JSON.stringify(mine.map((l) => [l.key, l.depth, l.name])) === JSON.stringify(want), JSON.stringify(mine));
-  check('11 items: every one on its own line, no cap; the row has none', mine.length === 11 && st.side.length === 0, JSON.stringify(st));
-  check('each shell and monitor named, by its description, else its command', ['tr-b1', 'tr-b2', 'tr-b3', 'tr-b4', 'tr-b5', 'tr-b6'].every((k) => st.panel.find((l) => l.key === k)?.name === want.find((w) => w[0] === k)[2]), JSON.stringify(mine));
-  check('nothing grouped on the row: no count line, no "N more"', !st.grouped.length && !(await ev(`!!document.querySelector('#groups .row[aria-current="true"] [data-line="bg"]')`)), JSON.stringify(st.grouped));
+  check('11 items: every one on its own line, no cap, the same as the panel', mine.length === 11 && same(st), JSON.stringify(st));
+  check('each shell and monitor named, by its description, else its command', ['tr-b1', 'tr-b2', 'tr-b3', 'tr-b4', 'tr-b5', 'tr-b6'].every((k) => st.side.find((l) => l.key === k)?.name === want.find((w) => w[0] === k)[2]), JSON.stringify(mine));
+  check('nothing grouped: no count line, no "N more"', !st.grouped.length && !(await ev(`!!document.querySelector('#groups .row[aria-current="true"] [data-line="bg"]')`)), JSON.stringify(st.grouped));
+  check('each line has its kind mark, moving while it runs', mine.every((l) => l.moving), JSON.stringify(mine.filter((l) => !l.moving)));
   check('the background line counts them in words: 5 helpers working, 6 commands running', await c.until(`document.querySelector('#bgline .txt')?.textContent === '5 helpers working, 6 commands running'`, 3000), await ev(`document.querySelector('#bgline .txt')?.textContent ?? 'no line'`));
   await shot('rail-side-tree');
+  // two helpers, one with its own command in the background (R4.2, P8.10): three sub-lines, the command one level
+  // under its helper, every mark moving (made-up work on the current chat)
+  const two = [ag('sv-a1', 'Check the invoice totals', 1), ag('sv-a2', 'Draft the release notes', 2)];
+  await ev(`__plumie.inject({ t: 'session', id: '${sid}', agents: ${JSON.stringify(two)}, background: ${JSON.stringify([bg('sv-b1', 'shell', 3, { description: 'Run the totals script', command: 'node totals.mjs', agentId: 'sv-a1' })])}, bangs: [] })`);
+  await sleep(700);
+  const sv = (await sideTree()).side;
+  check('two helpers and one helper\'s command: three sub-lines, the command under its helper, all moving',
+    JSON.stringify(sv.map((l) => [l.key, l.depth])) === JSON.stringify([['sv-a1', 0], ['sv-b1', 1], ['sv-a2', 0]]) && sv.every((l) => l.moving), JSON.stringify(sv));
+  // with PLUMIE_SHOTS, the whole window with the chat in a group of its own and the others under "Not in a group" (R4.3)
+  if (process.env.PLUMIE_SHOTS) {
+    await clickOn(c, '.c-head [data-h="groups"]');
+    await c.until(`__plumie.head().groupList`, 3000);
+    await clickOn(c, '#group-list [data-h="group-new"]');
+    await c.until(`document.activeElement?.id === 'gp-input'`, 3000);
+    await c.cdp('Input.insertText', { text: 'Invoices' });
+    await clickOn(c, '#group-list [data-h="group-save"]');
+    check('a group of this chat and the "Not in a group" heading, for the shots', await c.until(`[...document.querySelectorAll('#groups .g-name')].map(n => n.textContent).join('|') === 'Invoices|Not in a group'`, 5000),
+      await ev(`[...document.querySelectorAll('#groups .g-name')].map(n => n.textContent).join('|')`));
+    await sleep(400);
+    fs.mkdirSync(process.env.PLUMIE_SHOTS, { recursive: true });
+    await shotTo(c, path.join(process.env.PLUMIE_SHOTS, `sidebar-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`));
+  }
+  // they end: their sub-lines go (after the 5 s the panel keeps them, R7.1)
+  await ev(`__plumie.inject({ t: 'session', id: '${sid}', agents: ${JSON.stringify(two.map((a) => ({ ...a, finished: true, end: at(20) })))}, background: ${JSON.stringify([bg('sv-b1', 'shell', 3, { description: 'Run the totals script', command: 'node totals.mjs', agentId: 'sv-a1', status: 'completed', end: at(20) })])}, bangs: [] })`);
+  check('once they end, their sub-lines go', await c.until(`!document.querySelector('#groups .row[aria-current="true"] .r-agent[data-line^="a:sv-"]:not(.r-gone), #groups .row[aria-current="true"] .r-agent[data-line^="b:sv-"]:not(.r-gone)')`, 8000),
+    JSON.stringify((await sideTree()).side));
 }
 c.print();
 c.close();

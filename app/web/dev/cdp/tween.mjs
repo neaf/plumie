@@ -1,5 +1,5 @@
 // Sidebar sub-line tweens (R8.1, R4.3, R4.4), on the scripted SDK. Puts two sessions in a group (so the guides
-// show), then adds and removes the `now` line on the first one (background work has no sub-line, Plumie P3.9), and
+// show), then adds and removes a running command in the background and the `now` line on the first one, and
 // samples every frame (requestAnimationFrame) while the sidebar re-renders every 40 ms. Asserts: coming, the
 // height opens first and the line stays transparent until it is full, then it fades in; going, the line fades
 // out at full height, then the height closes; no jump (the first frame keeps the old height, no frame steps
@@ -104,9 +104,9 @@ async function aligned(name) {
   check(name + ': geometry afterwards equals a fresh render (lines, L corners, the guide and its tick, the mark box)', a === b, a + '\n  vs ' + b);
 }
 
-// the row's one sub-line that comes and goes is its `now` line: background work has no sub-line (Plumie P3.9), and
-// "Ready for you: N files" was dropped (2026-12-04)
-for (const [name, on, off, key] of [['now line', 'nowOn', 'nowOff', 'now']]) {
+// the sub-lines that come and go: a command running in the background (R4.2) and the `now` line ("Ready for you:
+// N files" was dropped, 2026-12-04)
+for (const [name, on, off, key] of [['background line', 'bgOn', 'bgOff', 'b:tw-bg'], ['now line', 'nowOn', 'nowOff', 'now']]) {
   judge(name + ' coming', await sample(on, key, 480), true); await aligned(name + ' coming');
   judge(name + ' going', await sample(off, key, 480), false); await aligned(name + ' going');
 }
@@ -134,7 +134,7 @@ await ev(`TW_CHANGE.nowOff()`); await sleep(450);
 
 // reduced motion: both steps instant
 await reduce(true); await sleep(100);
-for (const [ch, key, coming] of [['nowOn', 'now', true], ['nowOff', 'now', false]]) {
+for (const [ch, key, coming] of [['bgOn', 'b:tw-bg', true], ['bgOff', 'b:tw-bg', false], ['nowOn', 'now', true], ['nowOff', 'now', false]]) {
   const res = await sample(ch, key, 120), fr = res.frames, end = fr.at(-1);
   check('reduced motion ' + (coming ? 'coming' : 'going') + ': instant (first frame final, nothing animates)', fr.every((f) => eq(f.h, end.h, 0.05) && (coming ? f.op === 1 : !f.line)) && !eq(end.h, res.before.h, 4) && res.anims === 0, JSON.stringify(fr[0]) + ' ' + res.anims);
 }
@@ -192,7 +192,7 @@ for (const [name, rm] of [['', false], ['reduced motion: ', true]]) {
   check(name + 'grace at 4 s: the panel keeps the subagent and the shell where they were, with their final status', g.kid && g.ended && g.marks === 2 && !g.kidLive && gs.kid && gs.ended && gs.marks === 2 && !gs.kidLive && !g.past, JSON.stringify([g, gs]));
   check(name + 'grace at 4 s: the panel keeps the running order (subagent before shell), the tree first', g.order.indexOf('tw-ag') >= 0 && g.order.indexOf('tw-ag') < g.order.indexOf('tw-rb') && g.before, JSON.stringify(g.order));
   // the mark carries the state, no duration (R4.2, 2026-11-27, the user: "Let's remove all the times.")
-  check(name + 'grace at 4 s: the sidebar has no sub-line for them (Plumie P3.9)', !g.side && !gs.side, JSON.stringify([g.sideText, gs.sideText]));
+  check(name + 'grace at 4 s: the sidebar keeps the sub-lines and their still marks, the name alone, no duration', g.side && g.sideMarks === 2 && !g.sideLive && gs.side && gs.sideMarks === 2 && gs.sideText === 'rail tween check', JSON.stringify([g.sideText, gs.sideText]));
   await sleep(5600 - (Date.now() - t0));
   const e = await graceState('tw-ag', 'a:tw-ag'), es = await graceState('tw-rb', 'b:tw-rb');
   check(name + 'after about 5.3 s: gone from the tree and the sidebar, the shell in Past', !e.kid && !es.kid && !e.side && !es.side && es.past, JSON.stringify([e, es]));

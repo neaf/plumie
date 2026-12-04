@@ -53,7 +53,7 @@ const K = keyTable(key);
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
 const shot = (name) => shotTo(c, path.join(stateDir, `creds-${name}-${theme}.png`));
 await c.load(url, `document.querySelectorAll('#groups .row').length >= 3`);
-// a chat's state word, the backend's (status.ts); its row says it in Plumie's words (Working, Needs you, P8.2)
+// a chat's state word, the backend's (status.ts); its row says it in Plumie's words (Trying again, Needs you, P8.2)
 const word = (sid) => ev(`__plumie.data().find(s => s.id === '${sid}')?.state.word ?? ''`);
 const pick = async (sid) => { await ev(`document.querySelector('.row[data-id="${sid}"]').click()`); return until(`__plumie.current() === '${sid}' && !!__plumie.mounted()`, 4000); };
 const live = () => ev(`document.querySelector('.liveln')?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`);
@@ -79,12 +79,12 @@ check('missing: once it is there, Try again brings the chats back', await until(
 check('found: New chat works again, its reason gone', await ev(`!document.getElementById('new').disabled && document.getElementById('new-why').hidden`));
 
 // 1. a retry that isn't about the sign-in: the attempt in the sidebar, the CLI's sentence and the countdown in the live line
-check('retry: the attempt in the state, the row says Working', await until(`/^Retrying, attempt 4 of 10$/.test(__plumie.data().find(s => s.id === '${R1}')?.state.word ?? '') && document.querySelector('.row[data-id="${R1}"] .r-state')?.textContent.trim() === 'Working'`, 6000), JSON.stringify(await word(R1)));
+check('retry: the attempt in the state, the row says it in Plumie\'s words with the countdown', await until(`/^Retrying, attempt 4 of 10$/.test(__plumie.data().find(s => s.id === '${R1}')?.state.word ?? '') && /^Trying again \\(4 of 10\\) (in \\d+s|now)$/.test(document.querySelector('.row[data-id="${R1}"] .r-state')?.textContent.trim() ?? '')`, 6000), JSON.stringify(await word(R1)));
 await pick(R1);
 await until(`!!document.querySelector('.liveln')`, 4000);
 const ln = await live();
 check('retry: live line has "Trying again (4 of 10)", the countdown and the sentence (P7.5)', /Trying again \(4 of 10\) in \d+s · Service Unavailable/.test(ln), JSON.stringify(ln));
-check('retry: the row\'s turning mark; the amber dashes stay on the live line', await ev(`!!document.querySelector('.row[data-id="${R1}"] .r-side .rot') && !!document.querySelector('#log .liveln .rl')`));
+check('retry: the amber dashes turning backwards on the row and the live line (R8.2)', await ev(`!!document.querySelector('.row[data-id="${R1}"] .r-side .rl') && !!document.querySelector('#log .liveln .rl')`));
 await shot('retry');
 
 // 2. signed out: the line at the message that wasn't answered; no dock line, no refresh command

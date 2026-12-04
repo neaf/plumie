@@ -1180,10 +1180,6 @@ body { background: none; image-rendering: auto; }
 /* a group's heading: its Edit, quiet on the frame */
 .side .g-edit-btn { color: var(--frame-ink-2); flex: none; }
 .side .g-edit-btn:hover { background: var(--frame-2); color: var(--frame-ink); }
-/* without groups the list is flat: no heading (P8.9) */
-.tree.others.flat { margin-top: 4px; }
-.tree.others.flat .row { padding-left: 12.5px; }
-.tree.others.flat .row .tg { display: none; }
 /* a group's Edit (P8.4): its name as a field, its buttons, where its chats go */
 .g-edit { margin: 0 9px 4px 10px; padding: 6px 7px 7px; border: 1px solid var(--frame-line); border-radius: 6px; background: var(--frame-3); display: grid; gap: 6px; }
 .g-edit .g-input { width: 100%; box-sizing: border-box; color: var(--ink); }

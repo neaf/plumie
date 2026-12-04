@@ -18,8 +18,8 @@ await c.load(url, `__plumie.data().length >= 5 && !!__plumie.mounted()`);
 /* the table's "never shown" words and the developer words, whole words, any case */
 const NEVER = String.raw`\b(sessions?|transcripts?|cwd|worktrees?|sub-?agents?|forks?|forked|main conversation|shells?|watchers?|bash|tools?|mcp|mcp__\w*|servers?|slash commands?|skills?|plugins?|claude\.md|interrupt(ed|s)?|queued|idle|running a command|compacting|attempt|no updates|for review|mark reviewed|reviewed|models?|effort|backend|daemon|pids?|process(es)?|paths?|stdout|stderr|exit code|detached|monitors?)\b|~\/`;
 /* Claude's and the user's own words, skipped: their text, titles and Now lines, the names of helpers and commands
-   Claude gave (the panel's names, a helper's link), a connection's or folder's name, the words of Claude's asks */
-const THEIRS = ['.theirs', '.md', '.r-title', '.r-now', '.c-title', '.c-head > .c-now[data-now]', '.pc .t', '.pcs .f', '.rail .n', '.alink[data-item]',
+   Claude gave (the panel's names, the sidebar's sub-lines, a helper's link), a connection's or folder's name, the words of Claude's asks */
+const THEIRS = ['.theirs', '.md', '.r-title', '.r-now', '.c-title', '.c-head > .c-now[data-now]', '.pc .t', '.pcs .f', '.rail .n', '.r-agent .kw', '.alink[data-item]',
   '.qa-card .o', '.qa-card .hd', '.qa-card .ans', '.why2'].join(', ');
 const scan = (where) => ev(`(() => {
   const re = new RegExp(${JSON.stringify(NEVER)}, 'gi'), hits = [];

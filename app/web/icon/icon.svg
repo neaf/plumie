@@ -15,14 +15,14 @@
     <filter id="speckle" x="100" y="100" width="824" height="824" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
       <feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="2" seed="7" result="n"/>
       <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.6 0 0 0 -.86" result="light"/>
-      <feColorMatrix in="n" type="matrix" values="0 0 0 0 .11  0 0 0 0 .055  0 0 0 0 .094  0 -.9 0 0 .42" result="dark"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 .094  0 0 0 0 .063  0 0 0 0 .086  0 -.9 0 0 .42" result="dark"/>
       <feMerge><feMergeNode in="dark"/><feMergeNode in="light"/></feMerge>
       <feComposite in2="SourceGraphic" operator="in"/>
     </filter>
   </defs>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="#52324A" filter="url(#shadow)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#462F40" filter="url(#shadow)"/>
   <rect id="grain" x="100" y="100" width="824" height="824" rx="185" fill="#FFF" filter="url(#speckle)"/>
-  <rect x="104" y="104" width="816" height="816" rx="181" fill="none" stroke="#1C0E18" stroke-opacity=".55" stroke-width="10"/>
+  <rect x="104" y="104" width="816" height="816" rx="181" fill="none" stroke="#181016" stroke-opacity=".55" stroke-width="10"/>
   <rect x="172" y="172" width="680" height="680" rx="116" fill="#FFFFFF"/>
   <g transform="translate(297.26 297.26) scale(35.79)" fill="none" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="6" cy="6" r="4.8" stroke="#C6E9D0" stroke-width="1.8"/>

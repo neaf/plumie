@@ -206,7 +206,7 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 22. **No "Try again" on a failed connection's line** (P7.2). Why: Claude has already answered without the connection; after Reconnect the user says what to do next, so Plumie writes nothing for them.
 23. **No mark on the Connections button.** Why: the problem shows in the chat at the step that hit it; a mark would be a second place for the same news.
 24. **Many files under one reply:** the first 5, then "Show N more" (P5.2). Why: forty lines of buttons would push Claude's reply off the screen.
-25. **A plum frame and icon** (the author, 2026-12-04: "plum frame and icon, to tell Plumie from Synopia"). The app frame and the icon tile are a muted plum, `#52324A` in light mode and `#271823` in dark mode, where Synopia keeps its slate. Everything else of Synopia's look stays: the grain, the content on light cards, the white card and green agent mark on the icon, and status colours that keep their contrast on the frame. Why: side by side, the two apps looked the same.
+25. **A plum frame and icon** (the author, 2026-12-04: "plum frame and icon, to tell Plumie from Synopia"). The app frame and the icon tile are a muted plum, `#462F40` in light mode and `#20171E` in dark mode, where Synopia keeps its slate; in dark mode the cards are a low-chroma plum-grey (`#312A2F`) to match. Everything else of Synopia's look stays: the grain, the content on light cards, the white card and green agent mark on the icon, and status colours that keep their contrast on the frame. Why: side by side, the two apps looked the same.
 
 ## 6. Later ideas
 

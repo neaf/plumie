@@ -8,7 +8,7 @@ import { deflateSync } from 'node:zlib';
 import { resolve } from 'node:path';
 
 const SIZE = 256, STEPS = 8;
-const DARK_RGB = [0x1C, 0x0E, 0x18], LIGHT_RGB = [0xFF, 0xFF, 0xFF];
+const DARK_RGB = [0x18, 0x10, 0x16], LIGHT_RGB = [0xFF, 0xFF, 0xFF];
 const DARK = 0.16, LIGHT = 0.05; // the strongest speck's alpha on each side
 
 let seed = 0x9E3779B9;

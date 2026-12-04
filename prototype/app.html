@@ -783,15 +783,15 @@
      ===================================================================================================== */
   :root {
     /* the frame: plum (2026-12-04, to tell Plumie from Synopia), its hover and mark-box steps, its line, its text */
-    --frame: #52324A; --frame-2: #5F3C56; --frame-3: #66415C; --frame-line: #714C67; --frame-guide: #8F6985;
-    --frame-ink: #F5EBF2; --frame-ink-2: #D0B9CA; --frame-ink-3: #C8B2C2;
+    --frame: #462F40; --frame-2: #51394A; --frame-3: #573E50; --frame-line: #604659; --frame-guide: #7C6175;
+    --frame-ink: #F3ECF1; --frame-ink-2: #CDBDC8; --frame-ink-3: #C4B2BF;
     --frame-red: #FF8A80; --frame-amber: #E8BC4E; --frame-green: #5FDB6E; --frame-blue: #79B8FF;
     --frame-drop: #2E3560;
     /* the cards: white, with slightly bluer lines than before */
     --panel: #FFFFFF; --sub: #F5F7FA; --line: #D3DAE3; --line-2: #E5E9EF;
     --band: #EFF3F8;
     /* the main panels' one soft shadow on the frame, which also falls across the open tab (depth, 2026-12-02) */
-    --card-depth: 0 2px 16px rgba(20, 6, 16, .30), 0 16px 32px -18px rgba(20, 6, 16, .70);
+    --card-depth: 0 2px 16px rgba(18, 10, 16, .30), 0 16px 32px -18px rgba(18, 10, 16, .70);
     /* the inner elements' hard depth (2026-12-02): a background step, a 1px lit top line, a 1px darker bottom line; no blur */
     --raise: #F8FAFC; --raise-2: #EEF2F6; --hi: rgba(255, 255, 255, .9); --lo: rgba(16, 28, 44, .10);
     --bevel: inset 0 1px 0 var(--hi), inset 0 -1px 0 var(--lo);
@@ -857,7 +857,7 @@
   .btn:disabled { box-shadow: none; }
   .rv-done { padding: 3px 10px; }
   /* on the frame: a pale plum pill */
-  .side-foot .btn { background: #F5EBF2; border-color: #F5EBF2; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(44, 16, 36, .14), 0 1px 0 rgba(20, 6, 16, .45); }
+  .side-foot .btn { background: #F3ECF1; border-color: #F3ECF1; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(40, 24, 36, .14), 0 1px 0 rgba(18, 10, 16, .45); }
   .side-foot .btn:hover { background: #FFFFFF; border-color: #FFFFFF; }
   .qstep { border-radius: 999px; }
   .qstep.cur { border-radius: 999px; box-shadow: inset 0 0 0 1px var(--link); }
@@ -888,26 +888,26 @@
   /* ---------- dark: the frame stays the darkest surface, the cards a step lighter ---------- */
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --frame: #271823; --frame-2: #33222E; --frame-3: #392634; --frame-line: #452F3F; --frame-guide: #6C5165;
-    --frame-ink: #F3E9F1; --frame-ink-2: #D0B9CA; --frame-ink-3: #B89FB2;
+    --frame: #20171E; --frame-2: #2C2029; --frame-3: #33242F; --frame-line: #3C2D38; --frame-guide: #614D5B;
+    --frame-ink: #F1EAEF; --frame-ink-2: #CFC0CA; --frame-ink-3: #B6A5B1;
     --frame-red: #FF7B72; --frame-amber: #E3B341; --frame-green: #56D364; --frame-blue: #6CB6FF; --frame-drop: #24284A;
-    --canvas: #271823; --panel: #242D38; --sub: #29333F; --line: #4A5666; --line-2: #36414E; --band: #2B3746;
-    --ink: #E6EDF3; --ink-2: #C5CED8; --ink-3: #A3AEBA; --faint: #94A1AF;
+    --canvas: #20171E; --panel: #312A2F; --sub: #382F36; --line: #5D515A; --line-2: #473D45; --band: #3E333B;
+    --ink: #F0EAEE; --ink-2: #D2CBD0; --ink-3: #B3AAB1; --faint: #A79DA4;
     --red: #FF7B72; --amber: #E3B341; --green: #56D364; --link: #6CB6FF;
     --dot-red: #FF7B72; --dot-amber: #E3B341; --dot-green: #3FB950; --dot-off: #5E6A78;
-    --add-bg: #2A4234; --del-bg: #482D31; --sel: #1F3B5C; --guide: #5A6878;
+    --add-bg: #2A4234; --del-bg: #482D31; --sel: #1F3B5C; --guide: #70636C;
     --k-sub: #3FB950; --k-fork: #BC8CFF; --k-shell: #39C5CF; --k-mon: #58A6FF;
     --mk-0B7A82: #39C5CF; --mk-0E6BA8: #58A6FF; --mk-1A7F37: #3FB950; --mk-7CC48F: #2E7D45; --mk-8250DF: #BC8CFF; --mk-B6E0E3: #1B4B50; --mk-C6E9D0: #1F4D2C; --mk-E2D6F8: #3E2F66;
     --blue-bg: #1F3B5C; --blue-line: #4493F8; --red-bg: #4A2A2D; --red-line: #7A3B3E; --green-bg: #243F2E; --green-line: #2F6B3F;
     --card-depth: inset 0 1px 0 rgba(255, 255, 255, .05), 0 2px 16px rgba(0, 0, 0, .65), 0 16px 32px -18px rgba(0, 0, 0, .85);
-    --raise: #2A3441; --raise-2: #313C4A; --hi: rgba(255, 255, 255, .07); --lo: rgba(0, 0, 0, .32);
+    --raise: #3A3137; --raise-2: #423840; --hi: rgba(255, 255, 255, .07); --lo: rgba(0, 0, 0, .32);
   }
   :root[data-theme="dark"] .ind { --red: #FF7B72; --ink-3: #9198A1; --link: #58A6FF; --dot-amber: #E3B341; --amber: #E3B341; --green: #3FB950; --line-2: #444C56; }
   :root[data-theme="dark"] ::selection { background: #264F78; }
   :root[data-theme="dark"] .btn.primary { background: #238636; border-color: #2EA043; color: #FFFFFF; }
   :root[data-theme="dark"] .btn.primary:hover { background: #2EA043; }
-  :root[data-theme="dark"] .side-foot .btn { background: #432E3D; border-color: #573F51; color: var(--frame-ink); box-shadow: var(--bevel), 0 1px 0 rgba(0, 0, 0, .45); }
-  :root[data-theme="dark"] .side-foot .btn:hover { background: #4F3649; border-color: #573F51; }
+  :root[data-theme="dark"] .side-foot .btn { background: #3B2B36; border-color: #4C3B48; color: var(--frame-ink); box-shadow: var(--bevel), 0 1px 0 rgba(0, 0, 0, .45); }
+  :root[data-theme="dark"] .side-foot .btn:hover { background: #453341; border-color: #4C3B48; }
   /* the open row runs into the dark card: it keeps the dark set of marks and text */
   :root[data-theme="dark"] .side .row[aria-current="true"] { --k-sub: #3FB950; --k-shell: #39C5CF; --k-mon: #58A6FF; --k-fork: #BC8CFF;
     --mk-0B7A82: #39C5CF; --mk-0E6BA8: #58A6FF; --mk-1A7F37: #3FB950; --mk-7CC48F: #2E7D45; --mk-8250DF: #BC8CFF; --mk-B6E0E3: #1B4B50; --mk-C6E9D0: #1F4D2C; --mk-E2D6F8: #3E2F66; }
@@ -930,7 +930,7 @@
   :root[data-theme="dark"] .main-row[data-state="red"] { background: var(--red-bg); }
   :root[data-theme="dark"] .main-row:hover { filter: brightness(1.12); }
   :root[data-theme="dark"] .rv { border-color: #2F5A88; background: #22344A; }
-  :root[data-theme="dark"] .kind { --kc: #ADBAC7; --kb: #3A424D; }
+  :root[data-theme="dark"] .kind { --kc: #ADBAC7; --kb: #474045; }
   :root[data-theme="dark"] .kd-sub { --kc: #56D364; --kb: #1F3A28; }
   :root[data-theme="dark"] .kd-fork { --kc: #D2A8FF; --kb: #382B54; }
   :root[data-theme="dark"] .kd-shell { --kc: #56D4DD; --kb: #183B3F; }
@@ -940,7 +940,7 @@
   :root[data-theme="dark"] .ind .arc.grey, :root[data-theme="dark"] .ind .arc.frozen { border-color: var(--line-2); border-top-color: var(--ink-3); border-right-color: var(--ink-3); }
   :root[data-theme="dark"] .ind .arc.k2 { border-color: #3E2F66; border-top-color: var(--k-fork); border-bottom-color: var(--k-fork); }
   :root[data-theme="dark"] .demo-tag { color: #D2A8FF; background: #382B54; border-color: #4E3C78; }
-  :root[data-theme="dark"] .toast, :root[data-theme="dark"] .mark-time { background: #444C58; color: var(--ink); box-shadow: inset 0 0 0 1px #5B6573; }
+  :root[data-theme="dark"] .toast, :root[data-theme="dark"] .mark-time { background: #514A4F; color: var(--ink); box-shadow: inset 0 0 0 1px #6B6268; }
   :root[data-theme="dark"] .ghost { box-shadow: 0 3px 10px rgba(0, 0, 0, .4); }
   :root[data-theme="dark"] .drop-into { background: #24284A; box-shadow: inset 0 0 0 2px #58A6FF; }
   :root[data-theme="dark"] kbd { background: var(--sub); }

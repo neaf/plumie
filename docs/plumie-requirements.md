@@ -86,6 +86,7 @@ Plumie never installs anything, never signs in for the user and never edits Clau
 The chat's header holds the title and the chat's own buttons: "Rename", "Claude version: <name>", "Find", "Connections" and "Close chat". Its two small lines hold "Works in <folder name>" with "Open folder", and "Move to group…".
 
 - **P3.1** The message box always takes typing. Under it, a button row: "Attach" and "Actions" on the left, "Send" on the right, greyed while the box is empty. Enter sends; Shift+Enter starts a new line. The placeholder reads "Ask Claude…". from: R5.13, FR-BOX-01, R9.1
+- **P3.1a** Shell mode, as in Synopia: a `!` typed as the first character turns the box's `❯` into a pink `!`, and Enter runs the line as a shell command in the chat's folder (Send reads "Run"). Backspace on the empty box goes back to Claude, wherever the focus is, and so does Esc; an Esc that only leaves the mode does nothing else, and a typed command stays in the box as text. The placeholder reads "Run a shell command in <folder> · Backspace or Esc to go back to Claude", and the `!` mark's tooltip says the same. No button of its own. from: R5.13
 - **P3.2** "Attach" adds files and screenshots; dropping or pasting does the same. Each attachment shows its name and "Remove" as a word, never a hover cross; an image also shows its picture. An attachment Claude can't read says why in red on itself, and Send waits until it is removed. from: R5.13, FR-BOX-02
 - **P3.3** While Claude works, "Stop" appears left of "Send"; Send stays, so the user can still add a message. Stop asks nothing; the turn ends with "Stopped by you after 42s", and messages Claude hadn't read go back into the box. Esc does the same. from: R9.4, FR-KEY-04
 - **P3.4** A live line says what Claude does in plain words: "Thinking", "Reading 4 files", "Looking in <connection name>". from: R5.5, FR-VIEW-03, R8.2
@@ -177,7 +178,7 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 
 "Advanced" means kept in the code and shown only after "Details" or "Show steps".
 
-- **Dropped:** keyboard modes and single-letter keys (R9.1, R9.2, R9.5, R9.8); shell mode `!` (R5.13); typing `/` to open the command list (R5.14); the developer harness and "Rules differ" card (R3.17, R5.17); backend self-update (FR-PLAT-08); the typed sign-in refresh (R2.3); background sub-lines in the sidebar, covered by P3.9 (R4.2); typed folder paths (FR-SES-19); the CLI slug as title (R3.4); hidden clicks on the live line and Alt-click (R5.5, R5.9); PRs and tab name in the header, since a chat is never about one PR (R5.1); the closing note (FR-SES-15); setup checks.
+- **Dropped:** keyboard modes and single-letter keys (R9.1, R9.2, R9.5, R9.8); typing `/` to open the command list (R5.14); the developer harness and "Rules differ" card (R3.17, R5.17); backend self-update (FR-PLAT-08); the typed sign-in refresh (R2.3); background sub-lines in the sidebar, covered by P3.9 (R4.2); typed folder paths (FR-SES-19); the CLI slug as title (R3.4); hidden clicks on the live line and Alt-click (R5.5, R5.9); PRs and tab name in the header, since a chat is never about one PR (R5.1); the closing note (FR-SES-15); setup checks.
 - **Advanced:** memory per chat (R2.9); step diffs with `+N −M` (R5.6).
 
 ## 5. Decisions
@@ -206,6 +207,7 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 22. **No "Try again" on a failed connection's line** (P7.2). Why: Claude has already answered without the connection; after Reconnect the user says what to do next, so Plumie writes nothing for them.
 23. **No mark on the Connections button.** Why: the problem shows in the chat at the step that hit it; a mark would be a second place for the same news.
 24. **Many files under one reply:** the first 5, then "Show N more" (P5.2). Why: forty lines of buttons would push Claude's reply off the screen.
+25. **Shell mode stays** (P3.1a; the author, 2026-12-04: "we should not really lose functionality. I just wanted better discoverability and movement in Plumie."). Plumie keeps Synopia's functions and makes them easier to find: Esc leaves the mode as Backspace does, and the placeholder and the `!` mark's tooltip say how.
 
 ## 6. Later ideas
 

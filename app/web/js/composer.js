@@ -319,13 +319,13 @@ function confirm() {
   const s = cur(); if (!a || a.sid !== current || !s) return;
   if (a.kind === "close") closeSession(s);
 }
-/* Esc (keys.js): the Actions or model list, then the box's question, then a take-back from the terminal; true
-   when one of them closed */
+/* Esc (keys.js): the Actions or model list, then the box's question, then a take-back from the terminal, then
+   bash mode; true when one of them closed */
 export function escapeBox() {
   if (menu?.close(true)) return true;
   if (ask) { dismiss(); focusBox(); return true; }
   if (takeoverWait && takeoverWait.sid === current) { cancelTakeBack(); return true; }
-  return false;
+  return leaveBash(true);
 }
 /* typing goes to the box (keys.js): false when this view has none to type in */
 export function focusBox() {
@@ -542,7 +542,8 @@ export function syncGone() {
 }
 
 /* ---------- bash mode (R5.13): `!` as the first character runs a shell command, as in the Claude Code CLI ----------
-   The `!` itself leaves the text and becomes the box's mark; Backspace on the empty box leaves the mode. Enter
+   The `!` itself leaves the text and becomes the box's mark; Backspace on the empty box leaves the mode, wherever
+   the focus is, and so does Esc; the placeholder and the mark's tooltip say so (P3.1a). Enter
    runs the command in the session's folder (`bang`); its output shows in the transcript and goes to Claude as
    context, with no turn. Not in a session another process runs, nor one a terminal holds. */
 const bashOk = s => Boolean(s) && s.state.driven && !termPid(s);
@@ -555,12 +556,25 @@ export function paintBash(s) {
   if (ta.dataset.bash && !bashOk(s)) { delete ta.dataset.bash; ta.value = "!" + ta.value; } // it became read-only: the text stays as typed
   const on = Boolean(ta.dataset.bash);
   box.classList.toggle("bash", on);
-  box.querySelector(":scope > .g").textContent = on ? "!" : "❯";
+  const g = box.querySelector(":scope > .g");
+  g.textContent = on ? "!" : "❯";
+  if (on) g.title = BASH_BACK; else g.removeAttribute("title");
   ta.setAttribute("aria-label", on ? "Command" : "Message");
   /* while messages wait for the turn (R5.5) the empty box says how many; the queue above the box shows which */
   const waiting = queuedOf(s).length;
-  ta.placeholder = on ? `Run a command in ${folderName(s.cwd)}` : waiting ? `${waiting} waiting for Claude's next step` : "Ask Claude…";
+  ta.placeholder = on ? `Run a shell command in ${folderName(s.cwd)} · ${BASH_BACK}` : waiting ? `${waiting} waiting for Claude's next step` : "Ask Claude…";
   syncActs();
+}
+const BASH_BACK = "Backspace or Esc to go back to Claude";
+/* out of bash mode: Backspace on the empty box (the box's own key, or keys.js's when the focus is elsewhere), or
+   Esc with `any` (escapeBox); true when the box was in it. A command left in the box stays as typed, `!` and all,
+   as text */
+export function leaveBash(any) {
+  const ta = document.getElementById("msg");
+  if (!ta?.dataset.bash || (!any && ta.value)) return false;
+  if (ta.value) { const a = ta.selectionStart + 1, b = ta.selectionEnd + 1; ta.value = "!" + ta.value; ta.bashBefore = ta.value; ta.setSelectionRange(a, b); }
+  setBash(ta, false); ui.changed(); focusBox();
+  return true;
 }
 function mountBash(s, ta) {
   ta.addEventListener("beforeinput", () => { ta.bashBefore = ta.value; });
@@ -572,7 +586,7 @@ function mountBash(s, ta) {
     setBash(ta, true); ui.changed();
   });
   ta.addEventListener("keydown", e => {
-    if (e.key === "Backspace" && ta.dataset.bash && !ta.value) { e.preventDefault(); setBash(ta, false); ui.changed(); }
+    if (e.key === "Backspace" && leaveBash(false)) e.preventDefault();
   });
 }
 /* Enter in bash mode: one command at a time per session */

@@ -10,7 +10,7 @@ import { current, cur, select } from "./state.js";
 import { KEYS, renderSide, closeGroupEdit } from "./sidebar.js";
 import { drag, dragKey } from "./dnd.js";
 import { renderConv } from "./transcript.js";
-import { escapeBox, stopClaude, closeChat, focusBox } from "./composer.js";
+import { escapeBox, stopClaude, closeChat, focusBox, leaveBash } from "./composer.js";
 import { closeRules, rulesOpen } from "./rules.js";
 import { pastChatsShown, pastChatsKey } from "./past-chats.js";
 import { helpShown, helpKey } from "./help.js";
@@ -61,6 +61,8 @@ function sessionKey(e) {
   if (e.target.id === "term-in") return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "Escape") { escape(e); return; }
+  /* Backspace outside a field reaches the box as a letter does: on the empty box it leaves bash mode (composer.js) */
+  if (e.key === "Backspace" && !inField(e.target) && leaveBash(false)) { e.preventDefault(); return; }
   /* a field types its own keys; a focused button takes its Space and Enter */
   if (inField(e.target)) return;
   if (e.target.closest?.("button, [role=button], a[href], summary") && (e.key === " " || e.key === "Enter")) return;
@@ -75,7 +77,7 @@ function sessionKey(e) {
 
 /* Esc: the nearest open thing first. A field that owns its Esc (a card's text field, the find field, a group's
    name, the credentials field) keeps it; then the Actions or version list, a question in the box or a
-   take-back from the terminal (composer.js), the find bar, the rules card, and only then Claude's turn. */
+   take-back from the terminal, bash mode (composer.js), the find bar, the rules card, and only then Claude's turn. */
 function escape(e) {
   const t = e.target;
   if (inField(t) && t.id !== "msg" && !t.closest?.(".slash")) return;

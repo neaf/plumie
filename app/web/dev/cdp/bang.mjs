@@ -4,7 +4,9 @@
 // usage: node bang.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node bang.mjs <url> <state-dir> <claude-dir>
 // Checks: `!` as the first character (typed with nothing focused too) turns the mark into a pink `!`, the placeholder
-// into "Run a shell command in <folder>" and Send into Run, the `!` leaves the text; Backspace on the empty box leaves the mode;
+// into "Run a shell command in <folder> · Backspace or Esc to go back to Claude" (the mark's tooltip says the same) and
+// Send into Run, the `!` leaves the text; Backspace on the empty box leaves the mode, with the focus outside the box too,
+// and so does Esc, sending nothing and keeping a typed command as text (P3.1a);
 // `echo hi; echo err >&2; exit 3` runs: the command on the band, stdout, stderr apart, "Exit code 3", landed
 // once as the transcript's item. The run row (2026-11-26, prototype/shell-storyboard.html): the last 3 lines and a
 // state line ("Finished, …, 45 lines"), no input field and no "Show all"; a drag or a double click selecting its
@@ -65,7 +67,7 @@ const { ev, check, key } = c;
 const shot = (name) => c.cdp('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(stateDir, name), Buffer.from(r.result.data, 'base64')));
 await c.load(`${url}#${D.slice(0, 8)}`, `__plumie.current() === '${D}' && !!__plumie.mounted() && __plumie.cur().state.driven === true && __plumie.cur().items.length === 3`);
 const type = (t) => c.cdp('Input.insertText', { text: t });
-const box = () => ev(`(() => { const ta = document.getElementById('msg'), b = ta.closest('.composer'); return { value: ta.value, mark: b.querySelector(':scope > .g').textContent, bash: b.classList.contains('bash'), ph: ta.placeholder, slash: !document.getElementById('slash').hidden }; })()`);
+const box = () => ev(`(() => { const ta = document.getElementById('msg'), b = ta.closest('.composer'); return { value: ta.value, mark: b.querySelector(':scope > .g').textContent, bash: b.classList.contains('bash'), tip: b.querySelector(':scope > .g').getAttribute('title'), ph: ta.placeholder, slash: !document.getElementById('slash').hidden }; })()`);
 const enter = () => key('Enter', { code: 'Enter', vk: 13 });
 const esc = () => key('Escape', { code: 'Escape', vk: 27 });
 const bangs = () => ev(`[...document.querySelectorAll('#log .bang')].length`);
@@ -82,7 +84,7 @@ await ev(`document.activeElement.blur()`);
 await key('!', { code: 'Digit1', shift: true, vk: 49 });
 let b = await box();
 check('! as the first character, typed with nothing focused: the box takes it, the mark is ! and the ! leaves the text', b.bash && b.mark === '!' && b.value === '' && (await ev('__plumie.focused()')) === 'msg', JSON.stringify(b));
-check('the placeholder names the folder', b.ph === 'Run a command in plumie-bang', b.ph);
+check('the placeholder names the folder and the way back, and so does the ! mark\'s tooltip', b.ph === 'Run a shell command in plumie-bang · Backspace or Esc to go back to Claude' && b.tip === 'Backspace or Esc to go back to Claude', JSON.stringify(b));
 check('the Send button reads Run in bash mode, Actions off', (await sendBtn()) === 'Run|true|true', await sendBtn());
 check('the mark is the bash pink, not the link blue', await ev(`(() => { const g = document.querySelector('.composer > .g'); const c = getComputedStyle(g).color; return c === 'rgb(191, 57, 137)' || c === 'rgb(247, 120, 186)'; })()`), await ev(`getComputedStyle(document.querySelector('.composer > .g')).color`));
 await type('/usr');
@@ -95,7 +97,26 @@ check('still in bash mode while text is left to delete', b.bash && b.value === '
 await shot('bang-mode.png');
 await key('Backspace', { code: 'Backspace', vk: 8 });
 b = await box();
-check('Backspace on the empty box leaves the mode', !b.bash && b.mark === '❯' && b.ph === 'Ask Claude…' && (await sendBtn()) === 'Send|true|false', JSON.stringify([b, await sendBtn()]));
+check('Backspace on the empty box leaves the mode: the mark ❯ with no tooltip, the placeholder Ask Claude…', !b.bash && b.mark === '❯' && b.tip === null && b.ph === 'Ask Claude…' && (await sendBtn()) === 'Send|true|false', JSON.stringify([b, await sendBtn()]));
+const normal = (b) => !b.bash && b.mark === '❯' && b.ph === 'Ask Claude…' && b.tip === null;
+// the focus elsewhere (a click on the transcript): Backspace still reaches the empty box and leaves the mode
+await key('!', { code: 'Digit1', shift: true, vk: 49 });
+await ev(`document.activeElement.blur()`);
+await key('Backspace', { code: 'Backspace', vk: 8 });
+b = await box();
+check('Backspace with the focus outside the box leaves the mode too, and the box has the focus', normal(b) && b.value === '' && (await ev('__plumie.focused()')) === 'msg', JSON.stringify(b));
+// Esc leaves the mode and does nothing else: the box empty, or a command in it that stays as typed
+await key('!', { code: 'Digit1', shift: true, vk: 49 });
+await ev('__plumie.spy()');
+await esc();
+b = await box();
+check('Esc on the empty box leaves the mode, and sends nothing (no interrupt)', normal(b) && b.value === '' && (await ev(`__plumie.sent().length`)) === 0, JSON.stringify([b, await ev(`__plumie.sent()`)]));
+await key('!', { code: 'Digit1', shift: true, vk: 49 });
+await type('ls');
+await esc();
+b = await box();
+check('Esc with a command in the box leaves the mode, the text stays as typed', normal(b) && b.value === '!ls', JSON.stringify(b));
+await ev(`(() => { const ta = document.getElementById('msg'); ta.value = ''; ta.dispatchEvent(new Event('input')); })()`);
 await key('i', { code: 'KeyI', vk: 73 });
 await key('!', { code: 'Digit1', shift: true, vk: 49 });
 b = await box();

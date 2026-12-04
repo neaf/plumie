@@ -62,13 +62,14 @@ test("the files Claude made: a heading, one line per file with its name a link, 
   const html = filesHTML([p("~/Plumie/2026-12-01 09.40/flyer.html", 3, 0, true), p("~/Plumie/2026-12-01 09.40/notes/list.txt", 1, 4), p("~/Desktop/old.pdf", 0, 2)], "k", 0, null, chat);
   assert.match(html, /<span class="name">3 files<\/span><span class="dim">: 1 new, 1 changed, 1 moved or deleted<\/span>/, "each kind its word, adding up");
   assert.ok(!html.includes("<details"), "not folded: every file is on screen");
-  const lines = [...html.matchAll(/class="fn"[^>]*>([^<]*)<\/(?:button|span)>(?:<\/span>)?<span class="(?:fc|gw)">(.*?)<\/span>(?=<button|<div|$)/g)].map(m => [m[1], m[2].replace(/<[^>]+>/g, "")]);
+  const lines = [...html.matchAll(/class="fn"[^>]*>([^<]*)<\/(?:button|span)>(?:<\/span>)?<(?:span|button) class="(?:fc|gw)"[^>]*>(.*?)<\/(?:span|button)>(?=<button|<div|$)/g)].map(m => [m[1], m[2].replace(/<[^>]+>/g, "")]);
   assert.deepEqual(lines, [["flyer.html", "new"], ["notes/list.txt", "+1 −4"], ["old.pdf", "Moved or deleted"]]);
   assert.equal((html.match(/data-fx="open"/g) || []).length, 2, "a gone file has no link");
   assert.equal((html.match(/data-fx="reveal" title="Show in Finder"/g) || []).length, 2, "a loupe on each file that is there");
   assert.ok(!/Ready for you|Done reading|Copy file|data-fx="read"|data-fx="copy"|>Open</.test(html), "no Ready for you, Done reading, Copy file nor Open (2026-12-04)");
   assert.ok(!/Page|Text|Document/.test(html), "no kind word");
   assert.match(html, /data-changed="4"/, "a changed file says how many lines changed");
+  assert.equal((html.match(/<button class="fc" type="button" data-fx="diff"[^>]* aria-expanded="false" title="Show changes">/g) || []).length, 2, "the counts of a file that is there toggle its diff");
   const out = filesHTML([p("~/Desktop/v.txt", 1, 0, true)], "k2", 0, null, chat);
   assert.match(out, />v\.txt<\/button> <span class="dim fw">in Desktop<\/span>/);
 });
@@ -96,7 +97,7 @@ test("R5.9: edits in a sibling worktree show in Files changed while the turn run
     const out = itemsHTML(items, busy, { ...s, cwd: "~/dev/demo" });
     const files = out.find(([k]) => k === "files:t1");
     assert.ok(files, `busy ${busy}: a Files changed block`);
-    assert.match(files[1], />a\.ts<\/button> <span class="dim fw">in src<\/span><\/span><span class="fc"><span class="add">\+1<\/span> <span class="del">−1<\/span>/);
+    assert.match(files[1], />a\.ts<\/button> <span class="dim fw">in src<\/span><\/span><button class="fc"[^>]*><span class="add">\+1<\/span> <span class="del">−1<\/span>/);
     assert.equal([...files[1].matchAll(/<span class="no">([^<]*)<\/span>/g)].map(m => m[1]).join(""), "");
   }
 });

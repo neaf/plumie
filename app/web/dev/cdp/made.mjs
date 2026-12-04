@@ -9,7 +9,8 @@
 // always drawn; no kind word, no Ready for you, Done reading, Copy file or Open, and no sidebar line for them; the
 // name opens by kind (a page and a document to `open`, a text file to the preview); a changed file's preview with
 // "Claude changed N lines", at its first change, Details and Hide details; the first 5 lines and "Show N more", the
-// one overflow control, on a reply of every kind too (made-kinds-closed/open-<theme>.png); a
+// one overflow control, on a reply of every kind too (made-kinds-closed/open-<theme>.png); the counts ("new" too)
+// toggling the diff in place, cut at 20 lines with "Show all N lines", a second click closing it (made-diff-<theme>.png); a
 // gone file grey with no link, back once put back and the chat shown again; a file name in Claude's text opens on a
 // plain click.
 import fs from 'node:fs';
@@ -24,6 +25,7 @@ const where = (dir) => {
   return { chat, desk, members: f('members.txt'), flyer: f('flyer.html'), pdf: f('price-list.pdf'), notes: f('notes.txt'), gone: f('old-poster.txt'), vol: path.join(desk, 'volunteers.txt'),
     sign: f('stall-sign.txt'), photos: Array.from({ length: 7 }, (_, i) => f(`stall-photo-0${i + 1}.png`)), rota: f('rota.txt'), oldRota: f('old-rota.txt') };
 };
+const ROTA = Array.from({ length: 30 }, (_, i) => `Slot ${String(i + 1).padStart(2, '0')}: ${['Ada', 'Bruno', 'Chloe'][i % 3]}`).join('\n') + '\n';
 const MEMBERS = Array.from({ length: 80 }, (_, i) => `Member ${String(i + 1).padStart(2, '0')}   07700 900 ${String(100 + i)}`);
 
 if (process.argv[2] === 'make') {
@@ -37,7 +39,7 @@ if (process.argv[2] === 'make') {
   fs.writeFileSync(W.vol, 'Ada\nBruno\n');
   for (const p of W.photos) fs.writeFileSync(p, png(4, 4));
   fs.writeFileSync(W.sign, 'Bake sale, Saturday 10 to 2\n');
-  fs.writeFileSync(W.rota, 'Ada 10 to 12\nBruno 12 to 2\n');
+  fs.writeFileSync(W.rota, ROTA);
   // old-rota.txt is made by Claude, then deleted: not written
   // old-poster.txt is made by Claude, then moved away by you: not written
   const base = (i) => ({ uuid: `m${i}`, timestamp: ts(i), cwd: W.chat, sessionId: SID });
@@ -75,7 +77,7 @@ if (process.argv[2] === 'make') {
     // every kind under one reply, over 5 files: 1 new, 5 changed (one by a shell command, with no counts), 1 moved or
     // deleted, and 3 the shell changed past the list Claude Code names (bashEditDiff's moreFiles): 10 files, 7 lines
     you(80, 'Make a rota and tidy everything.'),
-    ...write(82, W.rota, 'Ada 10 to 12\nBruno 12 to 2\n'),
+    ...write(82, W.rota, ROTA), // 30 lines: its diff is cut at 20
     ...edit(84, W.members, [{ oldStart: 3, oldLines: 1, newStart: 3, newLines: 1, lines: ['-' + MEMBERS[2], '+Member 03   07700 900 303'] }]),
     ...edit(86, W.notes, [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 2, lines: [' Bring the cake tins.', '+Bring a float.'] }]),
     ...edit(88, W.vol, [{ oldStart: 3, oldLines: 0, newStart: 3, newLines: 1, lines: ['+Dev'] }]),
@@ -114,7 +116,7 @@ const heads = await ev(`[...document.querySelectorAll('#log .ln.files')].map(b =
 check('a heading per reply: how many files, each kind with its count', JSON.stringify(heads) === JSON.stringify(['1 file: changed', '5 files: 4 new, 1 moved or deleted', '7 files: new', '4 files: 1 new, 3 changed', '10 files: 1 new, 5 changed, 1 moved or deleted, 3 unnamed']), JSON.stringify(heads));
 check('the kinds add up to the total', heads.every((h) => { const [, total, rest] = h.match(/^(\d+) files?: (.*)$/); const ns = rest.split(', ').map((w) => +w.split(' ')[0]); return ns.every(Number.isNaN) || ns.reduce((a, b) => a + b, 0) === +total; }), JSON.stringify(heads));
 const fl = await lineOf(W.flyer);
-check('a new page: its name a link, then "new", then the loupe, on one line', fl && fl.name === 'flyer.html' && fl.link && fl.counts === 'new' && fl.buttons.join(',') === 'flyer.html,loupe:Show in Finder' && !fl.mark
+check('a new page: its name a link, then "new", then the loupe, on one line', fl && fl.name === 'flyer.html' && fl.link && fl.counts === 'new' && fl.buttons.join(',') === 'flyer.html,new,loupe:Show in Finder' && !fl.mark
   && await ev(`(() => { const l = ${LINE(W.flyer)}, ys = [l.querySelector('.fn'), l.querySelector('.fc'), l.querySelector('.fx-find')].map(e => e.getBoundingClientRect()); return ys.every(r => r.top < ys[0].bottom && r.bottom > ys[0].top); })()`), JSON.stringify(fl));
 const pdf = await lineOf(W.pdf), vol = await lineOf(W.vol), mem = await lineOf(W.members);
 check('a file outside the chat\'s folder says where: "in Desktop", never a path', vol?.where === 'in Desktop' && vol.name === 'volunteers.txt', JSON.stringify(vol));
@@ -167,6 +169,41 @@ const k1 = await kinds();
 check('Show 2 more shows all the rest and goes', k1.lines.every(l => l.shown) && k1.more.length === 0 && k1.other === 0, JSON.stringify(k1));
 await sleep(100);
 await shot(c, path.join(stateDir, `made-kinds-open-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), { ...kclip, height: await kheight() });
+
+// the counts toggle the diff in place, as an edit step's (R5.6, R5.9; the author, 2026-12-04: "where are my diffs in
+// Plumie? I see the numbers but can't expand diff"); the name still opens the file
+const TOGGLE = (p, b = KINDS) => `${b}.querySelector('.fx[data-file="${p}"] [data-fx="diff"]')`;
+const dv = (p, b = KINDS) => ev(`(() => { const t = ${TOGGLE(p, b)}, v = t.closest('.fx').querySelector('.fx-dv'); return { expanded: t.getAttribute('aria-expanded'), title: t.title,
+  rows: v ? v.querySelectorAll('.diff .dl').length : -1, add: v ? v.querySelectorAll('.diff .dl.a').length : 0, del: v ? v.querySelectorAll('.diff .dl.d').length : 0, all: v?.querySelector('[data-fx="all"]')?.textContent || '',
+  wide: v ? v.querySelector('.diff').getBoundingClientRect().width > 400 : false, preview: !!document.querySelector('#preview:not([hidden])') }; })()`);
+check('the counts say what a click does: Show changes', (await dv(W.rota)).title === 'Show changes' && (await dv(W.rota)).rows === -1);
+await ev(`${TOGGLE(W.rota)}.setAttribute('id', 'dv-rota')`);
+await clickOn(c, '#dv-rota');
+const d1 = await dv(W.rota);
+check('a click on a new file\'s "new" shows its content in place, cut at 20 lines, with "Show all 30 lines"', d1.expanded === 'true' && d1.title === 'Hide changes' && d1.rows === 20 && d1.add === 20 && d1.all === 'Show all 30 lines' && d1.wide && !d1.preview, JSON.stringify(d1));
+// the diff shown, cut, under the block's heading (made-diff-<theme>.png)
+const dclip = await ev(`(() => { const b = ${KINDS}; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect();
+  return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 12), width: 700, height: Math.min(860, r.height + 24) }; })()`);
+await sleep(100);
+await shot(c, path.join(stateDir, `made-diff-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), dclip);
+await ev(`${KINDS}.querySelector('.fx[data-file="${W.rota}"] [data-fx="all"]').setAttribute('id', 'dv-all')`);
+await clickOn(c, '#dv-all');
+const d2 = await dv(W.rota);
+check('Show all shows the 30 lines and goes', d2.rows === 30 && !d2.all, JSON.stringify(d2));
+await ev(`__plumie.render('log')`);
+check('a redraw keeps it open, whole', (await dv(W.rota)).rows === 30);
+await ev(`${TOGGLE(W.rota)}.setAttribute('id', 'dv-rota')`);
+await clickOn(c, '#dv-rota');
+const d3 = await dv(W.rota);
+check('a second click closes it', d3.rows === -1 && d3.expanded === 'false' && d3.title === 'Show changes', JSON.stringify(d3));
+const FIRSTB = `document.querySelectorAll('#log .ln.files')[0]`;
+await ev(`${TOGGLE(W.members, FIRSTB)}.setAttribute('id', 'dv-mem')`);
+await clickOn(c, '#dv-mem');
+const d4 = await dv(W.members, FIRSTB);
+check('a changed file\'s +1 −2 shows its diff in place: 1 added, 2 removed, the lines around, no Show all', d4.rows === 10 && d4.add === 1 && d4.del === 2 && !d4.all && !d4.preview, JSON.stringify(d4));
+await ev(`${TOGGLE(W.members, FIRSTB)}.setAttribute('id', 'dv-mem')`);
+await clickOn(c, '#dv-mem');
+check('and a second click closes it', (await dv(W.members, FIRSTB)).rows === -1);
 
 // the loupe shows the file in Finder
 await ev('__plumie.spy()');

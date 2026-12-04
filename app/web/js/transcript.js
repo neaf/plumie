@@ -16,7 +16,7 @@ import { ownRowHTML, ownRun } from "./runs.js";
 import { thumbsHTML } from "./images.js";
 import { previewClick } from "./preview.js";
 import { plainClick } from "./plain-click.js";
-import { filesBlockHTML } from "./made-files.js";
+import { filesBlockHTML, onFilesRedraw } from "./made-files.js";
 import { renderCard, resetCard, withPending, extAsk, answerWords } from "./card.js";
 import { mountComposer, paintBash, unattach, takeSent, closeChat, canSendNow, sendNowNow, syncActs } from "./composer.js";
 import { openFind } from "./find.js";
@@ -273,7 +273,10 @@ export function filesHTML(patches, key, more = 0, ts = null, s = null) { // key:
   }
   const files = [...byFile.values()].filter(f => f.abs).map(f => {
     const diffs = f.list.filter(p => !p.bare);
-    return { ...f, diff: diffs.length ? diffBox(diffs, ` id="${esc(`diff-${key}-${fileSeq++}`)}" hidden`) : "" };
+    if (!diffs.length) return { ...f, diff: "" };
+    const lines = diffs.reduce((n, p) => n + p.hunks.reduce((m, h) => m + h.lines.length, 0), 0);
+    // shown in place from the counts, cut as an edit step's (editHTML)
+    return { ...f, diff: diffBox(diffs, ` id="${esc(`diff-${key}-${fileSeq++}`)}" hidden`), lines, cuts: lines > DIFF_LINES, view: full => diffBox(diffs, "", full ? Infinity : DIFF_LINES) };
   });
   return filesBlockHTML(files, key, s, more + byFile.size - files.length, markAt(ts));
 }
@@ -667,6 +670,7 @@ export function renderLogKeepingPlace() {
 }
 /* Appends new blocks and replaces changed ones by key; keeps the scroll at the bottom when it was within 40 px of it
    and you are looking (the window visible): a hidden window doesn't follow, so you come back to what you saw. */
+onFilesRedraw(() => renderLog()); // a file line's diff opened or closed (made-files.js)
 export function renderLog() {
   const s = cur(); if (!s || !mounted || ui.holding()) return; // a view just mounted waits for its reset (ui-state.js)
   const log = document.getElementById("log");

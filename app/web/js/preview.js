@@ -37,7 +37,8 @@ function restored(r) {
    quietly in the gutter like an editor's change bars. A file line Claude changed (made-files.js) carries its diff,
    hidden, and how many lines changed (`data-changed`): the note, the first change and Details come from them. */
 function pvChanges(a) {
-  const fx = a.closest(".fx"), d = fx?.querySelector(".diff"), added = new Set(), cut = new Set();
+  // the whole diff, not the one the counts show in place (cut at 20 lines, made-files.js)
+  const fx = a.closest(".fx"), d = fx?.querySelector(":scope > .diff[hidden]"), added = new Set(), cut = new Set();
   if (d) d.querySelectorAll(".dl.a, .dl.d").forEach(r => {
     if (r.matches(".a")) { const n = +r.querySelector(".no").textContent; if (n) added.add(n); return; }
     if (r.previousElementSibling?.matches(".dl.d")) return; // one mark per run of deletions

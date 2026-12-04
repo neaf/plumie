@@ -1,7 +1,8 @@
 /* The files Claude made, under the reply that made them (Plumie P5.2 to P5.7, prototype/plumie/files-storyboard.html).
    A heading line ("2 files: 1 new, 1 changed"), then one line per file, as Synopia's Files changed row (R5.9): its
    name as a link (its path inside the chat's folder, or its name and "in <folder>" outside it), "new" or its `+N −M`
-   line counts, and a loupe that shows it in Finder. The first FIRST show, then "Show N more". The heading names each
+   line counts, and a loupe that shows it in Finder. The counts ("new" too) toggle the diff in place, in the view an Edit
+   step expands to, cut at 20 lines with "Show all N lines" (decision 33). The first FIRST show, then "Show N more". The heading names each
    kind with its count, so they add up: new, changed, moved or deleted, and unnamed (files a shell command changed that
    Claude Code counted but didn't list; they have no line). One the backend lists
    as gone (made-files.ts, the session's `files.gone`) is grey with a dashed square, "Moved or deleted" and no link.
@@ -17,6 +18,10 @@ import { previewClick } from "./preview.js";
 
 export const FIRST = 5; // P5.2, decision 24
 const shownAll = new Set(); // the file blocks whose "Show N more" was clicked, by block key, so a redraw keeps them open
+/* the file lines whose diff is open, and those opened past the cut ("Show all N lines"), by `<block key>|<path>` */
+const openDiffs = new Set(), fullDiffs = new Set();
+let redraw = () => {};
+export function onFilesRedraw(fn) { redraw = fn; } // transcript.js: renderLog, after a diff opens or closes
 
 /* what opens outside the preview, by the file's name: a page, an image, a document */
 const OUTSIDE = /\.(html?|png|jpe?g|gif|webp|svg|heic|tiff?|bmp|pdf|rtf|docx?|xlsx?|pptx?|odt|ods|odp|pages|numbers|key|epub)$/i;
@@ -26,7 +31,8 @@ const base = p => p.replace(/\/+$/, "").split("/").pop() || p;
 const LOUPE = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="5" r="3.5"/><path d="M7.6 7.6l3 3"/></svg>';
 
 /* One block of file lines. files: [{abs, file (as the transcript shows it, `~/…`), created, add, del, diff (its hidden
-   diff's markup, "" for none)}], in order; s: the session (its folder and `files`); g: the gutter's attributes (its time). */
+   diff's markup, "" for none, the preview's), view(full) (the diff shown in place, cut unless full; absent for none),
+   lines (its line count), cuts (whether it is cut)}], in order; s: the session (its folder and `files`); g: the gutter's attributes (its time). */
 export function filesBlockHTML(files, key, s, more = 0, g = "") {
   const total = files.length + more;
   if (!total) return "";
@@ -39,13 +45,13 @@ export function filesBlockHTML(files, key, s, more = 0, g = "") {
   const what = kinds.length > 1 ? kinds.map(([k, w]) => `${k} ${w}`).join(", ") : kinds[0][1];
   const unnamed = more ? ` title="A command changed ${more > 1 ? `${more} more files` : "1 more file"} that Claude Code counted but didn't name"` : "";
   const all = shownAll.has(key);
-  const lines = files.map((f, i) => lineHTML(f, { gone: gone.has(f.abs), cwd, hidden: !all && i >= FIRST })).join("");
+  const lines = files.map((f, i) => lineHTML(f, { gone: gone.has(f.abs), cwd, hidden: !all && i >= FIRST, key })).join("");
   const rest = files.length - FIRST;
   const moreBtn = rest > 0 && !all ? `<div class="fx fx-more"><span></span><div class="fx-w"><button class="btn" type="button" data-fx="more" data-key="${esc(key)}">Show ${rest} more</button></div></div>` : "";
   return `<div class="ln tool files"><span class="g"${g}>●</span><div><span class="name">${total} file${total > 1 ? "s" : ""}</span><span class="dim"${unnamed}>: ${what}</span><div class="fxs">${lines}${moreBtn}</div></div></div>`;
 }
 
-function lineHTML(f, { gone, cwd, hidden }) {
+function lineHTML(f, { gone, cwd, hidden, key }) {
   const inside = cwd && f.file.startsWith(cwd + "/");
   const name = inside ? f.file.slice(cwd.length + 1) : base(f.abs);
   const where = inside || !cwd ? "" : ` <span class="dim fw">in ${esc(base(f.abs.slice(0, f.abs.length - base(f.abs).length - 1)) || "your Mac")}</span>`;
@@ -54,8 +60,12 @@ function lineHTML(f, { gone, cwd, hidden }) {
   const lead = LEAD;
   if (gone) return `<div class="fx gone"${attrs}>${lead}<span class="fx-n">${ind("gone")}<span class="fn">${esc(name)}</span></span><span class="gw">Moved or deleted</span>${f.diff || ""}</div>`;
   const counts = f.created ? `<span class="new">new</span>` : f.add || f.del ? `<span class="add">+${f.add}</span> <span class="del">−${f.del}</span>` : `<span class="new">changed</span>`;
-  return `<div class="fx"${attrs}>${lead}<span class="fx-n"><button class="fn" type="button" data-fx="open" data-path="${esc(f.abs)}">${esc(name)}</button>${where}</span><span class="fc">${counts}</span>`
-    + `<button class="fx-find" type="button" data-fx="reveal" title="Show in Finder" aria-label="Show in Finder">${LOUPE}</button>${f.diff || ""}</div>`;
+  /* the counts (or "new") toggle the diff in place, in the view an Edit step expands to (R5.6, R5.9); the name opens the file */
+  const dk = `${key}|${f.abs}`, open = !!f.view && openDiffs.has(dk), full = fullDiffs.has(dk);
+  const fc = f.view ? `<button class="fc" type="button" data-fx="diff" data-dk="${esc(dk)}" aria-expanded="${open}" title="${open ? "Hide changes" : "Show changes"}">${counts}</button>` : `<span class="fc">${counts}</span>`;
+  const shown = open ? `<div class="fx-dv">${f.view(full)}${f.cuts && !full ? `<p class="earlier more"><button type="button" data-fx="all" data-dk="${esc(dk)}">Show all ${f.lines} lines</button></p>` : ""}</div>` : "";
+  return `<div class="fx"${attrs}>${lead}<span class="fx-n"><button class="fn" type="button" data-fx="open" data-path="${esc(f.abs)}">${esc(name)}</button>${where}</span>${fc}`
+    + `<button class="fx-find" type="button" data-fx="reveal" title="Show in Finder" aria-label="Show in Finder">${LOUPE}</button>${f.diff || ""}${shown}</div>`;
 }
 
 /* the name's click and a path link's (path-links.js): el carries data-path, and for a file line its diff */
@@ -71,6 +81,8 @@ document.addEventListener("click", e => {
   switch (b.dataset.fx) {
     case "open": openFile(b, abs); break;
     case "reveal": request({ t: "open", path: abs, reveal: true }); break;
+    case "diff": { const k = b.dataset.dk; if (!openDiffs.delete(k)) openDiffs.add(k); redraw(); break; }
+    case "all": fullDiffs.add(b.dataset.dk); redraw(); break;
     case "more": {
       shownAll.add(b.dataset.key);
       const block = b.closest(".files");

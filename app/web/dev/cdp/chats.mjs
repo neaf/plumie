@@ -70,7 +70,11 @@ const L8 = () => ev('JSON.stringify(__plumie.layout())');
 // ---------- the list: Plumie's words, flat while there is no group ----------
 check('rows read "Your turn" with how long, the grey square', /^Your turn, /.test(await rowText(G)) && JSON.stringify(await ev(`__plumie.row('${G}')`)) === JSON.stringify({ word: 'Your turn', mark: 'stopped', tone: 'amber' }), await rowText(G));
 check('no group: no "Not in a group" heading', (await ev(`!document.querySelector('#groups .th')`)) && (await ev(`document.querySelectorAll('#groups .row').length`)) === 3);
-check('New chat sits at the top of the sidebar, Past chats under the list', (await text('.side-head #new')) === 'New chat' && (await text('.side-past #past-chats')) === 'Past chats');
+// the foot (decision 27): New chat, then Past chats, then the look switch at its right; the head holds only the title
+check('the foot: New chat, Past chats, the look switch at its right; the head only "Plumie"', JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot .btn')].map(b => b.textContent)`)) === '["New chat","Past chats"]'
+  && (await ev(`(() => { const n = document.getElementById('new').getBoundingClientRect(), p = document.getElementById('past-chats').getBoundingClientRect(), t = document.getElementById('theme').getBoundingClientRect(); return Math.abs(n.top - p.top) < 2 && n.right <= p.left && p.right < t.left; })()`))
+  && (await ev(`!document.querySelector('.side-head button') && !document.getElementById('help') && !document.getElementById('side-copy')`)),
+  JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot .btn')].map(b => b.textContent)`)));
 
 // ---------- New chat: one empty chat ----------
 await clickOn(c, '#new');
@@ -222,24 +226,6 @@ check('a folder from the picker continues it there: its row and history kept, "C
   && await until(`[...document.querySelectorAll('#log .retitle.moved')].some(e => e.textContent === 'Continued in Book club')`)
   && (await sent('continueSession')).at(-1)?.cwd === `${fx}/Archive/Book club`, JSON.stringify(await sent('continueSession')));
 fs.rmSync(PICK);
-
-// ---------- the sidebar's foot: Help and Copy what happened (P8.6, P7.9), always drawn ----------
-check('the foot: Help and Copy what happened', JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot .btn')].map(b => b.textContent)`)) === '["Help","Copy what happened"]',
-  JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot .btn')].map(b => b.textContent)`)));
-await clickOn(c, '#help');
-check('Help opens in the card\'s place, with Back to chat and a line per control', await until(`!document.getElementById('help-view')?.hidden && document.getElementById('help-back')?.textContent === 'Back to chat'`, 2000)
-  && (await ev(`document.querySelectorAll('#help-view dt').length`)) >= 20 && (await ev(`document.getElementById('help').getAttribute('aria-pressed')`)) === 'true');
-await shot('help');
-await K.esc();
-check('Esc is Back to chat', await until(`document.getElementById('help-view').hidden`, 2000));
-await clickOn(c, '#help');
-await clickOn(c, '#past-chats');
-check('Past chats takes Help\'s place', await until(`__plumie.pastChats().shown && document.getElementById('help-view').hidden`, 2000));
-await clickOn(c, '#pc-back');
-await ev(`(() => { window.__copied = []; navigator.clipboard.write = async items => { for (const it of items) window.__copied.push(await (await it.getType('text/plain')).text()); }; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; return true; })()`);
-await clickOn(c, '#side-copy');
-check('the foot\'s Copy what happened: the shared log, "Copied" beside it', await until(`window.__copied.length === 1 && !!document.querySelector('.side-foot .copied')`, 4000)
-  && /^Plumie \S+, Claude Code \S+/.test(await ev('window.__copied[0]')), JSON.stringify(await ev('window.__copied')));
 
 // ---------- no chat left: an empty one ----------
 const ids = await ev(`__plumie.data().map(s => s.id)`);

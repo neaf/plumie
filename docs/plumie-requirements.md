@@ -74,7 +74,7 @@ Plumie never installs anything, never signs in for the user and never edits Clau
 
 ### P2 Starting a chat
 
-- **P2.1** A "New chat" button sits at the top of the sidebar; ⌘N does the same. While an empty chat exists, "New chat" shows that chat instead of making a second one. from: R3.3, FR-SES-02, FR-KEY-07
+- **P2.1** A "New chat" button sits at the sidebar's foot, first on its row, with "Past chats" beside it and the look switch at the row's right (decision 27); the top of the sidebar holds only the "Plumie" title. ⌘N does the same. While an empty chat exists, "New chat" shows that chat instead of making a second one. from: R3.3, FR-SES-02, FR-KEY-07
 - **P2.2** Each new chat gets its own new folder in `~/Plumie/` (decision 10), named by the date and time of its first message, such as `2026-12-03 14.05`. Until the first message, "Works in: a new folder for this chat" with "Change" sits above the box. After it, the header's first small line reads "Works in <folder name>" with "Open folder". from: R3.3, FR-SES-19
 - **P2.3** "Change" opens the folder list in place, above the box: "A new folder for this chat", the folders the user has added, each with "Remove from list", and "Add a folder…", which opens the Mac folder picker. Every new chat starts with "A new folder for this chat"; the last folder used isn't remembered. When two added folders share a name, each adds "in <its parent folder>". A missing folder in the list is dimmed, reads "Moved or deleted", has only "Remove from list" and can't be picked; adding a folder of the same name replaces it. The user never types a path, and the app never searches the disk. from: R3.3, FR-SES-19, R3.13, NFR-13
 - **P2.4** A chat's folder can't change after the first message. from: Q7
@@ -150,17 +150,17 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 - **P7.6** When the window loses the background part, it reads "Reconnecting…"; if that fails, "Something went wrong" with "Try again" and "Copy what happened". from: R2.8, FR-PLAT-10
 - **P7.7** A chat open in Terminal reads "This chat is open in Terminal" with "Continue here". from: R3.2, R3.10, FR-SES-08 to FR-SES-11
 - **P7.8** When a chat's folder was moved or deleted, the chat stays readable and reads "This chat's folder was moved or deleted" with "Continue in another folder", which opens the folder list (P2.3). Continuing keeps the row, the title and the group, and the chat reads "Continued in <folder name>". from: R3.11, FR-SES-16
-- **P7.9** "Copy what happened", always drawn in the sidebar footer and on every error line, copies a plain-text log: app version, Claude version, recent steps and errors with times, including a failed connection's name and its raw error. No chat text, no secrets. Its tooltip and the Help page say: paste it into a Claude chat and ask what went wrong. new
+- **P7.9** "Copy what happened" sits on every error line, where it is needed, and nowhere else (decision 27). It copies a plain-text log: app version, Claude version, recent steps and errors with times, including a failed connection's name and its raw error. No chat text, no secrets. Its tooltip says: paste it into a Claude chat and ask what went wrong. new
 - **P7.10** When the Mac runs low on memory, a sidebar line names the largest chat with "Close it". from: R2.9, FR-RES-07
 
 ### P8 List of chats
 
 - **P8.1** Each sidebar row shows a status mark with its word, the title and what Claude does now. A long title ends in "…" on the row; the header shows it whole. from: R4.2, FR-SIDE-02
 - **P8.2** A row's status word and mark: Working (any running turn; "Thinking" and the steps stay on the chat's live line), a turning arc; Needs you, two red bars seesawing; Waiting for Claude, a still green ring; Your turn and Stopped, a grey square; Failed, a red square; Done, a grey check, shown only in Past chats on a chat the user closed. An open chat that finished is Your turn, and Idle merges into it. Running marks always move. from: R8.1 to R8.3, FR-STAT-01, FR-STAT-03
-- **P8.3** A "Past chats" button under the list opens Past chats in the conversation card, with a search field and "Back to chat". When nothing matches, one plain line says so and the field keeps its text. Opening a past chat puts it back in its old group. from: R3.2, FR-SES-03
+- **P8.3** A "Past chats" button at the sidebar's foot, beside "New chat" (P2.1), opens Past chats in the conversation card, with a search field and "Back to chat". When nothing matches, one plain line says so and the field keeps its text. Opening a past chat puts it back in its old group. from: R3.2, FR-SES-03
 - **P8.4** "Move to group…", on the header's second small line, lists the groups, "Not in a group" and "New group…". Each group heading has one "Edit" button: a name field with "Save" and "Cancel", "Move up", "Move down" and "Remove group". Removing a group moves its chats to "Not in a group". There are no "…" buttons. Dragging rows and groups works as an extra. from: R4.3 to R4.7, FR-SIDE-03 to FR-SIDE-05
 - **P8.5** The list shows only chats started in Plumie. from: R3.1, FR-SES-01
-- **P8.6** A "Help" button in the sidebar footer opens one page on how the controls work. It never says what to use Claude for. new
+- **P8.6** Removed (decision 27): Plumie has no Help page. Every control says what it does by its word and its tooltip (principle 1).
 - **P8.7** The look control offers three labelled choices: Light, Dark, Match my Mac. from: R11, FR-LOOK-02
 - **P8.9** The "Not in a group" heading shows only once a group exists. In each group, chats keep the order they started, newest at the top; dragging a row reorders it as an extra. new
 
@@ -209,6 +209,7 @@ The connections are whatever the user's Claude CLI has configured: the user's ow
 24. **Many files under one reply:** the first 5, then "Show N more" (P5.2). Why: forty lines of buttons would push Claude's reply off the screen.
 25. **Shell mode stays** (P3.1a; the author, 2026-12-04: "we should not really lose functionality. I just wanted better discoverability and movement in Plumie."). Plumie keeps Synopia's functions and makes them easier to find: Esc leaves the mode as Backspace does, and the placeholder and the `!` mark's tooltip say how.
 26. **A plum frame and icon** (the author, 2026-12-04: "plum frame and icon, to tell Plumie from Synopia"). The app frame and the icon tile are a muted plum, `#462F40` in light mode and `#20171E` in dark mode, where Synopia keeps its slate; in dark mode the cards are a low-chroma plum-grey (`#312A2F`) to match. Everything else of Synopia's look stays: the grain, the content on light cards, the white card and green agent mark on the icon, and status colours that keep their contrast on the frame. Why: side by side, the two apps looked the same.
+27. **New chat and Past chats at the sidebar's foot; no Help, and no footer "Copy what happened"** (the author, 2026-12-04: "I think I liked the New chat and Open chat in the bottom of sidebar better. Remove the help and copy what happened."). The foot is one row, as in Synopia's: "New chat" (the pill), "Past chats" (quiet), the look switch at the right (P2.1). The Help page is gone: the shell's menu bar has no Help menu to take it, and each control already says what it does. "Copy what happened" stays on every error line (P7.9). Why: the two buttons that start or reopen a chat sit together where Synopia keeps them, and the foot carries nothing that is needed only when something goes wrong.
 
 ## 6. Later ideas
 

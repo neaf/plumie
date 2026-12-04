@@ -1121,28 +1121,18 @@ body { background: none; image-rendering: auto; }
 .btn.quiet { box-shadow: none; }
 .btn:disabled, .btn[aria-disabled="true"] { box-shadow: none; }
 .rv-done { padding: 3px 10px; }
-/* on the frame: a pale plum pill; Open session stays quiet beside it */
+/* on the frame: a pale plum pill (New chat); Past chats stays quiet beside it */
 .side-foot .btn { background: #F3ECF1; border-color: #F3ECF1; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(40, 24, 36, .14), 0 1px 0 rgba(18, 10, 16, .45); }
 .side-foot .btn:hover { background: #FFFFFF; border-color: #FFFFFF; }
 .side-foot .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); box-shadow: none; }
-.side-foot .btn.quiet:hover { background: var(--frame-2); color: var(--frame-ink); }
-/* Help and Copy what happened at the foot's left (Plumie P8.6, P7.9), the look switch at its right */
-.side-foot #help { margin-left: -8px; }
-.side-foot #help, .side-foot #side-copy { padding-left: 8px; padding-right: 8px; }
-.side-foot #side-copy { margin-left: 2px; }
+.side-foot .btn.quiet:hover, .side-foot .btn.quiet[aria-pressed="true"] { background: var(--frame-2); color: var(--frame-ink); }
+/* New chat and Past chats at the foot's left (Plumie P2.1, P8.3, decision 27), the look switch at its right */
+.side-foot .new-chat { margin-left: 0; }
+.side-foot #past-chats { padding-left: 8px; padding-right: 8px; }
 .side-foot .theme-btn { margin-left: auto; }
-.side-foot .copied { margin-left: 6px; }
 /* New chat greyed while Claude Code is missing: the reason under it, always drawn (P1.2) */
-.new-why { margin: 0; padding: 0 12.5px 8px; font-size: 11px; line-height: 15px; color: var(--frame-ink-2); }
+.new-why { margin: 0; flex: 1 0 100%; font-size: 11px; line-height: 15px; color: var(--frame-ink-2); }
 .new-why[hidden] { display: none; }
-/* Help in the card's place (P8.6): what each button does, a heading per part, the control's name beside its line */
-.help-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.help-panel > .c-head { flex: none; border-bottom: 1px solid var(--line-2); }
-.help-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14.5px 18px; outline: none; }
-.help-body h3 { font-size: 13px; margin: 16px 0 6px; }
-.help-body dl { margin: 0; display: grid; grid-template-columns: minmax(150px, max-content) minmax(0, 62ch); column-gap: 18px; row-gap: 6px; font-size: 12.5px; line-height: 1.45; }
-.help-body dt { font-weight: 600; }
-.help-body dd { margin: 0; color: var(--ink-2); }
 
 /* =====================================================================================================
    Depth (2026-12-02, the user: "I like a little 3D but keep sharpness … We should make little highlights and 3D
@@ -1179,14 +1169,6 @@ body { background: none; image-rendering: auto; }
    ===================================================================================================== */
 .btn.sm { padding: 2.5px 10px; font-size: 11.5px; }
 .btn.sm.quiet { padding: 2.5px 8px; }
-/* New chat at the top, Past chats under the list: the sidebar's pills on the frame */
-.side-head .new-chat { margin-left: auto; }
-.side-head .conn + .new-chat { margin-left: 9px; }
-.side-past { padding: 5px 12.5px 9px; }
-.side-head .btn, .side-past .btn { background: #F3ECF1; border-color: #F3ECF1; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(40, 24, 36, .14), 0 1px 0 rgba(18, 10, 16, .45); }
-.side-head .btn:hover, .side-past .btn:hover { background: #FFFFFF; border-color: #FFFFFF; }
-.side-past .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); box-shadow: none; padding-left: 8px; padding-right: 8px; }
-.side-past .btn.quiet:hover, .side-past .btn[aria-pressed="true"] { background: var(--frame-2); color: var(--frame-ink); }
 /* a row's note: its folder was moved or deleted (P7.8) */
 .r-note { font-size: 11px; line-height: 1.35; color: var(--amber); }
 .side .r-note { color: var(--frame-amber); }

@@ -311,19 +311,14 @@ details.step > summary::-webkit-details-marker { display: none; }
 
 /* ---------- the files Claude made, under its reply (Plumie P5.2, made-files.js; prototype/plumie/files-storyboard.html) ----------
    one line per file as Synopia's Files changed row (R5.9, 2026-12-04): the name a link, "new" or +N −M aligned in a
-   column, the loupe (Show in Finder) after it, always drawn; a gone one grey */
+   column, the loupe (Show in Finder) after it, always drawn; a gone one grey. Folded under the heading as a run of
+   steps is (details.fold, decision 38) */
 .fxs { display: grid; grid-template-columns: 3ch minmax(0, max-content) auto auto 1fr; justify-content: start; /* 1fr: the rest, so a diff shown in place has the full width */ align-items: baseline; gap: 4px 0; margin-top: 4px; }
 /* no column gap: the corner's 3ch column meets the name as under a step (.res); the counts and the loupe keep their room */
 .fx { display: contents; }
-.fx[hidden] { display: none; }
 .fx > :first-child { grid-column: 1; } /* each line starts a row, a gone one too (it has no loupe) */
 .fx-n { min-width: 0; overflow-wrap: anywhere; }
 .fx-n .ind { font-size: 10px; margin-right: 1ch; }
-/* past the first 5, Synopia's quiet expand line (decision 35): "and N more files" grey, "(click to expand)" as a fold's hint */
-.fx-x { all: unset; grid-column: 2 / -1; color: var(--ink-3); cursor: pointer; border-radius: 2px; }
-.fx-x .hint { color: var(--faint); }
-.fx-x[aria-expanded="true"] .hint { display: none; }
-.fx-x:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 .fx .fn { all: unset; color: var(--link); cursor: pointer; overflow-wrap: anywhere; }
 .fx .fn:hover { text-decoration: underline; text-underline-offset: 2.5px; }
 .fx .fn:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; border-radius: 2px; }

@@ -61,7 +61,8 @@ const type = async (s) => { for (const ch of s) await c.cdp('Input.insertText', 
 const shown = () => ev(`__plumie.preview().shown`);
 const row = (p) => `document.querySelector('#log .fx[data-file="${p}"] [data-fx="open"]')`; // the file line's name, a link (made-files.js)
 const clickAt = async (sel, opts = {}) => {
-  const r = await ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + Math.min(20, b.width / 2), y: b.top + b.height / 2 }; })()`);
+  // a file list starts folded (decision 38): open it first
+  const r = await ev(`(() => { const e = ${sel}, f = e.closest('.ln.files > details.fold'); if (f && !f.open) f.open = true; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + Math.min(20, b.width / 2), y: b.top + b.height / 2 }; })()`);
   const mod = opts.alt ? 1 : 0;
   await c.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', buttons: 1, clickCount: 1, modifiers: mod });
   await c.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', buttons: 0, clickCount: 1, modifiers: mod });

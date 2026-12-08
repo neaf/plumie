@@ -8,11 +8,12 @@
 // Desktop" outside the chat's folder, "new" or +N −M in one column, the loupe (Show in Finder, reachable by Tab)
 // always drawn; no kind word, no Ready for you, Done reading, Copy file or Open, and no sidebar line for them; the
 // name opens by kind (a page and a document to `open`, a text file to the preview); a changed file's preview with
-// "Claude changed N lines", at its first change, Details and Hide details; the first 5 lines and Synopia's quiet
-// "and N more files (click to expand)" on the guide, no pill, opening and folding back by click, Enter or Space
-// (made-photos-closed/open-<theme>.png, 9 files), the one overflow control, on a reply of every kind too
-// (made-kinds-closed/open-<theme>.png); the counts ("new" too)
-// toggling the diff in place, cut at 20 lines with "Show all N lines", a second click closing it (made-diff-<theme>.png); a
+// "Claude changed N lines", at its first change, Details and Hide details; every list folded by default, the heading
+// and a fold's quiet "(click to expand)" in the steps' hint grey, no "and N more files" line (decision 38), opening
+// all its lines and folding back by click, Enter or Space, kept open across a redraw and a return to the chat
+// (made-folded-<theme>.png, made-photos-closed/open-<theme>.png, 9 files; made-kinds-closed/open-<theme>.png); the
+// counts ("new" too) toggling the diff in place, cut at 20 lines with "Show all N lines", kept open while its list
+// folds and opens, a second click closing it (made-diff-<theme>.png); a
 // gone file grey with no link, back once put back and the chat shown again; a file name in Claude's text opens on a
 // plain click.
 import fs from 'node:fs';
@@ -118,6 +119,47 @@ check('the deleted file reads Moved or deleted once looked at', await until(`!!$
 const heads = await ev(`[...document.querySelectorAll('#log .ln.files')].map(b => b.querySelector('.name').textContent + b.querySelector('.name + .dim').textContent)`);
 check('a heading per reply: how many files, each kind with its count', JSON.stringify(heads) === JSON.stringify(['1 file: changed', '5 files: 4 new, 1 moved or deleted', '9 files: new', '4 files: 1 new, 3 changed', '10 files: 1 new, 5 changed, 1 moved or deleted, 3 unnamed']), JSON.stringify(heads));
 check('the kinds add up to the total', heads.every((h) => { const [, total, rest] = h.match(/^(\d+) files?: (.*)$/); const ns = rest.split(', ').map((w) => +w.split(' ')[0]); return ns.every(Number.isNaN) || ns.reduce((a, b) => a + b, 0) === +total; }), JSON.stringify(heads));
+
+// folded by default, as Synopia's folded steps (decision 38): the heading and "(click to expand)", no file line on screen
+const THEME = process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light';
+const folds = () => ev(`[...document.querySelectorAll('#log .ln.files')].map(b => b.querySelector(':scope > details.fold')?.open ?? null)`);
+const fz = await ev(`(() => { const bs = [...document.querySelectorAll('#log .ln.files')], step = document.querySelector('#log .ln.tool:not(.files) > details.fold > summary .hint');
+  return { heads: bs.map(b => b.querySelector('summary')?.innerText.replace(/\\s+/g, ' ').trim()), lines: bs.reduce((n, b) => n + [...b.querySelectorAll('.fx[data-file]')].filter(l => l.firstElementChild.checkVisibility()).length, 0),
+    hint: bs.every(b => { const h = b.querySelector('summary .hint'); return !!h && !!step && getComputedStyle(h).color === getComputedStyle(step).color && getComputedStyle(h).color !== getComputedStyle(b.querySelector('.name + .dim')).color; }),
+    more: bs.some(b => b.querySelector('[data-fx="more"]') || /more file/.test(b.textContent)) }; })()`);
+check('every list starts folded: the heading, then "(click to expand)"', JSON.stringify(await folds()) === '[false,false,false,false,false]' && fz.heads.every((h, i) => h === heads[i] + ' (click to expand)'), JSON.stringify(fz.heads));
+check('no file line on screen, and no "and N more files" line', fz.lines === 0 && !fz.more, JSON.stringify(fz));
+check('the hint is the steps\' "(click to expand)" grey, fainter than the heading', fz.hint, JSON.stringify(fz));
+const flclip = await ev(`(() => { const b = document.querySelectorAll('#log .ln.files')[1]; b.scrollIntoView({ block: 'center' }); const r = b.closest('[data-key]').getBoundingClientRect();
+  return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 12), width: Math.min(700, r.width + 32), height: Math.min(860, r.height + 24) }; })()`);
+await shot(c, path.join(stateDir, `made-folded-${THEME}.png`), flclip);
+// a click opens all the lines at once, a redraw keeps them, a second click folds them; Enter and Space do the same
+const PHOTOS = `document.querySelectorAll('#log .ln.files')[2]`;
+const photos = () => ev(`${JSON.stringify(W.photos)}.map(p => document.querySelector('#log .fx[data-file="' + p + '"]').firstElementChild.checkVisibility())`);
+const NONE = JSON.stringify(W.photos.map(() => false));
+const pclip = await ev(`(() => { const b = ${PHOTOS}; b.scrollIntoView({ block: 'start' }); const r = b.getBoundingClientRect(); return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 12), width: Math.min(640, r.width + 32), height: 0 }; })()`);
+const pshot = async (n) => shot(c, path.join(stateDir, `made-photos-${n}-${THEME}.png`), { ...pclip, height: await ev(`${PHOTOS}.getBoundingClientRect().height + 24`) });
+await pshot('closed');
+await ev(`${PHOTOS}.querySelector('summary').setAttribute('id', 'sum-photos')`);
+await clickOn(c, '#sum-photos');
+check('a click on the heading shows all 9 photos, the hint gone', (await photos()).every(Boolean) && await ev(`getComputedStyle(${PHOTOS}.querySelector('summary .hint')).display === 'none'`), JSON.stringify(await photos()));
+await sleep(100);
+await pshot('open');
+await ev(`__plumie.render('log')`);
+check('a redraw keeps them open', (await photos()).every(Boolean));
+await ev(`${PHOTOS}.querySelector('summary').setAttribute('id', 'sum-photos')`); // the redraw may draw a new heading
+await clickOn(c, '#sum-photos');
+check('a second click folds them back', JSON.stringify(await photos()) === NONE, JSON.stringify(await photos()));
+/* K.enter sends no text, and a summary activates on Enter's "\r" keypress: send the key with its text, as a keyboard does */
+await ev(`${PHOTOS}.querySelector('summary').focus()`);
+const EN = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+await c.cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...EN, text: '\r' }); await c.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...EN });
+check('Enter on the focused heading opens the list', await until(`${PHOTOS}.querySelector('summary') === document.activeElement && ${JSON.stringify(W.photos)}.every(p => document.querySelector('#log .fx[data-file="' + p + '"]').firstElementChild.checkVisibility())`, 2000));
+await K.space();
+check('Space on it folds it back', await until(`${JSON.stringify(W.photos)}.every(p => !document.querySelector('#log .fx[data-file="' + p + '"]').firstElementChild.checkVisibility())`, 2000));
+// the rest of the checks read the lines: open every list
+await ev(`document.querySelectorAll('#log .ln.files > details.fold:not([open]) > summary').forEach(s => s.click())`);
+check('every list opens', JSON.stringify(await folds()) === '[true,true,true,true,true]', JSON.stringify(await folds()));
 const fl = await lineOf(W.flyer);
 check('a new page: its name a link, then "new", then the loupe, on one line', fl && fl.name === 'flyer.html' && fl.link && fl.counts === 'new' && fl.buttons.join(',') === 'flyer.html,new,loupe:Show in Finder' && !fl.mark
   && await ev(`(() => { const l = ${LINE(W.flyer)}, ys = [l.querySelector('.fn'), l.querySelector('.fc'), l.querySelector('.fx-find')].map(e => e.getBoundingClientRect()); return ys.every(r => r.top < ys[0].bottom && r.bottom > ys[0].top); })()`), JSON.stringify(fl));
@@ -142,62 +184,24 @@ const last = await ev(`(() => { const b = document.querySelectorAll('#log .ln.fi
 check('the last reply: 1 new and 3 changed, with their counts', JSON.stringify(last.counts) === JSON.stringify(['new', '+2 −1', '+1 −1', '+3 −2']), JSON.stringify(last.counts));
 await shot(c, path.join(stateDir, `made-reply-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), { x: last.x, y: last.y, width: last.width, height: last.height });
 
-// the first 5, then Synopia's expand line (decision 35): quiet text on the guide, no pill
-const photos = () => ev(`${JSON.stringify(W.photos)}.map(p => !document.querySelector('#log .fx[data-file="' + p + '"]').hidden)`);
-const FIVE = JSON.stringify([true, true, true, true, true, false, false, false, false]);
-check('9 photos: the first 5 show', JSON.stringify(await photos()) === FIVE, JSON.stringify(await photos()));
-const PHOTOS = `document.querySelectorAll('#log .ln.files')[2]`;
-const xl = () => ev(`(() => { const b = ${PHOTOS}.querySelector('[data-fx="more"]'); if (!b) return null; const h = b.querySelector('.hint'), cs = getComputedStyle(b), dim = getComputedStyle(${PHOTOS}.querySelector('.name + .dim'));
-  return { text: b.innerText.replace(/\\s+/g, ' ').trim(), tag: b.tagName, guide: !!b.previousElementSibling?.classList.contains('lcorner'), pill: b.classList.contains('btn') || !!${PHOTOS}.querySelector('.fxs .btn'),
-    flat: cs.backgroundColor === 'rgba(0, 0, 0, 0)' && cs.borderTopWidth === '0px' && cs.borderRadius === '2px', grey: cs.color === dim.color, quieter: !!h && getComputedStyle(h).color !== cs.color,
-    font: cs.fontSize === dim.fontSize && cs.fontWeight === dim.fontWeight, expanded: b.getAttribute('aria-expanded'), afterFifth: b.parentElement.previousElementSibling?.dataset.file === ${JSON.stringify(W.photos[4])} }; })()`);
-const x0 = await xl();
-check('then "and 4 more files (click to expand)", a button on the guide in the heading\'s grey, the hint fainter', x0?.text === 'and 4 more files (click to expand)' && x0.tag === 'BUTTON' && x0.guide && x0.grey && x0.quieter && x0.font && x0.expanded === 'false' && x0.afterFifth, JSON.stringify(x0));
-check('no pill button: no fill, no border', !x0.pill && x0.flat, JSON.stringify(x0));
-await ev(`${PHOTOS}.querySelector('[data-fx="more"]').setAttribute('id', 'more-photos')`);
-const pclip = await ev(`(() => { const b = ${PHOTOS}; b.scrollIntoView({ block: 'start' }); const r = b.getBoundingClientRect(); return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 12), width: Math.min(640, r.width + 32), height: 0 }; })()`);
-const pshot = async (n) => shot(c, path.join(stateDir, `made-photos-${n}-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), { ...pclip, height: await ev(`${PHOTOS}.getBoundingClientRect().height + 24`) });
-await pshot('closed');
-await clickOn(c, '#more-photos');
-const x1 = await xl();
-check('a click shows the other 4 under it; the line stays, "and 4 more files", its hint gone', (await photos()).every(Boolean) && x1?.text === 'and 4 more files' && x1.expanded === 'true', JSON.stringify(x1));
-await sleep(100);
-await pshot('open');
-await ev(`__plumie.render('log')`);
-check('a redraw keeps them shown', (await photos()).every(Boolean) && (await xl())?.expanded === 'true');
-await ev(`${PHOTOS}.querySelector('[data-fx="more"]').setAttribute('id', 'more-photos')`); // the redraw drew a new line
-await clickOn(c, '#more-photos');
-check('a second click folds them back', JSON.stringify(await photos()) === FIVE && (await xl())?.text === 'and 4 more files (click to expand)');
-// keyboard: Tab from the 5th line's loupe reaches the line; Enter opens, Space folds back
-await ev(`${LINE(W.photos[4])}.querySelector('.fx-find').focus()`);
-await K.tab();
-check('Tab reaches the line after the 5th line\'s loupe', await ev(`document.activeElement?.dataset.fx === 'more'`), await ev(`document.activeElement?.outerHTML.slice(0, 80)`));
-/* K.enter sends no text, and a button activates on Enter's "\r" keypress: send the key with its text, as a keyboard does */
-const EN = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
-await c.cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...EN, text: '\r' }); await c.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...EN });
-check('Enter on it shows the rest', await until(`${JSON.stringify(W.photos)}.every(p => !document.querySelector('#log .fx[data-file="' + p + '"]').hidden)`, 2000));
-await K.space();
-check('Space on it folds them back', await until(`${JSON.stringify(W.photos)}.slice(5).every(p => document.querySelector('#log .fx[data-file="' + p + '"]').hidden)`, 2000));
-
-// every kind under one reply: one expand line for the hidden lines, each line saying what it is, no second line
+// every kind under one reply: folded, then each line saying what it is once open, no overflow line
 const KINDS = `document.querySelectorAll('#log .ln.files')[4]`;
 const kinds = () => ev(`(() => { const b = ${KINDS}; return { lines: [...b.querySelectorAll('.fx[data-file]')].map(l => ({ name: l.querySelector('.fn').textContent, what: (l.querySelector('.fc') || l.querySelector('.gw')).textContent,
-  link: !!l.querySelector('[data-fx="open"]'), loupe: !!l.querySelector('[data-fx="reveal"]'), shown: !l.hidden })), more: [...b.querySelectorAll('[data-fx="more"]')].map(e => e.innerText.replace(/\\s+/g, ' ').trim()), other: b.querySelectorAll('.fx:not([data-file]):not(:has([data-fx="more"]))').length,
+  link: !!l.querySelector('[data-fx="open"]'), loupe: !!l.querySelector('[data-fx="reveal"]'), shown: l.firstElementChild.checkVisibility() })), other: b.querySelectorAll('.fx:not([data-file])').length,
   text: b.textContent }; })()`);
+const kfold = () => ev(`${KINDS}.querySelector('summary').click()`);
+await kfold();
+const kclip = () => ev(`(() => { const b = ${KINDS}; b.scrollIntoView({ block: 'start' }); const r = b.getBoundingClientRect(); return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 12), width: Math.min(640, r.width + 32), height: r.height + 24 }; })()`);
+await shot(c, path.join(stateDir, `made-kinds-closed-${THEME}.png`), await kclip());
+check('folded, 10 files show no line', (await kinds()).lines.every(l => !l.shown));
+await kfold();
 const k0 = await kinds();
-const kclip = await ev(`(() => { const b = ${KINDS}; b.scrollIntoView({ block: 'start' }); const r = b.getBoundingClientRect(); return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 12), width: Math.min(640, r.width + 32), height: 0 }; })()`);
-const kheight = async () => ev(`${KINDS}.getBoundingClientRect().height + 24`);
-await shot(c, path.join(stateDir, `made-kinds-closed-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), { ...kclip, height: await kheight() });
-check('10 files, 7 lines: the first 5 show, then one "and 2 more files (click to expand)", and no other overflow line', k0.lines.length === 7 && k0.lines.filter(l => l.shown).length === 5 && JSON.stringify(k0.more) === '["and 2 more files (click to expand)"]' && k0.other === 0 && (k0.text.match(/more file/g) || []).length === 1, JSON.stringify(k0));
+await sleep(100);
+await shot(c, path.join(stateDir, `made-kinds-open-${THEME}.png`), await kclip());
+check('10 files, 7 lines: open, every line shows, and no overflow line', k0.lines.length === 7 && k0.lines.every(l => l.shown) && k0.other === 0 && !/more file/.test(k0.text), JSON.stringify(k0));
 check('each line says what it is: new, its counts, changed with no counts (a shell edit), Moved or deleted', JSON.stringify(k0.lines.map(l => l.what)) === JSON.stringify(['new', '+1 −1', '+1 −0', '+1 −0', '+1 −1', 'changed', 'Moved or deleted']), JSON.stringify(k0.lines.map(l => l.what)));
 check('a deleted file has no link and no loupe; the others have both', k0.lines.every(l => l.what === 'Moved or deleted' ? !l.link && !l.loupe : l.link && l.loupe), JSON.stringify(k0.lines));
 check('the heading\'s unnamed files say why in a tooltip', /didn't name/.test(await ev(`${KINDS}.querySelector('.name + .dim').title`)));
-await ev(`${KINDS}.querySelector('[data-fx="more"]').setAttribute('id', 'more-kinds')`);
-await clickOn(c, '#more-kinds');
-const k1 = await kinds();
-check('the line shows all the rest, its hint gone', k1.lines.every(l => l.shown) && JSON.stringify(k1.more) === '["and 2 more files"]' && k1.other === 0, JSON.stringify(k1));
-await sleep(100);
-await shot(c, path.join(stateDir, `made-kinds-open-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), { ...kclip, height: await kheight() });
 
 // the counts toggle the diff in place, as an edit step's (R5.6, R5.9; the author, 2026-12-04: "where are my diffs in
 // Plumie? I see the numbers but can't expand diff"); the name still opens the file
@@ -221,6 +225,8 @@ const d2 = await dv(W.rota);
 check('Show all shows the 30 lines and goes', d2.rows === 30 && !d2.all, JSON.stringify(d2));
 await ev(`__plumie.render('log')`);
 check('a redraw keeps it open, whole', (await dv(W.rota)).rows === 30);
+await kfold(); await kfold();
+check('folding its list and opening it again keeps it open', (await dv(W.rota)).rows === 30 && await ev(`${KINDS}.querySelector(':scope > details').open`));
 await ev(`${TOGGLE(W.rota)}.setAttribute('id', 'dv-rota')`);
 await clickOn(c, '#dv-rota');
 const d3 = await dv(W.rota);
@@ -277,11 +283,13 @@ await clickOn(c, `#log .md code.path-ok`);
 check('a plain click on it opens it as Open does', await until(`__plumie.sent('open').some(m => m.path === ${JSON.stringify(W.flyer)})`));
 check('no ⌘ machinery is left: holding ⌘ changes nothing', await ev(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Meta', metaKey: true })); const held = document.documentElement.classList.contains('cmd-held'); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Meta' })); return !held; })()`));
 
-// put back: the line opens again once the chat is shown again
+// put back: the line opens again once the chat is shown again; the lists kept open or folded as they were
 fs.writeFileSync(W.gone, 'An old poster.\n');
+await ev(`document.querySelectorAll('#log .ln.files')[1].querySelector('summary').click()`); // fold the second
 await clickOn(c, `#groups .row[data-id="${OTHER}"]`);
 await until(`__plumie.current() === '${OTHER}'`);
 await clickOn(c, `#groups .row[data-id="${SID}"]`);
+check('back in the chat, each list is open or folded as it was left', await until(`__plumie.current() === '${SID}' && JSON.stringify([...document.querySelectorAll('#log .ln.files')].map(b => b.querySelector(':scope > details.fold')?.open)) === '[true,false,true,true,true]'`, 5000), JSON.stringify(await folds()));
 check('a file put back has its link and loupe again once the chat shows', await until(`(() => { const l = ${LINE(W.gone)}; return !!l && !l.classList.contains('gone') && !!l.querySelector('[data-fx="open"]') && !!l.querySelector('[data-fx="reveal"]'); })()`, 5000));
 c.print();
 c.close();

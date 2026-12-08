@@ -2,7 +2,7 @@
 // fixture tree's tools session, whose invented home isn't on this Mac: every file there reads gone (P5.7). The lines,
 // their links, counts and loupes on real files are the `made` check's.
 // usage: node files.mjs <url> <state-dir>
-// Checks: the lines are unfolded, a file edited by a tool and by the shell shows once, the 2 files past the CLI's list as "2 unnamed" in the heading (no line of their own), the total,
+// Checks: the lines start folded, a file edited by a tool and by the shell shows once, the 2 files past the CLI's list as "2 unnamed" in the heading (no line of their own), the total,
 // the files gone with no buttons, and the Bash step stays a "Bash(…)" line. An expanded Edit or Write step shows its
 // diff in the same markup as a file line's (its hidden diff, the preview's Details), +N −M on its line, a long one cut
 // at 20 lines with "Show all", from a closed group too; a failed edit shows its error and no diff; a subagent's edit
@@ -18,7 +18,7 @@ const c = await connect();
 const { ev, check, until } = c;
 await c.load(url + '#11111111', `__plumie.current()?.startsWith('11111111')`);
 check('the files block shows', await until(`!!document.querySelector('.ln.files')`));
-check('the file lines are not folded (P5.2: every file on screen)', await ev(`!document.querySelector('.ln.files details')`));
+check('the file lines start folded under the heading (P5.2, decision 38)', await ev(`(() => { const d = document.querySelector('.ln.files > details.fold'); return !!d && !d.open; })()`));
 const names = () => ev(`[...document.querySelectorAll('.ln.files .fx[data-file] .fn')].map(n => n.textContent)`);
 const rows = await names();
 check('notes.md once, edited by a tool and by the shell', rows.filter((r) => r === 'notes.md').length === 1, JSON.stringify(rows));
@@ -29,7 +29,7 @@ check('files not on this Mac read Moved or deleted, with no buttons (P5.7)', awa
 check('the Bash step is a step line, Bash(…), not a run row (R5.6, 2026-11-26)', await ev(`!document.querySelector('#log .runrow') && [...document.querySelectorAll('#log details.step > summary')].some(r => r.textContent.includes('Bash(Reword the second idea and add the tidy script)'))`));
 const diff = await ev(`document.querySelector('.ln.files .fx[data-file$="/notes.md"] .diff')?.textContent || ''`);
 check('the notes.md line carries both changes for Details', diff.includes('the first idea') && diff.includes('a second, better idea') && diff.includes('next edit'), diff.slice(0, 200));
-await ev(`document.querySelector('.ln.files').scrollIntoView({ block: 'start' })`);
+await ev(`(() => { const f = document.querySelector('.ln.files'); f.querySelector('summary').click(); f.scrollIntoView({ block: 'start' }); })()`);
 await sleep(200);
 const clip = await ev(`(() => { const r = document.querySelector('.ln.files').getBoundingClientRect(); return { x: Math.max(0, r.left - 20), y: Math.max(0, r.top - 10), width: Math.min(900, r.width + 40), height: Math.min(700, r.height + 20), scale: 1 }; })()`);
 await shot(c, path.join(stateDir, 'files-changed.png'), clip);
@@ -86,6 +86,7 @@ const subId = await ev(`[...document.querySelectorAll('details.step[data-step]')
 check('the subagent Edit step expands', !!subId && await openStep(subId), subId);
 const sd = subId && await ev(`(() => { const d = ${STEP(subId)}; return { rows: d.querySelectorAll('.step-out .diff .dl').length, nos: [...d.querySelectorAll('.step-out .diff .dl .no')].map(n => n.textContent).join(''), counts: d.querySelector('summary .dc')?.textContent }; })()`);
 check('its step diff has no line numbers either', !!sd && sd.rows === 4 && sd.nos === '' && sd.counts === '+1 −1', JSON.stringify(sd));
+await ev(`(() => { const d = document.querySelector('.ln.files > details.fold'); if (!d.open) d.querySelector('summary').click(); })()`);
 for (const theme of ['light', 'dark']) {
   await c.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
   await ev(`document.querySelector('.ln.files').scrollIntoView({ block: 'start' })`);
@@ -110,7 +111,8 @@ const turn = [
 ];
 await ev(`(s => __plumie.inject({ t: 'items', sid: s.id, agent: null, total: s.total + ${turn.length}, upsert: ${JSON.stringify(turn)} }))(__plumie.cur())`);
 await until(`!!document.querySelector('#log .ln.claude') && [...document.querySelectorAll('#log .ln.claude')].some(l => l.textContent.includes('The merge is undone.'))`);
-const net = await ev(`(() => { const f = [...document.querySelectorAll('#log .ln.files')].pop(); return f ? { rows: [...f.querySelectorAll('.fx[data-file] .fn')].map(a => a.textContent), total: f.querySelector('.name').textContent } : null; })()`);
+const net = await ev(`(() => { const f = [...document.querySelectorAll('#log .ln.files')].pop(); return f ? { rows: [...f.querySelectorAll('.fx[data-file] .fn')].map(a => a.textContent), total: f.querySelector('.name').textContent, open: f.querySelector('details.fold').open } : null; })()`);
+check('a new reply\'s list starts folded', !!net && net.open === false, JSON.stringify(net));
 check('a merge and its abort leave no file line; the real change stays', !!net && JSON.stringify(net.rows) === '["NOTES.md"]' && /^1 file$/.test(net.total), JSON.stringify(net));
 c.print();
 c.close();

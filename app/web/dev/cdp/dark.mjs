@@ -89,8 +89,9 @@ const sids = await ev(`[...document.querySelectorAll('#groups .row')].map(r => r
 for (const sid of sids) {
   await ev(`document.querySelector('#groups .row[data-id="${sid}"]').click()`);
   await sleep(700);
-  // every file line's diff (the preview's Details, made-files.js) drawn, so its rows and gutters are sampled
-  await ev(`document.querySelectorAll('#log .fx .diff[hidden]').forEach(d => { d.hidden = false; })`);
+  // every file list open (it starts folded, decision 38) and every file line's diff (the preview's Details,
+  // made-files.js) drawn, so its rows and gutters are sampled
+  await ev(`document.querySelectorAll('#log .ln.files > details.fold').forEach(d => { d.open = true; }); document.querySelectorAll('#log .fx .diff[hidden]').forEach(d => { d.hidden = false; })`);
   await sleep(150);
   sampled += await sample(sid.slice(0, 8));
   await shot(sid.slice(0, 8));

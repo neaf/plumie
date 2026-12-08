@@ -22,7 +22,7 @@ import type { BangMeta, ModelChoice, QueuedMessage, ShownBang } from './session.
 import type { PendingRequest } from './cards.ts';
 import type { Cron, Returned } from './sdk.ts';
 import { VERSION } from '../../web/js/protocol.js';
-import { outputTail, outputBefore, outputSize, readOutput, eventTail, eventsFrom, eventsBefore } from './task-output.ts';
+import { outputTail, outputBefore, outputSize, readOutput, eventTail, eventsFrom, eventsBefore, findTaskFile } from './task-output.ts';
 import type { OutputPart } from './task-output.ts';
 import { FIND_READ } from './find.ts';
 import type { FindSource } from './find.ts';
@@ -64,6 +64,8 @@ export type PublisherOptions = {
   recheckMs?: number;
   // How often a shown shell's output file is looked at for more (R7.2); 0 turns it off (tests).
   outputMs?: number;
+  // Where the CLI keeps running shells' output files (task-output.ts tasksRoot); tests use their own.
+  tasksRoot?: string;
   // The title and Now line Claude wrote for a session, and whether you wait on what runs (state.json `written`).
   written?: (sid: string) => { title?: string; now?: string; waiting?: boolean } | undefined;
   // settings.model: what a session with no choice and no model in its transcript starts with.
@@ -362,7 +364,9 @@ export class Publisher {
   // it (task-output.ts) or from `from` (where its loaded output began, before a reload), as one
   // `output` reset. Then what the shell or monitor adds, as `output` appends: on each flush of the
   // session (a monitor's events, a shell's file named) and each outputMs (a shell's file growing).
-  // `lost`: "unnamed" when the transcript names no output file, "gone" when it can't be read.
+  // A shell's file is the one its transcript names, else the one the CLI writes while it runs, found by its task
+  // id (task-output.ts findTaskFile): a running foreground Bash's view streams its output too (decision 41).
+  // `lost`: "none" when there is no file to read yet, "gone" when it can't be read.
   // Returns when the reset went (tests).
   // A `!` run of yours (R5.13, 2026-11-26) has its output in the session, not a file: each frame is a reset
   // with all of it, stdout as `text` and stderr as `err`, sent again when it changed.
@@ -443,8 +447,11 @@ export class Publisher {
           out.to = part.to;
           return this.outFrame(sub, part, {});
         }
-        if (o.file !== out.file) return this.outReset(sub, out.from);
-        if (!out.file) return null;
+        if (o.file && o.file !== out.file) return this.outReset(sub, out.from);
+        if (!out.file) { // none to read yet: looked for again by its task id, a frame only once found
+          const found = o.task ? await findTaskFile(sub.sid, o.task, this.opts.tasksRoot) : null;
+          return found ? this.outReset(sub, null, found) : null;
+        }
         const size = await outputSize(out.file);
         if (size < 0 || size < out.to) return this.outReset(sub, null); // gone, or written again from the start
         if (size === out.to) return null;
@@ -456,7 +463,7 @@ export class Publisher {
     }
   }
 
-  private async outReset(sub: Sub, from: number | null): Promise<object> {
+  private async outReset(sub: Sub, from: number | null, found?: string): Promise<object> {
     const o = this.transcripts.outputOf(sub.sid, sub.bg as string);
     const empty: OutputPart = { text: '', from: 0, to: 0, total: 0 };
     if (!o) { sub.out = { file: null, from: 0, to: 0 }; return this.outFrame(sub, empty, { reset: true, lost: 'gone' }); }
@@ -465,11 +472,12 @@ export class Publisher {
       sub.out = { file: null, from: part.from, to: part.to };
       return this.outFrame(sub, part, { reset: true });
     }
-    sub.out = { file: o.file, from: 0, to: 0 };
-    if (!o.file) return this.outFrame(sub, empty, { reset: true, lost: 'unnamed' });
-    const part = await outputTail(o.file, from);
+    const file = o.file ?? found ?? (o.task ? await findTaskFile(sub.sid, o.task, this.opts.tasksRoot) : null);
+    sub.out = { file: null, from: 0, to: 0 };
+    if (!file) return this.outFrame(sub, empty, { reset: true, lost: 'none' });
+    const part = await outputTail(file, from);
     if (!part) return this.outFrame(sub, empty, { reset: true, lost: 'gone' });
-    sub.out = { file: o.file, from: part.from, to: part.to };
+    sub.out = { file, from: part.from, to: part.to };
     return this.outFrame(sub, part, { reset: true });
   }
 

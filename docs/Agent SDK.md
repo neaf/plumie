@@ -235,7 +235,8 @@ Source: capture by a spike script (removed from the repo; `prototype/menu.js` ke
 | `result` | turn end: `subtype`, `terminal_reason`, `permission_denials`, `user_message_uuids` | `status.ts` |
 
 - Subagent messages carry `parent_tool_use_id` and `agent_id`. Subagent text isn't streamed unless `forwardSubagentText` is set.
-- `tool_progress` (sdk.d.ts `SDKToolProgressMessage`) gives no output, so a tool's start is now minus the elapsed seconds, kept once per tool. When the first one comes for a foreground Bash, and whether subagent tools get them, is `unverified`.
+- `tool_progress` (sdk.d.ts `SDKToolProgressMessage`) gives no output, so a tool's start is now minus the elapsed seconds, kept once per tool. When the first one comes for a foreground Bash, and whether subagent tools get them, is `unverified`; a 5 s and a 10 s foreground Bash got none (2026-12-08, CLI 2.1.330).
+- A running foreground Bash's output: none in any SDK message. The CLI writes it to a file found by `task_started`'s task id, which Plumie reads (see [Claude Code transcripts](Claude%20Code%20transcripts.md#quirk-a-foreground-bashs-output-is-named-nowhere)). The typings' `get_task_output` control request would give its last 8 KiB, but `Query` has no method for it.
 
 ### `backgroundTasks()` and the 2 s gap
 

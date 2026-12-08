@@ -925,3 +925,44 @@ test("a shell's and a monitor's view (R7.2): its output as one reset, then what 
   assert.equal(c.take('output').length, 0);
   transcripts.stop(); publisher.stop();
 });
+
+test("a running foreground Bash's view (decision 41): its output from the file its task id finds, as it grows; nothing once it ends", async () => {
+  const id = 'aaaaaaaa-0000-4000-8000-00000000f0f0';
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-tasks-'));
+  const tasks = path.join(root, '-tmp-x', id, 'tasks'), out = path.join(tasks, 'bfg1.output');
+  fs.mkdirSync(tasks, { recursive: true });
+  fs.writeFileSync(out, 'compiling 1 of 2\n');
+  const dir = tempSession(id, you(1)
+    + line({ type: 'assistant', uuid: 'a1', timestamp: '2026-11-20T10:00:02.000Z', message: { id: 'm1', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_fg', name: 'Bash', input: { command: 'bash build.sh' } }] } }));
+  const file = path.join(dir, 'projects', '-tmp-x', `${id}.jsonl`);
+  const clients = new Set<Client>();
+  const { transcripts, publisher } = reading(dir, () => clients, { tasksRoot: root, outputMs: 0 });
+  const c = client();
+  clients.add(c);
+  transcripts.open(id);
+  await Promise.resolve();
+  c.take();
+  // before the SDK's task_started (about 2 s in) it has no task id: nothing to read
+  await publisher.view(c, id, null, null, 'toolu_fg');
+  assert.equal(c.take('output')[0].lost, 'gone');
+  transcripts.taskStarted(id, 'toolu_fg', 'bfg1');
+  publisher.changed(id);
+  await until(() => c.got.some((m) => m.t === 'output'), 10_000, 'its output, found');
+  assert.deepEqual(c.take('output').map((m) => [m.text, m.from, m.to, m.reset ?? false, m.lost ?? null]), [['compiling 1 of 2\n', 0, 17, true, null]]);
+  fs.appendFileSync(out, 'compiling 2 of 2\n');
+  publisher.changed(id);
+  await until(() => c.got.some((m) => m.t === 'output'), 10_000, 'what it printed next');
+  assert.deepEqual(c.take('output').map((m) => [m.text, m.from, m.to, m.reset ?? false]), [['compiling 2 of 2\n', 17, 34, false]]);
+  // a view opened now gets it as one reset
+  await publisher.view(c, id, null, null, 'toolu_fg');
+  assert.deepEqual(c.take('output').map((m) => [m.text, m.reset]), [['compiling 1 of 2\ncompiling 2 of 2\n', true]]);
+  // it ends: the CLI removes the file and the result has the output; the view says nothing more
+  fs.rmSync(out);
+  fs.appendFileSync(file, line({ type: 'user', uuid: 'u2', timestamp: '2026-11-20T10:00:09.000Z', toolUseResult: { stdout: 'compiling 1 of 2\ncompiling 2 of 2', stderr: '', interrupted: false },
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_fg', content: 'compiling 1 of 2\ncompiling 2 of 2' }] } }));
+  await transcripts.poll();
+  publisher.changed(id);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(c.take('output').every((m) => !m.text), 'no output frame with text after its end');
+  transcripts.stop(); publisher.stop();
+});

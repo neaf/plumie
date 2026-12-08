@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readOutput, outputTail, outputBefore, outputSize, eventTail, eventsFrom, eventsBefore, OUTPUT_WINDOW, EVENT_WINDOW } from '../src/task-output.ts';
+import { readOutput, outputTail, outputBefore, outputSize, eventTail, eventsFrom, eventsBefore, findTaskFile, OUTPUT_WINDOW, EVENT_WINDOW } from '../src/task-output.ts';
 
 const tmp = (body: string | Buffer) => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-task-output-')), 'b1.output');
@@ -56,4 +56,20 @@ test('monitor events: the last window, what came since, the window before', () =
   assert.deepEqual([before.from, before.to, before.text.split('\n').length], [0, 20, 20]);
   assert.deepEqual(eventTail([], null), { text: '', from: 0, to: 0, total: 0 });
   assert.equal(eventTail(events, 5).from, 5, 'from an earlier event the page had loaded');
+});
+
+test("a running shell's output file, found by its session and task id under any project folder (decision 41)", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-tasks-'));
+  const sid = 'aaaaaaaa-0000-4000-8000-00000000f00d', other = 'bbbbbbbb-0000-4000-8000-000000000000';
+  fs.mkdirSync(path.join(root, '-tmp-other', other, 'tasks'), { recursive: true });
+  fs.mkdirSync(path.join(root, '-tmp-demo', sid, 'tasks'), { recursive: true });
+  const file = path.join(root, '-tmp-demo', sid, 'tasks', 'bx1y2z.output');
+  fs.writeFileSync(file, 'line 1\n');
+  assert.equal(await findTaskFile(sid, 'bx1y2z', root), file);
+  assert.equal(await findTaskFile(sid, 'bnope', root), null, 'no such task');
+  assert.equal(await findTaskFile(other, 'bx1y2z', root), null, "another session's folder");
+  assert.equal(await findTaskFile(sid, '../bx1y2z', root), null, 'an id that is no task id reads nothing');
+  assert.equal(await findTaskFile(sid, 'bx1y2z', path.join(root, 'gone')), null, 'no root');
+  fs.rmSync(file); // the CLI removes it when the command ends
+  assert.equal(await findTaskFile(sid, 'bx1y2z', root), null);
 });

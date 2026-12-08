@@ -5,6 +5,7 @@
 // which the transcript holds (transcript.ts `outputOf`); this module only cuts them into windows.
 // Pure apart from the file reads.
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import type { OutEvent } from './transcript.ts';
 
 export const OUTPUT_WINDOW = 64 * 1024; // the bytes a shell's view gets, and an earlier page of them
@@ -60,6 +61,26 @@ export async function outputTail(file: string, from: number | null = null): Prom
   if (size < 0) return null;
   const start = Math.max(size - MAX_READ, Math.min(from ?? Infinity, size - OUTPUT_WINDOW), 0);
   return readOutput(file, start, size, start > 0 && start !== from);
+}
+
+// Where the CLI keeps the output files of the shells it runs: `/tmp/claude-<uid>`, under it
+// `<project slug>/<session id>/tasks/<task id>.output` (docs/Claude Code transcripts.md, "Quirk: a foreground
+// Bash's output is named nowhere"). The only place Plumie builds such a path; a named one always wins.
+export const tasksRoot = (): string => path.join('/tmp', `claude-${process.getuid?.() ?? 0}`);
+const TASK_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+// The output file a shell of session `sid` writes while it runs, found by its task id: a foreground Bash's,
+// which nothing names (it goes when the command ends), or a background one's before its result names it.
+// Null when there is none. The project slug isn't rebuilt: each folder under the root is looked in.
+export async function findTaskFile(sid: string, task: string, root: string = tasksRoot()): Promise<string | null> {
+  if (!TASK_ID.test(task) || !TASK_ID.test(sid)) return null;
+  let slugs: string[];
+  try { slugs = await fs.readdir(root); } catch { return null; }
+  for (const slug of slugs) {
+    const file = path.join(root, slug, sid, 'tasks', `${task}.output`);
+    if (await outputSize(file) >= 0) return file;
+  }
+  return null;
 }
 
 // The OUTPUT_WINDOW bytes before `before`, in whole lines.

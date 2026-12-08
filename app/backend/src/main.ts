@@ -192,6 +192,7 @@ const madeFiles = new MadeFiles({ home, isRead: (k) => marks.has(k), markRead: (
 const terms = new Terms();
 const publisher = new Publisher({
   transcripts, clients: pages, home, terms,
+  tasksRoot: scripted ? join(claudeDir, 'tmp') : undefined, // the scripted SDK's running shells write under the fixture tree
   written: (sid) => store.state.written[sid],
   defaultModel: () => store.state.settings.model,
   reviewed: (id) => marks.has(id),

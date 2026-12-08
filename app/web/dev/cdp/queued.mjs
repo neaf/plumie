@@ -172,8 +172,8 @@ await ev(`(() => { const d = document.querySelector('#log details.step[data-step
 await sleep(300);
 const stl = await ev(`(() => { const o = document.querySelector('#log details.step[data-step="toolu_q1"]:not(.live) .step-out'), s = o?.querySelector('.res.rst');
   return s && { text: s.textContent.trim(), bounce: !!s.querySelector('.ind .bounce'), note: o.querySelector('.res.note')?.textContent.trim() }; })()`);
-check('an expanded running command past 3 s: the shell mark on its state line, and the Send to background hint', !!stl && stl.bounce && /^Running, \d+(m \d+)?s$/.test(stl.text)
-  && stl.note === 'Output shows when it finishes · Send to background, under the box, lets you watch it', JSON.stringify(stl));
+check('an expanded running command past 3 s: the shell mark on its state line, and how to watch it (decision 41)', !!stl && stl.bounce && /^Running, \d+(m \d+)?s$/.test(stl.text)
+  && stl.note === 'Output shows when it finishes · Click the live line to watch it', JSON.stringify(stl));
 await ev(`(() => { const d = document.querySelector('#log details.step[data-step="toolu_q1"]:not(.live)'); d.open = false; d.closest('details.fold').open = false; })()`); // as it was, for the checks below
 await sleep(300);
 check('the empty box says how many wait', (await placeholder()) === "2 waiting for Claude's next step", await placeholder());

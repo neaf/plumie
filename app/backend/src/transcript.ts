@@ -91,8 +91,9 @@ export type Changes = { items: string[]; background: string[]; agents: string[];
 // place survives the oldest ones being dropped past MAX_EVENTS.
 export type OutEvent = { n: number; ts: string | null; text: string };
 // Where a background shell's or monitor's output is (R7.2): a shell's output file (null until its
-// result names it), a monitor's events.
-export type BgOutput = { kind: 'shell' | 'monitor'; file: string | null; events: OutEvent[] };
+// result names it), a monitor's events. `task`: a shell's task id, by which task-output.ts finds the file
+// the CLI writes while it runs and nothing names it yet (a running foreground Bash, `step`, has only that).
+export type BgOutput = { kind: 'shell' | 'monitor'; file: string | null; events: OutEvent[]; task?: string | null; step?: true };
 
 // The CLI's own commands that change the session (its model, name, effort, servers, permissions, view) and send
 // Claude nothing (2026-12-02, the user: "It's more like a session/setting change than my message to a model"). A
@@ -1361,16 +1362,23 @@ export class Transcript {
 
   // A shell's or monitor's output source, from this file and its subagents' (a subagent's monitor
   // can be notified in either).
+  // A main-conversation foreground Bash still running with a task id (the SDK's task_started) is a `step`: its
+  // output file exists only while it runs and nothing names it (docs/Claude Code transcripts.md, "Quirk: a
+  // foreground Bash's output is named nowhere").
   outputOf(id: string): BgOutput | undefined {
     const b = this.getBackground(id);
-    if (!b) return undefined;
+    if (!b) {
+      const it = this.r.byId.get(id), task = this.r.taskIds.get(id) ?? null;
+      return it && it.k === 'tool' && it.name === 'Bash' && it.state === 'running' && task ? { kind: 'shell', file: null, events: [], task, step: true } : undefined;
+    }
     const reads = [this.r, ...[...this.agentMeta.values()].flatMap((a) => (a.sub ? [a.sub.r] : []))];
     const file = reads.map((r) => r.outFiles.get(id)).find(Boolean) ?? null;
+    const task = b.kind === 'shell' ? b.taskId : null;
     const events = b.taskId ? reads.flatMap((r) => r.events.get(b.taskId as string) ?? []) : [];
-    if (reads.filter((r) => b.taskId && r.events.has(b.taskId)).length < 2) return { kind: b.kind, file, events };
+    if (reads.filter((r) => b.taskId && r.events.has(b.taskId)).length < 2) return { kind: b.kind, file, events, task };
     // both files have some: by time, counted again (each keeps far fewer than MAX_EVENTS)
     events.sort((x, y) => (x.ts ?? '').localeCompare(y.ts ?? ''));
-    return { kind: b.kind, file, events: events.map((e, n) => ({ ...e, n })) };
+    return { kind: b.kind, file, events: events.map((e, n) => ({ ...e, n })), task };
   }
 
   getBackground(id: string): Background | undefined {

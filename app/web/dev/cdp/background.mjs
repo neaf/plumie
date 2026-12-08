@@ -2,7 +2,8 @@
 // made-up fixture with the scripted SDK.
 // usage: node background.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node background.mjs <url> <state-dir> <claude-dir>
-// Checks: the steps that can go carry the mark (a foreground Bash, a foreground Agent; not a background one); while
+// Checks: a running foreground Bash's shell view streams its output from the file its task id finds, and with no
+// description reads "Command" over the command, shown once (decision 41); the steps that can go carry the mark (a foreground Bash, a foreground Agent; not a background one); while
 // one runs in a driven session the box's row shows "Send to background" between Actions and Stop; one click sends
 // `background {sid}`, asks nothing, keeps the focus and the draft in the box and moves nothing; b, b only types; the
 // button shows in the shell view of Claude's foreground step too, and acts there; it hides when the turn ends or
@@ -27,7 +28,7 @@ if (process.argv[2] === 'make') {
   fs.writeFileSync(path.join(dir, `${A}.jsonl`),
     you(A, 'a-u1', 0, 'Wait for the build, then look around the demo folder.')
     // one message: the shell and the two subagents run side by side
-    + tool(A, 'a-a1', 1, 'toolu_bsleep', 'Bash', { command: 'sleep 40; echo done', description: 'Wait for the build' }, 'msg_a1')
+    + tool(A, 'a-a1', 1, 'toolu_bsleep', 'Bash', { command: 'sleep 40; echo done' }, 'msg_a1') // no description: its view shows the command once
     + rec(A, { type: 'assistant', uuid: 'a-a2', timestamp: ts(2), message: { id: 'msg_a1', role: 'assistant', content: [{ type: 'text', text: 'Two subagents meanwhile.' }] } })
     + tool(A, 'a-a3', 3, 'toolu_bfg', 'Agent', { description: 'Look around the demo folder', subagent_type: 'Explore', prompt: 'made-up' }, 'msg_a1')
     + tool(A, 'a-a4', 3, 'toolu_bbg', 'Agent', { description: 'Draft the notes', prompt: 'made-up', run_in_background: true }, 'msg_a1'));
@@ -38,6 +39,11 @@ if (process.argv[2] === 'make') {
   const task = (tool_use_id, task_id) => ({ message: { type: 'system', subtype: 'task_started', tool_use_id, task_id, description: 'made-up' } });
   // the CLI registers a foreground step as a task about 2 s in: only then can it go
   writeScript(process.argv[3], 'background.mjs: made up', { [A]: { start: true, steps: [running(60000), task('toolu_bsleep', 'bsl1'), task('toolu_bfg', 'abfg1')] } });
+  // the file the CLI writes the running foreground Bash's output to, found by its task id (decision 41; the scripted
+  // backend's tasks root is <claude-dir>/tmp, the CLI's /tmp/claude-<uid>)
+  const tasks = path.join(process.argv[3], 'tmp', '-tmp-plumie-background', A, 'tasks');
+  fs.mkdirSync(tasks, { recursive: true });
+  fs.writeFileSync(path.join(tasks, 'bsl1.output'), 'compiling 1 of 3\ncompiling 2 of 3\n');
   process.exit(0);
 }
 
@@ -88,6 +94,23 @@ check('the steps that can go carry the mark, the background Agent not: the Bash 
 const m = await fgs();
 check('the marked steps: the Bash fold line, its step in it and the foreground subagent', m.length === 3 && /^Running a command/.test(m[0]) && /^Bash\(/.test(m[1]) && /Look around/.test(m[2]), JSON.stringify(m));
 check('the background Agent is not marked', !(await ev(`[...document.querySelectorAll('#log .wgrid [data-fg]')].some(el => /Draft the notes/.test(el.textContent))`)));
+
+// a running foreground Bash's shell view shows its output as it comes (decision 41, the author: "Shouldn't we just get
+// stdout in such a case?"), and with no description the command once: "Command" over it, no "Command(<command>)".
+// Opened as its live line opens it (a data-bg click), here from a stand-in: the live line names the subagent.
+await ev(`(b => { b.dataset.bg = 'toolu_bsleep'; b.id = 'open-bsleep'; document.getElementById('log').append(b); b.click(); b.remove(); })(document.createElement('button'))`);
+const SV = `(() => { const r = document.querySelector('#log .bg-run'); return r && { tool: r.querySelector(':scope > div .oneln')?.textContent, cmds: [...document.querySelectorAll('#log .bg-run .cmd')].map(x => x.textContent),
+  text: document.getElementById('log').textContent, lines: (__plumie.term()?.lines || []).join('\\n') }; })()`;
+check('its shell view streams its output: the lines so far in the terminal, no "Output shows when it finishes", no "didn\'t say"',
+  await c.until(`(v => !!v && /compiling 2 of 3/.test(v.lines) && !/Output shows when|didn't say/.test(v.text))(${SV})`, 8000), JSON.stringify(await ev(SV)));
+const sv = await ev(SV);
+check('with no description its tool line is "Command" and the command shows once', sv.tool === 'Command' && JSON.stringify(sv.cmds) === JSON.stringify(['sleep 40; echo done']), JSON.stringify(sv));
+fs.appendFileSync(path.join(process.argv[4], 'tmp', '-tmp-plumie-background', A, 'tasks', 'bsl1.output'), 'compiling 3 of 3\n');
+check('what it prints next appends while it runs', await c.until(`(v => !!v && /compiling 3 of 3/.test(v.lines))(${SV})`, 8000), JSON.stringify(await ev(SV)));
+await shot(c, path.join(stateDir, 'background-step-output.png'));
+await clickOn(c, '.c-head [data-back]');
+await c.until(`__plumie.view() === null && !!document.getElementById('msg') && !__plumie.restoring()`, 3000);
+await sleep(200);
 
 // the row's Send to background: there while a foreground step runs (the CLI registers it about 2 s in)
 check('a foreground step runs: "Send to background" in the box\'s row, between Actions and Stop', await c.until(`__plumie.buttons().some(b => b.k === 'bg')`, 5000)

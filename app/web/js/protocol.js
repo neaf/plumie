@@ -157,8 +157,8 @@ export const SERVER = {
      a shell's output), the offsets in that item's search text; total matches, more when past 10,000 */
   found: { sid: "str", view: "str?", q: "str", seq: "num?", hits: "arr", total: "num", more: "bool?" },
   /* a shown shell's or monitor's output (R7.2): a part [from, to) of total, in bytes for a shell, in events for a
-     monitor; a reset, the part before what the page has (prepend), else what came after it. lost: "unnamed" (no
-     output file named) or "gone" (it can't be read) */
+     monitor; a reset, the part before what the page has (prepend), else what came after it. lost: "none" (no
+     output file to read yet, decision 41) or "gone" (it can't be read) */
   output: { sid: "str", bg: "str", text: "str", err: "str?", from: "num", to: "num", total: "num", reset: "bool?", prepend: "bool?", lost: "str?" },
   /* a run's terminal (terms.ts, 2026-11-27): the raw stream its pty wrote, [from, to) of it in characters; `reset`
      with all that is kept, then each part as it comes; `live` false once the run ended */

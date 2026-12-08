@@ -139,11 +139,12 @@ export function bgLogEntries(s, b, runView) {
   if (b.detached) return detachedLogEntries(s, b, runView);
   const o = outs.get(`${s.id}|${b.toolUseId}`), st = bgState(b), running = st === "running", out = [];
   if (o && o.from > 0) out.push(["earlier", `<p class="earlier"><button data-earlier>Show earlier output</button> (${b.kind === "monitor" ? `${+o.from} more events` : `${kb(o.from)} more`})</p>`]);
-  const lost = o && o.lost ? (o.lost === "gone" ? "Its output is gone: macOS clears temporary files." : "Claude didn't say where its output goes.") : "";
-  const tool = "Command";
+  /* no file to read yet ("none"): while it runs the backend keeps looking (its task id finds the file the CLI writes,
+     decision 41), so the empty terminal waits; one that ended with none, or whose file the system cleared, says so */
+  const lost = o && o.lost && (o.lost === "gone" || !running) ? (o.lost === "gone" ? "Its output is gone: macOS clears temporary files." : "Plumie found no output for it.") : "";
   const run = runView({ input: b.command, out: null, stopped: false });
   const lostRow = lost ? `<div class="res"><span class="lcorner" aria-hidden="true"></span><span>${esc(lost)}</span></div>` : "";
-  out.push(["run", `<div class="ln tool bg-run ${running ? "running" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${lineHTML(`<span class="name">${tool}</span>(`, esc(b.description || b.command.split("\n")[0]), ")")}</div>${PS}${run.replace(/<\/div>$/, `${lostRow}</div>`)}</div>`]);
+  out.push(["run", `<div class="ln tool bg-run ${running ? "running" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${toolLine(b)}</div>${PS}${run.replace(/<\/div>$/, `${lostRow}</div>`)}</div>`]);
   if (o && !lost) out.push(["term", termBox(b)]);
   out.push(running ? ["live", liveRun(b, b.kind === "monitor" && o ? `, ${+o.total} event${o.total === 1 ? "" : "s"}` : "")] : ["end", endLine(b, st)]);
   return out;
@@ -155,6 +156,11 @@ const termBox = b => `<div class="term-box${b.own ? " pty" : ""}" data-term="${e
 /* a run with a terminal that takes keys: yours, while its pty runs */
 const ptyLive = b => !!b && !!b.own && bgState(b) === "running" && termLive.get(b.toolUseId) !== false;
 
+/* A run's tool line: "Command(<its description>)", over the command in full; with no description "Command" alone, so
+   the command shows once (decision 41, it read `Command(bash two.sh)` over `bash two.sh`). A step's description is its
+   line's target (state.js stepBg), which is the command when Claude gave none. */
+const described = b => { const d = (b.description || "").trim(), c = (b.command || "").trim(); return d && d !== c && d !== c.split("\n")[0].trim() ? d : ""; };
+const toolLine = b => described(b) ? lineHTML(`<span class="name">Command</span>(`, esc(described(b)), ")") : lineHTML(`<span class="name">Command</span>`);
 /* Claude's command line: an empty gutter under the step's dot (Plumie shows no `$`, the word table) */
 const PS = `<span class="g ps" aria-hidden="true"></span>`;
 /* the live line while it runs: Running; your run waiting for input quietly, with the still shell mark (R8.2,
@@ -167,21 +173,24 @@ const liveRun = (b, extra = "") => b.waiting && b.own
 const endLine = (b, st) => { const [word, mark] = endOf(st), sum = (b.summary || "").trim();
   return `<div class="ln doneln bg-end${st === "failed" ? " failed" : ""}"><span class="g"${markAt(b.end || b.start)}>${ind(mark)}</span><div>${word} after ${took(msOf(b, st))}${b.end ? `, ${hhmm(b.end)}` : ""}${sum ? `. ${esc(sum)}` : ""}</div></div>`; };
 
-/* Claude's foreground Bash (a step of its turn): the command, then its result once it has one. The SDK reports only
-   its elapsed time while it runs, so the view says what it can show and how to see more; a cut result is read
-   again whole (`toolOutput`, the reply comes through applyStepOutput). */
+/* Claude's foreground Bash (a step of its turn): the command, then its output in the terminal while it runs, then its
+   result once it has one (decision 41, the author: "Shouldn't we just get stdout in such a case?"). The SDK reports
+   only its elapsed time, but in a session Plumie drives the step's task id finds the file the CLI writes its output
+   to (the backend's, task-output.ts findTaskFile); until that comes, or with no task id, the view says the output
+   shows when it finishes. A cut result is read again whole (`toolOutput`, the reply comes through applyStepOutput). */
 const stepFull = new Map(); // "<sid>|<tool use id>" -> the whole result
 let stepAsked = null;
 export function applyStepOutput(m) { if (!m.agent) stepFull.set(`${m.sid}|${m.toolUseId}`, String(m.text ?? "")); if (stepAsked === `${m.sid}|${m.toolUseId}`) stepAsked = null; }
 function stepLogEntries(s, b, runView) {
   const t = (s.items || []).find(i => i.id === b.toolUseId), st = bgState(b), running = st === "running", key = `${s.id}|${b.toolUseId}`;
-  const o = t?.out, full = stepFull.get(key);
-  if (o?.cut && full === undefined && stepAsked !== key && request({ t: "toolOutput", sid: s.id, agent: null, toolUseId: b.toolUseId })) stepAsked = key;
-  const text = full ?? o?.text ?? "";
-  const note = !s.state.driven ? "" : t?.fg ? "Output shows when it finishes. Send to background, below, shows its output as it comes." : "Output shows when it finishes."; // the button shows only for a step that can go (composer.js bgSteps)
+  const res = t?.out, full = stepFull.get(key), got = running && outs.get(key), streams = !!got && !got.lost;
+  if (res?.cut && full === undefined && stepAsked !== key && request({ t: "toolOutput", sid: s.id, agent: null, toolUseId: b.toolUseId })) stepAsked = key;
+  const text = full ?? res?.text ?? "";
+  const note = streams || !s.state.driven ? "" : "Output shows when it finishes.";
   const run = running ? `<div class="step-out"><div class="cmd">${esc(b.command)}</div>${note ? `<div class="res note"><span class="lcorner" aria-hidden="true"></span><span class="note">${esc(note)}</span></div>` : ""}</div>`
     : st === "failed" ? runView({ input: b.command, err: text }) : runView({ input: b.command, out: text });
-  const out = [["run", `<div class="ln tool bg-run ${running ? "running" : st === "failed" ? "failed" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${lineHTML(`<span class="name">Command</span>(`, esc(b.description || b.command.split("\n")[0]), ")")}</div>${PS}${run}</div>`]];
+  const out = [["run", `<div class="ln tool bg-run ${running ? "running" : st === "failed" ? "failed" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${toolLine(b)}</div>${PS}${run}</div>`]];
+  if (streams) out.push(["term", termBox(b)]);
   out.push(running ? ["live", liveRun(b)] : ["end", endLine(b, st)]);
   return out;
 }
@@ -196,7 +205,7 @@ function detachedLogEntries(s, b, runView) {
   const say = b.out === "file" ? "" : b.out ? NO_FILE[b.out] || NO_FILE.other : running ? "Looking for where its output goes…" : "Plumie didn't find where its output went.";
   const note = say ? `<div class="res note"><span class="lcorner" aria-hidden="true"></span><span class="note">${esc(say)}</span></div>` : "";
   const run = runView({ input: b.command, out: null, stopped: false });
-  out.push(["run", `<div class="ln tool bg-run ${running ? "running" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${lineHTML(`<span class="name">Command</span>(`, esc(b.command.split("\n")[0]), ")")}</div>${PS}${run.replace(/<\/div>$/, `${note}</div>`)}</div>`]);
+  out.push(["run", `<div class="ln tool bg-run ${running ? "running" : "done"}"><span class="g"${markAt(b.start)}>●</span><div>${toolLine(b)}</div>${PS}${run.replace(/<\/div>$/, `${note}</div>`)}</div>`]);
   if (b.out === "file") out.push(["term", termBox(b)]);
   out.push(running ? ["live", liveRun(b)] : ["end", endLine(b, st)]);
   return out;

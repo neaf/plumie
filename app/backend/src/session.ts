@@ -26,7 +26,7 @@ import type { CardAnswer } from './cards.ts';
 import type { Transcripts } from './transcripts.ts';
 import type { Publisher } from './publisher.ts';
 import type { ImageRef, Item } from './transcript.ts';
-import { imageSize } from './transcript.ts';
+import { imageSize, isSettingCommand } from './transcript.ts';
 import type { Client } from './server.ts';
 import type { Store } from './store.ts';
 import type { Log } from './log.ts';
@@ -58,7 +58,9 @@ export type By = Client | null;
 // `queued`: sent during a turn. `imgs`: its pasted images as the page loads them (`GET /api/image`
 // with ref `queued:<id>:<n>`, queuedImage), in the order the message sends them, so they show as a
 // posted prompt's do (R5.5, R5.13).
-export type QueuedMessage = { id: string; text: string; images: number; imgs?: ImageRef[]; landed?: string; queued?: boolean };
+// `setting`: a slash command that changes the session (transcript.ts `isSettingCommand`): the page draws its
+// command line at once, as it draws the landed one.
+export type QueuedMessage = { id: string; text: string; images: number; imgs?: ImageRef[]; landed?: string; queued?: boolean; setting?: true };
 type Outbox = QueuedMessage & { at: number; pics: Image[] };
 // A queued message that hasn't landed by this long after the turn stopped running is dropped (it
 // landed in a form the match missed, or it is gone).
@@ -580,17 +582,26 @@ export class Session {
     return { ok: true, sid: this.id };
   }
 
-  // Rename: a custom title, which the written titles never replace. Before the first message it waits for the
-  // process, which writes it (Options.title); after, renameSession appends it to the session's file, and the
-  // transcript's custom-title record brings it to the pages.
+  // Rename (P2.5, Plumie decision 37): a custom title, which the written titles never replace, and the CLI's name
+  // too. Before the first message it waits for the process, which writes it (Options.title). While our process
+  // runs it goes in as a typed `/rename <title>`, the CLI's own command, so the CLI's name in memory changes with
+  // its file: renameSession under a live CLI changes only the file (docs/Claude Code transcripts.md, "A session's
+  // name"). During a turn it waits for the turn's end, as a typed one does. With no process, renameSession
+  // appends the custom-title, which a later process resumes with. A session another Claude Code holds (a
+  // terminal) is refused, so nothing writes under it: a /rename there renames both. The transcript's
+  // custom-title record brings the new name to the pages.
   async rename(title: string): Promise<SendResult> {
-    const t = title.trim().slice(0, 200);
+    const t = title.replace(/\s+/g, ' ').trim().slice(0, 200); // one line: it is the command's argument
     if (!t) return { ok: false, error: 'A session needs a name.' };
     if (this.placeholder) {
       this.renamed = t;
       seedTitle(this.d.store, this.id, t, this.d.now());
       this.d.publisher.changed(this.id);
       return { ok: true, sid: this.id };
+    }
+    if (this.state === 'starting' || (this.state === 'running' && this.proc)) return this.send(`/rename ${t}`, [], randomUUID());
+    if (this.terminalHolds || this.d.terminals?.recheck(this.id)) {
+      return { ok: false, error: `This chat is open in a terminal. Rename it there with /rename and the new name, and ${APP.name} shows it too.` };
     }
     if (!this.d.sdk.rename) return { ok: false, error: `${APP.name} can't rename sessions here.` };
     try {
@@ -1282,12 +1293,12 @@ export class Session {
   private sent(uuid: string, text: string, images: number, pics: Image[], queued: boolean): void {
     if (this.outbox.some((o) => o.id === uuid)) return;
     const imgs = pics.map((p, i) => ({ ref: `queued:${uuid}:${i}`, mediaType: p.mediaType, ...imageSize(p.mediaType, p.data) }));
-    this.outbox.push({ id: uuid, text, images, ...(imgs.length ? { imgs } : {}), at: Date.now(), queued, pics });
+    this.outbox.push({ id: uuid, text, images, ...(imgs.length ? { imgs } : {}), ...(!images && isSettingCommand(text) ? { setting: true as const } : {}), at: Date.now(), queued, pics });
     this.d.publisher.changed(this.id);
   }
 
   private shownOutbox(): QueuedMessage[] {
-    return this.outbox.map(({ id, text, images, imgs, landed, queued }) => ({ id, text, images, ...(imgs ? { imgs } : {}), ...(landed ? { landed } : {}), queued }));
+    return this.outbox.map(({ id, text, images, imgs, landed, queued, setting }) => ({ id, text, images, ...(imgs ? { imgs } : {}), ...(landed ? { landed } : {}), queued, ...(setting ? { setting } : {}) }));
   }
 
   // GET /api/image with ref `queued:<id>:<n>`: a queued message's pasted image, while it is in the outbox.

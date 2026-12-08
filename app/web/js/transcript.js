@@ -464,8 +464,9 @@ const settingBand = (text, ts = null) => `<div class="prompt setting"><span clas
 const youBody = (m, agent) => `${m.images && !m.imgs?.length ? `<p class="img">[${m.images} pasted image${m.images > 1 ? "s" : ""}]</p>` : ""}${md(m.text || "")}${thumbsHTML(m.imgs, current, agent, "your message")}`;
 /* messages you sent while the turn runs, oldest first, below the live line (what's working began before
    it), as the CLI shows queued input. Once its prompt item is in, that shows instead, above the live line. */
-/* a message sent while idle shows at once as your normal prompt, until its own record replaces it */
-const sentHTML = s => waitingOf(s).filter(q => q.queued === false).map(q => [`q:${q.id}`, band(youBody(q, null))]);
+/* a message sent while idle shows at once as your normal prompt, until its own record replaces it; a slash command
+   that changes the chat (`setting`, the backend's one rule) as its command line, never as a prompt first (2026-12-08) */
+const sentHTML = s => waitingOf(s).filter(q => q.queued === false).map(q => [`q:${q.id}`, q.setting ? settingBand(q.text || "") : band(youBody(q, null))]);
 /* The queue (R5.5): the messages you sent while the turn runs, oldest first, as one block at the log's end,
    below the live line (what's working began before you sent them; the author, 2026-11-24), as the CLI shows
    queued input. The block ends the transcript and scrolls with it, not pinned (2026-11-25). A message Claude takes leaves the block and
@@ -474,7 +475,10 @@ const sentHTML = s => waitingOf(s).filter(q => q.queued === false).map(q => [`q:
    them at once. It sits on the latest band, right above the box where you just typed (Plumie decision 34), in one
    block with that band (.q-last) so it keeps to the band's top whatever the bands' heights. */
 const queueHead = s => `<div class="q-head"><span>Claude reads ${queuedOf(s).length === 1 ? "this" : "these"} next</span>${canSendNow(s) ? `<button class="btn" type="button" data-send-now title="Claude reads every waiting message now">Send now</button>` : ""}</div>`;
-const queuedBand = m => `<div class="prompt qc" data-key="q:${esc(m.id)}"><span class="g">${ind("waiting")}</span><div class="md">${youBody(m, null)}</div></div>`;
+/* a queued slash command that changes the chat keeps its command line's look, with the still clock: it waits too */
+const queuedBand = m => m.setting
+  ? `<div class="prompt setting qc" data-key="q:${esc(m.id)}"><span class="g">${ind("waiting")}</span><div class="md"><code>${esc(m.text || "")}</code></div></div>`
+  : `<div class="prompt qc" data-key="q:${esc(m.id)}"><span class="g">${ind("waiting")}</span><div class="md">${youBody(m, null)}</div></div>`;
 const queuedHTML = s => { const q = queuedOf(s); return q.length ? [["queue", `<div class="qpin">${q.slice(0, -1).map(queuedBand).join("")}<div class="q-last">${queueHead(s)}${queuedBand(q[q.length - 1])}</div></div>`]] : []; };
 /* a message joining the queue takes the heading from the band before it: the heading slides down to the new band
    (a layout tween, 2026-12-04) instead of jumping. Its place is read in the log's content, so the log's own scroll

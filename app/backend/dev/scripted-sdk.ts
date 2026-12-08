@@ -8,7 +8,7 @@
 //   appended to the transcript as the CLI writes them. For f, f (docs/Agent SDK.md, "Sending queued
 //   messages now"): backgroundTasks takes the queued messages into the running turn, a plain
 //   interrupt (no cancelQueued) runs them next as one turn, and a `priority: 'now'` message is
-//   taken in at once.
+//   taken in at once. A `/rename <title>` sent between turns runs as the CLI's own command (renameCommand).
 // - The writer's one-shot call gets the script's `writer` reply, else a failed result; the rules
 //   assessment's (assess.ts, told apart by its system prompt) the script's `assess`. The idle
 //   menu probe answers from the script's `menu`.
@@ -370,6 +370,8 @@ class ScriptedSession implements QueryLike {
         continue;
       }
       this.running = true;
+      const rename = /^\/rename\s+(\S.*)$/.exec(text.trim());
+      if (rename) { this.renameCommand(text.trim(), rename[1]); continue; }
       this.env.append(this.sid, this.cwd, [{ type: 'user', uuid, message: { role: 'user', content: m.message.content } }]);
       if (this.title) this.env.append(this.sid, this.cwd, [{ type: 'custom-title', customTitle: this.title }]);
       this.title = '';
@@ -377,6 +379,22 @@ class ScriptedSession implements QueryLike {
       void this.play([{ message: this.init() }, { message: { type: 'system', subtype: 'session_state_changed', state: 'running' } }, ...on], false);
     }
     this.out.close();
+  }
+
+  // A typed `/rename <title>` between turns, as the CLI runs it: locally, no model call and no onSend; its records
+  // in the CLI's order (docs/Claude Code transcripts.md, "A /rename's records"), the command's under an id of its
+  // own, then a turn of its own that ends at once.
+  private renameCommand(typed: string, title: string): void {
+    const caveat = randomUUID(), cmd = randomUUID();
+    this.env.append(this.sid, this.cwd, [
+      { type: 'custom-title', customTitle: title }, { type: 'agent-name', agentName: title },
+      { type: 'queue-operation', operation: 'enqueue', content: typed }, { type: 'queue-operation', operation: 'dequeue' },
+      { type: 'user', uuid: caveat, isMeta: true, message: { role: 'user', content: '<local-command-caveat>Caveat: invented.</local-command-caveat>' } },
+      { type: 'user', uuid: cmd, parentUuid: caveat, message: { role: 'user', content: `<command-name>/rename</command-name>\n<command-message>rename</command-message>\n<command-args>${title}</command-args>` } },
+      { type: 'system', subtype: 'local_command', parentUuid: cmd, content: '<local-command-stdout>Renamed</local-command-stdout>', level: 'info', isMeta: false },
+    ]);
+    void this.play([{ message: this.init() }, { message: { type: 'system', subtype: 'session_state_changed', state: 'running' } },
+      { message: { type: 'result', subtype: 'success', is_error: false, result: '', num_turns: 0 } }, { message: { type: 'system', subtype: 'session_state_changed', state: 'idle' } }], false);
   }
 
   private flushHeld(): void {

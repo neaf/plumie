@@ -84,7 +84,7 @@ The budgets live in an opt-in mode outside `--page`: `run.sh perf` runs `stream`
 | `sessions.<id>.state` | seeded into a fresh state folder: `status` and `ago` (ms), `cwd` (the open entry's folder, else the records'), `endedAgo` (Synopia's last process for it ended then: a tool or ask it left reads as stopped) |
 | `sessions.<id>.start` | its process starts at load, with no message (`Sessions.startIdle`, test-only, no folder check), as a resumed session waiting for input |
 | `sessions.<id>.steps` | played once, when its first process starts in this daemon |
-| `sessions.<id>.onSend` | played on each message that starts a turn |
+| `sessions.<id>.onSend` | played on each message that starts a turn; not on a `/rename <title>` sent between turns, which the scripted CLI runs itself, as the CLI does: its records ("A /rename's records" in Claude Code transcripts.md) and a turn that ends at once |
 | `mcp` | `{servers: [{name, status, kind, scope}], loginMs, pendingMs, failLogin}`: the MCP servers every query reports, and the pretend `claude mcp login` (R5.15; docs/Agent SDK.md, "MCP servers: status, sign-in") |
 | `mcp` | `{servers: [{name, status, kind, scope}], loginMs, pendingMs, failLogin}`: the MCP servers every query reports, and the pretend `claude mcp login` (R5.15; docs/Agent SDK.md, "MCP servers: status, sign-in") |
 

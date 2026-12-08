@@ -447,6 +447,7 @@ Unverified, as nothing could be signed in to here (the policy refuses every test
 - `options.resume=<id>` appends to the same file with the same id. `forkSession: true` gives a new id in the current cwd's project folder.
 - Resume and fork re-send the whole history: one haiku fork of a large session cost $0.25. `unverified` as a general cost model (one spike run). Source: SDK spike row 3 (removed from the repo).
 - A CLI can resume an SDK-made session and the other way round (CLI 2.1.323 read a 2.1.330 transcript).
+- `renameSession()` only appends a `custom-title` to the file: a process that holds the session keeps its old name until it is resumed again. A `/rename <title>` sent through the process renames both. Details and source: [Claude Code transcripts](Claude%20Code%20transcripts.md), "A session's name".
 
 ### Resume and fork in another folder
 

@@ -66,11 +66,12 @@ function setup(opts: { terminal?: Terminal | null; past?: SDKSessionInfo[] } = {
   const q = fakeQuery({ events, sessions: opts.past });
   const reg = fakeTerminals(events);
   if (opts.terminal) reg.set(opts.terminal);
-  const sessions = new Sessions({ store, transcripts, publisher, sdk: q.sdk, home: root, terminals: reg.source });
+  const renames: [string, string][] = []; // renameSession's calls
+  const sessions = new Sessions({ store, transcripts, publisher, sdk: { ...q.sdk, rename: async (id, t) => { renames.push([id, t]); } }, home: root, terminals: reg.source });
   sessions.start();
-  const last = () => [...got].reverse().find((m) => m.t === 'session' && m.id === SID) as { state: { status: string; detail: Record<string, unknown> } } | undefined;
+  const last = () => [...got].reverse().find((m) => m.t === 'session' && m.id === SID) as { state: { status: string; detail: Record<string, unknown> }; outbox?: Record<string, unknown>[] } | undefined;
   const take = (t: string) => { const out = got.filter((m) => m.t === t); got.length = 0; return out; };
-  return { sessions, q, reg, events, last, take, store };
+  return { sessions, q, reg, events, last, take, store, renames };
 }
 
 test('takeover: an idle terminal: the last check, the end (with the note), then the resume and the message', async () => {
@@ -202,4 +203,41 @@ test('the Open list marks a session a terminal holds', async () => {
   reg.set({ ...term('idle', 999), sessionId: other }, other);
   const rows = await sessions.listRecent();
   assert.equal(rows[0].terminal, 999);
+});
+
+// Rename names the CLI's session too (Plumie decision 37; docs/Claude Code transcripts.md, "A session's name").
+test('rename: while our process runs, it goes in as a typed /rename, on one line, shown as its command line', async () => {
+  const { sessions, q, renames, last } = setup();
+  sessions.get(SID)!.send('hello');
+  await tick();
+  assert.equal(q.calls.length, 1);
+  assert.deepEqual(await sessions.rename(SID, '  Garden club\nnotes '), { ok: true, sid: SID });
+  await tick();
+  assert.deepEqual(q.calls[0].inputs.map((m) => m.message.content), ['hello', '/rename Garden club notes'], 'the CLI renames itself and its file');
+  assert.deepEqual(renames, [], 'nothing writes beside the live CLI');
+  const sent = last()?.outbox?.find((o) => o.text === '/rename Garden club notes');
+  assert.equal(sent?.setting, true, 'the page draws its command line at once');
+  assert.equal(last()?.outbox?.find((o) => o.text === 'hello')?.setting, undefined, 'a message to Claude keeps its prompt band');
+});
+
+test('rename: with no process, renameSession appends the custom title; no process starts', async () => {
+  const { sessions, q, renames, events } = setup();
+  assert.deepEqual(await sessions.rename(SID, 'Garden club notes'), { ok: true, sid: SID });
+  assert.deepEqual(renames, [[SID, 'Garden club notes']]);
+  assert.equal(q.calls.length, 0);
+  assert.deepEqual(events, ['recheck'], 'the files read again right before writing');
+});
+
+test('rename: a terminal holds it: refused, nothing written, the terminal kept', async () => {
+  const { sessions, q, reg, renames } = setup({ terminal: term('idle') });
+  const r = await sessions.rename(SID, 'Garden club notes');
+  assert.equal(r.ok, false);
+  assert.match(r.ok ? '' : r.error, /open in a terminal\. Rename it there with \/rename/);
+  assert.deepEqual(renames, []);
+  assert.equal(q.calls.length, 0);
+  assert.equal(reg.ends.length, 0, 'not taken over');
+  reg.set(null);
+  reg.fresh = () => term('idle'); // a terminal that opened it since the last scan
+  assert.equal((await sessions.rename(SID, 'Garden club notes')).ok, false);
+  assert.deepEqual(renames, []);
 });

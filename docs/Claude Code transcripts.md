@@ -112,6 +112,21 @@ The SDK gives a `result` `success` for it. A second `/rename` later in the sessi
 - Workaround: `transcript.ts` holds the title item of a `custom-title` until a later record decides: the `/rename` command's record puts it right after the command; any other prompt, reply or turn end puts it before itself; it waits through the CLI's meta and system user records and up to three bookkeeping records (`HOLD_TITLE_FOR`: the `agent-name` and two `queue-operation`), across reads, since the three writes can land in separate reads. The header takes the new title at once. A `custom-title` that is the file's last meaningful record gets its line with the next record.
 - Code: `transcript.ts` `retitle`, `releaseTitle`, `reduce`, `user`. Test: `transcript.test.ts` "a /rename's Retitled line comes after the command", "a rename with no /rename after it"; page check `titles`.
 
+### A session's name
+
+The CLI keeps a session's name in two places: the file (the last `custom-title`, which `listSessions()` gives as `customTitle` and a resumed process starts with) and the live process's memory (what its hooks get as `session_title`, and what a terminal shows). They agree only when the process itself renames:
+
+| Way | File | A live process's name |
+|---|---|---|
+| `/rename <title>` sent into the process | `custom-title` and `agent-name`, then the command's records ("A /rename's records") | the new one |
+| SDK `renameSession` while a process holds the session | one `custom-title`, no `agent-name` | still the old one, until a new process resumes it |
+| SDK `renameSession` with no process | one `custom-title` | a later resume starts with the new one |
+
+A `/rename` sent while a turn runs is queued (`queue-operation` enqueue at once) and runs right after the turn's `result`, as a turn of its own with no model call. The process wrote no stale title back: after a `renameSession`, another turn and the process's end added no `custom-title`. The SDK has a `rename_session` control request in its typings, but `Query` has no method for it.
+
+- Plumie's Rename: while its own process runs, the typed `/rename` (one line); with none, `renameSession`; a session another Claude Code holds (a terminal) is refused with a pointer to its `/rename`, so nothing writes under that process. A `/rename` typed in the terminal comes back through the `custom-title` record. Code: `session.ts` `rename`. Test: `takeover.test.ts` "rename: …"; page check `titles`.
+- Source: two scripted checks, 2026-12-08 (SDK 0.3.330, CLI 2.1.330; haiku; scratch folder `/tmp/plumie-rn1/` with a throwaway `CLAUDE_CONFIG_DIR` and the real HOME, scripts outside the repo; invented titles, shapes only): a `/rename`, a `renameSession` with the process live, another turn, a second `/rename`, the process's end and a resume, with `UserPromptSubmit` hooks logging `session_title`; and a `/rename` sent while a turn streamed.
+
 ### Quirk: a subagent's edits have no structuredPatch
 
 - Symptom: in a subagent's transcript, Edit and Write steps had no `+N −M` and no Files changed block, though the files changed.

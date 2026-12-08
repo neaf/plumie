@@ -97,7 +97,10 @@ export type BgOutput = { kind: 'shell' | 'monitor'; file: string | null; events:
 // The CLI's own commands that change the session (its model, name, effort, servers, permissions, view) and send
 // Claude nothing (2026-12-02, the user: "It's more like a session/setting change than my message to a model"). A
 // skill or a custom command is a message to Claude and stays a prompt band. The names are the CLI's built-ins.
+// The one rule for a landed command's item and for a sent one's outbox entry (session.ts `sent`), so a sent
+// /rename shows as its command line at once, never as a prompt band first (2026-12-08).
 const SETTING_COMMAND = /^\/(model|effort|rename|fast|mcp|rules|config|permissions|output-style|add-dir|theme|vim|clear|plugin|hooks|agents|statusline|login|logout)(\s|$)/;
+export const isSettingCommand = (text: string): boolean => SETTING_COMMAND.test(text.trim());
 const MAX_TEXT = 6000;
 const MAX_BANG_CMD = 4000;
 const MAX_DIFF_LINES = 400;
@@ -836,7 +839,7 @@ export class Transcript {
     if (body.kind === 'command') {
       const rename = /^\/rename(\s|$)/.test(body.text);
       if (!rename) this.releaseTitle();
-      r.lastYou = this.put({ id: uuid, k: 'you', ts: u.ts, text: body.text, ...(SETTING_COMMAND.test(body.text) ? { setting: true } : {}) });
+      r.lastYou = this.put({ id: uuid, k: 'you', ts: u.ts, text: body.text, ...(isSettingCommand(body.text) ? { setting: true } : {}) });
       r.turnOpen = true;
       r.afterMarker = false;
       this.opened(u.ts);

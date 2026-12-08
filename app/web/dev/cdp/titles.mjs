@@ -6,11 +6,13 @@
 // before the command's records). Checks: three "Retitled" lines, the last two "by you", none for the
 // first title; each in place, after its turn's "Worked for" line (the /rename's after its command) and
 // before the next prompt; quiet like a day separator (no gutter mark); the same after a reload and after a
-// backend restart. Writes titles-log.png.
+// backend restart. Then, with Plumie's process running (Plumie decision 37): Rename… goes to the CLI as its
+// /rename, a typed /rename renames it too, and a /rename is its command line from the first frame while a
+// custom command keeps the prompt band. Writes titles-log.png.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { records, writeScript } from './helpers.mjs';
+import { clickOn, fromHeadMenu, records, writeScript } from './helpers.mjs';
 
 const S = 'd1d1d1d1-0000-4000-8000-0000000000d1';
 const t0 = Date.now() - 30 * 60_000;
@@ -42,7 +44,9 @@ if (process.argv[2] === 'make') {
     + rec({ type: 'system', subtype: 'local_command', uuid: 'out4', timestamp: ts(80), content: '<local-command-stdout>Renamed</local-command-stdout>' })
     + you('u5', 100, 'One more thing.')
     + said('a5', 104, 'Sure.') + done(104));
-  writeScript(claudeDir, 'titles.mjs: made up', { [S]: { state: { status: 'idle', ago: 60000 } } });
+  fs.mkdirSync('/tmp/plumie-titles', { recursive: true }); // its folder: a message starts a process there
+  writeScript(claudeDir, 'titles.mjs: made up', { [S]: { state: { status: 'idle', ago: 60000 }, onSend: [
+    { after: 300, message: { type: 'result', subtype: 'success', is_error: false, result: '', num_turns: 1 } }, { message: { type: 'system', subtype: 'session_state_changed', state: 'idle' } }] } });
   // the writer's history: the second title again, case and spaces aside, during the second turn
   fs.writeFileSync(path.join(path.dirname(claudeDir), 'state.json'), JSON.stringify({ version: 1, written: { [S]: { title: 'draft and check the  demo notes', now: 'Your turn', at: t0 + 25_000, history: [{ title: 'draft and check the  demo notes', at: t0 + 25_000 }] } } }));
   process.exit(0);
@@ -87,5 +91,36 @@ await round('after a reload');
 await restart();
 await load();
 await round('after a backend restart');
+
+// ---------- Rename names the CLI's session too (Plumie decision 37) ----------
+// With Plumie's process running, Rename… sends `/rename <title>` into it: the scripted CLI writes the command's
+// records only for a /rename it was sent. Every band drawn for a slash command is watched from now on: a /rename
+// (it changes the chat, the CLI runs it itself) is its command line from the first frame, never a prompt band
+// first; /greet, a custom command, is a message to Claude and keeps the prompt band.
+await ev(`(() => { window.__bands = []; const old = new Set(document.querySelectorAll('#log .prompt')); // the fixture's own
+  const seen = () => { for (const e of document.querySelectorAll('#log .prompt')) {
+  const t = e.querySelector('.md')?.textContent.trim() || ''; if (old.has(e) || !/^\\/(rename|greet)\\b/.test(t)) continue;
+  const k = (e.classList.contains('setting') ? 'setting: ' : 'prompt: ') + t; if (!__bands.includes(k)) __bands.push(k); } };
+  new MutationObserver(seen).observe(document.getElementById('log'), { childList: true, subtree: true, characterData: true }); return true; })()`);
+const sendText = (t) => ev(`(() => { const ta = document.getElementById('msg'); ta.value = ${JSON.stringify(t)}; ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
+const idle = (text) => `__plumie.cur().state.status !== 'busy' && __plumie.cur().items.some(i => i.k === 'you' && i.text === ${JSON.stringify(text)})`;
+await sendText('Start a turn.');
+check('a message starts Plumie\'s process, whose turn ends', await c.until(idle('Start a turn.'), 8000) && (await ev(`__plumie.cur().state.driven === true`)));
+const head = () => ev(`document.querySelector('.c-head .c-title')?.textContent || ''`);
+await fromHeadMenu(c, '[data-h="rename"]');
+await c.until(`document.activeElement?.id === 'title-input'`);
+await ev(`document.getElementById('title-input').select()`);
+await c.cdp('Input.insertText', { text: 'Demo notes, renamed' });
+await clickOn(c, '.c-head [data-h="rename-save"]');
+const NEW = 'Retitled “Demo notes, renamed” by you';
+check('Rename… goes to the CLI as its /rename: the command line, its Retitled line after it, and the header', await c.until(`[...document.querySelectorAll('#log .retitle')].some(e => e.textContent === ${JSON.stringify(NEW)} && e.previousElementSibling?.matches('.prompt.setting') && e.previousElementSibling.textContent.includes('/rename Demo notes, renamed'))`, 8000)
+  && (await head()) === 'Demo notes, renamed', await head());
+await sendText('/rename Demo notes, typed');
+check('a typed /rename renames it too', await c.until(`document.querySelector('.c-head .c-title')?.textContent === 'Demo notes, typed'`, 8000), await head());
+await sendText('/greet hello');
+await c.until(idle('/greet hello'), 8000);
+const bands = await ev('__bands');
+check('a /rename is its command line from the first frame, a command to Claude keeps the prompt band',
+  JSON.stringify(bands) === JSON.stringify(['setting: /rename Demo notes, renamed', 'setting: /rename Demo notes, typed', 'prompt: /greet hello']), JSON.stringify(bands));
 c.print();
 c.close();

@@ -94,7 +94,8 @@ export function leave() {
   if (!mounted) return;
   touchSeen();
   note(document.getElementById("log")); // where the view going away was, and the end you saw
-  const sid = mounted.slice(0, mounted.indexOf("|")), ta = document.getElementById("msg");
+  const at = mounted.indexOf("|"), sid = mounted.slice(0, at), ta = document.getElementById("msg");
+  keepFolds(sid, mounted.slice(at + 1));
   if (ta) drafts.set(sid, { text: box.value(ta), cursor: [ta.selectionStart, ta.selectionEnd], atts: box.attachments.slice() });
 }
 export function enterComposer(s, ta) {
@@ -391,6 +392,17 @@ document.addEventListener("toggle", e => {
   if (d.open) sess(current).folds.add(k); else sess(current).folds.delete(k);
   changed();
 }, true);
+/* the folds of the view going away, as they are on screen (leave): a toggle event comes a task after its click, so
+   a fold you changed just before switching chats can miss it, the log already replaced */
+function keepFolds(sid, vk) {
+  const u = sess(sid);
+  for (const b of document.querySelectorAll("#log .log-inner > [data-key]"))
+    b.querySelectorAll("details:not([data-step])").forEach((d, i) => {
+      const k = `${vk}|${b.dataset.key}#${i}`;
+      if (d.open) u.folds.add(k); else u.folds.delete(k);
+    });
+  changed();
+}
 for (const ev of ["input", "click", "keyup", "focusin", "focusout", "toggle"]) document.addEventListener(ev, () => changed(), true);
 document.addEventListener("selectionchange", () => { if (document.activeElement?.id === "msg") changed(); });
 

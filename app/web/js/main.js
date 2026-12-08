@@ -14,7 +14,7 @@ import { applyPathState } from "./path-links.js";
 import * as transcript from "./transcript.js";
 import { applyOutput, applyTerm } from "./bg-view.js";
 import { renderCard, qstate } from "./card.js";
-import { syncPrompt, syncTakeover, syncGone, restoreTexts, focusBox } from "./composer.js";
+import { syncActs, syncTakeover, syncGone, restoreTexts, focusBox } from "./composer.js";
 import { want, applyRecent, recentAgain, applyOpenFolderState } from "./past-chats.js";
 import { applyFolderState, foldersAgain } from "./folder-list.js";
 import { applyPicked, pickAgain } from "./folder-pick.js";
@@ -66,7 +66,7 @@ function onMessage(m) {
       if (!had && want.new && m.id.startsWith("new-")) { want.new = false; state.select(m.id); renderAll(); focusBox(); break; } // a new session: its box has the focus
       if (want.open === m.id) { want.open = null; state.select(m.id); renderAll(); break; } // opened from the Open list
       if (!state.current) state.pickCurrent();
-      syncPrompt(); syncTakeover(); syncGone(); // the turn ended under the "Interrupt?" or "Send to background?" prompt
+      syncActs(); syncTakeover(); syncGone(); // the box's buttons follow the turn
       if (state.memory.low && state.memory.sid === m.id) renderMemLine(); // the largest session's title
       if (!had || !state.mounted) { renderAll(); break; }
       render("side", ...(isCurrent(m.id) ? ["header", "log", "card", "rail"] : []));
@@ -89,7 +89,7 @@ function onMessage(m) {
       ui.resetIn(m); // the log a view switch held back renders now, once
       if (m.prepend) { transcript.renderLogKeepingPlace(); ui.items(m); break; } // earlier items: the card and header don't change
       render("log", "card", "header", "rail"); // the header drops its Now line while a new session is empty; a Bash step's card is in the panel (R7.1)
-      syncPrompt(); // the marked steps ended or went to the background
+      syncActs(); // the marked steps ended or went to the background
       ui.items(m); // a restored scroll waits for these
       runHooks(m);
       break;

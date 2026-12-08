@@ -10,11 +10,11 @@ import { current, cur, select } from "./state.js";
 import { KEYS, renderSide, closeGroupEdit } from "./sidebar.js";
 import { drag, dragKey } from "./dnd.js";
 import { renderConv } from "./transcript.js";
-import { escapeBox, stopClaude, closeChat, focusBox, leaveBash } from "./composer.js";
+import { escapeBox, stopClaude, focusBox, leaveBash } from "./composer.js";
 import { closeRules, rulesOpen } from "./rules.js";
 import { pastChatsShown, pastChatsKey } from "./past-chats.js";
 import { hideFolderList } from "./folder-list.js";
-import { escapeHead } from "./chat-head.js";
+import { escapeHead, closeChat, endConfirm } from "./chat-head.js";
 import { newChat } from "./new-chat.js";
 import { previewShown, previewKey } from "./preview.js";
 import { viewer, viewerKey } from "./images.js";
@@ -74,12 +74,12 @@ function sessionKey(e) {
 }
 
 /* Esc: the nearest open thing first. A field that owns its Esc (a card's text field, the find field, a group's
-   name, the credentials field) keeps it; then the Actions list, a question in the box or a
+   name, the credentials field) keeps it; then Close chat's "Confirm?" (chat-head.js), the Actions list, a
    take-back from the terminal, bash mode (composer.js), the find bar, the rules card, and only then Claude's turn. */
 function escape(e) {
   const t = e.target;
   if (inField(t) && t.id !== "msg" && !t.closest?.(".slash")) return;
-  if (escapeBox() || (findShown() && (closeFind(), true)) || hideFolderList() || escapeHead() || closeGroupEdit() || (rulesOpen() && (closeRules(), true)) || stopClaude()) e.preventDefault();
+  if (endConfirm() || escapeBox() || (findShown() && (closeFind(), true)) || hideFolderList() || escapeHead() || closeGroupEdit() || (rulesOpen() && (closeRules(), true)) || stopClaude()) e.preventDefault();
 }
 
 /* ⌘⇧[ ]: the next or previous shown session, in sidebar order (KEYS, from renderSide) */

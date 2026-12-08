@@ -12,7 +12,8 @@
 import { cur, isEmptyChat, folderName } from "./state.js";
 import { act, request } from "./connection.js";
 import { esc, bytes } from "./format.js";
-import { shownGroups, groupOf } from "./sidebar.js";
+import { shownGroups, groupOf, closeSession } from "./sidebar.js";
+import { bgCounts } from "./rail.js";
 import { modelName, modelListHTML, openModelList, closeModelList } from "./model-list.js";
 
 const rn = { sid: null }; // Rename open for this chat
@@ -63,11 +64,72 @@ const modelItem = s => `<button class="hm-it" type="button" role="menuitem" tabi
 function actsHTML(s, empty) {
   const open = headMenuShown();
   const items = `${empty ? "" : item('data-find data-k="find"', "Find", "⌘F")}${empty || renaming() ? "" : item('data-h="rename" data-k="rename"', "Rename…")}${modelItem(s)}${slot("connections", s)}`;
+  if (cc.sid !== null && (cc.sid !== s.id || empty || !closeStops(s))) endConfirm(); // another chat shows, or nothing would stop now
+  const c = closeLook(s);
+  if (!empty) sayEl();
   return `<div class="c-acts"><span class="c-split" role="group" aria-label="Close chat, and more for this chat">`
-    + `<button class="btn c-close" type="button" data-close-chat data-k="close"${empty ? ' disabled title="Nothing to close before your first message"' : ' title="Close chat (⌘W)"'}>Close chat</button>`
+    + `<button class="btn c-close${c.on ? " confirm" : ""}" type="button" data-close-chat data-k="close" data-alt="${c.alt}"${empty ? ' disabled title="Nothing to close before your first message"' : ` title="${esc(c.title)}"`}${c.on ? ' aria-describedby="close-note"' : ""}><span class="lab">${c.label}</span></button>`
     + `<button class="btn c-more" type="button" data-head-menu data-k="more" aria-haspopup="menu" aria-controls="head-menu" aria-expanded="${open}" aria-label="More for this chat" title="Find, Rename, Change model and Connections">${CHEV}</button>`
+    + `<span class="c-note" id="close-note"${c.on ? "" : " hidden"}>${esc(c.words)}</span>`
     + `<div class="hm" id="head-menu" role="menu" aria-label="This chat"${open ? "" : " hidden"}>${items}</div>${modelListHTML()}</span></div>`;
 }
+
+/* Close chat (the header's button, ⌘W; decision 36): at once when closing stops nothing, and for a chat another
+   process drives, which is only removed from Plumie. Else the first press turns the button into "Confirm?", red,
+   at the same width (the other label is reserved under it, css .c-close), with a note under it saying what closing
+   stops, and the second press closes. Esc, a press or the focus anywhere else, or 4 s without a second press put it
+   back with nothing closed. The chat keeps its place and comes back from Past chats. This module owns the state:
+   the chat whose button asks, and its timer. */
+const CONFIRM_MS = 4000;
+const WARN = "Press again to close the chat; Claude stops working on it.";
+const cc = { sid: null, timer: 0 };
+/* the page's one spoken line for it: outside the header, which renders again on each frame, so the change is read */
+function sayEl() { // made with the first header, before it speaks, so its first words are read too
+  let p = document.getElementById("close-say");
+  if (!p) { p = Object.assign(document.createElement("p"), { id: "close-say", className: "sr-only" }); p.setAttribute("role", "status"); document.body.append(p); }
+  return p;
+}
+const say = text => { sayEl().textContent = text; };
+export const closeConfirming = () => cc.sid !== null && cc.sid === cur()?.id;
+const count = (n, one, many) => n ? [`${n} ${n === 1 ? one : many}`] : [];
+const list = xs => xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0];
+/* what closing stops, in the background line's counts (rail.js bgCounts): "Stops Claude's turn, 2 helpers and
+   1 command." and "Cancels 1 scheduled task."; "" when nothing would stop or another process drives the chat */
+export function closeStops(s) {
+  if (!s.state.driven || s.state.detail?.terminal) return "";
+  const { helpers, cmds, tasks } = bgCounts(s);
+  const work = [...(s.state.light !== "amber" && s.state.status !== "idle" ? ["Claude's turn"] : []), ...count(helpers, "helper", "helpers"), ...count(cmds, "command", "commands")];
+  return [...(work.length ? [`Stops ${list(work)}.`] : []), ...(tasks ? [`Cancels ${count(tasks, "scheduled task", "scheduled tasks")[0]}.`] : [])].join(" ");
+}
+function closeLook(s) {
+  const on = closeConfirming(), words = on ? closeStops(s) : "";
+  return { on, words, label: on ? "Confirm?" : "Close chat", alt: on ? "Close chat" : "Confirm?", title: on ? `${WARN} ${words}` : "Close chat (⌘W)" };
+}
+/* the button and its note follow the state in place: a redraw would swap the button a press is on */
+function paintClose() {
+  const s = cur(), b = document.querySelector(".c-head [data-close-chat]"), n = document.getElementById("close-note");
+  if (!s || !b || b.disabled) return;
+  const c = closeLook(s);
+  b.classList.toggle("confirm", c.on); b.title = c.title; b.dataset.alt = c.alt; b.querySelector(".lab").textContent = c.label;
+  if (c.on) b.setAttribute("aria-describedby", "close-note"); else b.removeAttribute("aria-describedby");
+  if (n) { n.textContent = c.words; n.hidden = !c.on; }
+}
+export function closeChat() {
+  const s = cur(); if (!s) return;
+  const words = closeStops(s);
+  if (!words || closeConfirming()) { endConfirm(); closeSession(s); return; }
+  cc.sid = s.id; clearTimeout(cc.timer); cc.timer = setTimeout(endConfirm, CONFIRM_MS);
+  paintClose(); say(`${WARN} ${words}`);
+}
+/* back to "Close chat", nothing closed (Esc in keys.js, a press or the focus elsewhere, the timeout); true when it asked */
+export function endConfirm() {
+  if (cc.sid === null) return false;
+  cc.sid = null; clearTimeout(cc.timer);
+  paintClose(); say("");
+  return true;
+}
+document.addEventListener("mousedown", e => { if (cc.sid !== null && !e.target.closest?.("[data-close-chat]")) endConfirm(); }, true);
+document.addEventListener("focusin", e => { if (cc.sid !== null && !e.target.closest?.("[data-close-chat]")) endConfirm(); });
 /* the main conversation's header; `nowLine` is the view's own (transcript.js) */
 export function headHTML(s, { nowLine }) {
   const empty = isEmptyChat(s);

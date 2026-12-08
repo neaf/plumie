@@ -225,7 +225,6 @@ details.step > summary::-webkit-details-marker { display: none; }
 /* the box's place while a run takes keys: the terminal's mode, in the message box's style (R9.2) */
 .composer.term-mode { cursor: pointer; }
 .tm-say { grid-column: 2; grid-row: 1; margin: 0; min-height: 3lh; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--ink-2); }
-.composer.asking .tm-say { display: none; }
 /* ---------- a run (runs.js, R5.13, R7.1, 2026-11-26; prototype/shell-storyboard.html): one row for a shell command you
    or Plumie started (Claude's are steps, R5.6). The whole row is the link to its shell view; hover shades it as a
    Past line shades. */
@@ -366,7 +365,7 @@ button.fc:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 .dock-inner > :not(.composer) { border-top: 1px solid var(--line-2); margin-bottom: 23.5px; } /* then the gap the log's end has, then the box's line */
 /* a subagent, shell or monitor view has no message box (R5.12): the panel ends with the log; the row shows only
    while it has a button (a Stop) or the box's question asks */
-.dock.nobox:not(:has(.composer.asking, .composer.has-acts)) { display: none; }
+.dock.nobox:not(:has(.composer.has-acts)) { display: none; }
 .status { display: flex; align-items: baseline; gap: 1ch; padding: 6.5px 12.5px; border-bottom: 1px solid var(--line-2); background: var(--sub); }
 .status b { font-weight: 700; }
 .status[data-state="red"] b { color: var(--red); }
@@ -437,21 +436,14 @@ button.thumb:focus-visible { outline: 2px solid var(--link); outline-offset: 1px
 .slash .eff-l { margin-right: 1ch; }
 .slash .eff-o { padding: 0 .6ch; border: 1px solid transparent; border-radius: 4px; color: var(--ink-2); }
 .slash .eff-o[aria-checked="true"] { border-color: var(--link); color: var(--link); }
-/* "Close this chat?": the message box asks before Close chat stops work; what you typed stays underneath */
-.int-ask { display: none; margin: 0; grid-column: 2; grid-row: 1; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--ink-2); }
-/* in ink, not red: red is kept for needs you (and the failed square), and closing is neither */
-.int-ask b { color: var(--ink); font-weight: 700; }
-.composer.asking .int-ask { display: block; align-self: start; } /* on the first line beside ❯, not centred in the three-line box */
-.composer.asking textarea, .composer.asking .attach { visibility: hidden; }
-.composer.asking > .g { color: var(--ink); }
 /* a terminal holds the session (R3.2): one quiet line where your message would go, gone once you type; under a
    message that takes it back, the take-over's state */
 .term-line, .term-wait { display: none; margin: 0; grid-column: 2; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--ink-3); }
 .term-line { grid-row: 1; align-self: start; pointer-events: none; } /* on the first line, over the empty field */
 .term-wait { grid-row: 3; margin-top: 3.5px; }
-.composer.held:has(textarea:placeholder-shown):not(.asking) .term-line { display: block; }
+.composer.held:has(textarea:placeholder-shown) .term-line { display: block; }
 .composer.held textarea::placeholder { color: transparent; }
-.composer.taking:not(.asking) .term-wait { display: block; }
+.composer.taking .term-wait { display: block; }
 .ol-it .n { display: flex; gap: 2ch; }
 .ol-it .n .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ol-it .n .term { flex: none; color: var(--ink-3); }
@@ -875,7 +867,7 @@ body:not(.drop-gaps) .g-gap { display: none; }
 /* the message box (composer.js): a picked action above the text, then the text beside ❯, the pasted images, the
    take-over's state, and the row of buttons last (Plumie P3.1) */
 .composer.msgbox > .picked { grid-column: 2; grid-row: 1; }
-.composer.msgbox > .g, .composer.msgbox > textarea, .composer.msgbox > .int-ask, .composer.msgbox > .term-line, .composer.msgbox > .gone-line { grid-row: 2; }
+.composer.msgbox > .g, .composer.msgbox > textarea, .composer.msgbox > .term-line, .composer.msgbox > .gone-line { grid-row: 2; }
 .composer.msgbox > .attach { grid-row: 3; }
 .composer.msgbox > .term-wait { grid-row: 4; }
 .composer.msgbox > .c-row { grid-row: 5; }
@@ -892,7 +884,6 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .composer > .c-row .btn[hidden] { display: none; }
 .composer > .c-row .btn.primary:disabled { background: var(--panel); border-color: var(--line); color: var(--ink-2); }
 .composer.noinput > .c-row { margin-top: 0; }
-.composer.asking > .c-row, .composer.asking > .picked { visibility: hidden; }
 .composer.gone > .c-row, .composer.gone > .picked { display: none; }
 /* a view with no box shows its row when it has a button (a run's Stop) */
 .dock.nobox:has(.composer.has-acts) { display: block; }
@@ -902,8 +893,6 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .chip { display: inline-flex; align-items: baseline; gap: 6px; border: 1px solid var(--line); border-radius: 5.5px; background: var(--raise, var(--panel)); box-shadow: var(--bevel, none); padding: 2.5px 8px; font-size: 11.5px; color: var(--ink); }
 .chip .k { color: var(--ink-3); }
 .chip b { font-family: var(--mono); font-weight: 400; font-size: 12px; color: var(--link); }
-/* the box's one question (Close chat that would stop work): Close and Cancel after its words */
-.int-ask .ask-acts { display: inline-flex; gap: 5.5px; margin-left: 1ch; font-family: var(--sans); vertical-align: baseline; }
 /* the waiting messages' heading with Send now (P3.5) */
 .q-head { display: flex; align-items: center; gap: 10px; padding: 0 0 4px 2ch; font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
 .q-head .btn { padding: 2px 9px; font-size: 11.5px; }
@@ -1219,6 +1208,17 @@ body { background: none; image-rendering: auto; }
 .c-split > .c-close { border-top-right-radius: 0; border-bottom-right-radius: 0; padding-right: 11px; }
 .c-split > .c-more { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; min-width: 32px; padding: 0 10px 0 9px; display: inline-grid; place-items: center; }
 .c-split > .btn:hover, .c-split > .btn:focus-visible { z-index: 1; }
+/* its "Confirm?" (decision 36): both labels in one cell, the one not shown kept invisible (and unspoken), so the
+   button is as wide as the wider and nothing beside it moves; red as needs you, the label changing and nothing else moving */
+.c-split > .c-close { display: inline-grid; place-items: center; }
+.c-close > .lab, .c-close::after { grid-area: 1 / 1; }
+.c-close::after { content: attr(data-alt) / ""; visibility: hidden; }
+.c-split > .c-close.confirm { z-index: 1; color: var(--red); background: var(--red-bg, #FFEBE9); border-color: var(--red); } /* same weight: a bolder label would widen it */
+/* under it, what closing stops: over the lines below, so it takes no room and goes with the confirm */
+.c-note { position: absolute; top: calc(100% + 5px); right: 0; z-index: 5; white-space: nowrap; padding: 2.5px 9px; border: 1px solid var(--red-line, #FFCECB); border-radius: 5.5px;
+  background: var(--red-bg, #FFEBE9); box-shadow: inset 0 1px 0 var(--hi), 0 1px 0 var(--lo); color: var(--red); font-size: 11.5px; font-weight: 500; }
+.c-note[hidden] { display: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
 .c-more .chev { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .c-more[aria-expanded="true"] { background: var(--sel); border-color: var(--link); box-shadow: none; z-index: 1; }
 .hm { position: absolute; top: calc(100% + 5px); right: 0; z-index: 6; min-width: 190px; padding: 4px; display: grid; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; box-shadow: var(--bevel), 0 2px 0 var(--lo); }

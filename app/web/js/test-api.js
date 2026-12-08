@@ -10,11 +10,11 @@ import { tweens } from "./sidebar.js";
 import * as ui from "./ui-state.js";
 import { renderLog } from "./transcript.js";
 import { pv, previewShown } from "./preview.js";
-import { attachments, prompt } from "./composer.js";
+import { attachments } from "./composer.js";
 import { qstate, pendingAsk, askKey } from "./card.js";
 import { openList, pastChatsShown } from "./past-chats.js";
 import { fl, folderListShown, rows as folderRows } from "./folder-list.js";
-import { renaming, groupListShown, headMenuShown } from "./chat-head.js";
+import { renaming, groupListShown, headMenuShown, closeConfirming } from "./chat-head.js";
 import { rowState } from "./sidebar.js";
 import { mp, mcpShown, mcpOf } from "./mcp-panel.js";
 import { trouble } from "./trouble.js";
@@ -61,7 +61,7 @@ export function installTestApi({ inject, render }) {
     anchor: () => copy(ui.anchor(document.getElementById("log"))), // the log's scroll anchor: {id, off}, at the end {bottom: true, id, off} (the last block on screen)
     from: (sid, agent) => ui.from(sid, agent), // the oldest item id that view had loaded, or null
     attachments: () => attachments.map(a => ({ id: a.id, n: a.n, mediaType: a.mediaType, url: a.url, data: a.data })), // pasted images
-    prompt: () => prompt(), // the box's question shown: "close" (Close chat that would stop work) | null
+    prompt: () => closeConfirming() ? "close" : null, // Close chat shows "Confirm?" (closing would stop work) | null
     card: sid => { const s = state.store.sessions.get(sid ?? state.current), a = s && pendingAsk(s); return a ? copy(qstate[askKey(s, a)]) : null; },
     cards: () => copy(qstate), // every card's state, by "<sid>:<request id>"
     preview: () => ({ shown: previewShown(), path: pv.path, changed: pv.change?.count ?? null }),

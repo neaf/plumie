@@ -18,13 +18,13 @@ import { previewClick } from "./preview.js";
 import { plainClick } from "./plain-click.js";
 import { filesBlockHTML, onFilesRedraw } from "./made-files.js";
 import { renderCard, resetCard, withPending, extAsk, answerWords } from "./card.js";
-import { mountComposer, paintBash, unattach, takeSent, closeChat, canSendNow, sendNowNow, syncActs } from "./composer.js";
+import { mountComposer, paintBash, unattach, takeSent, canSendNow, sendNowNow, syncActs } from "./composer.js";
 import { openFind } from "./find.js";
 import { canStop, stopRun } from "./runs.js";
 import { FIND_BTN } from "./bg-view.js";
 import { renderDockOwn } from "./folder-list.js";
 import { ensureChat } from "./new-chat.js";
-import { headHTML, keepFields, onHeadChange } from "./chat-head.js";
+import { headHTML, keepFields, onHeadChange, closeChat } from "./chat-head.js";
 import { fitTables, watchTables } from "./table-fit.js";
 import { connLines, signedOutHTML } from "./trouble.js"; // plain errors (P1.3, P7.2): lines in the log
 import { mcpOf } from "./mcp-panel.js";

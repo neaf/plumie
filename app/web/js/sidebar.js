@@ -8,7 +8,7 @@ import { esc } from "./format.js";
 import { act } from "./connection.js";
 import { ind, bgMarkKey, kindKey } from "./marks.js";
 import { lineTweens } from "./tween.js";
-import { bgOf, bgState, scanGrace, mainTree } from "./rail.js";
+import { scanGrace, mainTree } from "./rail.js";
 import { whoHTML } from "./runs.js";
 import { rowState, cmdTimer } from "./row-state.js";
 import { hidePastChats } from "./past-chats.js";
@@ -169,17 +169,6 @@ const sideTw = lineTweens({
 export const tweens = sideTw.tweens;
 const lineSnap = sideTw.snap, tweenLines = sideTw.run;
 
-/* what closing a chat stops: its turn, subagents, shells and monitors, as one sentence ("" when nothing
-   runs); the close question adds it (composer.js) */
-export function closeStops(s) {
-  const n = k => bgOf(s).filter(b => !b.agentId && bgState(b) === "running" && b.kind === k).length; // a subagent's own stop with it
-  const plural = (c, one, many) => c ? [`${c} ${c === 1 ? one : many}`] : [];
-  const work = [...(s.state.light !== "amber" ? ["Claude's turn"] : []), ...plural(agentsOfS(s).filter(a => !a.finished).length, "helper", "helpers"),
-    ...plural(n("shell") + n("monitor"), "command in the background", "commands in the background")];
-  if (!work.length) return "";
-  return `${work.length > 1 ? `${work.slice(0, -1).join(", ")} and ${work.at(-1)}` : work[0]} will stop.`;
-}
-const agentsOfS = s => s?.agents || [];
 /* Close chat: hides the chat and ends its process (or, one another process drives, only removes it from Plumie) */
 export function closeSession(s) {
   if (s) act({ t: "close", sid: s.id });

@@ -1,5 +1,5 @@
 /* Composer: the message box, pasted images, the Actions list (split from prototype/app.html),
-   bash mode, the box's row of buttons and its one question (Close chat), and the terminal-held line. mountComposer runs once per
+   bash mode, the box's row of buttons, and the terminal-held line. mountComposer runs once per
    session view (transcript.js renderConv), so data never resets what you type. */
 import { cur, current, view, mounted, queuedOf, requestsOf, folderName } from "./state.js";
 import { act } from "./connection.js";
@@ -7,7 +7,6 @@ import { esc } from "./format.js";
 import { menuOf, openModelList } from "./model-list.js";
 import { thumbHTML } from "./images.js";
 import * as ui from "./ui-state.js";
-import { closeStops, closeSession } from "./sidebar.js";
 import { toast } from "./toast.js";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES } from "./protocol.js";
 import { rank, marked } from "./fuzzy.js";
@@ -213,10 +212,8 @@ ui.useBox({ attachments, value: boxValue, render: renderAttachments });
    A row under the box: Actions on the left (the model is the header's, P3.16); on the right "Send to background" while Claude's foreground command
    or subagent runs, Stop while Claude works (beside Send, which stays), and Send. A view with no box (a subagent,
    a shell or monitor) has the row in the box's place with what acts on what it shows: Stop for a run that can be
-   stopped, or for Claude's turn in its foreground step's view. Each acts on one click; only Close chat asks, in
-   the box, and only when closing would stop work. A view switch takes the question away. */
-let ask = null; // the box's one question: { kind: "close", sid }
-export const prompt = () => ask?.kind || null;
+   stopped, or for Claude's turn in its foreground step's view. Each acts on one click (Close chat's confirm is the
+   header's, chat-head.js). */
 /* a running turn, or one waiting on a card; never for a session another process runs. Your `!` command keeps
    running: it stops in its shell view (2026-11-26) */
 const canInterrupt = s => Boolean(s) && s.state.driven && !termPid(s) && (s.state.light === "green" || s.state.light === "red" && s.state.status === "waiting");
@@ -233,21 +230,6 @@ const draftIn = ta => Boolean(ta) && !ta.dataset.bash && Boolean(ta.value.trim()
    queued or a draft is in the box; the backend picks how the turn changes (session.ts nowRoute) */
 export const canSendNow = s => Boolean(s) && s.state.driven && !termPid(s) && !view && s.state.light === "green" && !requestsOf(s).length
   && (queuedOf(s).length > 0 || draftIn(document.getElementById("msg")));
-function askInBox(kind, html) {
-  const box = conv().querySelector(".dock .composer"); if (!box) return false;
-  dismiss();
-  ask = { kind, sid: current };
-  const p = box.querySelector(".int-ask") || box.appendChild(Object.assign(document.createElement("p"), { className: "int-ask" }));
-  p.setAttribute("role", "alert"); p.innerHTML = html;
-  box.classList.add("asking");
-  syncActs();
-  return true;
-}
-function dismiss() {
-  ask = null;
-  conv().querySelectorAll(".composer.asking").forEach(b => b.classList.remove("asking"));
-  syncActs();
-}
 /* Stop, and Esc when nothing nearer is open (keys.js): the turn stops at once, with no question; the messages it
    hadn't read come back to the box (restoreTexts). False when there is no turn to stop here. */
 export function stopClaude() {
@@ -263,45 +245,19 @@ function stopShown() { const s = cur(), b = s && stoppable(s); if (b) stopRun(s,
 function toBackground() { const s = cur(); if (bgSteps(s).length) act({ t: "background", sid: s.id }); }
 /* Send now, on the waiting messages' heading (transcript.js) */
 export function sendNowNow() { const s = cur(); if (canSendNow(s)) sendNow(s); }
-/* Close chat (the header's button, ⌘W): at once when nothing would stop, else one question in the box with
-   Close and Cancel. A session another process drives is only removed from Plumie, at once. The session keeps
-   its place and comes back from the Open list. */
-export function closeChat() {
-  const s = cur(); if (!s) return;
-  const other = !s.state.driven || Boolean(termPid(s)), stops = other ? "" : closeStops(s);
-  if (!stops) { dismiss(); closeSession(s); return; }
-  askInBox("close", `<b>Close this chat?</b> Claude stops working on it. ${esc(stops)} <span class="ask-acts"><button class="btn" type="button" data-ask="yes">Close</button><button class="btn quiet" type="button" data-ask="no">Cancel</button></span>`);
-}
-function confirm() {
-  const a = ask; dismiss();
-  const s = cur(); if (!a || a.sid !== current || !s) return;
-  if (a.kind === "close") closeSession(s);
-}
-/* Esc (keys.js): the Actions list, then the box's question, then a take-back from the terminal, then
-   bash mode; true when one of them closed */
+/* Esc (keys.js): the Actions list, then a take-back from the terminal, then bash mode; true when one of them closed */
 export function escapeBox() {
   if (menu?.close(true)) return true;
-  if (ask) { dismiss(); focusBox(); return true; }
   if (takeoverWait && takeoverWait.sid === current) { cancelTakeBack(); return true; }
   return leaveBash(true);
 }
 /* typing goes to the box (keys.js): false when this view has none to type in */
 export function focusBox() {
   const ta = document.getElementById("msg");
-  if (!ta || cur()?.gone || ta.closest(".composer.asking")) return false;
+  if (!ta || cur()?.gone) return false;
   if (document.activeElement !== ta) ta.focus({ preventScroll: true });
   return true;
 }
-/* each session or items frame (main.js): the view changed under the question, and the buttons follow the state */
-export function syncPrompt() {
-  if (ask && (ask.sid !== current || !conv().querySelector(".composer.asking"))) dismiss();
-  syncActs();
-}
-document.addEventListener("mousedown", e => { if (ask && !e.target.closest?.(".int-ask")) dismiss(); }, true);
-document.addEventListener("click", e => {
-  const b = e.target.closest?.(".int-ask [data-ask]"); if (!b) return;
-  if (b.dataset.ask === "yes") confirm(); else { dismiss(); focusBox(); }
-});
 
 /* the row, drawn once per box; each frame shows or hides its buttons from the state */
 const ROW = `<div class="c-row"><button class="btn" type="button" data-box="actions" aria-haspopup="listbox" title="Your actions and Claude's commands">Actions</button><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden title="Stop Claude (Esc)">Stop</button><button class="btn primary" type="button" data-box="send" disabled title="Send (Enter)">Send</button></div>`;
@@ -442,7 +398,6 @@ function sendNow(s) {
 
 export function mountComposer(s) {
   const ta = document.getElementById("msg");
-  ask = null; // switching sessions or views cancels a prompt
   menu = null;
   if (!ta) { syncActs(); return; } // a subagent, shell or monitor view has no box (R5.12): only its row; the draft waits for Main conversation
   ta.closest(".composer").classList.add("msgbox");

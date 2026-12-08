@@ -1,18 +1,23 @@
-// Close chat (R3.6, P3.15), the header's button and ⌘W, on a made-up fixture with the scripted SDK.
+// Close chat (R3.6, P3.15, decision 36), the header's button and ⌘W, on a made-up fixture with the scripted SDK.
 // usage: node close.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node close.mjs <url> <state-dir> <claude-dir>
-// Checks: Close chat in the header; on a working session it asks in the message box, naming what will stop, with
-// Close and Cancel, and ⌘W asks the same; Cancel, a click elsewhere, a session switch and Esc (which then stops
-// nothing) cancel it; a letter under it sends nothing; x, x only types; Close sends `close {sid}` with no dialog, the
-// row goes, and the Open list brings it back in its place in its group; an idle session closes at once, and one
-// another process drives is removed at once, with no question. Writes close-asking.png.
+// Checks: Close chat in the header; on a working session the first press turns it into "Confirm?" in place, at the
+// same width with the arrow where it was, red, its accessible name and tooltip following, a note under it naming what
+// stops ("Stops Claude's turn, 2 helpers and 1 command."), said aloud; the second press closes. Esc (which then stops
+// nothing), a click elsewhere, the focus moving away, a session switch and 4 s without a second press put it back with
+// nothing sent; ⌘W confirms the same, and a click or a second ⌘W closes; x, x only types; the row goes, and Past chats
+// brings it back in its place in its group; a scheduled task alone confirms with "Cancels 1 scheduled task."; an idle
+// session closes at once, and one another process drives is removed at once. Writes close-confirm.png, and with
+// PLUMIE_SHOTS the header in both states as close-<state>-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, fresh, line, keyTable, spySent, serverSend, writeScript, running, terminal, clickOn } from './helpers.mjs';
+import { records, fresh, line, keyTable, spySent, serverSend, writeScript, running, terminal, clickOn, shot } from './helpers.mjs';
 
 const A = 'c1c1c1c1-0000-4000-8000-0000000000c1'; // driven, working: a turn, two subagents and a shell
 const C = 'c1c1c1c1-0000-4000-8000-0000000000c2'; // driven, idle
 const B = 'c1c1c1c1-0000-4000-8000-0000000000c3'; // not driven: a terminal's Claude Code holds it
+const D = 'c1c1c1c1-0000-4000-8000-0000000000c4'; // driven, idle, one scheduled task
+const TASK = { id: 'd4d4d4d4', schedule: '0 9 * * 1-5', recurring: true, prompt: 'Look at the demo build.' };
 const ts = fresh;
 const { rec, you, said } = records('/tmp/plumie-close');
 const result = (sid, uuid, s, id, toolUseResult, content) => rec(sid, { type: 'user', uuid, timestamp: ts(s), toolUseResult, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content }] } });
@@ -35,74 +40,111 @@ if (process.argv[2] === 'make') {
   }
   fs.writeFileSync(path.join(dir, `${C}.jsonl`), you(C, 'c-u1', 0, 'Rename the demo notes.') + said(C, 'c-a1', 1, 'Renamed them.'));
   fs.writeFileSync(path.join(dir, `${B}.jsonl`), you(B, 'b-u1', 0, 'Read the demo notes.') + said(B, 'b-a1', 1, 'Read them.'));
-  writeScript(process.argv[3], 'close.mjs: made up', { [A]: { start: true, steps: [running(60000)] }, [C]: { start: true, state: { status: 'idle', ago: 60000 } } });
+  fs.writeFileSync(path.join(dir, `${D}.jsonl`), you(D, 'd-u1', 0, 'Check the demo build every weekday.') + said(D, 'd-a1', 1, 'Scheduled it.'));
+  writeScript(process.argv[3], 'close.mjs: made up', {
+    [A]: { start: true, steps: [running(60000)] },
+    [C]: { start: true, state: { status: 'idle', ago: 60000 } },
+    [D]: { start: true, state: { status: 'idle', ago: 60000 }, steps: [{ after: 500, crons: [TASK] }] },
+  });
   terminal(process.argv[3], 90003, B, '/tmp/plumie-close'); // B: a terminal's Claude Code holds it
   process.exit(0);
 }
 
 const { connect, sleep } = await import('./cdp.mjs');
 const [url, stateDir] = process.argv.slice(2);
-// a group with all three, the working session in the middle, stored before the page loads
+// a group with three, the working session in the middle, stored before the page loads
 await serverSend(url, { t: 'newGroup', sid: A, onto: C, group: 'g-close', name: 'Demo work' }, { t: 'moveSession', sid: B, after: A });
 const c = await connect();
 const { ev, check, key } = c;
 const dialogs = [];
 c.onEvent((m) => { if (m.method === 'Page.javascriptDialogOpening') { dialogs.push(m.params.type); c.cdp('Page.handleJavaScriptDialog', { accept: false }); } });
-await c.load(`${url}#${A.slice(0, 8)}`, `(s => s?.id === '${A}' && s.state.driven === true && s.agents.length === 2)(__plumie.cur()) && __plumie.data().filter(s => s.id === '${B}' || s.id === '${C}').length === 2`);
+await c.load(`${url}#${A.slice(0, 8)}`, `(s => s?.id === '${A}' && s.state.driven === true && s.agents.length === 2)(__plumie.cur()) && __plumie.data().filter(s => s.id === '${B}' || s.id === '${C}' || s.id === '${D}').length === 3`);
 const sent = await spySent(c);
 const K = keyTable(key);
-const asking = () => ev(`(() => { const p = document.querySelector('.composer.asking .int-ask'); return p && getComputedStyle(p).display !== 'none' ? p.textContent : null; })()`);
-const closes = () => sent('close');
-const ASK = "Close this chat? Claude stops working on it. Claude's turn, 2 helpers and 1 command in the background will stop.";
-const askText = async () => (await ev(`(() => { const p = document.querySelector('.composer.asking .int-ask'); if (!p) return null; const q = p.cloneNode(true); q.querySelector('.ask-acts')?.remove(); return q.textContent.replace(/\\s+/g, ' ').trim(); })()`));
-const askBtns = () => ev(`[...document.querySelectorAll('.composer.asking .int-ask [data-ask]')].map(b => b.dataset.ask + ':' + b.textContent).join(',')`);
 const CLOSE = '.c-head [data-close-chat]';
+const WORDS = "Stops Claude's turn, 2 helpers and 1 command.";
+const WARN = 'Press again to close the chat; Claude stops working on it.';
+// the button as shown: its label, width, the arrow's left edge, red or not, its tooltip, the note under it, the spoken line
+const look = () => ev(`(() => { const b = document.querySelector('${CLOSE}'), m = document.querySelector('.c-head [data-head-menu]'), n = document.getElementById('close-note');
+  const r = b.getBoundingClientRect();
+  return { label: b.textContent, w: Math.round(r.width * 100) / 100, arrow: Math.round(m.getBoundingClientRect().left * 100) / 100, red: b.classList.contains('confirm') && getComputedStyle(b).color !== getComputedStyle(m).color,
+    title: b.title, note: n && !n.hidden && n.getClientRects().length ? n.textContent : null, said: document.getElementById('close-say')?.textContent ?? null, prompt: __plumie.prompt() }; })()`);
+// the accessible name the browser computes for the button (CDP Accessibility)
+const axName = async () => {
+  const { root } = (await c.cdp('DOM.getDocument', { depth: 0 })).result;
+  const { nodeId } = (await c.cdp('DOM.querySelector', { nodeId: root.nodeId, selector: CLOSE })).result;
+  return (await c.cdp('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false })).result?.nodes?.[0]?.name?.value;
+};
+const closes = () => sent('close');
 const cmdW = () => key('w', { meta: true, code: 'KeyW', vk: 87 });
 const interrupts = () => sent('interrupt');
 const group = () => ev(`[...document.querySelectorAll('#groups [data-group="g-close"] .row')].map(r => r.dataset.id)`);
 const show = async (id) => { await ev(`document.querySelector('.row[data-id="${id}"]').click()`); await ev('document.activeElement.blur()'); return c.until(`__plumie.current() === '${id}' && !!__plumie.mounted()`); };
+const headShot = async (name) => {
+  if (!process.env.PLUMIE_SHOTS) return;
+  fs.mkdirSync(process.env.PLUMIE_SHOTS, { recursive: true });
+  const r = await ev(`(b => ({ x: b.x, y: b.y, width: b.width, height: b.height + 40 }))(document.querySelector('.c-head').getBoundingClientRect())`);
+  await shot(c, path.join(process.env.PLUMIE_SHOTS, `close-${name}-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), r);
+};
 
-check('Close chat in the header, titled with ⌘W', (await ev(`(b => b && b.textContent + '|' + b.title)(document.querySelector('${CLOSE}'))`)) === 'Close chat|Close chat (⌘W)', await ev(`document.querySelector('.c-head')?.innerHTML.slice(0, 300)`));
-check('no keyboard modes, nothing asked', (await ev('"mode" in document.body.dataset')) === false && (await asking()) === null && (await ev('__plumie.prompt()')) === null);
+const plain = await look();
+check('Close chat in the header, titled with ⌘W, not asking', plain.label === 'Close chat' && plain.title === 'Close chat (⌘W)' && plain.note === null && plain.prompt === null && (await axName()) === 'Close chat', JSON.stringify(plain));
+check('no keyboard modes', (await ev('"mode" in document.body.dataset')) === false);
 check('the group holds the three sessions in order', JSON.stringify(await group()) === JSON.stringify([C, A, B]), JSON.stringify(await group()));
+await headShot('plain');
 
 // x, x only types
 await ev('document.activeElement.blur()');
 await K.x(); await K.x();
-check('x, x types in the box: nothing asked, nothing sent', (await ev('document.getElementById("msg").value')) === 'xx' && (await asking()) === null && (await closes()).length === 0);
+check('x, x types in the box: nothing asked, nothing sent', (await ev('document.getElementById("msg").value')) === 'xx' && (await look()).prompt === null && (await closes()).length === 0);
 await ev(`(t => { t.value = ''; t.dispatchEvent(new Event('input')); })(document.getElementById('msg'))`);
 
+// Esc first, well inside the 4 s: on a loaded machine the shots below can outlast them, and an Esc after that stops Claude
 await clickOn(c, CLOSE);
-check('Close chat on a working session: the question in the box names what will stop', (await askText()) === ASK && (await ev('__plumie.prompt()')) === 'close', await askText());
-check('its buttons: Close and Cancel', (await askBtns()) === 'yes:Close,no:Cancel', await askBtns());
-check('nothing sent yet', (await closes()).length === 0);
-await c.cdp('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(stateDir, 'close-asking.png'), Buffer.from(r.result.data, 'base64')));
-await K.j();
-check('a letter under it sends nothing and types nothing', (await closes()).length === 0 && (await ev('document.getElementById("msg").value')) === '');
-await clickOn(c, '.composer.asking [data-ask="no"]');
-check('Cancel: the question goes, nothing sent, the box focused', (await asking()) === null && (await ev('__plumie.prompt()')) === null && (await closes()).length === 0 && (await ev('__plumie.focused()')) === 'msg', JSON.stringify([await asking(), await ev('__plumie.focused()')]));
+const on = await look();
+await K.esc();
+const esc = await look();
+check('the first click on a working session: "Confirm?" in red, nothing sent', on.label === 'Confirm?' && on.red && on.prompt === 'close' && (await closes()).length === 0, JSON.stringify(on));
+check('Esc puts it back: nothing sent, Claude not stopped', esc.label === 'Close chat' && esc.prompt === null && esc.note === null && esc.said === '' && esc.w === plain.w && (await closes()).length === 0 && (await interrupts()).length === 0, JSON.stringify(esc));
 
 await clickOn(c, CLOSE);
+const on2 = await look(), ax = await axName();
+check('the same width, the arrow where it was', on2.w === plain.w && on2.arrow === plain.arrow, JSON.stringify([plain.w, on2.w, plain.arrow, on2.arrow]));
+check('the note under it names what stops', on2.note === WORDS, on2.note);
+check('its accessible name, tooltip and spoken line follow', ax === 'Confirm?' && on2.title === `${WARN} ${WORDS}` && on2.said === `${WARN} ${WORDS}`, JSON.stringify([ax, on2.title, on2.said]));
+await shot(c, path.join(stateDir, 'close-confirm.png'));
+await headShot('confirm');
 await clickOn(c, '#log .log-inner');
-check('a click elsewhere cancels it', (await asking()) === null && (await closes()).length === 0);
+check('a click elsewhere puts it back', (await look()).prompt === null && (await closes()).length === 0);
+
+await ev(`document.querySelector('${CLOSE}').focus()`);
+await clickOn(c, CLOSE);
+check('asking with the focus on it', (await look()).prompt === 'close' && (await ev(`document.activeElement === document.querySelector('${CLOSE}')`)));
+await ev(`document.getElementById('msg').focus()`);
+check('the focus moving away puts it back', (await look()).prompt === null && (await closes()).length === 0);
+
+await clickOn(c, CLOSE);
+const t0 = Date.now();
+const back = await c.until(`__plumie.prompt() === null`, 8000), took = Date.now() - t0;
+check('4 s without a second press put it back', back && took >= 3500 && (await look()).label === 'Close chat' && (await closes()).length === 0, `${took} ms`);
 
 await clickOn(c, CLOSE); await K.next();
-check('switching sessions cancels it', await c.until(`__plumie.current() !== '${A}'`) && (await asking()) === null && (await closes()).length === 0, await ev('__plumie.current()'));
+check('switching sessions puts it back', await c.until(`__plumie.current() !== '${A}'`) && (await look()).prompt === null && (await closes()).length === 0, await ev('__plumie.current()'));
 await K.prev();
 check('back on the working session', await c.until(`__plumie.current() === '${A}' && !!__plumie.mounted()`));
-check('the question not carried over', (await asking()) === null);
-await cmdW();
-check('⌘W asks the same', (await askText()) === ASK, await askText());
-await K.esc();
-check('Esc under it only cancels it: nothing sent, Claude not stopped', (await asking()) === null && (await closes()).length === 0 && (await interrupts()).length === 0);
+check('it is not carried over', (await look()).label === 'Close chat');
 
-// the working session closes with Close, with no dialog
+// ⌘W asks the same; then a click closes, with no dialog
 await ev(`window.confirm = () => { window.__confirmed = true; return true; }`);
-const { title } = await ev('__plumie.cur()'); // the Open list names it so
+const { title } = await ev('__plumie.cur()'); // Past chats names it so
+await ev('document.activeElement.blur()');
+await cmdW();
+const w1 = await look();
+// the helpers and the command still run; the scripted turn may have gone quiet by now on a loaded machine
+check('⌘W asks the same', w1.label === 'Confirm?' && /^Stops (Claude's turn, )?2 helpers and 1 command\.$/.test(w1.note) && (await closes()).length === 0, JSON.stringify(w1));
 await clickOn(c, CLOSE);
-await clickOn(c, '.composer.asking [data-ask="yes"]');
 const s1 = await closes();
-check('Close: sends close {sid}', s1.length === 1 && s1[0].sid === A, JSON.stringify(s1));
+check('a click on Confirm? sends close {sid}', s1.length === 1 && s1[0].sid === A, JSON.stringify(s1));
 check('no confirm dialog', dialogs.length === 0 && (await ev('window.__confirmed === undefined')), JSON.stringify(dialogs));
 check('the row is gone from the sidebar and another session shows', await c.until(`!document.querySelector('.row[data-id="${A}"]') && !!__plumie.current() && __plumie.current() !== '${A}'`));
 check('the group keeps its place for it', JSON.stringify(await group()) === JSON.stringify([C, B]) && (await ev(`__plumie.layout().groups[0].ids.includes('${A}')`)));
@@ -118,7 +160,7 @@ check('it is back between the same two sessions', JSON.stringify(await group()) 
 await show(C);
 await clickOn(c, CLOSE);
 const s2 = await closes();
-check('an idle session: Close chat closes at once, no question', s2.length === 2 && s2[1].sid === C && (await asking()) === null, JSON.stringify(s2));
+check('an idle session: Close chat closes at once, no Confirm?', s2.length === 2 && s2[1].sid === C && (await ev('__plumie.prompt()')) === null, JSON.stringify(s2));
 check('its row goes', await c.until(`!document.querySelector('.row[data-id="${C}"]')`));
 // a session another process drives: only removed from Plumie, at once, by ⌘W too
 await show(B);
@@ -126,8 +168,19 @@ check('the other session is not driven', await c.until(`__plumie.current() === '
 await ev('document.activeElement.blur()');
 await cmdW();
 const s3 = await closes();
-check('not driven: ⌘W removes it at once, no question', s3.length === 3 && s3[2].sid === B && (await asking()) === null, JSON.stringify(s3));
+check('not driven: ⌘W removes it at once, no Confirm?', s3.length === 3 && s3[2].sid === B && (await ev('__plumie.prompt()')) === null, JSON.stringify(s3));
 check('its row goes', await c.until(`!document.querySelector('.row[data-id="${B}"]')`));
+// a scheduled task alone: ⌘W confirms, a second ⌘W closes
+await show(D);
+check('the scheduled task reaches the page', await c.until(`(__plumie.cur().crons || []).length === 1`, 10000));
+await ev('document.activeElement.blur()');
+await cmdW();
+const d1 = await look();
+check('a scheduled task: ⌘W asks, the note says it is cancelled', d1.label === 'Confirm?' && d1.note === 'Cancels 1 scheduled task.' && d1.w === plain.w && (await closes()).length === 3, JSON.stringify(d1));
+await headShot('task');
+await cmdW();
+const s4 = await closes();
+check('a second ⌘W closes it', s4.length === 4 && s4[3].sid === D, JSON.stringify(s4));
 check('nothing stopped Claude along the way', (await interrupts()).length === 0);
 await sleep(50);
 c.print(); c.close();

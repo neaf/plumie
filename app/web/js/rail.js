@@ -125,10 +125,14 @@ const railTw = lineTweens({
    or output, with Stop on a command), what ended, and the reports to read. The sidebar's sub-lines (R4.2, P8.10) name each item under its row. */
 let railOff = false;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-export function bgLineHTML(s) {
+/* what runs or is set up in the background, counted once for this line and for Close chat's note (chat-head.js) */
+export function bgCounts(s) {
   const all = [], walk = xs => xs.forEach(x => { all.push(x); walk(x.kids || []); });
   walk(itemsOf(s).tree);
-  const helpers = all.filter(x => x.agent && x.running).length, cmds = all.filter(x => x.bg && x.running).length, tasks = all.filter(x => x.cron).length;
+  return { helpers: all.filter(x => x.agent && x.running).length, cmds: all.filter(x => x.bg && x.running).length, tasks: all.filter(x => x.cron).length };
+}
+export function bgLineHTML(s) {
+  const { helpers, cmds, tasks } = bgCounts(s);
   if (!helpers && !cmds && !tasks) return "";
   const words = [...(helpers ? [`${plural(helpers, "helper", "helpers")} working`] : []), ...(cmds ? [`${plural(cmds, "command", "commands")} running`] : []), ...(tasks ? [plural(tasks, "scheduled task", "scheduled tasks")] : [])];
   const marks = `${helpers ? ind("k_sub") : ""}${cmds ? ind("k_shell") : ""}${tasks ? ind("s_cron") : ""}`;

@@ -14,6 +14,9 @@ Used by: `skills/harness-common/references/publishing.md`, section "Notion", whi
 | `update_content` replies with only `{page_id}` when every `old_str` matched. A miss comes back as `warnings: no_match`. | `unverified` |
 | Table cells take a background color, `<td color="blue_bg">`. A colored row also gives a unique anchor when several rows share the same text. | `unverified` |
 | Notion keeps a page history, so a duplicate page is not needed as a backup. | `unverified` |
+| `fetch` returns a page's blocks as text in Notion's Markdown-like format: `#` headings (a toggle heading carries `{toggle="true"}` after its title), `- [ ]` and `- [x]` to-dos, `<details>` with `<summary>` for toggles, `[text](url)` links, `<mention-…>` tags with a `url="…"`. It may wrap them in `<page>`, with the properties before a `<content>` element that holds the blocks. | `unverified` |
+
+Code: `skills/qa-session/scripts/check_page.py` `scan_notion` reads this shape (`NOTION_CONTENT`, `HEADING_ATTRS`, `SUMMARY`, `TODO`, `NOTION_TAG`, `NOTION_URL`); its tests pin it with an invented page.
 
 ## Quirks
 

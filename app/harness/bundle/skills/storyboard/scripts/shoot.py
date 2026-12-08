@@ -2,6 +2,7 @@
 """Takes full-page headless screenshots of a storyboard, in light and dark. Never opens a window.
 
 Usage: shoot.py <page.html> [--out DIR] [--width 1440] [--height 6000] [--theme light|dark|both]
+Without --out each run writes to its own new storyboard-shots-* folder in the temp folder.
 Prints one `path  WxH` line per screenshot, with ` (no data-h, used --height)` or
 ` (clipped from H)` when that applies. Any failure prints one `FAIL <reason>` line and exits 1.
 Per theme: one --dump-dom pass at WIDTHx900 reads data-h from <html>, then one screenshot at that height.
@@ -94,7 +95,10 @@ def shoot(a):
         raise Fail(f"no chrome-headless-shell found; {INSTALL}")
     if not os.path.isfile(a.page):
         raise Fail(f"{a.page} not found")
-    os.makedirs(a.out, exist_ok=True)
+    if a.out:
+        os.makedirs(a.out, exist_ok=True)
+    else:
+        a.out = tempfile.mkdtemp(prefix="storyboard-shots-")  # one folder per run, so two runs never overwrite
     stem = Path(a.page).stem
     themes = ("light", "dark") if a.theme == "both" else (a.theme,)
     with tempfile.TemporaryDirectory() as profile:
@@ -114,7 +118,7 @@ def shoot(a):
 def main():
     ap = argparse.ArgumentParser(description="Headless screenshots of a storyboard page, in light and dark.")
     ap.add_argument("page")
-    ap.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "storyboard-shots"))
+    ap.add_argument("--out", help="folder for the screenshots (default: a new storyboard-shots-* folder in the temp folder)")
     ap.add_argument("--width", type=int, default=1440)
     ap.add_argument("--height", type=int, default=6000)
     ap.add_argument("--theme", choices=("light", "dark", "both"), default="both")

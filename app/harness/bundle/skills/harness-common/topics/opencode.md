@@ -138,7 +138,7 @@ Code: `opencode.py:23-24` (`SANDBOX_LINE`), added to opencode agents only (FR-AG
 |---|---|
 | Whether a prompt that starts with `!` runs a shell command and adds its output to the session: `unverified`. Check: type `! echo hi` in the opencode TUI. | none |
 
-Code: `instructions/global.md` (the `!` prefix rule says opencode support is unverified).
+Code: none since 2026-12-04, when the `!` prefix rule left `instructions/global.md`.
 
 ## Skills and global instructions
 

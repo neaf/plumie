@@ -6,6 +6,7 @@ Replace every `<…>` value. Every path is absolute:
 
 - `<skill>`: this skill's folder, the one holding SKILL.md (for example `~/.claude/skills/qa-session`, resolved to an absolute path).
 - `<writing-craft>`: the writing-craft skill's folder, `<skill>/../writing-craft` resolved.
+- `<harness-common>`: the shared library's folder, `<skill>/../harness-common` resolved.
 - `<work>`: the session folder `.ai-notes/qa-<slug>/` at the project root.
 
 Neither subagent receives the conversation, a previous version of the page, the orchestrator's conclusions, or the path of `.ai-notes/.qa-previous/`.
@@ -15,12 +16,13 @@ Neither subagent receives the conversation, a previous version of the page, the 
 ```
 <preamble.md text, then on opencode the SANDBOX_LINE>
 
-Goal: write a QA session page for the milestone described below. The page is the script a team walks through live, on a deployed test environment with seeded users and data, one person driving.
+Goal: design and write a QA session page for the milestone described below. The page is the script a team walks through live, on a deployed test environment with seeded users and data, one person driving and the others watching. It is <one self-contained HTML file | a Notion page>, never markdown. There is no template: design it for this milestone and its content.
 
 Read first, in this order:
 1. <writing-craft>/SKILL.md, in full. Its rules apply to every sentence you write.
-2. <skill>/references/page-template.md and <skill>/references/setup-checklist.md. The page has their shape and nothing else.
-3. The sources listed here, and nothing else from earlier work:
+2. <skill>/SKILL.md "Page", in full (the goals, the words, and the marks the checker reads), and <skill>/references/setup-checklist.md.
+3. For an HTML page: the frontend-design skill, when it is available. Use it to design the page for the people following one driver on a shared screen and for the driver with the app open. Without it, design for the same goals by hand. For a Notion page: <harness-common>/topics/Notion MCP.md; the design is the order and Notion's own blocks.
+4. The sources listed here, and nothing else from earlier work:
    - Spec or plan: <absolute paths>
    - Code under test, at commit <sha>: <absolute paths or areas, read with git show <sha>:<path> or from a checkout at that commit>
    - Seed: <absolute path of the seed file>, with its tests, and its expected output <absolute path, or "derive from the seed code">
@@ -29,16 +31,16 @@ Read first, in this order:
    - Decisions already made by the user: <work>/decisions.md
 
 Write:
-- The page at <absolute page path>, following page-template.md. Its Findings section is empty.
+- The page at <absolute page path: the .html file, or <work>/notion-page.txt in the format the Notion tools take>, reaching every goal in SKILL.md "Page", with its parts marked as "What the checker reads" says. Its findings place is empty.
 - A derivation file at <work>/derivation.md: one line per checkbox or expected value on the page, giving the source that settles it: file and line of the code, the seed line that creates the data, or "unverified: <the check that would settle it>". Working notes, not for the team.
 
 Rules:
 - Every expected result comes from the code under test and the seed, checked in the source before you write it. Never from memory, from a previous page, or from what seems plausible.
 - Every on-screen word is the exact string that scenario's persona sees: resolve it from the component that renders it for that persona, through its translation key, in that persona's UI language. Never paraphrase. The same screen can differ by persona; write each persona's version.
 - Prose is US English. Labels stay in the persona's UI language.
-- Everything else follows page-template.md "Writing the scenarios".
+- Everything else follows SKILL.md "Page".
 
-Before you finish, run: /usr/bin/python3 -I <skill>/scripts/check_page.py <absolute page path> -v
+Before you finish, run: /usr/bin/python3 -I <skill>/scripts/check_page.py <absolute page path> -v (add --notion for the Notion content file)
 Fix every FAIL. Do not edit the derivation file to match a page you have not checked.
 
 Reply in at most 120 words: the page path, the derivation path, counts (scenarios, checks, unverified checks), and anything you could not settle from the sources. Do not paste the page.
@@ -75,4 +77,4 @@ Reply in at most 300 words:
 
 ## Carry-over (orchestrator, not a subagent)
 
-After the Rework Builder and the Verifier report, the orchestrator reads `.ai-notes/.qa-previous/<slug>.md` only for its live state. Match by scenario title and check text. A tick carries over only when the new check means the same thing; otherwise the tick is removed and the reply says why. Findings the user asked to keep go under the new Findings heading with their original wording. Nothing else from the previous page is copied.
+After the Rework Builder and the Verifier report, the orchestrator reads the previous page's copy in `.ai-notes/.qa-previous/` only for its live state. Match by scenario title and check text. A tick carries over only when the new check means the same thing; otherwise the tick is removed and the reply says why. Findings the user asked to keep go into the new page's findings place with their original wording. Nothing else from the previous page is copied.

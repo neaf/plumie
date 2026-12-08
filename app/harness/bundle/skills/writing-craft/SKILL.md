@@ -1,6 +1,6 @@
 ---
 name: writing-craft
-description: Craft rules for text a human will read and act on: pages, QA scripts, runbooks, plans, PR descriptions, ticket text, longer replies. Use before drafting such text, and when a reader says it is unclear, late or hard to follow. Not for agent-to-agent text such as subagent briefs, audit reports and run state files. Covers the form that mirrors the reader's task, the order, the exact word, the layout, and how to revise.
+description: Craft rules for text a human will read and act on: pages, QA scripts, runbooks, plans, PR descriptions, ticket text, longer replies. Use before drafting such text, and when a reader says it is unclear, late or hard to follow. Not for agent-to-agent text such as subagent briefs, audit reports and run state files. Covers the audience, purpose and message, the form that mirrors the reader's task, the exact word, the layout, the cut list for decision pages, and how to revise.
 ---
 
 # Writing craft
@@ -17,12 +17,15 @@ These rules cover text a human reads and acts on. Agent-to-agent text is exempt:
 
 ## 1. Before writing
 
-Answer these in one line each. If you cannot, the text is not ready.
+For a document (a page, report, assessment, plan or summary), settle three things before drafting:
 
-- Who reads it, and at what moment? Mid-deploy, mid-incident, between two meetings, on a phone?
-- What are their hands and attention doing? Someone running a rollback with a terminal open cannot stop to look up an id.
-- What is the one job of the text? "Roll back the release and confirm the error rate drops" is a job. "Document the feature" is not.
-- What do they already know, and what do they call things? Use their words, not the names in your code or spec.
+- Audience: who reads it, and at what moment? Mid-deploy, mid-incident, between two meetings, on a phone? What do they already call things? Use their words, not the names in your code or spec.
+- Purpose: what should they do after reading? "Approve or reject the change" is a purpose. "Be informed" is not.
+- Message: the one sentence they leave with. It becomes the first line of the page. Anything that does not support it is cut or folded into an appendix.
+
+If the request already gives all three, repeat them back in one line and go on. Otherwise ask the author for all three in one message, each with a suggested answer they can accept or change. If you cannot settle them, the text is not ready. Shorter text (a reply, a PR description) needs the same answers, which you settle yourself without asking.
+
+Write what the reader needs to hear, not what you did. Each sentence answers "what does this change for them?" Work done, steps taken, how a number was counted and pending process stay out unless they change the reader's decision. "I updated the section and moved the caveats" becomes "The page is ready. The verdict is X; check Y." A stand-up update is "the export ships Monday if you approve the scope", not "I fixed the export; the PR waits for review". This holds for status updates, PR descriptions and the end of a task too.
 
 ## 2. Structure: mirror the reader's task
 
@@ -32,6 +35,7 @@ Pick the form from the task the reader performs.
 - Decision (they choose): state the choice, then what each option does. Put the consequence beside its option, not in a paragraph below. Say what the reader sees, why it matters, the alternative, and what you need from them, in their words.
 - Reference (they look things up): a table or labelled list they can scan. Never make them read it in order.
 - Explanation (they must understand before acting): one idea, the case, the consequence. Short enough to hold in mind while acting.
+- Assessment (they approve or reject): the verdict in one line first, then why, with the numbers the verdict rests on, then the caveats that could change it, then the plan. Caveats sit above the plan, so the reader meets the limits before the commitments. The plan is a vertical list of imperative actions, one per line ("Remove the export job and its table").
 
 Order is narrative. Each part sets up the next. If case 3 only makes sense after case 2, number them and say what changed since the previous one. Do not present items in parallel when the reader will go through them one after another: one list of parallel cases, each for a different user, becomes one progression where each step says what changed.
 
@@ -40,8 +44,10 @@ Put the precondition, the warning and the expected result before or beside the a
 ## 3. Words
 
 - Find the word where the reader could misread, and replace it with the exact one. "Today" and "current" are the usual traps: "the current version" can mean production or the build under test. "The version deployed to staging" is one phrase and settles it. One precise word beats three clarifying sentences.
-- Write for the reader's place in the text. Spec ids such as "see case R4" or "as in D1" make the reader search, which is the author's index, not theirs. Remove them: say the thing again in a few words, or put it where it is needed.
-- Use the reader's vocabulary: product names, screen labels, the role's own term. Not internal ids, class names or template labels.
+- No numbered ids in text a human reads: no "Q10", "P7", "R4", "D1", "decision 26", "case 3 of the worksheet", in replies, pages, PR descriptions or any of the forms above. People don't follow them; they are the author's index, not the reader's. Name the thing in a few words instead ("the current-firm question", "the rule that every query starts from the firm"). Ids stay in AI-facing docs only: requirements and architecture docs, notes, briefs and run state, where agents look them up. A sequence the reader walks through may still be numbered steps.
+- Use the reader's vocabulary. For an engineering reader that is the real model, table and method name ("the `order_line` table"), not a plain paraphrase ("the order items list"). For a business reader it is the product name, the screen label or the role's own term. Never internal ids or template labels.
+- Plan items and task names are imperative verbs: "Remove the export job and its table", not "The export job and its table go". A state sentence does not tell the reader what to do.
+- A lookup order is a sentence: "It matches `source_id` first, then `name`, then `id`." An arrow chain leaves out the condition.
 - One term per concept, held constant from first use to last. A synonym for variety reads as a second concept.
 - Concrete nouns and verbs. "The Reports tab lists 3 clients" beats "the view reflects the assignment". Cut "should", "may", "simply", "robust", "seamlessly", "ensure", "leverage" unless they carry a real meaning.
 - Hedge only with the specific unknown. "Not yet checked in production" is a fact. "Might possibly" is noise. Mark what is verified and what is assumed.
@@ -51,6 +57,7 @@ Put the precondition, the warning and the expected result before or beside the a
 
 - Verify every statement about the product, code or data before writing it, controls, paths and labels included. A wrong instruction costs more than a missing one: a check for a button that does not exist wastes a session and erodes trust in the rest.
 - If you cannot verify a point, label it as an assumption and name the check that settles it. Never write it as a step.
+- A sentence that says how code behaves (which row is picked, when a record is deleted, what a job does) is checked against the code line it describes before it goes on the page. "Whichever row the database returns first" is a guess about the database. Read the `order` clause or the line that picks the row, and write what it does: "the lowest id".
 - State each fact once, in the place it applies, also across pages. Two checks that differ by one fact become one sentence carrying both: "The export holds 120 orders. The table shows 120; the total line counts 118, because it skips refunded orders."
 
 ## 5. Layout
@@ -73,6 +80,22 @@ When a reader says "unclear" or "be more descriptive", do not add first: a gloss
 
 Fix that place. Then cut. A good revision usually removes as much as it adds.
 
+When the author rewords a line, check the new line for a real inaccuracy and flag it once, in one sentence with the fix. Then keep the author's wording. Clarity of the message wins over precision; do not argue the point again.
+
 Reread cold, as the reader at that moment, with only this page open and their hands busy. For each step, ask what they do next and what they should see. If the page does not give the answer, the page is missing something.
 
 After any structural edit, recheck numbering, sequence and every remaining reference.
+
+## 7. Cut list for a page read at a decision meeting
+
+Cut these from a page the reader uses to approve or reject. If a reader needs one, fold it into an appendix they do not have to open.
+
+- How the numbers were counted: the query, the sample, the filter. Keep the number and its source; move the method out.
+- Process status: "proposal for the task force to confirm", "ongoing", "waiting for review". The reader decides the proposal. The status belongs in the meeting, not the page.
+- "Everything else keeps its current behavior" or any line saying nothing else changes. Say what changes; the rest is implied.
+- Counts that lead to no action. If nobody will act on "412 rows", leave them out.
+- Statements that need missing context. "The data guard is dropped, not ported" means nothing without what the guard protected and what replaces it. Write the context or cut the line.
+
+## 8. Final cold read
+
+Before a document page is handed over, a fresh subagent reads it cold, with only the page, its message from section 1 and the cut list in section 7. It returns the sentences it would cut and why. Apply the cuts that hold. Do not give it your draft notes or your reasons, or it defends the draft instead of reading it.

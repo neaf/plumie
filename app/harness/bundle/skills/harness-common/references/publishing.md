@@ -9,13 +9,13 @@ The calling skill says which copy wins:
 | Skill | Source of truth | Publishing is |
 |---|---|---|
 | attack-plan-create | the drafts in `.attack-plan/<slug>/draft/` | a copy for reviewers. Reviewer edits flow back into the drafts. |
-| qa-session | the published page | the page itself. The notes keep decisions and sources, never a second copy. |
+| qa-session | the published page | the page itself, one HTML file or a Notion page, never Markdown. The notes keep decisions and sources, never a second copy. |
 
 ## Choose the target
 
 Ask once at intake and record the answer in the resume file.
 
-- Markdown in the repository: the default.
+- Markdown in the repository: the default, unless the calling skill names another file format (qa-session: one HTML file). Then the "Markdown" steps below apply to that file.
 - A document tool (Notion, a wiki, Confluence and the like) through a connected MCP server. Find its tools with the session's tool search, by the tool's name or "create page". Never guess tool names. With no such tool, tell the user and publish Markdown.
 
 ## Markdown

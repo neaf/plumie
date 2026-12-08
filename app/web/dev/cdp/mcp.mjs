@@ -168,7 +168,7 @@ await K.esc();
 await ev(`document.getElementById('msg').focus()`);
 await type('/mcp');
 await K.enter();
-check('/mcp typed: not sent, the list doesn\'t open, a toast points to the button', await until(`/Connections button/.test(document.getElementById('toast').textContent)`, 2000) && (await sent('send')).length === 0 && !(await panel()).shown && (await boxValue()) === '/mcp', JSON.stringify([await ev(`document.getElementById('toast').textContent`), await sent('send')]));
+check('/mcp typed: not sent, Connections doesn\'t open, a toast points to the button', await until(`/Connections button/.test(document.getElementById('toast').textContent)`, 2000) && (await sent('send')).length === 0 && !(await panel()).shown && (await boxValue()) === '/mcp', JSON.stringify([await ev(`document.getElementById('toast').textContent`), await sent('send')]));
 
 // 8. terminal-only commands (R5.16)
 await ev(`(() => { const ta = document.getElementById('msg'); ta.value = '/unknowncmd some args'; ta.dispatchEvent(new Event('input')); ta.focus(); })()`);
@@ -180,7 +180,7 @@ await K.enter();
 check('a path is a message, not a command', await until(`__plumie.sent('send').length === 1`, 2000), JSON.stringify(await sent('send')));
 await until(`__plumie.cur().state.status !== 'working'`, 4000);
 await ev(`(() => { const ta = document.getElementById('msg'); ta.value = '/compact'; ta.dispatchEvent(new Event('input')); })()`);
-check('a typed command of the chat\'s list becomes the action piece', (await ev('__plumie.action()')) === 'compact', JSON.stringify(await ev('__plumie.action()')));
+check('a typed command of the chat\'s list stays text, its row in the list', (await boxValue()) === '/compact' && (await ev(`document.querySelector('#slash [aria-selected="true"] .n')?.textContent`)) === '/compact', await boxValue());
 await ev(`document.getElementById('msg').focus()`);
 await K.enter();
 check('a command in the chat\'s list is still sent', await until(`__plumie.sent('send').length === 2 && __plumie.sent('send')[1].text.trim() === '/compact'`, 2000), JSON.stringify(await sent('send')));

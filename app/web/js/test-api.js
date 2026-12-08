@@ -42,7 +42,6 @@ export function installTestApi({ inject, render }) {
     view: () => state.view, // the subagent shown, null for the main conversation
     focused: () => document.activeElement?.id || null, // where typing goes: "msg" (the message box), "qa-own" (a card's field), "tf-q", "term-in", …
     buttons: () => [...document.querySelectorAll(".dock .c-row [data-box]:not([hidden])")].map(b => ({ k: b.dataset.box, label: b.textContent, disabled: b.disabled })), // the box's row: actions, bg, stop, send
-    action: () => document.getElementById("msg")?.dataset.action || null, // the action picked into the box (composer.js)
     mounted: () => state.mounted, // "<sid>|<agent>" of the view on screen
     restoring: () => ui.isRestoring(), // a restored view still waits for its items
     cur: () => copy(state.cur()),

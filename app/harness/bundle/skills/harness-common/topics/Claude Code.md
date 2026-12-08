@@ -99,7 +99,7 @@ Code: `skills/handoff/SKILL.md` (`$ARGUMENTS`). `install.py:98-106` copies `inst
 |---|---|
 | A prompt that starts with `!` runs the rest as a shell command in the session, and its output joins the conversation. | [Interactive mode](https://code.claude.com/docs/en/interactive-mode), "Quick commands"; used by the maintainer (FR-GLB-12). |
 
-Code: `instructions/global.md` (the `!` prefix rule), `skills/rearchitect/SKILL.md` (commands suggested to the user).
+Code: none since 2026-12-04, when the `!` prefix rule left `instructions/global.md`.
 
 ## Plugins
 

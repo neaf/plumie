@@ -33,7 +33,7 @@ A gate stops for the user's answer. Every gate lists each decision with a recomm
 
 ## Stage 0: Setup
 
-1. Clean tree. Run `git status --porcelain`, with caches the baseline creates ignored. A dirty tree is a gate: ask the user to commit or stash, for example `! git stash push -u -m "before rearchitect"`.
+1. Clean tree. Run `git status --porcelain`, with caches the baseline creates ignored. A dirty tree is a gate: ask the user to commit or stash, for example `git stash push -u -m "before rearchitect"`.
 2. Branch and tag, exact commands:
    - `git switch -c rearch/<YYYY-MM-DD>`
    - `git tag -a rearch-base -m "rearchitect base"`. Always annotated: a global `tag.gpgSign` makes a plain `git tag` fail ([git topic](../harness-common/topics/git.md) "Tags").
@@ -131,7 +131,7 @@ Use the rearchitect skill. Continue from .rearch/STATE.md.
 Next: <stage or phase number and title>.
 ```
 
-Keep the same block current in STATE under "Next prompt" after every stage and phase. A stop that leaves uncommitted work says so, for example: run `! git status --short` to see it, and the next session decides.
+Keep the same block current in STATE under "Next prompt" after every stage and phase. A stop that leaves uncommitted work says so, for example: run `git status --short` to see it, and the next session decides.
 
 ## Rules
 

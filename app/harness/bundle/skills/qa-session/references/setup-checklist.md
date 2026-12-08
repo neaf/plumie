@@ -1,6 +1,6 @@
 # Setup checklist
 
-The collapsed setup for the lead developer ("Setup for the lead developer" in [page-template.md](page-template.md)) is built from this list. Each item is verified before the session, not on the day. The page states the result of each check as an expected value, never as a step the lead developer has to work out.
+The setup for the lead developer ([SKILL.md](../SKILL.md) "Page") is built from this list. Each item is verified before the session, not on the day. The page states the result of each check as an expected value, never as a step the lead developer has to work out.
 
 ## Environment
 
@@ -8,7 +8,7 @@ The collapsed setup for the lead developer ("Setup for the lead developer" in [p
 - When probing the environment from a script, send the headers a browser sends (for example `Accept: text/html`). An app can answer a bare request with an error page while serving browsers normally.
 - The feature switch is on for the test scope and the page names its exact UI label and where to see it. Write down how to turn it off, for the scenario that needs it.
 - Every URL on the page is a real, working link to the test environment. No "[id]" in a link.
-- Every on-screen word in the setup is the exact label the UI shows, as in the scenarios ([page-template.md](page-template.md) "Labels").
+- Every on-screen word in the setup is the exact label the UI shows, as in the scenarios ([SKILL.md](../SKILL.md) "Page", "The words").
 
 ## Seed
 

@@ -5,7 +5,7 @@
    `ack {id, ok, error}` back, to the page that sent it.
 
    Field types: "str", "num", "bool", "obj", "arr", "any"; a trailing "?" also takes a missing field or null. */
-export const VERSION = 10; // 4 had the openItems frame (tried and reverted, 2026-11-27); 6: terminals (`term`, `termInput`, `termSize`); 7: `menu.aliases`; 8: the rules card (`harness`); 9: memory (`session.mem`, `memory`); 10: new folders and groups (`newFolder`, `first`, `chooseFolder`, `rename`, `moveToGroup`, `removeGroup`, `openFolder`, `pickFolder`/`picked`, `ui.folders`), connections and plain errors (`events`, `claude`, `mcp` servers' `raw` and `fail`), the files Claude made (`session.files`, `fileRead`, `open.reveal`), a permission's `session` choice in `answer`
+export const VERSION = 10; // 4 had the openItems frame (tried and reverted, 2026-11-27); 6: terminals (`term`, `termInput`, `termSize`); 7: `menu.aliases`; 8: the rules card (`harness`); 9: memory (`session.mem`, `memory`); 10: new folders and groups (`newFolder`, `first`, `chooseFolder`, `rename`, `moveToGroup`, `removeGroup`, `openFolder`, `pickFolder`/`picked`, `ui.folders`), connections and plain errors (`events`, `claude`, `mcp` servers' `raw` and `fail`), the files Claude made (`session.files`, `fileRead`, `open.reveal`), a permission's `session` choice in `answer`, a search by session id (`listRecent.idPrefix`)
 
 /* page to backend */
 export const PAGE = {
@@ -21,7 +21,9 @@ export const PAGE = {
   /* ⌘F in the transcript (R5.12e): the matches of q in the whole view (view: a subagent's, shell's or monitor's id, null
      for the main conversation); seq comes back in `found` */
   find: { sid: "str", view: "str?", q: "str", seq: "num?" },
-  listRecent: { filter: "str?" },
+  /* idPrefix: the session id, or its first 8 characters and more, that the search names (past-chats.js idQuery),
+     lowercased; with it the rows are the past sessions whose id starts with it, and `filter` only comes back */
+  listRecent: { filter: "str?", idPrefix: "str?" },
   /* the folder list (R3.3, R3.13): the known folders; one folder's child folders, on Tab; whether named paths are
      gone (a path inside a protected folder only when `chosen`) */
   listFolders: {},

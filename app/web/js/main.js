@@ -15,7 +15,7 @@ import * as transcript from "./transcript.js";
 import { applyOutput, applyTerm } from "./bg-view.js";
 import { renderCard, qstate } from "./card.js";
 import { syncActs, syncTakeover, syncGone, restoreTexts, focusBox } from "./composer.js";
-import { want, applyRecent, recentAgain, applyOpenFolderState } from "./past-chats.js";
+import { want, applyRecent, recentAgain, applyOpenFolderState, onShowOpen } from "./past-chats.js";
 import { applyFolderState, foldersAgain } from "./folder-list.js";
 import { applyPicked, pickAgain } from "./folder-pick.js";
 import { onNewChat } from "./new-chat.js";
@@ -189,6 +189,7 @@ function runHooks(m) {
 
 ui.useLog(transcript.renderLog, transcript.loadEarlier);
 sidebar.onPick(renderAll); // a row's click shows its session
+onShowOpen(renderAll); // an open chat the Open chat view found by its id, the same
 onNewChat(() => { renderAll(); focusBox(); }); // New chat showing the empty chat there is (new-chat.js)
 /* a start_session step's link (R3.15): the session it started, or, once closed, opened again from the Open list's route */
 transcript.onSession(sid => {

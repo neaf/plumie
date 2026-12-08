@@ -2,7 +2,7 @@
 // of the word table's "never shown" words, nor the developer words the sweep took out. Raw details may hold them,
 // but only once a click on "Details" (or "Show steps") opened them, so this reads what is drawn with nothing opened.
 // On the fixture tree: every chat of the list (a question, a permission, a plan, one working with helpers, one with
-// changed files), each with the sidebar; a helper's own view; Past chats; Help; a chat's Connections.
+// changed files), each with the sidebar; a helper's own view; Open chat; Help; a chat's Connections.
 // What Claude or the user wrote is theirs, not Plumie's, and is skipped: replies and prompts (.md), titles and the
 // "Now" lines Claude writes, and the words of Claude's asks (its options, question headers and reason).
 // usage: run.sh words (or node words.mjs <url>)
@@ -65,11 +65,11 @@ if (helper) {
   await ev(`document.querySelector('#conv [data-back]')?.click()`);
 }
 
-/* Past chats */
+/* Open chat */
 await clickOn(c, '#past-chats');
 await until(`__plumie.pastChats().shown && !/Reading/.test(document.getElementById('pc-list').textContent)`, 6000);
 let hits = await scan(['.side', '#past-view']);
-check('Past chats: no never-shown word', !hits.length, say(hits));
+check('Open chat: no never-shown word', !hits.length, say(hits));
 await clickOn(c, '#pc-back');
 
 /* a chat's Connections */

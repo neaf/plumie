@@ -1377,6 +1377,16 @@ test('searchRecent: the matcher over every past session, not only the newest 50,
   assert.equal((await t.sessions.searchRecent('zzqx')).rows.length, 0);
 });
 
+test('searchRecent: an id prefix of 8 characters and more finds the past sessions by id, not by the filter (Plumie decision 39)', async () => {
+  const a = 'abcdef12-0000-4000-8000-00000000000a', b = 'abcdef12-9999-4000-8000-00000000000b', c = 'fedcba98-0000-4000-8000-00000000000c';
+  const t = setup(undefined, [info(a, { lastModified: 1, summary: 'Garden notes', cwd: '/w/g' }), info(b, { lastModified: 2, summary: 'Recipes', cwd: '/w/r' }), info(c, { lastModified: 3, summary: 'abcdef12 in a title', cwd: '/w/x' })]);
+  assert.deepEqual((await t.sessions.searchRecent('ABCDEF12', 'abcdef12')).rows.map((x) => x.id), [b, a], 'the prefix, newest first; a title holding it is no match');
+  const whole = await t.sessions.searchRecent('claude --resume ' + a, a);
+  assert.deepEqual([whole.rows.map((x) => x.id), whole.matched, whole.total], [[a], 1, 3]);
+  assert.equal((await t.sessions.searchRecent('x', '00000000-0000-4000-8000-000000000000')).rows.length, 0, 'an unknown id');
+  assert.deepEqual((await t.sessions.searchRecent('abcdef12', 'abcdef1')).rows.map((x) => x.id), [c], 'under 8 characters: the filter');
+});
+
 test('continueSession: a gone folder forks into the folder picked; the old id stays a past session (R3.11)', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
   const goneCwd = path.join(root, 'dev', 'demo-app.billing');

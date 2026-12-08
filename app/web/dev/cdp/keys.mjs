@@ -144,15 +144,15 @@ await ev('document.activeElement.blur()'); await K.x(); await K.x();
 check('busy: x, x types and closes nothing', (await box()) === 'xx' && !(await ev(`__plumie.sent('close').length`)) && !(await ev('!!document.querySelector(".composer.asking")')));
 await clear();
 
-// Past chats: its keys come first; letters and ⌘⇧] type into its search or leave the chat
+// Open chat: its keys come first; letters and ⌘⇧] type into its search or leave the chat
 await ev(`document.getElementById('past-chats').click()`); await sleep(400);
 const before = await shownId();
 await K.J(); await K.next(); await K.j();
-check('Past chats: J, ⌘⇧] and j leave the chat', (await shownId()) === before && (await ev('document.getElementById("past-view")?.hidden === false')));
-check('Past chats: J and j typed into the search', (await ev('document.getElementById("pc-q").value')) === 'Jj');
+check('Open chat: J, ⌘⇧] and j leave the chat', (await shownId()) === before && (await ev('document.getElementById("past-view")?.hidden === false')));
+check('Open chat: J and j typed into the search', (await ev('document.getElementById("pc-q").value')) === 'Jj');
 await K.esc();
-check('Past chats: Esc closes it', !(await ev('document.getElementById("past-view")?.hidden === false')));
-check('Esc that closed Past chats asked nothing', !(await ev('!!document.querySelector(".composer.asking")')));
+check('Open chat: Esc closes it', !(await ev('document.getElementById("past-view")?.hidden === false')));
+check('Esc that closed Open chat asked nothing', !(await ev('!!document.querySelector(".composer.asking")')));
 
 // An open the backend refuses clears what the page waits for, so a later frame of that id doesn't switch the view
 const GONE = 'c0ffee00-0000-4000-8000-00000000b3b3';

@@ -1,15 +1,31 @@
-/* Past chats (Plumie P8.3, P8.2): the "Past chats" button under the list opens them in the conversation card's place,
-   with a search field and "Back to chat". The rows are the backend's listSessions() (sessions.ts searchRecent):
-   newest first, each with the grey check of Done (shown only here), its title, its folder's name and its day.
-   Typing searches every past chat in the backend with the one matcher (fuzzy.js). When nothing matches, one plain
-   line says so and the field keeps its text. A click on a row (or ↑↓ and Enter, as extras) opens it: it is back in
-   the list, in its old group, and shows; it resumes on its first message. Esc is Back to chat. The rows on screen
-   get one gone check per opening ("Moved or deleted"). New chat and the opened chat both show when their `session`
-   frame arrives (main.js, `want`). */
+/* Past chats (Plumie P8.3, P8.2, decision 39): the "Open chat" button under the list opens them in the conversation
+   card's place, headed "Open a chat", with a search field and "Back to chat". The rows are the backend's
+   listSessions() (sessions.ts searchRecent): newest first, each with the grey check of Done (shown only here), its
+   title, its folder's name and its day. Typing searches every past chat in the backend with the one matcher
+   (fuzzy.js). When nothing matches, one plain line says so and the field keeps its text. A Claude Code session id in
+   the field (idQuery) finds that chat instead: a past one from the backend, an open one from the sidebar's own
+   (state.js), first, with its sidebar mark; the id itself is never drawn. A click on a row (or ↑↓ and Enter, as
+   extras) opens it: a past one is back in the list, in its old group, and shows; it resumes on its first message;
+   an open one just shows. Esc is Back to chat. The rows on screen get one gone check per opening ("Moved or
+   deleted"). New chat and the opened chat both show when their `session` frame arrives (main.js, `want`). */
 import { request, act } from "./connection.js";
 import { esc } from "./format.js";
 import { ind } from "./marks.js";
-import { folderName } from "./state.js";
+import { folderName, data, select } from "./state.js";
+import { rowState } from "./row-state.js";
+
+/* The session id the search names, lowercased, or null: the whole field as an id or its first 8 characters and
+   more (with its dashes where the id has them), else a whole id inside it, as in a pasted `claude --resume <id>`
+   line or a path ending in `<id>.jsonl`. Ignores case, spaces and quotes around it. */
+const PREFIX = /^[0-9a-f]{8}(?:-[0-9a-f]{0,4}(?:-[0-9a-f]{0,4}(?:-[0-9a-f]{0,4}(?:-[0-9a-f]{0,12})?)?)?)?$/;
+const WHOLE = /(?:^|[^0-9a-f])([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![0-9a-f])/;
+export function idQuery(q) {
+  const t = String(q || "").trim().replace(/^["']+|["']+$/g, "").toLowerCase();
+  return PREFIX.test(t) ? t : t.match(WHOLE)?.[1] ?? null;
+}
+/* an open chat shown from the list (main.js: select it and draw) */
+let showOpen = () => {};
+export function onShowOpen(fn) { showOpen = fn; }
 
 /* the chat asked for, until it arrives: a new one (any `new-` id) or the id opened. A refused or failed ack
    clears it, so a later frame doesn't switch the view. */
@@ -31,10 +47,10 @@ export function showPastChats() {
     document.querySelector(".app").insertAdjacentHTML("beforeend", `
       <div class="open-list past-view" id="past-view" role="dialog" aria-labelledby="pc-title">
         <section class="panel past-panel">
-          <header class="c-head"><h2 class="c-title" id="pc-title">Past chats</h2><p class="c-now" id="pc-meta">Chats you closed, newest first</p>
+          <header class="c-head"><h2 class="c-title" id="pc-title">Open a chat</h2><p class="c-now" id="pc-meta">Chats you closed, newest first</p>
             <div class="c-acts"><button class="btn quiet" type="button" id="pc-back">Back to chat</button></div></header>
-          <input class="search" id="pc-q" type="search" autocomplete="off" spellcheck="false" placeholder="Search past chats" aria-label="Search past chats" aria-controls="pc-list">
-          <div class="pcs" id="pc-list" role="listbox" aria-label="Past chats"></div>
+          <input class="search" id="pc-q" type="search" autocomplete="off" spellcheck="false" placeholder="Search past chats, or paste a chat's id" aria-label="Search past chats, or paste a chat's id" aria-controls="pc-list">
+          <div class="pcs" id="pc-list" role="listbox" aria-label="Chats to open"></div>
           <p class="pc-note" id="pc-note" hidden></p>
         </section>
       </div>`);
@@ -72,7 +88,8 @@ export function hidePastChats() {
 }
 /* asks for the list; offline the list says it could not be read, so it never stays on "Reading…" */
 function askRecent() {
-  openList.failed = !request({ t: "listRecent", filter: openList.filter }); openList.loading = !openList.failed;
+  const id = idQuery(openList.filter);
+  openList.failed = !request({ t: "listRecent", filter: openList.filter, ...(id ? { idPrefix: id } : {}) }); openList.loading = !openList.failed;
   draw();
 }
 /* a new hello: a list still reading or refused offline asks again (a reply lost with the old socket never comes) */
@@ -81,7 +98,10 @@ export function recentAgain() { if (pastChatsShown() && (openList.loading || ope
 /* the backend's reply; a reply for an older search is dropped */
 export function applyRecent(m) {
   if (!pastChatsShown() || (m.filter || "") !== openList.filter) return;
-  openList.rows = m.sessions || []; openList.loading = false; openList.failed = Boolean(m.error);
+  const id = idQuery(openList.filter);
+  /* an id names open chats too, first: the sidebar has them (a new chat's `new-` id is no Claude id yet) */
+  const open = id ? data.filter(s => !s.id.startsWith("new-") && s.id.toLowerCase().startsWith(id)).map(s => ({ id: s.id, title: s.title, cwd: s.cwd, open: true })) : [];
+  openList.rows = [...open, ...(m.sessions || [])]; openList.loading = false; openList.failed = Boolean(m.error);
   if (typeof m.total === "number") openList.totals = { total: m.total, folders: m.folders ?? 0, matched: m.matched ?? 0 };
   openList.sel = Math.min(openList.sel, Math.max(0, openList.rows.length - 1));
   draw();
@@ -112,19 +132,22 @@ function draw() {
   if (!rows.length) {
     box.innerHTML = `<p class="none">${openList.failed ? "Plumie couldn't read your past chats. Go back to the chat and try again."
       : openList.loading ? "Reading your past chats…"
+      : idQuery(openList.filter) ? "No chat Plumie knows has this id." // the id itself is never drawn
       : openList.filter ? `No past chats match “${esc(openList.filter)}”.` : "No past chats yet."}</p>`;
     return;
   }
   box.innerHTML = rows.map((r, i) => {
-    const gone = openList.gone.get(r.cwd) === true;
-    return `<div class="pc" role="option" data-i="${i}" aria-selected="${i === sel}" title="Open this chat">${ind("done")}<span class="t">${esc(r.title)}</span>`
-      + `<span class="f${gone ? " gone" : ""}">${gone ? "Folder moved or deleted" : esc(folderName(r.cwd))}${r.terminal ? ", open in Terminal" : ""}</span><span class="d">${esc(dayOf(r.lastModified))}</span></div>`;
+    const gone = openList.gone.get(r.cwd) === true, s = r.open && data.find(x => x.id === r.id);
+    const mark = !r.open ? "done" : s ? rowState(s).mark : null;
+    return `<div class="pc" role="option" data-i="${i}" aria-selected="${i === sel}" title="${r.open ? "Show this chat" : "Open this chat"}">${mark ? ind(mark) : "<span></span>"}<span class="t">${esc(r.title)}</span>`
+      + `<span class="f${gone ? " gone" : ""}">${gone ? "Folder moved or deleted" : esc(folderName(r.cwd))}${r.terminal ? ", open in Terminal" : ""}</span><span class="d">${r.open ? "Open now" : esc(dayOf(r.lastModified))}</span></div>`;
   }).join("");
   box.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   checkOnScreen();
 }
 function pickRecent(i) {
   const r = openList.rows[i]; if (!r) return;
+  if (r.open) { hidePastChats(); select(r.id); showOpen(); return; } // already in the list: it shows, as a row's click
   if (!act({ t: "openSession", sid: r.id }, { done: ok => { if (!ok && want.open === r.id) want.open = null; } })) return; // the list stays, to try again
   want.open = r.id; hidePastChats();
 }

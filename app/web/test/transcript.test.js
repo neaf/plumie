@@ -61,7 +61,8 @@ test("the files Claude made: a heading, one line per file with its name a link, 
   const chat = { ...s, cwd: "~/Plumie/2026-12-01 09.40", files: { ready: ["/Users/fixture/Plumie/2026-12-01 09.40/flyer.html"], gone: ["/Users/fixture/Desktop/old.pdf"] } };
   const html = filesHTML([p("~/Plumie/2026-12-01 09.40/flyer.html", 3, 0, true), p("~/Plumie/2026-12-01 09.40/notes/list.txt", 1, 4), p("~/Desktop/old.pdf", 0, 2)], "k", 0, null, chat);
   assert.match(html, /<span class="name">3 files<\/span><span class="dim">: 1 new, 1 changed, 1 moved or deleted<\/span>/, "each kind its word, adding up");
-  assert.ok(!html.includes("<details"), "not folded: every file is on screen");
+  assert.equal((html.match(/<details class="fold">/g) || []).length, 1, "folded under its heading, as a run of steps (decision 38)");
+  assert.equal((html.match(/data-file="/g) || []).length, 3, "every file has its line inside the fold");
   const lines = [...html.matchAll(/class="fn"[^>]*>([^<]*)<\/(?:button|span)>(?:<\/span>)?<(?:span|button) class="(?:fc|gw)"[^>]*>(.*?)<\/(?:span|button)>(?=<button|<div|$)/g)].map(m => [m[1], m[2].replace(/<[^>]+>/g, "")]);
   assert.deepEqual(lines, [["flyer.html", "new"], ["notes/list.txt", "+1 −4"], ["old.pdf", "Moved or deleted"]]);
   assert.equal((html.match(/data-fx="open"/g) || []).length, 2, "a gone file has no link");
@@ -74,18 +75,16 @@ test("the files Claude made: a heading, one line per file with its name a link, 
   assert.match(out, />v\.txt<\/button> <span class="dim fw">in Desktop<\/span>/);
 });
 
-test("over 5 files the first 5 show, then Synopia's expand line (Plumie decisions 24 and 35)", () => {
+test("every file list starts folded: the heading and the steps' (click to expand), all lines inside (Plumie decision 38)", () => {
   const ps = Array.from({ length: 40 }, (_, i) => ({ file: `~/w/p${i}.jpg`, abs: `/Users/fixture/w/p${i}.jpg`, add: 1, del: 0, created: true, hunks: [] }));
   const html = filesHTML(ps, "k", 0, null, { ...s, cwd: "~/w" });
-  assert.equal((html.match(/<div class="fx[^"]*" data-file="[^"]*"(?: data-changed="\d+")?>/g) || []).length, 5);
-  assert.equal((html.match(/ hidden>/g) || []).length, 35);
-  assert.match(html, /<div class="fx fx-more"><span class="lcorner" aria-hidden="true"><\/span><button class="fx-x" type="button" data-fx="more" data-key="k" aria-expanded="false">and 35 more files <span class="hint">\(click to expand\)<\/span><\/button><\/div>/);
-  assert.ok(!/class="btn"/.test(html), "no pill button");
+  assert.match(html, /<details class="fold"><summary><span class="name">40 files<\/span><span class="dim">: new<\/span> <span class="hint">\(click to expand\)<\/span><\/summary><div class="fxs">/, "the folded line: the heading, then the steps' hint");
+  assert.ok(!/<details[^>]* open/.test(html), "drawn folded: the open state is the steps' folds' (ui-state.js), not the markup's");
+  assert.equal((html.match(/<div class="fx[^"]*" data-file="[^"]*"(?: data-changed="\d+")?>/g) || []).length, 40, "every line, none cut or hidden");
+  assert.ok(!/ hidden>|fx-more|data-fx="more"|more file/.test(html.replace(/<div class="diff[\s\S]*?<\/div>/g, "")), "no first-5 cut and no \"and N more files\" line");
   const unnamed = filesHTML(ps.slice(0, 7), "k3", 3, null, { ...s, cwd: "~/w" });
-  assert.match(unnamed, /<span class="name">10 files<\/span><span class="dim" title="[^"]+">: 7 new, 3 unnamed<\/span>/, "files the shell changed past its list count as unnamed");
-  assert.match(unnamed, />and 2 more files <span class="hint">/);
-  assert.ok((unnamed.match(/>and \d+ more/g) || []).length === 1 && (unnamed.match(/class="fx fx-more"/g) || []).length === 1, "no second overflow line");
-  assert.match(filesHTML(ps.slice(0, 6), "k4", 0, null, { ...s, cwd: "~/w" }), />and 1 more file </);
+  assert.match(unnamed, /<span class="name">10 files<\/span><span class="dim" title="[^"]+">: 7 new, 3 unnamed<\/span> <span class="hint">\(click to expand\)<\/span>/, "files the shell changed past its list count as unnamed");
+  assert.match(filesHTML(ps.slice(0, 1), "k4", 0, null, { ...s, cwd: "~/w" }), /<summary><span class="name">1 file<\/span>/);
 });
 
 test("R5.9: edits in a sibling worktree show in Files changed while the turn runs and after it ends; a diff from the input has no line numbers", () => {

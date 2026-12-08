@@ -1,7 +1,8 @@
-// On the page: the Actions list (R5.14, Plumie P3.14) and the model picker with its effort row (R3.7), with real key and
-// mouse events, on the scripted SDK's menu. The list opens from the box's Actions button only, with its own find
-// field and Close; a pick is a piece in the box with Remove, sent as `/<name> <your words>`. Writes menu-picker.png
-// in the state folder.
+// On the page: the box's list (R5.14, Plumie P3.14, decision 38) and the model picker with its effort row (R3.7), with
+// real key and mouse events, on the scripted SDK's menu. A `/` typed first in the box opens the list and the text
+// after it narrows it; the Actions button opens the same list unfiltered. It holds the chat's actions (each runs the
+// function of its menu item) and the skills and commands (a pick goes into the box as `/<name> ` text). Writes
+// menu-picker.png in the state folder; PLUMIE_SLASH_SHOTS=<dir> writes light and dark shots of the list with `/re`.
 // usage: run.sh menu (or node menu.mjs <url> <state-dir>)
 import { connect, sleep } from './cdp.mjs';
 import { keyTable, clickOn, fromHeadMenu } from './helpers.mjs';
@@ -19,54 +20,98 @@ const clear = () => ev(`(() => { const t = document.getElementById('msg'); t.val
 const actions = () => clickOn(c, '.dock .c-row [data-box="actions"]');
 await ev(`document.querySelector('.row[data-id^="1111"]').click()`); await ev('document.activeElement.blur()'); await sleep(300);
 
-// typing `/` opens nothing; the Actions button opens the list with its own find field and Close
-await sleep(300);
+const shown = () => ev(`!document.getElementById('slash').hidden`);
+const groups = () => ev(`[...document.querySelectorAll('#slash .grp')].map(g => g.textContent)`);
+const ACTS = ['Rename…', 'Change model…', 'Connections', 'Find ⌘F', 'Close chat ⌘W'];
+
+// a `/` typed first opens the list: the chat's actions under "This chat", then the skills and commands
+await ev(`document.getElementById('msg').focus()`);
 await K.slash();
-check('a typed / opens nothing (P3.14)', (await box()) === null && (await val()) === '/');
-await clear();
-await actions(); await sleep(100);
 let names = await box(); if (!Array.isArray(names)) console.log('box:', names);
-check('Actions lists the folder\'s commands and Plumie\'s rules, no mcp (P6.1: the header\'s Connections is the way in; R5.17)', names && names.length === 9 && !names.includes('mcp') && names.includes('rules'), JSON.stringify(names));
-check('the list has its own find field, focused, and Close', (await ev('document.activeElement.id')) === 'act-q' && await ev(`!!document.querySelector('#slash [data-menu-close]')`));
-check('the bundled harness skill is one row, under its plugin name; its user-invocable: false skill is none (FR-HAR-03)', names && names.includes('harness:greet') && !names.includes('greet') && !names.some((n) => n.includes('kit-common')), JSON.stringify(names));
+check('/ typed first opens the list above the box, the box keeps the /', Array.isArray(names) && (await val()) === '/' && (await ev('document.activeElement.id')) === 'msg'
+  && await ev(`(() => { const l = document.getElementById('slash').getBoundingClientRect(), b = document.getElementById('msg').getBoundingClientRect(); return l.bottom <= b.top; })()`));
+check('the chat\'s actions first, in the chat menu\'s order with Close chat', JSON.stringify(names?.slice(0, 5)) === JSON.stringify(ACTS), JSON.stringify(names));
+check('then the folder\'s skills and commands as /<name>, and Plumie\'s rules; no mcp or model row (Connections and Change model… do them)', names && names.length === 13 && names.slice(5).every((n) => n.startsWith('/')) && names.includes('/rules') && !names.some((n) => /^\/(mcp|model)\b/.test(n)), JSON.stringify(names));
+check('the two kinds under their names', JSON.stringify(await groups()) === JSON.stringify(['This chat', 'From your Claude']), JSON.stringify(await groups()));
+check('every row has a one-line description', await ev(`[...document.querySelectorAll('#slash .it .d')].every(d => d.textContent.trim() && d.getBoundingClientRect().height < 24)`));
+check('Change model… says what runs', /now /.test(await ev(`document.querySelectorAll('#slash .it .d')[1].textContent`)), await ev(`document.querySelectorAll('#slash .it .d')[1].textContent`));
+check('the bundled harness skill is one row, under its plugin name; its user-invocable: false skill is none (FR-HAR-03)', names && names.includes('/harness:greet') && !names.includes('/greet') && !names.some((n) => n.includes('kit-common')), JSON.stringify(names));
 check('internal __ commands left out', names && !names.some((n) => n.includes('__')));
 check('argument hints shown', await ev(`[...document.querySelectorAll('#slash .it .h')].map(h => h.textContent).includes('<number>')`));
 check('descriptions aligned in one column', await ev(`(() => { const xs = [...document.querySelectorAll('#slash .it .d')].map(d => Math.round(d.getBoundingClientRect().left)); return xs.length > 1 && xs.every(x => x === xs[0]); })()`));
+await K.down();
+check('↓ moves the selection down', await ev(`document.querySelector('#slash [aria-selected="true"]')?.dataset.i === '1'`));
+await K.up();
+check('↑ moves it back', await ev(`document.querySelector('#slash [aria-selected="true"]')?.dataset.i === '0'`));
 await type('pr');
 names = await box();
-check('typing in its field filters, prefix first; the box stays empty', names && names[0].startsWith('pr-review') && names.length >= 1 && (await val()) === '', JSON.stringify(names));
-await K.down(); await K.up();
-check('↑↓ move the selection', await ev(`document.querySelector('#slash [aria-selected="true"] .n').textContent.startsWith('pr-review')`));
+check('typing narrows it, prefix first, one ranked list', names && names[0].startsWith('/pr-review') && names.length < 13 && (await val()) === '/pr' && (await groups()).length === 0, JSON.stringify(names));
+// a skill goes in as text, before your words
 await K.tab();
-check('Tab picks it: the list closes, the action is a piece in the box, the box focused', (await box()) === null && (await ev('__plumie.action()')) === 'pr-review' && (await val()) === '' && (await ev('document.activeElement.id')) === 'msg', JSON.stringify([await ev('__plumie.action()'), await val()]));
-check('the piece names it and has Remove', await ev(`(() => { const p = document.querySelector('.composer .picked .chip'); return !!p && /Action\\s+pr-review/.test(p.textContent) && p.querySelector('[data-unpick]')?.textContent === 'Remove'; })()`));
-check('Send is on with only the action in the box', !(await ev(`document.querySelector('.dock [data-box="send"]').disabled`)));
-await clickOn(c, '.composer .picked [data-unpick]');
-check('Remove takes the piece away', (await ev('__plumie.action()')) === null && !(await ev(`!!document.querySelector('.composer .picked .chip')`)) && (await ev(`document.querySelector('.dock [data-box="send"]').disabled`)));
-await actions(); await sleep(100);
-await type('dep');
-check('a word inside a name matches', JSON.stringify(await box()) === JSON.stringify(['fixture:deploy <env>']), JSON.stringify(await box()));
-await K.esc();
-check('Esc closes the list, the box focused and empty', (await box()) === null && (await val()) === '' && (await ev('document.activeElement.id')) === 'msg');
-await actions(); await sleep(100);
-await clickOn(c, '#slash [data-menu-close]');
-check('Close closes the list', (await box()) === null);
-await actions(); await sleep(100);
-await actions(); await sleep(100);
-check('Actions a second time closes it', (await box()) === null);
-// a click on a row picks it; your words follow it in what goes
-await actions(); await sleep(100);
-await type('pr');
-await clickOn(c, '#slash .it[data-i="0"]'); await sleep(50);
+check('Tab picks it: the list closes, the box holds "/pr-review ", focused', !(await shown()) && (await val()) === '/pr-review ' && (await ev('document.activeElement.id')) === 'msg', JSON.stringify(await val()));
 await type('march');
-check('a click picks a row; your words type in the box beside the piece', (await ev('__plumie.action()')) === 'pr-review' && (await val()) === 'march');
-// the piece is kept with the draft: away to another session and back
-await ev(`document.querySelectorAll('#groups .row')[1].click()`); await sleep(300);
-await ev(`document.querySelector('.row[data-id^="1111"]').click()`); await sleep(300);
-check('the piece and your words come back with the draft', (await ev('__plumie.action()')) === 'pr-review' && (await val()) === 'march', JSON.stringify([await ev('__plumie.action()'), await val()]));
 await clickOn(c, '.dock [data-box="send"]'); await sleep(300);
 const sent1 = await ev(`__plumie.sent('send').map((m) => m.text)`);
-check('Send sends the action, then your words', sent1.at(-1) === '/pr-review march' && (await ev('__plumie.action()')) === null && (await val()) === '', JSON.stringify(sent1));
+check('Send sends the command, then your words', sent1.at(-1) === '/pr-review march' && (await val()) === '', JSON.stringify(sent1));
+await clear(); await ev(`document.getElementById('msg').focus()`);
+await type('/dep');
+check('a word inside a name matches', JSON.stringify(await box()) === JSON.stringify(['/fixture:deploy <env>']), JSON.stringify(await box()));
+await clickOn(c, '#slash .it[data-i="0"]'); await sleep(50);
+check('a click picks a row: its text in the box', !(await shown()) && (await val()) === '/fixture:deploy ', JSON.stringify(await val()));
+await clear(); await ev(`document.getElementById('msg').focus()`);
+await type('/pl');
+await K.esc();
+check('Esc closes the list and keeps the text', !(await shown()) && (await val()) === '/pl' && (await ev('document.activeElement.id')) === 'msg', JSON.stringify(await val()));
+await clear(); await ev(`document.getElementById('msg').focus()`);
+await type('hello /re');
+check('a / typed mid-text opens nothing', !(await shown()) && (await val()) === 'hello /re');
+await clear(); await ev(`document.getElementById('msg').focus()`);
+await K.slash(); await type('xyzzy');
+check('with nothing matching it says so', await ev(`document.querySelector('#slash .empty')?.textContent === 'No matching action'`));
+await clear();
+
+// an action runs the function of its menu item: Rename… opens the header's name field, and the `/re` goes
+await ev(`document.getElementById('msg').focus()`);
+await type('/ren');
+check('/ren narrows to Rename…', (await box())?.[0] === 'Rename…', JSON.stringify(await box()));
+await K.enter();
+check('Enter runs Rename…: the header\'s name field, focused; the box empty', await c.until(`document.activeElement?.id === 'title-input'`) && (await val()) === '' && !(await shown()));
+await K.esc();
+check('Esc cancels the rename', await c.until(`!document.getElementById('title-input')`));
+
+// Actions opens the same list, unfiltered
+await actions(); await sleep(100);
+check('Actions opens the same list, its / in the box, the box focused, the button pressed', JSON.stringify((await box())?.slice(0, 5)) === JSON.stringify(ACTS) && (await box()).length === 13 && (await val()) === '/'
+  && (await ev('document.activeElement.id')) === 'msg' && (await ev(`document.querySelector('.dock [data-box="actions"]').getAttribute('aria-expanded')`)) === 'true', JSON.stringify(await box()));
+await type('find');
+check('typing after it narrows it as /', (await box())?.[0] === 'Find ⌘F' && (await val()) === '/find', JSON.stringify(await box()));
+await K.enter();
+check('Find from the list opens the find bar, as the menu\'s Find', await c.until(`__plumie.find().shown === true`) && (await val()) === '');
+await K.esc(); await c.until(`__plumie.find().shown === false`);
+await actions(); await sleep(100);
+await clickOn(c, '#slash .it[data-i="1"]'); // by a click: the second row is Change model…
+await c.until(`document.activeElement?.id === 'model-list'`);
+check('a click on Change model… opens the header\'s model list, and the box\'s / goes', await ev(`!document.getElementById('model-list').hidden`) && (await val()) === '', JSON.stringify([await val(), await ev(`document.activeElement?.id`)]));
+await K.esc();
+await actions(); await sleep(100);
+await clickOn(c, '#slash [data-menu-close]');
+check('Close closes the list and takes the Actions / away', !(await shown()) && (await val()) === '');
+await actions(); await sleep(100);
+await actions(); await sleep(100);
+check('Actions a second time closes it', !(await shown()) && (await val()) === '');
+await actions(); await sleep(100); await type('conn'); await K.enter();
+check('Connections from the list opens the Connections list', await c.until(`__plumie.mcp().shown === true`));
+await K.esc(); await c.until(`__plumie.mcp().shown === false`);
+// over your words: unfiltered, a pick goes before them, and a key you type closes it
+await ev(`(() => { const t = document.getElementById('msg'); t.value = 'draft words'; t.dispatchEvent(new Event('input')); t.focus(); })()`);
+await actions(); await sleep(100);
+check('Actions over your words opens it unfiltered, the words kept', (await box())?.length === 13 && (await val()) === 'draft words');
+await type('x');
+check('the next key typed closes it', !(await shown()) && (await val()) === 'draft wordsx');
+await actions(); await sleep(100);
+await ev(`document.querySelector('#slash [data-i="' + [...document.querySelectorAll('#slash .it')].findIndex(r => r.textContent.startsWith('/compact')) + '"]').id = 'pick-compact'`);
+await clickOn(c, '#pick-compact');
+check('a skill picked over them goes before them', (await val()) === '/compact draft wordsx', await val());
 await clear();
 
 // the model is the header's (decision 31): "Change model…" in the chat's menu, what runs beside it; no button on the box row
@@ -148,4 +193,21 @@ if (out) {
     await K.esc(); await sleep(150);
   }
 }
+// full-window shots of the box's list with `/re`, light and dark: PLUMIE_SLASH_SHOTS
+const slashOut = process.env.PLUMIE_SLASH_SHOTS;
+if (slashOut) {
+  mkdirSync(slashOut, { recursive: true });
+  await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
+  for (const theme of ['light', 'dark']) {
+    await c.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(300);
+    await clear(); await ev(`document.getElementById('msg').focus()`); await type('/re'); await sleep(200);
+    writeFileSync(`${slashOut}/${theme}-slash-re.png`, Buffer.from((await c.cdp('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+    await K.esc(); await clear();
+  }
+  await c.cdp('Emulation.setEmulatedMedia', { features: [] });
+}
+// Close chat from the list closes the chat, as the header's button: last, the chat goes
+await clear(); await ev(`document.getElementById('msg').focus()`);
+await type('/close'); await K.enter();
+check('Close chat from the list does what the header\'s button does: closes it, or asks "Confirm?" when it would stop work', await c.until(`__plumie.sent('close').length === 1 || __plumie.prompt() === 'close'`) && (await val()) === '', JSON.stringify(await ev(`__plumie.sent('close')`)));
 c.print(); c.close();

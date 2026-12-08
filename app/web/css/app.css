@@ -425,12 +425,14 @@ button.thumb:focus-visible { outline: 2px solid var(--link); outline-offset: 1px
 .slash .it .d { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slash .it[aria-selected="true"] { background: #DDF4FF; }
 .slash .it[aria-selected="true"] .n { color: var(--link); }
-/* its head: the Actions list's find field (P3.14) or the model list's title, then Close */
+/* its head: the box's list's or the model list's title, then Close */
 .slash .head { display: flex; align-items: center; gap: 1ch; color: var(--ink-3); padding: 0 6px 3.5px 10px; margin-bottom: 3.5px; border-bottom: 1px solid var(--line-2); }
 .slash .head .title { flex: 1; }
-.slash .head input { flex: 1; min-width: 0; background: none; border: 0; outline: none; padding: 2px 0; font: inherit; color: var(--ink); }
 .slash .head .btn { font-family: var(--sans); padding: 1px 8px; font-size: 11.5px; }
 .slash .empty { color: var(--ink-3); padding: 2px 10px; }
+/* the box's list unfiltered: the chat's actions and the skills and commands under their names, a 1px line between */
+.slash .grp { font-family: var(--sans); font-size: 11px; color: var(--ink-3); padding: 2px 10px 1px; }
+.slash .it + .grp { margin-top: 3.5px; padding-top: 5px; border-top: 1px solid var(--line-2); }
 /* the model list's thinking row: the levels of the selected model, under its description; the chosen one boxed */
 .slash .eff { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1ch; padding: 1px 0 3px; color: var(--ink-3); }
 .slash .eff-l { margin-right: 1ch; }
@@ -864,9 +866,8 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .composer > textarea { grid-column: 2; grid-row: 1; }
 .composer > .g { grid-column: 1; grid-row: 1; align-self: start; } /* on the first line, as in the CLI */
 .composer > .slash { grid-column: 1 / -1; }
-/* the message box (composer.js): a picked action above the text, then the text beside ❯, the pasted images, the
-   take-over's state, and the row of buttons last (Plumie P3.1) */
-.composer.msgbox > .picked { grid-column: 2; grid-row: 1; }
+/* the message box (composer.js): the text beside ❯, the pasted images, the take-over's state, and the row of
+   buttons last (Plumie P3.1) */
 .composer.msgbox > .g, .composer.msgbox > textarea, .composer.msgbox > .term-line, .composer.msgbox > .gone-line { grid-row: 2; }
 .composer.msgbox > .attach { grid-row: 3; }
 .composer.msgbox > .term-wait { grid-row: 4; }
@@ -887,12 +888,6 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .composer.gone > .c-row, .composer.gone > .picked { display: none; }
 /* a view with no box shows its row when it has a button (a run's Stop) */
 .dock.nobox:has(.composer.has-acts) { display: block; }
-/* a picked action: a piece above your words, with Remove (P3.14), raised like a button by its hard edges */
-.picked:empty { display: none; }
-.picked { margin: 0 0 5.5px; font-family: var(--sans); }
-.chip { display: inline-flex; align-items: baseline; gap: 6px; border: 1px solid var(--line); border-radius: 5.5px; background: var(--raise, var(--panel)); box-shadow: var(--bevel, none); padding: 2.5px 8px; font-size: 11.5px; color: var(--ink); }
-.chip .k { color: var(--ink-3); }
-.chip b { font-family: var(--mono); font-weight: 400; font-size: 12px; color: var(--link); }
 /* the waiting messages' heading with Send now (P3.5) */
 .q-head { display: flex; align-items: center; gap: 10px; padding: 0 0 4px 2ch; font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
 .q-head .btn { padding: 2px 9px; font-size: 11.5px; }

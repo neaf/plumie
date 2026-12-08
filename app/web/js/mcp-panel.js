@@ -162,10 +162,13 @@ function draw() {
   box.innerHTML = servers.map(r => rowHTML(mp.sid, r, !f.note)).join(""); // a terminal holds the chat: its rows, no buttons
 }
 
+/* Connections, the chat menu's item and the box's list (composer.js): opens the list, or closes it when it shows */
+export function toggleMcp() { if (mcpShown()) hideMcp(); else showMcp(current); }
+
 /* one click handler: the header's button, the list's Close, a row's buttons */
 document.addEventListener("click", e => {
   const t = e.target.closest?.("[data-connections], #mcp-close, #mcp-rows [data-act], #mcp-rows [data-copy]"); if (!t) return;
-  if (t.matches("[data-connections]")) { if (mcpShown()) hideMcp(); else showMcp(current); return; }
+  if (t.matches("[data-connections]")) { toggleMcp(); return; }
   if (t.id === "mcp-close") { hideMcp(); return; }
   const name = t.closest(".cr")?.dataset.name; if (!name || !mp.sid) return;
   if (t.matches("[data-copy]")) copyWhatHappened(t);

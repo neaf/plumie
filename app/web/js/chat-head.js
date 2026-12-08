@@ -176,7 +176,8 @@ let redraw = () => {};
 export function onHeadChange(fn) { redraw = fn; }
 const newId = () => "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-function startRename() {
+/* Rename…, the chat menu's item and the box's list (composer.js) */
+export function startRename() {
   const s = cur(); if (!s) return;
   rn.sid = s.id; gp.sid = null; redraw();
   const inp = document.getElementById("title-input"); inp?.focus(); inp?.select();

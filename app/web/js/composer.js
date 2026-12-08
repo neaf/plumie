@@ -1,10 +1,13 @@
-/* Composer: the message box, pasted images, the Actions list (split from prototype/app.html),
+/* Composer: the message box, pasted images, the box's list (`/` and Actions; split from prototype/app.html),
    bash mode, the box's row of buttons, and the terminal-held line. mountComposer runs once per
    session view (transcript.js renderConv), so data never resets what you type. */
-import { cur, current, view, mounted, queuedOf, requestsOf, folderName } from "./state.js";
+import { cur, current, view, mounted, queuedOf, requestsOf, folderName, isEmptyChat } from "./state.js";
 import { act } from "./connection.js";
 import { esc } from "./format.js";
-import { menuOf, openModelList } from "./model-list.js";
+import { menuOf, openModelList, modelName } from "./model-list.js";
+import { startRename, renaming, closeChat } from "./chat-head.js";
+import { toggleMcp } from "./mcp-panel.js";
+import { openFind } from "./find.js";
 import { thumbHTML } from "./images.js";
 import * as ui from "./ui-state.js";
 import { toast } from "./toast.js";
@@ -30,8 +33,25 @@ const OWN = [
 /* Claude's commands a Plumie button does (P6.1: "Connections" in the header is the one way in): not listed, and
    not sent when typed */
 const BUTTONED = new Set(["mcp"]);
-const commandsOf = () => [...OWN, ...MENU().commands.filter(c => !OWN.some(o => o.name === c.name) && !BUTTONED.has(c.name))];
-const commandsFor = q => rank(commandsOf().sort((a, b) => a.name.localeCompare(b.name)), q, c => c.name);
+/* Claude's commands one of the chat's actions does (Change model…, Rename…): not listed, so the list has one row for
+   each thing; typed, they still go as before (/model opens the model list, /rename goes to Claude Code) */
+const AS_ACTION = new Set(["model", "rename"]);
+const commandsOf = () => [...OWN, ...MENU().commands.filter(c => !OWN.some(o => o.name === c.name) && !BUTTONED.has(c.name) && !AS_ACTION.has(c.name))];
+/* the chat's actions (decision 38): the items of the chat's menu (chat-head.js), and Close chat, each run by the
+   function its item or button runs; `when` shows it as the menu does (an empty chat has nothing to find or close) */
+const ACTIONS = [
+  { name: "Rename…", description: "Give this chat a new name, here and in Claude Code", when: s => !isEmptyChat(s) && !renaming(), run: startRename },
+  { name: "Change model…", description: s => `Choose which Claude answers and how hard it thinks; now ${modelName(s)}`, run: openModelList },
+  { name: "Connections", description: "This chat's connections: sign in, reconnect or turn one off", run: toggleMcp },
+  { name: "Find", hint: "⌘F", description: "Find words in this chat", when: s => !isEmptyChat(s), run: openFind },
+  { name: "Close chat", hint: "⌘W", description: "Close this chat; Past chats brings it back", when: s => !isEmptyChat(s), run: closeChat },
+].map(a => ({ ...a, act: true }));
+/* the list: the chat's actions, then the skills and commands by name; then the one matcher (fuzzy.js, R3.14), on
+   an action's label without its "…": ties keep that order */
+const commandsFor = q => {
+  const s = cur();
+  return rank([...ACTIONS.filter(a => !a.when || a.when(s)), ...commandsOf().sort((a, b) => a.name.localeCompare(b.name))], q, r => r.act ? r.name.replace("…", "") : r.name);
+};
 /* A typed `/name` the session can't run (R5.16): not Plumie's, not in the session's command list (the menu; the
    backend leaves out only `__` names and server-side ones, sdk.ts toCommands). A path (`/Users/…`) is no command,
    and with no menu read yet nothing is refused. Returns the name refused, else null. */
@@ -52,92 +72,96 @@ function unaliased(text) {
 function runOwn(name) {
   if (cur() && name === "rules") openRules();
 }
-/* ---------- the Actions list (P3.14), one list above the box ----------
-   Actions opens from the box's Actions button only, with its own find field and Close; typing `/` in the box is
-   just text. Picking an action puts it in the box as a piece with Remove (the chip, below); Plumie's own commands
-   open their panel at once, and /model opens the header's model list (model-list.js). Esc closes it (keys.js
-   escapeBox). */
-let menu = null; // the box's list: { close(refocus), shown(), mode() "cmd" while shown }
+/* ---------- the box's list (P3.14, from R5.14): one list above the box, two ways in ----------
+   Synopia's slash menu: a `/` typed first in the box opens it and the text after it narrows it. The box's Actions
+   button opens the same list unfiltered: into an empty box it types the `/` itself, so typing narrows it as well
+   (and Esc or Close take that `/` away again); over your text it opens on all rows, and the next key you type
+   closes it. ↑↓ move, Enter or Tab picks, a click picks; Esc (keys.js escapeBox) or Close closes it and keeps the
+   text. An action runs at once and the `/` you typed for it goes; a skill or a command goes into the box as
+   `/<name> ` text, before your words, as in Synopia; Plumie's own command opens its card. Enter on a command typed
+   in full sends it, and Enter with nothing matching sends what you typed (a refused one gets its toast). */
+let menu = null; // the box's list: { close(refocus), mode() "cmd" while shown }
+const GROUP = label => `<div class="grp" role="presentation">${label}</div>`;
+const describe = it => typeof it.description === "function" ? it.description(cur()) : it.description || "";
 function attachMenu(ta) {
   const box = document.getElementById("slash");
-  let mode = null, items = [], ats = [], sel = 0; // ats: each row's matched letters
+  let mode = null, items = [], ats = [], sel = 0, q = "", seeded = false; // ats: each row's matched letters; seeded: the box's `/` is the Actions button's
   const fill = hits => { items = hits.map(h => h.row); ats = hits.map(h => h.at); };
-  const shown = () => !box.hidden;
+  const setBox = (v, at = v.length) => { ta.value = v; ta.setSelectionRange(at, at); ta.style.height = "auto"; ta.dispatchEvent(new Event("input")); ui.changed(); };
   const close = (refocus = false) => {
     if (box.hidden) return false;
-    box.hidden = true; mode = null; box.innerHTML = ""; syncActs();
+    box.hidden = true; mode = null; box.innerHTML = "";
+    const lone = seeded && ta.value === "/"; seeded = false;
+    if (lone) setBox("");
+    syncActs();
     if (refocus) ta.focus();
     return true;
   };
-  const rows = () => box.querySelector(".rows");
+  const rowHTML = (it, i) => `<div class="it${it.act ? " act" : ""}" role="option" data-i="${i}" aria-selected="${i === sel}"><span class="n">${it.act ? "" : "/"}${marked(it.name, ats[i])}${it.hint ? ` <span class="h">${esc(it.hint)}</span>` : ""}</span><span class="d">${esc(describe(it))}</span></div>`;
   const draw = () => {
-    const r = rows(); if (!r) return;
+    const r = box.querySelector(".rows"); if (!r) return;
     if (!items.length) { r.innerHTML = `<div class="empty">No matching action</div>`; return; }
-    r.innerHTML = items.slice(0, 40).map((it, i) => `<div class="it" role="option" data-i="${i}" aria-selected="${i === sel}"><span class="n">${marked(it.name, ats[i])}${it.hint ? ` <span class="h">${esc(it.hint)}</span>` : ""}</span><span class="d">${esc(it.description)}</span></div>`).join("");
+    /* unfiltered, the two kinds under their names; narrowed, one ranked list */
+    r.innerHTML = items.map((it, i) => (q ? "" : i === 0 && it.act ? GROUP("This chat") : !it.act && (i === 0 || items[i - 1].act) ? GROUP("From your Claude") : "") + rowHTML(it, i)).join("");
     r.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-    r.querySelectorAll(".it").forEach(el => el.onmousedown = e => { e.preventDefault(); sel = +el.dataset.i; pick(); });
+    /* a press keeps the focus in the box; the click picks, so what an action focuses keeps it after the release */
+    r.querySelectorAll(".it").forEach(el => { el.onmousedown = e => e.preventDefault(); el.onclick = () => { sel = +el.dataset.i; pick(); }; });
   };
-  /* the list's frame: its head (the find field) and Close, then its rows */
-  const frame = head => {
-    box.innerHTML = `<div class="head">${head}<button class="btn quiet" type="button" data-menu-close>Close</button></div><div class="rows" role="listbox"></div>`;
-    box.hidden = false;
-    const c = box.querySelector("[data-menu-close]");
-    c.onmousedown = e => e.preventDefault(); c.onclick = () => close(true);
+  /* the list's frame: its head and Close, then its rows */
+  const open = query => {
+    if (box.hidden) {
+      box.innerHTML = `<div class="head"><span class="title">Actions</span><button class="btn quiet" type="button" data-menu-close>Close</button></div><div class="rows" role="listbox" aria-label="Actions"></div>`;
+      box.hidden = false;
+      const c = box.querySelector("[data-menu-close]");
+      c.onmousedown = e => e.preventDefault(); c.onclick = () => close(true);
+    }
+    mode = "cmd"; q = query; fill(commandsFor(q)); sel = 0; draw(); syncActs();
+  };
+  /* Synopia's: the box's text is `/` and a word, else the list goes (bash mode has none) */
+  const update = () => {
+    const m = !ta.dataset.bash && ta.value.match(/^\/(\S*)$/);
+    if (!m) { close(); return; }
+    if (m[1]) seeded = false;
+    open(m[1]);
   };
   const pick = () => {
     const it = items[sel]; if (!it) return;
-    if (it.name === "model") { close(); openModelList(); return; }
-    if (OWN.some(o => o.name === it.name)) { close(); runOwn(it.name); return; }
-    close(true); setAction(ta, it.name);
+    const typed = /^\/\S*$/.test(ta.value); // the box holds only the list's `/` query
+    if (it.act || OWN.some(o => o.name === it.name)) {
+      seeded = false; close();
+      if (typed) setBox("");
+      if (it.act) it.run(); else runOwn(it.name);
+      return;
+    }
+    seeded = false; close();
+    /* before your words; a command already leading them gives way */
+    const lead = /^\/([^\s/]+)\s*/.exec(ta.value), rest = typed ? "" : lead && commandsOf().some(c => c.name === lead[1]) ? ta.value.slice(lead[0].length) : ta.value;
+    const head = `/${it.name} `;
+    setBox(head + rest, head.length); ta.focus();
   };
-  const openActions = () => {
-    mode = "cmd"; frame(`<input id="act-q" autocomplete="off" spellcheck="false" placeholder="Find an action" aria-label="Find an action">`);
-    const q = document.getElementById("act-q");
-    q.addEventListener("input", () => { fill(commandsFor(q.value)); sel = 0; draw(); });
-    q.addEventListener("keydown", menuKey);
-    q.addEventListener("blur", () => setTimeout(() => { if (mode === "cmd" && !box.contains(document.activeElement) && document.activeElement !== ta) close(); }, 120));
-    fill(commandsFor("")); sel = 0; draw(); syncActs();
-    q.focus();
+  ta.openActions = () => {
+    if (!box.hidden) { close(true); return; }
+    ta.focus();
+    if (!ta.value) { seeded = true; setBox("/"); return; } // the input opens it (update)
+    open("");
   };
-  ta.openActions = () => { if (mode === "cmd") close(true); else openActions(); };
-  /* while the list shows it has the arrows, Tab and Enter of its find field */
-  function menuKey(e) {
-    if (box.hidden) return;
-    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !items.length) { e.preventDefault(); e.stopImmediatePropagation(); }
-    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length; draw(); }
-    else if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) { e.preventDefault(); e.stopImmediatePropagation(); pick(); }
-  }
-  menu = { close, shown, mode: () => (shown() ? mode : null) };
-}
-
-/* ---------- a picked action: a piece in the box with Remove (P3.14) ----------
-   The box holds its name apart from your words (ta.dataset.action); it goes as `/<name> <your words>`, as the CLI
-   runs it. A draft, a refused send or a message an interrupt gave back that starts with `/<name> ` for one of the
-   session's commands becomes the piece again (the same way a leading `!` is bash mode); typing `/` by hand stays text. */
-const isAction = name => MENU().commands.some(c => c.name === name) && !OWN.some(o => o.name === name) && !BUTTONED.has(name) && name !== "model";
-function setAction(ta, name) {
-  if (name) ta.dataset.action = name; else delete ta.dataset.action;
-  renderPicked(); syncActs(); ui.changed();
-  ta.focus();
-}
-function renderPicked() {
-  const ta = document.getElementById("msg"), el = ta?.closest(".composer")?.querySelector(".picked"); if (!el) return;
-  const name = ta.dataset.action;
-  el.innerHTML = name ? `<span class="chip act"><span class="k">Action</span> <b>${esc(name)}</b> <button class="link" type="button" data-unpick>Remove</button></span>` : "";
-}
-/* the box's message as it goes: the action, then your words */
-const boxText = ta => (ta.dataset.action ? `/${ta.dataset.action} ` : "") + ta.value;
-function mountPicked(ta) {
-  const box = ta.closest(".composer");
-  box.insertAdjacentHTML("afterbegin", `<div class="picked"></div>`);
-  box.querySelector(".picked").addEventListener("click", e => { if (e.target.closest("[data-unpick]")) setAction(ta, null); });
-  ta.addEventListener("input", () => {
-    if (ta.dataset.action || ta.dataset.bash || (ta.bashBefore ?? "") !== "") return;
-    const m = /^\/([^\s/]+)(?: |$)/.exec(ta.value); if (!m || !isAction(m[1])) return;
-    ta.value = ta.value.slice(m[0].length); ta.dataset.action = m[1]; ta.bashBefore = ta.value;
-    renderPicked(); ui.changed();
+  ta.addEventListener("input", update);
+  /* while the list shows it has the box's arrows, Tab and Enter; first of the box's listeners, so its Enter comes
+     before the send's */
+  ta.addEventListener("keydown", e => {
+    if (box.hidden || e.isComposing) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (items.length) { sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length; draw(); }
+    }
+    else if ((e.key === "Tab" || e.key === "Enter") && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const it = items[sel];
+      if (!it || (e.key === "Enter" && !it.act && ta.value.trim() === `/${it.name}`)) { if (e.key === "Tab") e.preventDefault(); close(); return; } // Enter sends it
+      e.preventDefault(); e.stopImmediatePropagation(); pick();
+    }
   });
-  renderPicked();
+  ta.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== ta && !box.contains(document.activeElement)) close(); }, 120));
+  menu = { close, mode: () => (box.hidden ? null : mode) };
 }
 
 /* ---------- pasted images and their [Image #N] tags, as in the Claude Code CLI (R5.13) ---------- */
@@ -204,8 +228,8 @@ function renderAttachments() {
   box.innerHTML = attachments.map((a, i) => `<figure class="thumb-wrap" data-n="${a.n || 0}">${thumbHTML(a.url, 0, 0, `Pasted image ${a.n || i + 1}`)}<button class="unattach link" type="button" data-unattach="${i}" aria-label="Remove pasted image ${a.n || i + 1}">Remove</button></figure>`).join("");
   markUntagged(); syncActs();
 }
-/* the box's text as a draft keeps it: with the `!` of bash mode, or the picked action */
-const boxValue = ta => (ta.dataset.bash ? "!" : "") + boxText(ta);
+/* the box's text as a draft keeps it: with the `!` of bash mode */
+const boxValue = ta => (ta.dataset.bash ? "!" : "") + ta.value;
 ui.useBox({ attachments, value: boxValue, render: renderAttachments });
 
 /* ---------- the box's buttons (P3.1, P3.3, P3.5, P3.15) ----------
@@ -224,8 +248,8 @@ const stoppable = s => { const b = shownBg(); return b && canStop(s, b) ? b : nu
 /* the main conversation's steps that can go: a running foreground Bash or Agent (the backend's `fg`), in a
    running turn of a session Plumie drives */
 const bgSteps = s => !s || !s.state.driven || termPid(s) || (view && !shownBg()?.step) || s.state.light !== "green" ? [] : s.items.filter(it => it.k === "tool" && it.fg && it.state === "running"); // its foreground step's shell view too
-/* the box's draft as a message: text, an action or a tagged image, not a `!` command (that runs, it isn't sent) */
-const draftIn = ta => Boolean(ta) && !ta.dataset.bash && Boolean(ta.value.trim() || ta.dataset.action || attachments.some(a => tagged(a, ta.value)));
+/* the box's draft as a message: text or a tagged image, not a `!` command (that runs, it isn't sent) */
+const draftIn = ta => Boolean(ta) && !ta.dataset.bash && Boolean(ta.value.trim() || attachments.some(a => tagged(a, ta.value)));
 /* Send now: the main turn of a session Plumie drives runs, no card waits (it comes first), and messages are
    queued or a draft is in the box; the backend picks how the turn changes (session.ts nowRoute) */
 export const canSendNow = s => Boolean(s) && s.state.driven && !termPid(s) && !view && s.state.light === "green" && !requestsOf(s).length
@@ -260,7 +284,7 @@ export function focusBox() {
 }
 
 /* the row, drawn once per box; each frame shows or hides its buttons from the state */
-const ROW = `<div class="c-row"><button class="btn" type="button" data-box="actions" aria-haspopup="listbox" title="Your actions and Claude's commands">Actions</button><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden title="Stop Claude (Esc)">Stop</button><button class="btn primary" type="button" data-box="send" disabled title="Send (Enter)">Send</button></div>`;
+const ROW = `<div class="c-row"><button class="btn" type="button" data-box="actions" aria-haspopup="listbox" title="This chat's actions and your Claude's (or type / first in the box)">Actions</button><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden title="Stop Claude (Esc)">Stop</button><button class="btn primary" type="button" data-box="send" disabled title="Send (Enter)">Send</button></div>`;
 const VROW = `<div class="c-row"><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden>Stop</button></div>`;
 export function syncActs() {
   const box = conv()?.querySelector(".dock .composer"); if (!box) return;
@@ -339,7 +363,6 @@ function imagesOf(going) {
 }
 function clearBox(ta) {
   ta.value = ""; ta.style.height = "auto";
-  delete ta.dataset.action; renderPicked();
   attachments.length = 0; renderAttachments();
   ui.flush(); // the sent draft is gone from the backend at once, its images too
 }
@@ -347,9 +370,9 @@ function clearBox(ta) {
 function sendMsg(s, ta) {
   if (ta.dataset.bash) { runBang(s, ta); return; }
   const going = attachments.filter(a => tagged(a, ta.value)); // an image whose tag was deleted stays behind
-  const v = boxText(ta); // a picked action goes first, as `/<name> `
+  const v = ta.value;
   if (!v.trim() && !going.length) return;
-  if (v.trim() === "/model" && !going.length) { ta.value = ""; delete ta.dataset.action; renderPicked(); ta.dispatchEvent(new Event("input")); ui.changed(); openModelList(); return; } // typed in full: the header's model list, not a message
+  if (v.trim() === "/model" && !going.length) { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); openModelList(); return; } // typed in full: the header's model list, not a message
   const own = OWN.find(o => v.trim() === `/${o.name}`);
   if (own && !going.length) { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); runOwn(own.name); return; } // Plumie's panel or card, not a message (R5.15, R5.17)
   const sending = unaliased(v); // before the R5.16 check: the alias names a row the session runs
@@ -387,7 +410,7 @@ function sendNow(s) {
   if (!draftIn(ta)) { act({ t: "sendNow", sid: s.id }); return; }
   const going = attachments.filter(a => tagged(a, ta.value));
   const images = imagesOf(going); if (!images) return;
-  const text = boxText(ta), uuid = newUuid();
+  const text = ta.value, uuid = newUuid();
   const done = ok => { for (const a of going) flying.delete(a); if (ok) free(going); else giveBack(s.id, [text], going); };
   if (!act({ t: "sendNow", sid: s.id, draft: { text: unaliased(text), images, uuid } }, { done, refused: KEPT })) return;
   for (const a of going) flying.add(a);
@@ -407,7 +430,6 @@ export function mountComposer(s) {
   ta.addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMsg(s, ta); }
   });
-  mountPicked(ta);
   mountBash(s, ta);
   ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(240, ta.scrollHeight) + "px"; markUntagged(); syncActs(); });
   /* the whole box is the touch target: a press anywhere in it that isn't on a control focuses the field,
@@ -519,7 +541,7 @@ function cancelTakeBack() {
 }
 function mountTakeover(s, ta) {
   ta.closest(".composer").insertAdjacentHTML("beforeend", `<p class="term-line"></p><p class="term-wait" role="status"></p>`);
-  ta.addEventListener("input", () => { if (takeoverWait?.sid === s.id && boxText(ta) !== takeoverWait.text) cancelTakeBack(); });
+  ta.addEventListener("input", () => { if (takeoverWait?.sid === s.id && ta.value !== takeoverWait.text) cancelTakeBack(); });
   syncTakeover();
 }
 /* each session message: the line, the mark, and the box emptied once the message went to Claude */
@@ -530,7 +552,7 @@ export function syncTakeover() {
   if (w && d.takeover) w.seen = true;
   else if (w && (w.seen || !pid)) {
     if (!pid && s.state.light === "green") { // it went, as after any send
-      if (boxText(ta) === w.text) clearBox(ta);
+      if (ta.value === w.text) clearBox(ta);
       takeoverWait = null;
     } else if (w.seen) takeoverWait = null; // it didn't: the text stays, and the toast said why
   }

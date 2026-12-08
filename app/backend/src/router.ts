@@ -193,7 +193,7 @@ export class Router {
       toolOutput: async (client, m) => { await publisher.toolOutput(client, sessions.resolve(m.sid as string), agent(m), m.toolUseId as string); },
       listRecent: (client, m) => {
         const filter = str(m.filter) ?? '';
-        return sessions.searchRecent(filter).then(
+        return sessions.searchRecent(filter, str(m.idPrefix) ?? '').then(
           (r) => publisher.reply(client, { t: 'recent', filter, sessions: r.rows, total: r.total, folders: r.folders, matched: r.matched }),
           (e) => {
             log('sessions.listFailed', { error: String((e as Error)?.name ?? 'error') });

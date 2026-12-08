@@ -238,7 +238,10 @@ export class Sessions {
   // RECENT. A filter: every past session ranked by the matcher on "title folder", a tie to the one with
   // more of the match in its title, then the newer; at most RECENT. With the totals (R3.2). A session
   // without a folder can't resume, so it isn't listed.
-  async searchRecent(filter = ''): Promise<RecentPage> {
+  // `idPrefix` (Plumie decision 40): a session id, or its first 8 characters and more, instead of the filter: the
+  // past sessions whose id starts with it, newest first. The page parses it (past-chats.js idQuery) and finds the
+  // open ones itself.
+  async searchRecent(filter = '', idPrefix = ''): Promise<RecentPage> {
     const all = await (this.opts.sdk ?? realSdk).listSessions();
     const past: Recent[] = [];
     const folders = new Set<string>();
@@ -253,7 +256,9 @@ export class Sessions {
       past.push({ id: s.sessionId, title, cwd: s.cwd, lastModified: s.lastModified });
       folders.add(s.cwd);
     }
-    const hits = rank(past, filter, (r) => `${r.title} ${this.tilde(r.cwd)}`, (r) => [...r.title].length);
+    const prefix = idPrefix.trim().toLowerCase();
+    const hits = prefix.length >= 8 ? past.filter((r) => r.id.toLowerCase().startsWith(prefix)).map((row) => ({ row }))
+      : rank(past, filter, (r) => `${r.title} ${this.tilde(r.cwd)}`, (r) => [...r.title].length);
     const out = hits.slice(0, RECENT).map((h) => {
       const term = this.opts.terminals?.holder(h.row.id);
       return { ...h.row, ...(term ? { terminal: term.pid } : {}) };

@@ -5,7 +5,7 @@
 // same width with the arrow where it was, red, its accessible name and tooltip following, a note under it naming what
 // stops ("Stops Claude's turn, 2 helpers and 1 command."), said aloud; the second press closes. Esc (which then stops
 // nothing), a click elsewhere, the focus moving away, a session switch and 4 s without a second press put it back with
-// nothing sent; ⌘W confirms the same, and a click or a second ⌘W closes; x, x only types; the row goes, and Past chats
+// nothing sent; ⌘W confirms the same, and a click or a second ⌘W closes; x, x only types; the row goes, and Open chat
 // brings it back in its place in its group; a scheduled task alone confirms with "Cancels 1 scheduled task."; an idle
 // session closes at once, and one another process drives is removed at once. Writes close-confirm.png, and with
 // PLUMIE_SHOTS the header in both states as close-<state>-<theme>.png.
@@ -136,7 +136,7 @@ check('it is not carried over', (await look()).label === 'Close chat');
 
 // ⌘W asks the same; then a click closes, with no dialog
 await ev(`window.confirm = () => { window.__confirmed = true; return true; }`);
-const { title } = await ev('__plumie.cur()'); // Past chats names it so
+const { title } = await ev('__plumie.cur()'); // Open chat names it so
 await ev('document.activeElement.blur()');
 await cmdW();
 const w1 = await look();
@@ -149,9 +149,9 @@ check('no confirm dialog', dialogs.length === 0 && (await ev('window.__confirmed
 check('the row is gone from the sidebar and another session shows', await c.until(`!document.querySelector('.row[data-id="${A}"]') && !!__plumie.current() && __plumie.current() !== '${A}'`));
 check('the group keeps its place for it', JSON.stringify(await group()) === JSON.stringify([C, B]) && (await ev(`__plumie.layout().groups[0].ids.includes('${A}')`)));
 
-// back through Past chats, in its place in its group
+// back through Open chat, in its place in its group
 await ev(`document.getElementById('past-chats').click()`);
-check('Past chats lists it', await c.until(`[...document.querySelectorAll('#pc-list .pc .t')].some(n => n.textContent === ${JSON.stringify(title)})`));
+check('Open chat lists it', await c.until(`[...document.querySelectorAll('#pc-list .pc .t')].some(n => n.textContent === ${JSON.stringify(title)})`));
 await key('Enter', { code: 'Enter', vk: 13 });
 check('opening it shows it', await c.until(`__plumie.current() === '${A}' && !!__plumie.mounted()`));
 check('it is back between the same two sessions', JSON.stringify(await group()) === JSON.stringify([C, A, B]), JSON.stringify(await group()));

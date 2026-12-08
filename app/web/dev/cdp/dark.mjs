@@ -36,7 +36,7 @@ await system('dark');
 check('the system turns dark: the page follows at once, without a reload', await until(`document.documentElement.dataset.theme === 'dark'`, 1000), await theme());
 check('in dark mode the switch is a sun labelled Light mode', (await label()) === 'Light mode|Light mode|none|block', await label());
 check('the switch has no border and no background', await ev(`(s => s.borderTopWidth === '0px' && s.backgroundColor === 'rgba(0, 0, 0, 0)')(getComputedStyle(document.getElementById('theme')))`));
-check('the switch sits in the sidebar\'s foot, right of Past chats', await ev(`(() => { const t = document.getElementById('theme').getBoundingClientRect(), o = document.getElementById('past-chats').getBoundingClientRect(); return t.left >= o.right && !!document.getElementById('theme').closest('.side-foot'); })()`));
+check('the switch sits in the sidebar\'s foot, right of Open chat', await ev(`(() => { const t = document.getElementById('theme').getBoundingClientRect(), o = document.getElementById('past-chats').getBoundingClientRect(); return t.left >= o.right && !!document.getElementById('theme').closest('.side-foot'); })()`));
 
 /* ---------- a choice sticks: stored, and kept over a reload against the system ---------- */
 await clickSwitch(false);
@@ -109,11 +109,11 @@ sampled += await sample('model list'); await shot('model-list');
 await clickOn(c, '#model-list [data-ml-close]'); await sleep(100);
 await ev(`document.activeElement.blur()`);
 await ev(`document.getElementById('past-chats').click()`); await sleep(400);
-check('Past chats opens', await ev(`document.getElementById('past-view')?.hidden === false`));
-sampled += await sample('Past chats'); await shot('past-chats');
+check('Open chat opens', await ev(`document.getElementById('past-view')?.hidden === false`));
+sampled += await sample('Open chat'); await shot('past-chats');
 
 await c.key('Escape', { code: 'Escape', vk: 27 }); // the search has focus: Esc closes it
-check('Esc closes Past chats', (await ev(`__plumie.pastChats().shown`)) === false);
+check('Esc closes Open chat', (await ev(`__plumie.pastChats().shown`)) === false);
 await ev(`__plumie.inject({ t: 'toast', text: 'A toast in dark mode' })`); await sleep(100);
 sampled += await sample('toast');
 const img = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#4493F8"/></svg>');

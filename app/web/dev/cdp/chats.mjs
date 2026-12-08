@@ -72,8 +72,8 @@ const L8 = () => ev('JSON.stringify(__plumie.layout())');
 const quietRow = (sid) => `(r => !!r && !r.classList.contains('empty') && !r.querySelector('.r-state') && /<rect/.test(r.querySelector('.r-side .ind')?.innerHTML ?? '') && !r.querySelector('.r-side .ind .rot, .r-side .ind .bounce') && !r.querySelector('.r-side').title)(document.querySelector('.row[data-id="${sid}"]'))`;
 check('a finished chat\'s row has no status word and Synopia\'s grey square', (await ev(quietRow(G))) && JSON.stringify(await ev(`__plumie.row('${G}')`)) === JSON.stringify({ word: '', mark: 'stopped', tone: 'amber' }), await ev(`document.querySelector('.row[data-id="${G}"]')?.outerHTML`));
 check('no group: the "Not in a group" heading shows all the same (R4.3)', (await ev(`[...document.querySelectorAll('#groups .th')].map(t => t.textContent.trim()).join('|')`)) === 'Not in a group' && (await ev(`document.querySelectorAll('#groups .row').length`)) === 3);
-// the foot (decision 29): New chat, then Past chats, then the look switch at its right; the head holds only the title
-check('the foot: New chat, Past chats, the look switch at its right; the head only "Plumie"', JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot .btn')].map(b => b.textContent)`)) === '["New chat","Past chats"]'
+// the foot (decisions 29, 39): New chat, then Open chat, then the look switch at its right; the head holds only the title
+check('the foot: New chat, Open chat, the look switch at its right; the head only "Plumie"', JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot .btn')].map(b => b.textContent)`)) === '["New chat","Open chat"]'
   && (await ev(`(() => { const n = document.getElementById('new').getBoundingClientRect(), p = document.getElementById('past-chats').getBoundingClientRect(), t = document.getElementById('theme').getBoundingClientRect(); return Math.abs(n.top - p.top) < 2 && n.right <= p.left && p.right < t.left; })()`))
   && (await ev(`!document.querySelector('.side-head button') && !document.getElementById('help') && !document.getElementById('side-copy')`)),
   JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot .btn')].map(b => b.textContent)`)));
@@ -241,10 +241,10 @@ await clickOn(c, '.g-edit [data-g="remove"]');
 check('Remove group: its chat goes to Not in a group, nothing closes', await until(`__plumie.layout().groups.map(g => g.name).join() === 'Spring trip' && __plumie.layout().others.includes('${G}')`)
   && (await ev('__plumie.data().length')) === 4, await L8());
 
-// ---------- Past chats ----------
+// ---------- Open chat (Past chats) ----------
 await clickOn(c, '#past-chats');
-check('Past chats opens in the card\'s place, with its search focused', await until(`__plumie.pastChats().shown && __plumie.pastChats().rows.length === 1 && document.activeElement?.id === 'pc-q'`)
-  && (await text('#past-view .c-title')) === 'Past chats' && (await text('#pc-back')) === 'Back to chat');
+check('Open chat opens "Open a chat" in the card\'s place, with its search focused', await until(`__plumie.pastChats().shown && __plumie.pastChats().rows.length === 1 && document.activeElement?.id === 'pc-q'`)
+  && (await text('#past-view .c-title')) === 'Open a chat' && (await text('#pc-back')) === 'Back to chat');
 check('a past chat: Done\'s check, its title, its folder\'s name, its day', (await ev(`!!document.querySelector('#pc-list .pc .ind .chk')`)) && (await text('#pc-list .pc .t')) === 'Cover letter for the library job' && (await text('#pc-list .pc .f')) === 'letters');
 check('it covers the chat: nothing of the chat under it shows through', await ev(`[...document.querySelectorAll('#conv .c-row button, #conv .c-head button')].every(b => { const r = b.getBoundingClientRect(); if (!r.width) return true; const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !e || !!e.closest('#past-view'); })`),
   await ev(`[...document.querySelectorAll('#conv .c-row button')].map(b => { const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return (e && (e.id || e.className)) + ''; }).join()`));
@@ -252,6 +252,35 @@ check('no part of it fades out: none of the rail\'s Past list (its mask) applies
 await shot('past');
 await type('zzz');
 check('no match: one plain line, the field keeps its text', await until(`document.querySelector('#pc-list .none')?.textContent === 'No past chats match “zzz”.'`) && (await ev(`document.getElementById('pc-q').value`)) === 'zzz');
+// a session id (decision 40): the whole id, its first 8 characters and more, a pasted resume line or transcript path;
+// the open chats it names first, with their sidebar mark; the id is never drawn; an unknown id says so
+const setQ = (v) => ev(`(() => { const i = document.getElementById('pc-q'); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input')); })()`);
+const found = (q, ids) => until(`__plumie.pastChats().filter === ${JSON.stringify(q)} && JSON.stringify(__plumie.pastChats().rows.map(r => r.id)) === ${JSON.stringify(JSON.stringify(ids))} && document.querySelectorAll('#pc-list .pc').length === ${ids.length}`);
+const noId = () => ev(`(() => { const v = document.getElementById('past-view'); return !/c4a7c4a7/i.test(v.textContent) && !/c4a7c4a7/i.test(v.innerHTML); })()`);
+const pcs = () => ev(`JSON.stringify(__plumie.pastChats().rows.map(r => r.id))`);
+await setQ(P);
+check('a whole id finds its past chat, its normal row', await found(P, [P]) && (await text('#pc-list .pc .t')) === 'Cover letter for the library job' && (await ev(`!!document.querySelector('#pc-list .pc .ind .chk')`)), await pcs());
+check('the id is drawn nowhere in the view', await noId());
+await setQ('  C4A7C4A7-0000-4000-8000-0000000000A  ');
+const open3 = await ev(`__plumie.data().map(s => s.id).filter(id => id.startsWith('c4a7c4a7-'))`); // G, L, B in the page's order
+check('a prefix, any case, spaces around: the open chats it names first, then the past one', open3.length === 3 && await found('  C4A7C4A7-0000-4000-8000-0000000000A  ', [...open3, P])
+  && (await ev(`[...document.querySelectorAll('#pc-list .pc .d')].map(d => d.textContent).slice(0, 3).join()`)) === 'Open now,Open now,Open now'
+  && !(await ev(`!!document.querySelector('#pc-list .pc:first-child .ind .chk')`)), await pcs());
+check('no id drawn on a prefix search either', await noId());
+await shot('past-id');
+await setQ(`claude --resume ${P}`);
+check('a pasted resume line finds it', await found(`claude --resume ${P}`, [P]), await pcs());
+await setQ(`~/.claude/projects/-fx-letters/${P}.jsonl`);
+check('a path ending in its transcript finds it', await found(`~/.claude/projects/-fx-letters/${P}.jsonl`, [P]), await pcs());
+await setQ('c4a7c4a');
+check('7 characters are a word search, not an id', await until(`__plumie.pastChats().filter === 'c4a7c4a' && document.querySelector('#pc-list .none')?.textContent === 'No past chats match “c4a7c4a”.'`));
+await setQ('0000dead-0000-4000-8000-000000000000');
+check('an unknown id: the no-match line says so, without the id', await until(`document.querySelector('#pc-list .none')?.textContent === 'No chat Plumie knows has this id.'`) && await noId());
+await setQ(L);
+await found(L, [L]);
+await clickOn(c, '#pc-list .pc');
+check('an open chat found by its id shows, the view closed', await until(`__plumie.current() === '${L}' && !__plumie.pastChats().shown`));
+await clickOn(c, '#past-chats'); await until(`__plumie.pastChats().shown`);
 await ev(`(() => { const i = document.getElementById('pc-q'); i.value = ''; i.dispatchEvent(new Event('input')); })()`);
 await type('cover');
 await until(`__plumie.pastChats().filter === 'cover' && document.querySelectorAll('#pc-list .pc').length === 1`);

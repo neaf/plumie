@@ -175,10 +175,10 @@ const recon = await ev(`(async () => {
 })()`);
 check('a reconnect keeps the log as it was until its reset', recon?.held === true, JSON.stringify(recon));
 check('after the reset the log shows the same blocks', recon?.after === true, JSON.stringify(recon));
-// Past chats, with its search
+// Open chat, with its search
 await ev(`(() => { document.getElementById('past-chats').click(); const i = document.getElementById('pc-q'); i.value = 'demo'; i.dispatchEvent(new Event('input')); })()`);
 await flush();
-check('Past chats comes back with its search', await load() && await wait(`__plumie.pastChats().shown && document.getElementById('pc-q').value === 'demo' && __plumie.pastChats().filter === 'demo'`));
+check('Open chat comes back with its search', await load() && await wait(`__plumie.pastChats().shown && document.getElementById('pc-q').value === 'demo' && __plumie.pastChats().filter === 'demo'`));
 
 // ---------- the card answered while the backend is down (requirements Q9) ----------
 check('4: session 2 shows its card', await goTo(S2) && await wait(`!!document.querySelector('#qa-send')`));

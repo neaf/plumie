@@ -53,6 +53,10 @@
 # Each run starts its own headless Chrome (its own profile, a debugging port Chrome picks) and its own backend
 # (a port it picks), so runs in parallel and the app you have open never meet; both stop on exit, Ctrl-C
 # included. Prints "N/M pass" and the failures; exits nonzero on a failure.
+# A heavy run (HEAVY or more suites through the pool: all, changed, or that many named) first takes the machine-wide
+# check slot (../check-queue.sh): one heavy run at a time across worktrees and clones, the others wait in arrival order;
+# a newer run of the same branch cancels it, and it exits 75 after its teardown (docs/Page checks.md "One heavy run at
+# a time"). `app/check.sh --queue` shows the queue.
 set -uo pipefail
 # never a Plumie session's mark on a check's processes: run from inside one, they'd show as its detached runs
 unset PLUMIE_SESSION
@@ -137,12 +141,26 @@ if [ "$name" = all ]; then
     wait "$p"; echo $? > "$logs/$s.code"; echo $((SECONDS - t0)) > "$logs/$s.secs"
     pkill -P "$w" 2>/dev/null; kill "$w" 2>/dev/null; wait "$w" 2>/dev/null
   }
-  trap 'pkill -TERM -P $$; wait; exit 130' INT TERM
+  # stopped (Ctrl-C, a TERM, a newer run of this branch): every suite's teardown, then 75 when the queue cancelled it
+  . "$here/../check-queue.sh"
+  trap 'pkill -TERM -P $$; wait; queueCancelled && exit $QUEUE_CANCELLED; exit 130' INT TERM
   for s in "${pool[@]}"; do
     case " ${SUITES[*]} " in *" $s "*) ;; *) echo "run.sh: no suite $s" >&2; exit 2 ;; esac
     # one log and result file per suite: a suite named twice would share them
     [ "$(printf '%s\n' "${pool[@]}" | grep -cx "$s")" -eq 1 ] || { echo "run.sh: $s named twice (run several run.sh at once instead)" >&2; exit 2; }
   done
+  # a heavy run waits for the slot (its waiting lines on stderr), then sizes its pool to the cores the rest of the
+  # machine leaves idle (top's second sample: the last second, where the load average still counts a run that just
+  # ended), at least 2; PLUMIE_CDP_JOBS keeps its own size. A few suites (a light run) never queue
+  HEAVY=6; waited=""
+  if [ ${#pool[@]} -ge $HEAVY ]; then
+    queueTake "$here" "${PLUMIE_CHECK_WHAT:-run.sh $*}, ${#pool[@]} suites" "$logs/queue" || exit 2
+    [ "$QUEUE_WAITED" -gt 0 ] && waited=", waited $QUEUE_WAITED s"
+    if [ -z "${PLUMIE_CDP_JOBS:-}" ]; then
+      idle="$(top -l 2 -s 1 -n 0 2>/dev/null | sed -n 's/.* \([0-9.]*\)% idle.*/\1/p' | tail -1)"
+      jobs="$(awk -v c="$jobs" -v i="${idle:-100}" 'BEGIN { n = int(c * i / 100 + 0.5); print (n < 2 ? 2 : n) }')"
+    fi
+  fi
   start=$SECONDS
   for s in "${order[@]}"; do
     while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do sleep 0.2; done
@@ -167,7 +185,7 @@ if [ "$name" = all ]; then
     elif [ "${r%% *}" = FAIL ]; then printf '%-10s %s\n' "$s" "$r"; fi
   done
   [ -n "$fails" ] && printf '\n%s' "$fails"
-  echo "$( [ $failed -eq 0 ] && echo pass || echo FAIL ): $(( ${#pool[@]} - nfail ))/${#pool[@]} suites, $checks checks, $((SECONDS - start)) s, $jobs at a time, load $(sysctl -n vm.loadavg | cut -d' ' -f2)"
+  echo "$( [ $failed -eq 0 ] && echo pass || echo FAIL ): $(( ${#pool[@]} - nfail ))/${#pool[@]} suites, $checks checks, $((SECONDS - start)) s, $jobs at a time, load $(sysctl -n vm.loadavg | cut -d' ' -f2)$waited"
   echo "logs: $logs"
   exit $failed
 fi

@@ -6,12 +6,17 @@
 #   app/check.sh --changed   then the page suites a change against main can break (run.sh changed): while you work
 #   app/check.sh --page      then every headless page check (app/web/dev/cdp/run.sh all): the gate before a merge
 #   --times (with any of them) adds each part's seconds, and each page suite's row with its seconds
+#   app/check.sh --queue     who holds the machine-wide slot for heavy page runs and who waits, one line each
+# A heavy page run (--page, a --changed of 6 suites or more) waits for that slot after the fast parts, and exits 75
+# when a newer run of the same branch cancels it (docs/Page checks.md "One heavy run at a time")
 set -uo pipefail
 page=""; times=0
-for a in "$@"; do
-  case $a in --page) page=all ;; --changed) page=changed ;; --times) times=1 ;; *) echo "usage: app/check.sh [--page|--changed] [--times]" >&2; exit 2 ;; esac
-done
 app="$(cd "$(dirname "$0")" && pwd)"
+for a in "$@"; do
+  case $a in --page) page=all ;; --changed) page=changed ;; --times) times=1 ;;
+    --queue) exec perl "$app/web/dev/check-queue.pl" status ;;
+    *) echo "usage: app/check.sh [--page|--changed|--queue] [--times]" >&2; exit 2 ;; esac
+done
 failed=0
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/plumie-check.XXXXXX")"
 ledger="$tmp/pids"; : > "$ledger"
@@ -28,10 +33,12 @@ took() { [ $times -eq 1 ] && echo "  ($(( SECONDS - $1 )) s)"; return 0; }
 
 # The three parts run at once, each into its own files, and print in this order: the shell's and the page scripts'
 # few seconds hide under the backend's
-# Backend, then the leak guard (test/end): no process the suite started is still alive
+# Backend, then the leak guard (test/end): no process the suite started is still alive. A light part, never queued
+# (about 1.3 cores for 45 s), but niced while a heavy page run holds the machine's slot, so it yields to that run
 backend() {
-  local out="$tmp/backend.out" guard="$tmp/backend.guard" t=$SECONDS suite leaks
-  node --experimental-strip-types --disable-warning=ExperimentalWarning \
+  local out="$tmp/backend.out" guard="$tmp/backend.guard" t=$SECONDS suite leaks nice=()
+  perl "$app/web/dev/check-queue.pl" busy && nice=(nice -n 10)
+  ${nice[@]+"${nice[@]}"} node --experimental-strip-types --disable-warning=ExperimentalWarning \
     --test --test-reporter=tap "$app"/backend/test/*.test.ts >"$out" 2>&1; suite=$?
   node --experimental-strip-types --disable-warning=ExperimentalWarning \
     --test --test-reporter=tap "$app"/backend/test/end/*.test.ts >"$guard" 2>&1; leaks=$?
@@ -101,9 +108,15 @@ done
 if [ -n "$page" ]; then
   t=$SECONDS; out="$tmp/page.out"; flag=(); [ $times -eq 1 ] && flag=(--times)
   # waited as a background child, so a TERM or Ctrl-C here reaches it at once and each run's teardown runs
-  "$app"/web/dev/cdp/run.sh ${flag[@]+"${flag[@]}"} "$page" >"$out" 2>&1 & pages=$!
+  # its stderr (the queue's waiting lines, an error) shows at once; its stdout goes to the file
+  PLUMIE_CHECK_WHAT="check.sh $( [ "$page" = all ] && echo --page || echo --changed )" "$app"/web/dev/cdp/run.sh ${flag[@]+"${flag[@]}"} "$page" 2>&1 >"$out" & pages=$!
   trap 'kill -TERM "$pages" 2>/dev/null; wait "$pages"; exit 130' INT TERM
-  if wait "$pages"; then
+  wait "$pages"; code=$?
+  if [ $code -eq 75 ]; then
+    # a newer run of this branch took the slot: no result, not a failure
+    echo "page: $(grep -m1 '^cancelled: ' "$out")"
+    [ $failed -eq 0 ] && failed=75
+  elif [ $code -eq 0 ]; then
     r="$(grep -E '^pass: ' "$out" | tail -1)"; r="${r#pass: }"
     echo "page: pass (${r:-no suites})$( [ "$page" = changed ] && sed -n 's/^changed against \([^:]*\): \(.*\)$/; the change against \1: \2/p' "$out")"
     [ $times -eq 1 ] && grep -E '^[a-z]+ +(pass|FAIL) ' "$out" | sed 's/^/  /'

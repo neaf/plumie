@@ -46,6 +46,8 @@ export const MARKS = {
   /* a scheduled task (2026-11-30): a clock face, its hands at twelve and three, in slate; always still, as it waits
      for its time and doesn't run. Your queued message's clock is blue, with its hand at four */
   s_cron: ['', SVG + '<circle cx="6" cy="6" r="4.8" stroke="var(--k-cron)" stroke-width="1.4"/><path d="M6 2.9V6h2.6" stroke="var(--k-cron)" stroke-width="1.4"/></svg>'],
+  /* a message from another Claude session (2026-12-09): a speech bubble in slate, still, as it doesn't run */
+  s_peer: ['', SVG + '<path d="M2.4 2.3h7.2a1.2 1.2 0 0 1 1.2 1.2v4a1.2 1.2 0 0 1-1.2 1.2H5.6L3.2 10.4V8.7h-.8a1.2 1.2 0 0 1-1.2-1.2v-4a1.2 1.2 0 0 1 1.2-1.2Z" stroke="var(--k-cron)" stroke-width="1.3"/></svg>'],
 };
 export const ind = (k, size) => {
   const p = MARKS[k]; if (!p) throw new Error("no indicator " + k);

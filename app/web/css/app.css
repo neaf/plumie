@@ -682,6 +682,17 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .card.sched .n { font-weight: 500; color: var(--ink-2); }
 /* a fired task's prompt in the log: the task's line, its clock in the gutter, not your band */
 .ln.sched .md { color: var(--ink-2); }
+/* a message from another Claude session (2026-12-09): a quiet raised card where a prompt goes, its bubble in the gutter,
+   not your band; hard edges only (its 1px border and the bevel) */
+.ln.peer { margin: 3.5px 0 11px; }
+.ln.peer > .g { color: var(--k-cron); }
+.peer-card { padding: 5px 10px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--raise); box-shadow: var(--bevel); }
+.peer-head { font-weight: 600; color: var(--ink-2); margin-bottom: 2px; }
+.peer-card > .md > :last-child { margin-bottom: 0; }
+/* a helper's report and a sent message: the text itself, quoted with a 1px line */
+.ln.agent .body.quote { border-left: 1px solid var(--line); padding-left: 1.5ch; }
+.res.sent > .md { color: var(--ink); }
+.res.sent > .md > :last-child { margin-bottom: 0; }
 
 /* SVG kind marks. A moving part is an <svg> box of its own over the still one (marks.js MOVE): the animation is on
    the box, which the compositor can run, never on a shape inside an <svg> */

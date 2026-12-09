@@ -27,6 +27,7 @@ export function itemText(i: Item): string {
   const parts: (string | null | undefined)[] = [];
   switch (i.k) {
     case 'you': case 'claude': case 'report': case 'sched': parts.push(i.text); break;
+    case 'peer': parts.push(`Message from ${i.from || 'another session'}`, i.text); break;
     case 'title': parts.push(i.title); break;
     case 'moved': parts.push(i.cwd); break;
     case 'bang': parts.push(i.cmd, i.sh?.out, i.sh?.err); break;

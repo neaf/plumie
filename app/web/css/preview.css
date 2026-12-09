@@ -7,7 +7,8 @@
 .pv-name { min-width: 0; }
 .pv-path { margin: 0; font-size: 13px; font-weight: 700; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .pv-acts { display: flex; gap: 5.5px; }
-.composer.pv-find { grid-template-columns: 2ch minmax(0, 1fr) auto auto; column-gap: 1ch; border-bottom: 1px solid var(--line-2); } /* ⌘F, the field, the count, Previous Next Close */
+.composer.pv-find { grid-template-columns: 2ch minmax(0, 1fr) auto auto; column-gap: 1ch; align-items: baseline; border-bottom: 1px solid var(--line-2); } /* ⌘F, the field, the count, Previous Next Close, on one text baseline (2026-12-09) */
+.composer.pv-find > .g { align-self: baseline; } /* not the box's first line (app.css): the bar has one line */
 .pv-find[hidden] { display: none; }
 .pv-find input { font-family: var(--mono); font-size: 12px; line-height: 1.45; width: 100%; background: none; border: 0; outline: none; padding: 0; color: var(--ink); }
 .pv-count { font-family: var(--mono); font-size: 11px; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }

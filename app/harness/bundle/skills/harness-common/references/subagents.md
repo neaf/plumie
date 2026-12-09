@@ -27,6 +27,14 @@ Never add the conversation, a draft the subagent is to check, or the orchestrato
 - A new round is a new spawn. Never reuse a subagent that has seen an earlier unit.
 - Independent units go out in one batch, so they run in parallel.
 
+## Test runs
+
+The global rule on full test-suite runs applies to every brief:
+
+- A brief for a subagent that runs in parallel with others names the project's changed-only or fast check mode, and tells it never to run the full suite.
+- The orchestrator owns the full run: only on the merged main branch. A newer full run of the same branch cancels an older one still running; when the project's check script does not, the orchestrator stops the older run first.
+- A suite that failed while another heavy run was going is rerun alone before it counts as a regression.
+
 ## Word caps
 
 - The return is a summary for the orchestrator. Detail goes into the output file.

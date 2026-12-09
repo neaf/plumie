@@ -7,6 +7,8 @@ description: Turns the product or behaviour decisions a discovery, exploration o
 
 A decision tool is one folder the author opens with a double-click. It holds the decisions a discovery left open, each with the facts behind it, so the author decides in one sitting. The author's answers come back as text. The tool only records; it never decides.
 
+The skill maintains two documents, each in the format the global rule gives its reader: the tool, which the author reads and answers, so it is a self-contained HTML page (here a small offline app), and the exported answers, which agents fold back into the source notes, so they are markdown.
+
 `storyboard` draws the states of one UI behaviour so the author can compare options. This skill covers decisions over a list of items (call sites, pages, flows, config entries) and questions that apply to many of them. For a UI behaviour question that needs drawings, use [storyboard](../storyboard/SKILL.md) and do not build a decision tool for it.
 
 ## When

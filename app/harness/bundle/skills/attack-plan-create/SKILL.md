@@ -7,6 +7,11 @@ description: Writes an attack plan (tech exploration) from product docs, designs
 
 Builds the document set a team agrees on before code: a plain product solution, the open questions, a technical solution written as a sequence of steps, milestones and tasks precise enough for an agent to turn into pull requests, the risks, and an evidence page.
 
+It maintains two kinds of documents, each in the format the global rule gives its reader:
+
+- **For agents:** the drafts in the work folder (`draft/attack-plan.md`, `draft/technical-solution.md`, `draft/evidence.md`), the ledger, the digests and STATE. They are markdown, they are the source of truth, and the scripts, the milestone skill and its PR subagents build from them.
+- **For people:** the published pages (the attack plan, the technical solution, the evidence) that the author and the reviewers read. They are copies of the drafts, published by Stage 7.
+
 The plan is written one section at a time. Each section is drafted, attacked by a fresh subagent, grilled with the author one question at a time, shown in full, and offered for approval before the next one opens. The product solution comes first: the technical sections start once the author has approved it as ready for product review, or chosen to go on. A script records where each section stands, so any session can resume and offer the reviews that are left.
 
 The author sets the pace. When they ask to go faster, skip a review, or draft the rest at once, do it without warning or asking twice: record the section as not reviewed and go on.
@@ -61,7 +66,7 @@ Ask in this order, one question at a time, each with its default:
 2. **Hard constraints, before any design:** what must not change (shared frameworks, code owned by others, data model rules, API style), deadlines, release windows. A constraint found after the design forces a rewrite. Default: "no change to shared framework code, no schema change without a reason".
 3. **Inputs on hand:** design exports (full image paths), earlier attack plans or explorations, pull requests open or merged for this project, reference pull requests of a similar feature, other work in flight on the same code.
 4. **Audience:** who reviews the product solution and who reviews the technical one, by name or role.
-5. **Output:** Markdown pages in the repository (default, `docs/attack-plans/<slug>/`), or Notion when its tools are connected. Publishing follows [publishing.md](../harness-common/references/publishing.md) (Stage 7).
+5. **Where the published pages go:** a folder (default `docs/attack-plans/<slug>/`), or a document tool when the author asks for one. Their format follows the global rule; publishing follows [publishing.md](../harness-common/references/publishing.md) (Stage 7).
 6. **Pace:** section by section (recommended), or draft ahead and review afterwards. Follow any change of mind later.
 
 Write `STATE.md`. Run the loop on its Hard constraints section (`--file STATE.md --heading "Hard constraints"`): the challenge step asks the author, once more, what else must not change.
@@ -137,9 +142,9 @@ Split the tasks so each pull request can be reviewed alone by the team that owns
 
 Publish the full set by [publishing.md](../harness-common/references/publishing.md): the attack plan, then the technical solution and evidence pages, linked to each other. Keep the reviewers' edits and comments. Record the locations in STATE and run the loop on `publish` once the author has read the pages.
 
-- Source of truth: the drafts. Publishing copies them; reviewer edits go back into the drafts in Stage 8.
-- Markdown: copy `draft/attack-plan.md`, `draft/technical-solution.md` and `draft/evidence.md` to the output folder. The scope callout is a `> **Scope**` block. Row colors are dropped: each milestone's task table already sits under its own `M<n> tasks` heading.
-- Notion: the attack plan is the parent page, the technical solution and evidence pages its children. Task-table rows take the milestone's color.
+- Source of truth: the drafts. Publishing copies them into pages for people; reviewer edits go back into the drafts in Stage 8. The drafts themselves are never the published pages.
+- Each page carries its draft's content in full: the scope callout set apart at the top, each milestone's task table under its own `M<n> tasks` heading, the links between the three pages. The task blocks stay readable as text, so a reviewer can quote them.
+- A document tool, when the author asked for one: the attack plan is the parent page, the technical solution and evidence pages its children. Task-table rows take the milestone's color.
 
 Then offer the next steps, without doing either unasked: creating the tracker tickets, one per task with its task block and `blocked-by` relations (Linear, Jira or GitHub Issues, when its tools are connected), and building a milestone with the `attack-plan-milestone-execute` skill.
 

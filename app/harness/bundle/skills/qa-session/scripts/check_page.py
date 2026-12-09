@@ -2,41 +2,23 @@
 """Checks a QA session page against the rules a script can decide, whatever its layout.
 
 Usage: check_page.py <page.html> [-v] [--live]
-       check_page.py --notion <fetched page> [-v] [--live]
 Prints one summary line. -v lists every finding with its line number.
 --live: the session has started, so the findings place may hold the team's entries. Without it it must hold none.
---notion: the file holds a Notion page's content as the Notion tools fetch it. Without it the page is one HTML file.
-Exits 1 on a FAIL. A markdown page is a FAIL: the page is HTML or Notion, never markdown.
+Exits 1 on a FAIL. A page that is not one HTML file is a FAIL.
 Facts (is a value right, does a control exist) are the Verifier's job, not this script's.
 
-What the script finds, in either form (SKILL.md "Page"):
-- HTML: data-qa="setup", data-qa="scenario" holding data-qa="persona" and data-qa="expected",
-  data-qa="findings" holding data-qa="finding". A ticked expected result holds a checked checkbox.
-- Notion: a heading or toggle starting "Setup"; a scenario is a heading "N. Title", its persona the
-  first email under it, its expected results the to-dos under it; the heading "Findings" and the list items under it.
-Headings and code fences of the Notion form come from harness-common's markdown.py.
+What the script finds (SKILL.md "Page"): data-qa="setup", data-qa="scenario" holding data-qa="persona"
+and data-qa="expected", data-qa="findings" holding data-qa="finding". A ticked expected result holds a checked checkbox.
 """
 import argparse, re, sys
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
 
-# -I drops the script's folder from sys.path; resolve() follows the skill link (topics/macOS Python.md).
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "harness-common" / "scripts"))
-import markdown  # noqa: E402
-
 EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿]")
 INTERNAL_ID = re.compile(r"\b(?:R|D|Q|S|DEC|ADR)[- ]?\d{1,3}\b")
 ANGLE = re.compile(r"<[A-Za-z][A-Za-z _-]{0,40}>")
-# Notion's own tags in fetched content are not placeholders.
-NOTION_TAG = re.compile(r"</?(?:details|summary|callout|table|tr|td|th|colgroup|col|br|span|page|database|columns?"
-                        r"|image|file|pdf|audio|video|empty-block|synced_block|table-of-contents|mention-[a-z]+"
-                        r"|content|properties|ancestor-path|parent-page)\b[^>]*>")
-# A fetch may wrap the page in <page> with its properties; only the <content> part is the page.
-NOTION_CONTENT = re.compile(r"<content>\n?(.*?)</content>", re.DOTALL)
 BRACKET = re.compile(r"\[[^\[\]\n]+\]")
-# In the Notion form: [text] that is not a to-do box, a link or a reference.
-NOTION_BRACKET = re.compile(r"(?<![\]!])\[(?![ xX]\])[^\[\]\n]+\](?![(\[:])")
 OTHER_PLACEHOLDER = re.compile(r"\{\{[^{}\n]*\}\}|\blorem ipsum\b", re.IGNORECASE)
 UNFINISHED = re.compile(r"\b(?:TODO|TBD|FIXME|XXX)\b")
 BARE_TIME = re.compile(r"\b(today|now)\b", re.IGNORECASE)
@@ -53,16 +35,14 @@ LOADS = {"script": ("src",), "img": ("src", "srcset"), "source": ("src", "srcset
 SCANNED_ATTRS = ("href", "src", "alt", "title", "aria-label", "placeholder", "value")
 
 
-def prose_findings(text, line, exempt=False, bracket=BRACKET, angle_ok=None):
+def prose_findings(text, line, exempt=False):
     """Writing and placeholder rules over one run of text that starts on `line`."""
     found = []
     at = lambda pos: line + text.count("\n", 0, pos)  # noqa: E731
     if EMOJI.search(text):
         found.append((at(EMOJI.search(text).start()), "FAIL", "emoji"))
-    for pattern in (ANGLE, bracket, OTHER_PLACEHOLDER):
+    for pattern in (ANGLE, BRACKET, OTHER_PLACEHOLDER):
         for match in pattern.finditer(text):
-            if pattern is ANGLE and angle_ok and angle_ok(text, match):
-                continue
             found.append((at(match.start()), "FAIL", f"placeholder '{match.group(0)}': put the value in the page before the session"))
     for match in UNFINISHED.finditer(text):
         found.append((at(match.start()), "FAIL", "unfinished marker"))
@@ -240,92 +220,21 @@ def scan_html(text, live=False):
                                                   "ticked": page.ticked, "findings": page.entries}
 
 
-SCENARIO_TITLE = re.compile(r"\d+\.\s+\S.*")
-HEADING_ATTRS = re.compile(r"\s*\{[^{}]*\}\s*$")  # Notion's {toggle="true"} and the like
-SUMMARY = re.compile(r"<summary>\s*(.*?)\s*(?:</summary>|$)", re.IGNORECASE)
-TODO = re.compile(r"\s*[-*+] \[([ xX])\]\s+(.*)")
-ITEM = re.compile(r"\s*(?:[-*+]|\d+\.) \S")
-MD_LINK = re.compile(r"(?<!!)\[[^\[\]\n]*\]\(([^()\s]*)\)")
-NOTION_URL = re.compile(r"\burl=\"([^\"]*)\"")
-
-
-def scan_notion(text, live=False):
-    """The same rules over a Notion page's fetched content. Same return shape as scan_html."""
-    wrapped = NOTION_CONTENT.search(text)
-    offset = text.count("\n", 0, wrapped.start(1)) if wrapped else 0
-    lines = [""] * offset + (wrapped.group(1) if wrapped else text).splitlines()
-    fenced = markdown.fence_mask(lines)
-    heads = {index: (level, HEADING_ATTRS.sub("", title)) for index, level, title in markdown.headings(lines)}
-    findings, scenarios = [], []
-    setup = places = entries = expected = ticked = 0
-    scenario = in_findings = None
-    angle_ok = lambda line, match: NOTION_TAG.match(line, match.start()) is not None  # noqa: E731
-
-    for index, line in enumerate(lines):
-        number = index + 1
-        if fenced[index]:
-            continue
-        if index in heads:
-            level, title = heads[index]
-            if scenario and level <= scenario["level"]:
-                scenario = None
-            if in_findings is not None and level <= in_findings:
-                in_findings = None
-            if SCENARIO_TITLE.fullmatch(title):
-                scenario = {"line": number, "level": level, "persona": None, "expected": 0}
-                scenarios.append(scenario)
-            elif title.lower().startswith("setup"):
-                setup += 1
-            elif title == "Findings":
-                places += 1
-                in_findings = level
-        summary = SUMMARY.search(line)
-        if summary and summary.group(1).lower().startswith("setup"):
-            setup += 1
-
-        findings += prose_findings(line, number, bracket=NOTION_BRACKET, angle_ok=angle_ok)
-        for url in MD_LINK.findall(CODE_SPAN.sub("", line)) + NOTION_URL.findall(line):
-            found = link_finding(url, number, set())
-            if found:
-                findings.append(found)
-
-        todo = TODO.fullmatch(line)
-        if scenario and index not in heads:
-            email = EMAIL.search(CODE_SPAN.sub(lambda m: m.group(0).strip("`"), line))
-            if email and scenario["persona"] is None and not scenario["expected"]:
-                scenario["persona"] = email.group(0)
-            if todo:
-                scenario["expected"] += 1
-        if todo:
-            expected += 1
-            ticked += todo.group(1) in "xX"
-            if not todo.group(2).strip():
-                findings.append((number, "FAIL", "empty expected result"))
-        if in_findings is not None and index not in heads and ITEM.match(line):
-            entries += 1
-
-    structure(findings, scenarios, setup, places, entries, live)
-    return sorted(findings, key=lambda f: f[0]), {"scenarios": len(scenarios), "expected": expected,
-                                                  "ticked": ticked, "findings": entries}
-
-
-def check(path, notion=False, live=False):
-    if not notion and path.suffix.lower() not in (".html", ".htm"):
-        return [(0, "FAIL", "a QA page is one HTML file (or a Notion page, with --notion), never markdown")], \
+def check(path, live=False):
+    if path.suffix.lower() not in (".html", ".htm"):
+        return [(0, "FAIL", "a QA page is one HTML file")], \
                {"scenarios": 0, "expected": 0, "ticked": 0, "findings": 0}
-    text = path.read_text(encoding="utf-8")
-    return (scan_notion if notion else scan_html)(text, live=live)
+    return scan_html(path.read_text(encoding="utf-8"), live=live)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Check a QA session page: one HTML file, or a Notion page's fetched content.")
+    parser = argparse.ArgumentParser(description="Check a QA session page: one HTML file.")
     parser.add_argument("page", type=Path)
     parser.add_argument("-v", "--verbose", action="store_true")
     parser.add_argument("--live", action="store_true", help="the session has started: the findings place may hold entries")
-    parser.add_argument("--notion", action="store_true", help="the file holds a Notion page's fetched content")
     args = parser.parse_args()
 
-    findings, counts = check(args.page, notion=args.notion, live=args.live)
+    findings, counts = check(args.page, live=args.live)
     fails = sum(1 for _, level, _ in findings if level == "FAIL")
     warns = sum(1 for _, level, _ in findings if level == "WARN")
     print(

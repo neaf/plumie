@@ -1,6 +1,6 @@
 ---
 name: harness-common
-description: Shared library of the agent-harness skills, never invoked on its own. Load a file from it only when another harness skill links to it. It holds the shared conventions (subagents, model tiers, run state, publishing) and the facts about the external systems the skills use (Claude Code, opencode, GitHub, git, Notion MCP, macOS Python, Chrome headless shell).
+description: Shared library of the agent-harness skills, never invoked on its own. Load a file from it only when another harness skill links to it. It holds the shared conventions (subagents, model tiers, run state, publishing) and the facts about the external systems the skills use (Claude Code, opencode, GitHub, git, macOS Python, Chrome headless shell).
 user-invocable: false
 ---
 
@@ -18,7 +18,6 @@ One doc per external system. Each fact has a source: a code location, a test, a 
 | [opencode](topics/opencode.md) | Agent files and `permissions`, the `subagent` tool, model per spawn, no Monitor, background shell jobs, `execute`, `!` shell commands, skills and `AGENTS.md` |
 | [GitHub](topics/GitHub.md) | Check rollups, reviews, threads, pagination, PR order, stacked-branch CI, job logs |
 | [git](topics/git.md) | `merge-tree --write-tree`, `commit-tree` identity, fetch refspecs, signed tags, `info/exclude` |
-| [Notion MCP](<topics/Notion MCP.md>) | Writing, updating and reading back Notion pages through the MCP tools |
 | [macOS Python](<topics/macOS Python.md>) | `/usr/bin/python3` 3.9, `-I`, bytecode files, standard library only |
 | [Chrome headless shell](<topics/Chrome headless shell.md>) | Which binary, where Playwright puts it, `--dump-dom`, tall screenshots, fonts from `file://` |
 
@@ -30,7 +29,7 @@ One doc per external system. Each fact has a source: a code location, a test, a 
 | [subagents.md](references/subagents.md) | Two layers, the brief minimum, a fresh subagent per unit, word caps, the fallback when an agent is not installed |
 | [model-tiers.md](references/model-tiers.md) | The tiers, the `Spawns` table, the gate that picks a model per tier, how each host passes it per spawn |
 | [state.md](references/state.md) | The resume-file minimum: `Next` line, `Models for this run` table, private state, single-spawn skills |
-| [publishing.md](references/publishing.md) | One publishing procedure: Markdown or a document tool, read-back, reviewer edits, commits |
+| [publishing.md](references/publishing.md) | One publishing procedure: the format by the global rule (an HTML page for people, a document tool on request), read-back, reviewer edits, commits |
 
 ## Scripts
 

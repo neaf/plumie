@@ -5,7 +5,7 @@ description: Defines a user experience before it is built, as one self-contained
 
 # Storyboard
 
-A storyboard answers one experience question before any code: what the user sees, state by state, and which of the real alternatives to build. It is one HTML page the author opens with a double-click. The author decides from it; the requirements doc records the decision; then the feature is built.
+A storyboard answers one experience question before any code: what the user sees, state by state, and which of the real alternatives to build. The author reads it, so by the global rule it is one HTML page, opened with a double-click. The author decides from it; the requirements doc, which agents build from and which stays markdown, records the decision; then the feature is built.
 
 [writing-craft](../writing-craft/SKILL.md) is mandatory before writing the page's text and before reviewing it. For the visual work, load the `frontend-design` skill when it is available: it designs the page for this question ("Design" below), while the frames that show the product keep the project's own look. Without it, design the page for the same goals by hand.
 

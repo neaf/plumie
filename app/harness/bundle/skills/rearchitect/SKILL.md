@@ -27,6 +27,13 @@ Turns an exploratory codebase (reverse engineering notes, proofs of concept, wor
 - Briefs follow [subagents.md](../harness-common/references/subagents.md). An installed agent carries [preamble.md](../harness-common/references/preamble.md) already. A missing agent: follow "Missing agent" there.
 - Only this session spawns. Subagents never spawn subagents, so Stage 6 runs here.
 
+## Documents
+
+The run maintains two kinds of documents, each in the format the global rule gives its reader:
+
+- **For agents:** everything in `.rearch/` (`references/state.md`) and, at the end, the project's `docs/requirements.md`, `docs/architecture.md` and topic docs (`references/docs-style.md`). They are markdown: the architect writes them, the phase subagents execute them, and they stay the source of truth.
+- **For the user:** what the user reviews at a gate. A gate of a few decisions stays in the reply. The architecture and phase plan the user reviews at Stage 4 is a document a person reads, so by the global rule it is an HTML page, which this session builds from `architecture.md` and `phases.md`, at `.rearch/review/architecture.html`. The user's changes go into the markdown, and the page is built again from it.
+
 ## Gates
 
 A gate stops for the user's answer. Every gate lists each decision with a recommended default. The user answers item by item or accepts all defaults. Log each answer in STATE Decisions.
@@ -78,7 +85,7 @@ A gate stops for the user's answer. Every gate lists each decision with a recomm
    - One phase fits one subagent context: one module or one seam, roughly 15 files touched at most.
    - Removal of old code happens in the phase that replaces it. No dual implementations survive past their phase.
    - `phases.md` ends with the last code phase. Stage 6 does the cleanup and the traceability audit.
-3. Gate: the user reviews the architecture and plan, with the architect's questions and their defaults. Apply changes. Update STATE, commit `rearch: architecture` with it. Continue to Stage 5.
+3. Gate: the user reviews the architecture and plan on its review page ("Documents"), with the architect's questions and their defaults. Apply changes to the markdown. Update STATE, commit `rearch: architecture` with it. Continue to Stage 5.
 
 ## Amendments
 
@@ -90,7 +97,7 @@ A component added to the run after Stage 2 (a new skill, module or service) gets
 
 ## Stage 5: Phase execution (one subagent per phase)
 
-Loop over the phases in `phases.md`, one at a time:
+Loop over the phases in `phases.md`, one at a time. Phases never run in parallel, so a phase subagent runs the full checks; while it runs, this session starts no other full run ([subagents.md](../harness-common/references/subagents.md) "Test runs").
 
 1. Tell the user the phase number, title and goal in 2 lines. Write the phase in flight and its base commit (`git rev-parse HEAD`) into STATE Progress.
 2. Spawn a new `rearch-phase`. Brief: phase number, this skill's directory, any user answers from a blocked attempt. Never reuse a previous phase's subagent.

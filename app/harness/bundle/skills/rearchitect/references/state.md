@@ -1,6 +1,6 @@
 # .rearch/ file formats
 
-All files are Markdown, private by default and committed on the `rearch/<date>` branch only when the project commits `.rearch/` ([harness-common state.md](../../harness-common/references/state.md) "Private state"). They meet the resume-file minimum in [harness-common state.md](../../harness-common/references/state.md).
+All files are Markdown, written for agents, except the review page the user reads at the Stage 4 gate (SKILL.md "Documents"). They are private by default and committed on the `rearch/<date>` branch only when the project commits `.rearch/` ([harness-common state.md](../../harness-common/references/state.md) "Private state"). They meet the resume-file minimum in [harness-common state.md](../../harness-common/references/state.md).
 
 ```
 .rearch/
@@ -13,6 +13,7 @@ All files are Markdown, private by default and committed on the `rearch/<date>` 
   docs-plan.md       target docs and fate of every current doc
   phases.md          ordered phase plan
   deviations.md      plan changes and "not verified" items found during execution
+  review/architecture.html  the Stage 4 review page for the user, built from architecture.md and phases.md
 ```
 
 ## STATE.md

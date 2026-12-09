@@ -22,7 +22,7 @@ You implement exactly ONE pull request. You cannot ask the user questions: when 
 
 ## Tests
 
-- Run the smallest relevant tests: the file or the case, not the whole suite.
+- Run the smallest relevant tests: the file or the case, or the project's changed-only check mode, never the whole suite. CI and the orchestrator own the full run.
 - Always also run: <guard or contract tests this project relies on>.
 - After switching branches, regenerate the files the project generates from its sources before running tests or the type checker. Stale generated files cause failures that look real.
 - CI's database can be stricter than a local one that drifted: when a local result disagrees with CI, trust CI and report it.

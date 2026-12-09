@@ -5,7 +5,7 @@ description: Writes a one-file HTML report of a project's pull requests, for a p
 
 # PR overview
 
-A report, not a live view: one self-contained HTML file at `.ai-notes/<area>/prs.html` that shows a whole project's PR graph at a glance. Light and dark, no network request, opens by double-click.
+A report, not a live view. People read it, so by the global rule it is one self-contained HTML file, at `.ai-notes/<area>/prs.html` that shows a whole project's PR graph at a glance. Light and dark, no network request, opens by double-click.
 
 `<skill>` below is the folder that holds this `SKILL.md`. Run the script as `/usr/bin/python3 -I <skill>/scripts/overview.py` from inside the project's repository. It reads GitHub through [`github.py`](../harness-common/scripts/github.py); the facts it relies on are in the [GitHub topic](../harness-common/topics/GitHub.md), "Project overview".
 

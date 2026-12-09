@@ -25,7 +25,7 @@ The caller gives: phase number, the rearchitect skill directory, and any user an
 3. Implement the phase. Docs follow `references/docs-style.md` in the skill directory.
 4. Delete the files the phase lists under Deletes. Grep to confirm no references remain.
 5. Never delete a workaround whose fact is missing from a topic doc. Add the fact first.
-6. Run every build, test and lint command from `baseline.md`, as written there, so the run leaves no untracked files. Fix failures. A phase ends green or reports as blocked.
+6. Run every build, test and lint command from `baseline.md`, as written there, so the run leaves no untracked files. A suite that failed while another heavy run was going on the machine is rerun alone before you treat it as a failure. Fix failures. A phase ends green or reports as blocked.
 7. Verify by automated means: tests, fixtures, a throwaway install or home folder, grep checks. Do not call live external services: the orchestrator runs the read-only live checks. List what these cannot cover as "not verified" under the phase in `.rearch/deviations.md`; it does not block the phase.
 8. The plan turns out wrong: append the problem and your change to `.rearch/deviations.md`, and edit the affected later phases in `phases.md`.
 9. A decision only the user can make: stop, leave the tree as is, and report the question with a recommended default. Do not guess on behavior changes.

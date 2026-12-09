@@ -908,7 +908,7 @@ body:not(.drop-gaps) .g-gap { display: none; }
 
 /* ---------- Claude's questions card ---------- */
 :root { --sel: #DDF4FF; }
-.qa-card { border-bottom: 1px solid var(--line-2); }
+.qa-card, .ans-card { border-bottom: 1px solid var(--line-2); }
 .nd-head { display: flex; align-items: baseline; gap: 1ch; padding: 6.5px 12.5px; background: #FFEBE9; border-bottom: 1px solid #FFCECB; font-size: 12px; }
 .nd-head b { color: var(--red); font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
 .nd-head .why { color: var(--ink-2); }
@@ -957,7 +957,7 @@ button.acc:hover { background: var(--sub); }
 .acc-h { display: grid; grid-template-columns: 1.6ch minmax(0, 1fr); column-gap: 1.2ch; padding: 2px .6ch; }
 .acc.open .acc-h .hd { color: var(--link); font-weight: 700; }
 .acc-b { margin-left: calc(2.8ch); padding: 3px 0 6px; }
-.qa-card .qbody > :only-child .acc-b { margin-left: 0; }
+:is(.qa-card, .ans-card) .qbody > :only-child .acc-b { margin-left: 0; }
 
 .qa-own { font: inherit; font-size: 12px; width: 100%; max-width: 90ch; box-sizing: border-box; border: 1px solid #54AEFF; border-radius: 4px; padding: 1px 6px; background: var(--panel); color: var(--ink); outline: none; box-shadow: 0 0 0 2px #DDF4FF; }
 
@@ -1342,77 +1342,96 @@ body { background: none; image-rendering: auto; }
 @media (prefers-reduced-motion: reduce) { .cr .sub.okm, .copied { transition: none; } }
 
 /* ---------- Claude's asks (Plumie P4, prototype/plumie/asks-storyboard.html) ----------
-   Every rule is scoped to .qa-card.ask (card.js), so the rules card that shares the card's parts keeps its look.
+   Every rule is scoped to :is(.qa-card, .ans-card).ask (card.js), so the rules card that shares the card's parts keeps its look.
    The card is a column at most 60% of the chat's height (card.js sets max-height): its head and footer stay, the
    body scrolls. Claude's words in the mono, Plumie's (the sentence, the footer, the buttons, the labels) in the sans. */
-.dock-inner > .qa-card.ask { display: flex; flex-direction: column; min-height: 0; }
-.qa-card.ask > .nd-head, .qa-card.ask > .nd-foot, .qa-card.ask > .nd-err { flex: none; }
-.qa-card.ask .nd-head .why { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qa-card.ask .nd-head .prog { white-space: nowrap; }
+.dock-inner > :is(.qa-card, .ans-card).ask { display: flex; flex-direction: column; min-height: 0; }
+:is(.qa-card, .ans-card).ask > .nd-head, :is(.qa-card, .ans-card).ask > .nd-foot, :is(.qa-card, .ans-card).ask > .nd-err { flex: none; }
+:is(.qa-card, .ans-card).ask .nd-head .why { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.qa-card, .ans-card).ask .nd-head .prog { white-space: nowrap; }
 .nd-head.plain { background: var(--sub); border-bottom-color: var(--line-2); }
 .nd-head.plain b { color: var(--ink-2); }
-.qa-card.ask > .qbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.qa-card.ask .btn.sm { font-size: 11.5px; padding: 2.5px 10px; }
-.qa-card.ask .btn.quiet { color: var(--link); padding-left: 6px; padding-right: 6px; }
+:is(.qa-card, .ans-card).ask > .qbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+:is(.qa-card, .ans-card).ask .btn.sm { font-size: 11.5px; padding: 2.5px 10px; }
+:is(.qa-card, .ans-card).ask .btn.quiet { color: var(--link); padding-left: 6px; padding-right: 6px; }
 /* option rows: the mark, the label, the description; no keyboard cursor column */
-.qa-card.ask .opts { grid-template-columns: 11px max-content minmax(0, 1fr); }
-.qa-card.ask .o { border: 1px solid transparent; }
-.qa-card.ask .o.on { border-color: #54AEFF; }
-.qa-card.ask .o > .radio, .qa-card.ask .o > .box, .qa-card.ask .o > .pen { align-self: baseline; }
-.qa-card.ask .o.other { cursor: pointer; }
-.qa-card.ask .o.ro, .qa-card.ask.ro .o { cursor: default; }
-.qa-card.ask .o.ro:hover { background: none; }
-.qa-card.ask .qt .hint { color: var(--ink-3); }
+:is(.qa-card, .ans-card).ask .opts { grid-template-columns: 11px max-content minmax(0, 1fr); }
+:is(.qa-card, .ans-card).ask .o { border: 1px solid transparent; }
+:is(.qa-card, .ans-card).ask .o.on { border-color: #54AEFF; }
+:is(.qa-card, .ans-card).ask .o > .radio, :is(.qa-card, .ans-card).ask .o > .box, :is(.qa-card, .ans-card).ask .o > .pen { align-self: baseline; }
+:is(.qa-card, .ans-card).ask .o.other { cursor: pointer; }
+:is(.qa-card, .ans-card).ask .o.ro, :is(.qa-card, .ans-card).ask.ro .o { cursor: default; }
+:is(.qa-card, .ans-card).ask .o.ro:hover { background: none; }
+:is(.qa-card, .ans-card).ask .qt .hint { color: var(--ink-3); }
 /* a text field in the card: mono like Claude's words, the blue ring of a focused field */
-.qa-card.ask .field { display: block; width: 100%; max-width: 90ch; box-sizing: border-box; border: 1px solid var(--line); border-radius: 4px; padding: 1px 7px;
+:is(.qa-card, .ans-card).ask .field { display: block; width: 100%; max-width: 90ch; box-sizing: border-box; border: 1px solid var(--line); border-radius: 4px; padding: 1px 7px;
   background: var(--panel); color: var(--ink); font: 12px/1.45 var(--mono); font-variant-ligatures: none; outline: none; resize: vertical; }
-.qa-card.ask .field:focus { border-color: #54AEFF; box-shadow: 0 0 0 2px var(--sel); }
-.qa-card.ask .field::placeholder { color: var(--faint); }
-.qa-card.ask .fl { display: block; font: 500 11.5px/1.4 var(--sans); color: var(--ink-2); margin: 8px 0 3px; }
-.qa-card.ask .note-row { margin: 5px 0 0 calc(11px + 1.2ch); font-family: var(--sans); }
-.qa-card.ask .note-row .btn { margin-left: -6px; }
-.qa-card.ask .note-row .field { max-width: 80ch; }
+:is(.qa-card, .ans-card).ask .field:focus { border-color: #54AEFF; box-shadow: 0 0 0 2px var(--sel); }
+:is(.qa-card, .ans-card).ask .field::placeholder { color: var(--faint); }
+:is(.qa-card, .ans-card).ask .fl { display: block; font: 500 11.5px/1.4 var(--sans); color: var(--ink-2); margin: 8px 0 3px; }
+:is(.qa-card, .ans-card).ask .note-row { margin: 5px 0 0 calc(11px + 1.2ch); font-family: var(--sans); }
+:is(.qa-card, .ans-card).ask .note-row .btn { margin-left: -6px; }
+:is(.qa-card, .ans-card).ask .note-row .field { max-width: 80ch; }
 /* one line per question not on screen: plain text, not a button (Back and Next move) */
-.qa-card.ask .acc { cursor: default; grid-template-columns: 1.6ch 14ch minmax(0, 1fr); }
-.qa-card.ask .acc .ans { white-space: normal; }
-.qa-card.ask .acc .ans .nt { font-weight: 400; color: var(--ink-2); }
-.qa-card.ask .acc-open { margin: 3px 0; }
-.qa-card.ask .acc-open > .acc .hd { color: var(--link); }
-.qa-card.ask .acc-open.solo .acc-b { margin-left: 0; }
+:is(.qa-card, .ans-card).ask .acc { cursor: default; grid-template-columns: 1.6ch 14ch minmax(0, 1fr); }
+:is(.qa-card, .ans-card).ask .acc .ans { white-space: normal; }
+:is(.qa-card, .ans-card).ask .acc .ans .nt { font-weight: 400; color: var(--ink-2); }
+:is(.qa-card, .ans-card).ask .acc-open { margin: 3px 0; }
+:is(.qa-card, .ans-card).ask .acc-open > .acc .hd { color: var(--link); }
+:is(.qa-card, .ans-card).ask .acc-open.solo .acc-b { margin-left: 0; }
 /* a permission: Plumie's sentence in the sans, Claude's reason in Claude's mono, Details under them */
-.qa-card.ask .lead { font: 700 13px/1.4 var(--sans); margin: 0 0 4px; color: var(--ink); }
-.qa-card.ask .why2 { margin: 0 0 5px; }
-.qa-card.ask .disc-row { font-family: var(--sans); margin-left: -6px; }
-.qa-card.ask #qa-details::before { content: ""; display: inline-block; border-style: solid; border-width: 4px 0 4px 6px; border-color: transparent transparent transparent currentColor; margin-right: 6px; }
-.qa-card.ask .disc-row.open #qa-details::before { border-width: 6px 4px 0 4px; border-color: currentColor transparent transparent transparent; vertical-align: 1px; }
-.qa-card.ask .details { margin: 4px 0 2px 6px; display: grid; gap: 4px; font-family: var(--mono); }
-.qa-card.ask .details .cmd { margin: 0; }
-.qa-card.ask .kv { color: var(--ink-2); } .qa-card.ask .kv .k { color: var(--ink-3); font-family: var(--sans); font-size: 11.5px; }
+:is(.qa-card, .ans-card).ask .lead { font: 700 13px/1.4 var(--sans); margin: 0 0 4px; color: var(--ink); }
+:is(.qa-card, .ans-card).ask .why2 { margin: 0 0 5px; }
+:is(.qa-card, .ans-card).ask .disc-row { font-family: var(--sans); margin-left: -6px; }
+:is(.qa-card, .ans-card).ask #qa-details::before { content: ""; display: inline-block; border-style: solid; border-width: 4px 0 4px 6px; border-color: transparent transparent transparent currentColor; margin-right: 6px; }
+:is(.qa-card, .ans-card).ask .disc-row.open #qa-details::before { border-width: 6px 4px 0 4px; border-color: currentColor transparent transparent transparent; vertical-align: 1px; }
+:is(.qa-card, .ans-card).ask .details { margin: 4px 0 2px 6px; display: grid; gap: 4px; font-family: var(--mono); }
+:is(.qa-card, .ans-card).ask .details .cmd { margin: 0; }
+:is(.qa-card, .ans-card).ask .kv { color: var(--ink-2); } :is(.qa-card, .ans-card).ask .kv .k { color: var(--ink-3); font-family: var(--sans); font-size: 11.5px; }
 /* a plan: the box scrolls inside the card; its scroll bar is drawn always (macOS hides its own), a track and a thumb */
-.qa-card.ask > .qbody.plan { display: flex; flex-direction: column; overflow: hidden; }
-.qa-card.ask .plan-h { flex: none; display: flex; gap: 1ch; font: 700 12px/1.4 var(--sans); color: var(--ink-2); margin: 0 0 4px; }
-.qa-card.ask .plan-h .plan-more { margin-left: auto; font-weight: 400; color: var(--ink-3); }
-.qa-card.ask .plan-wrap { position: relative; flex: 0 1 auto; min-height: 56px; display: flex; }
-.qa-card.ask .plan-box { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--line-2); border-radius: 5px; background: var(--panel); padding: 7px 10px; scrollbar-width: none; }
-.qa-card.ask .plan-box::-webkit-scrollbar { display: none; }
-.qa-card.ask .plan-box:focus-visible { outline: 2px solid #54AEFF; outline-offset: -1px; }
-.qa-card.ask .plan-box > :first-child { margin-top: 0; } .qa-card.ask .plan-box > :last-child { margin-bottom: 0; }
-.qa-card.ask .plan-wrap .track { display: none; position: absolute; top: 1px; bottom: 1px; right: 1px; width: 10px; background: var(--sub); border-left: 1px solid var(--line-2); border-radius: 0 4px 4px 0; }
-.qa-card.ask .plan-wrap.scrolls .track { display: block; }
-.qa-card.ask .plan-wrap.scrolls .plan-box { padding-right: 20px; }
-.qa-card.ask .plan-wrap .thumb { position: absolute; left: 2px; right: 2px; border-radius: 3px; background: var(--faint); cursor: default; }
-.qa-card.ask .plan .fl, .qa-card.ask .plan .field { flex: none; }
+:is(.qa-card, .ans-card).ask > .qbody.plan { display: flex; flex-direction: column; overflow: hidden; }
+:is(.qa-card, .ans-card).ask .plan-h { flex: none; display: flex; gap: 1ch; font: 700 12px/1.4 var(--sans); color: var(--ink-2); margin: 0 0 4px; }
+:is(.qa-card, .ans-card).ask .plan-h .plan-more { margin-left: auto; font-weight: 400; color: var(--ink-3); }
+:is(.qa-card, .ans-card).ask .plan-wrap { position: relative; flex: 0 1 auto; min-height: 56px; display: flex; }
+:is(.qa-card, .ans-card).ask .plan-box { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--line-2); border-radius: 5px; background: var(--panel); padding: 7px 10px; scrollbar-width: none; }
+:is(.qa-card, .ans-card).ask .plan-box::-webkit-scrollbar { display: none; }
+:is(.qa-card, .ans-card).ask .plan-box:focus-visible { outline: 2px solid #54AEFF; outline-offset: -1px; }
+:is(.qa-card, .ans-card).ask .plan-box > :first-child { margin-top: 0; } :is(.qa-card, .ans-card).ask .plan-box > :last-child { margin-bottom: 0; }
+:is(.qa-card, .ans-card).ask .plan-wrap .track { display: none; position: absolute; top: 1px; bottom: 1px; right: 1px; width: 10px; background: var(--sub); border-left: 1px solid var(--line-2); border-radius: 0 4px 4px 0; }
+:is(.qa-card, .ans-card).ask .plan-wrap.scrolls .track { display: block; }
+:is(.qa-card, .ans-card).ask .plan-wrap.scrolls .plan-box { padding-right: 20px; }
+:is(.qa-card, .ans-card).ask .plan-wrap .thumb { position: absolute; left: 2px; right: 2px; border-radius: 3px; background: var(--faint); cursor: default; }
+:is(.qa-card, .ans-card).ask .plan .fl, :is(.qa-card, .ans-card).ask .plan .field { flex: none; }
 /* the footer: where you are and what is still open on the left, the buttons on the right */
-.qa-card.ask .nd-foot { font-family: var(--sans); font-size: 11.5px; border-top: 1px solid var(--line-2); padding: 7px 12.5px 8px; }
-.qa-card.ask .nd-foot .left { display: flex; gap: 14px; flex-wrap: wrap; min-width: 0; }
-.qa-card.ask .nd-foot .left b { color: var(--ink-2); font-weight: 500; }
-.qa-card.ask .nd-foot .fb { margin-left: auto; display: flex; gap: 6px; align-items: center; flex: none; }
-.qa-card.ask .nd-foot .fb .btn { margin-left: 0; }
-.qa-card.ask .nd-foot.ro { color: var(--ink-2); }
-.qa-card.ask .sending { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
-.qa-card.ask .sending .ind { font-size: 10px; }
+:is(.qa-card, .ans-card).ask .nd-foot { font-family: var(--sans); font-size: 11.5px; border-top: 1px solid var(--line-2); padding: 7px 12.5px 8px; }
+:is(.qa-card, .ans-card).ask .nd-foot .left { display: flex; gap: 14px; flex-wrap: wrap; min-width: 0; }
+:is(.qa-card, .ans-card).ask .nd-foot .left b { color: var(--ink-2); font-weight: 500; }
+:is(.qa-card, .ans-card).ask .nd-foot .fb { margin-left: auto; display: flex; gap: 6px; align-items: center; flex: none; }
+:is(.qa-card, .ans-card).ask .nd-foot .fb .btn { margin-left: 0; }
+:is(.qa-card, .ans-card).ask .nd-foot.ro { color: var(--ink-2); }
+:is(.qa-card, .ans-card).ask .sending { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+:is(.qa-card, .ans-card).ask .sending .ind { font-size: 10px; }
 /* a send that failed: one red line in the card, its buttons at the right end (P4.10, P4.11) */
 .nd-err { display: flex; align-items: center; gap: 8px; padding: 6px 12.5px; border-top: 1px solid var(--red-line, #FFCECB); background: var(--red-bg, #FFEBE9); color: var(--ink); font: 12px/1.4 var(--sans); }
 .nd-err .ind { font-size: 10px; }
 .nd-err .why { color: var(--ink-2); }
 .nd-err .fb { margin-left: auto; display: flex; gap: 6px; flex: none; }
+/* the answered card (decision 50, card.js doneHTML): the dock's card, read-only, where the answer lands in the log.
+   It keeps the dock's place and measure, so nothing moves at Send: the panel's full width (the log's padding undone),
+   the 1px line above, raised, and the log's 11px gap under it, which with the log's bottom padding is the dock's gap
+   to the box. The picks keep their selected look, the other rows go quiet; what was a field or a button keeps its box. */
+.log-inner > .ans-card { font: 400 13px/1.5 var(--sans); font-variant-ligatures: normal; font-feature-settings: normal; max-width: none; margin: 0 -16px 11px; border-top: 1px solid var(--line); background: var(--raise); box-shadow: inset 0 -1px 0 var(--lo); display: flex; flex-direction: column; min-height: 0; }
+.log-inner > .ans-card > .qbody:not(.plan) { overflow: visible; } /* no max-height in the log: nothing to scroll, and no scroll bar of its own */
+.ans-card .o.ro:not(.on) > .l,.ans-card .o.ro:not(.on) > .l .rc-t { color: var(--ink-3); }
+.ans-card .o.ro:not(.on) > .d { color: var(--faint); }
+.ans-card .field.ro { white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.ans-card .field.ro.ta { min-height: calc(2 * 12px * 1.45 + 4px); }
+.ans-card.ask .btn.nb { display: inline-block; color: var(--ink-3); background: none; cursor: default; }
+.ans-card details > summary, .ans-card.ask summary.acc { list-style: none; cursor: pointer; }
+.ans-card details > summary::-webkit-details-marker { display: none; }
+.ans-card .acc .more { font-weight: 400; color: var(--ink-3); }
+.ans-card details[open] > summary .more { display: none; }
+.ans-card .disc-row summary.dt { display: inline-block; color: var(--link); padding-left: 6px; padding-right: 6px; }
+.ans-card .disc-row summary.dt::before { content: ""; display: inline-block; border-style: solid; border-width: 4px 0 4px 6px; border-color: transparent transparent transparent currentColor; margin-right: 6px; }
+.ans-card .disc-row[open] summary.dt::before { border-width: 6px 4px 0 4px; border-color: currentColor transparent transparent transparent; vertical-align: 1px; }
+.ans-card .nd-foot .at { display: inline-block; padding: 2.5px 0; border: 1px solid transparent; color: var(--ink-2); }

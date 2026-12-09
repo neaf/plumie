@@ -9,8 +9,8 @@
 import { view, cur, mounted, agentById, bgById, requestsOf } from "./state.js";
 import { copyWhatHappened, HINT } from "./diag-copy.js";
 import { act } from "./connection.js";
-import { esc, age, still } from "./format.js";
-import { md } from "./md.js";
+import { esc, age, still, hhmm } from "./format.js";
+import { md, parseAnswers, parseNotes } from "./md.js";
 import { ind } from "./marks.js";
 import * as ui from "./ui-state.js";
 import { signedOut } from "./trouble.js";
@@ -102,6 +102,7 @@ export function askOf(r) {
 /* The items with the chat's pending requests as asks: a request takes the place of its tool (or the transcript's ask)
    for the same tool use, the others go at the end. A plan waiting on its card shows there, not in the chat too. */
 export function withPending(items, requests, ext = null) {
+  requests = unanswered(requests);
   if (!requests.length && !ext) return items;
   const asks = ext ? [ext] : requests.map(askOf), byTool = new Map(asks.map(a => [a.request.toolUseId, a]));
   const onCard = new Set(asks.filter(a => a.kind === "plan").map(a => `plan:${a.request.toolUseId}`));
@@ -109,7 +110,7 @@ export function withPending(items, requests, ext = null) {
   for (const a of asks) if (!out.includes(a)) out.push(a);
   return out;
 }
-export const pendingAsk = s => { const r = requestsOf(s)[0]; return r ? askOf(r) : null; };
+export const pendingAsk = s => { const r = unanswered(requestsOf(s))[0]; return r ? askOf(r) : null; };
 /* A question or plan another app's Claude asks (R6.8): the server's `ask` fact, sent only while it is why the chat
    needs you and no request of ours waits. Shown read-only: no buttons, rows that don't answer to the pointer. */
 export function extAsk(s) {
@@ -157,7 +158,14 @@ function send(s, a, answer) {
   const sent = act({ t: "answer", sid: s.id, requestId: a.id, answer }, {
     quiet: true,
     done: (ok, error) => {
-      if (ok) { sends.delete(key); if (qstate[key] === st) delete qstate[key]; renderCard(); return; }
+      if (ok) {
+        /* the card stays (decision 50): the log draws it answered where the answer lands, in the same frame the dock lets it go */
+        const tid = a.request?.toolUseId;
+        if (tid) answeredHere.set(tid, { sid: s.id, d: doneOfLocal(s, a, st, answer), at: Date.now() });
+        sends.delete(key); if (qstate[key] === st) delete qstate[key];
+        const was = document.querySelector("#conv .dock-inner > .qa-card.ask")?.getBoundingClientRect() || null;
+        answeredHook(s.id, tid, was); renderCard(); return;
+      }
       const waits = requestsOf(s).some(r => r.id === a.id);
       fail(waits ? "failed" : "stopped", waits ? (error || "Plumie didn't get an answer from Claude.") : "");
     },
@@ -256,6 +264,122 @@ export function qaHTML(s, a, snd = null) { // exported for the escape test
   return `<div class="qa-card ask ${a.kind || "questions"}${a.ext ? " ro" : ""}" aria-label="${a.ext ? "Claude's ask, in another app" : "Claude's ask"}">${head}${body}${err}${foot}</div>`;
 }
 
+/* ---------- the answered card (decision 50) ----------
+   Once answered, the card stays: the log draws it where the answer lands, read-only, in the same layout, the one
+   renderer for a card answered a moment ago and one in a past chat. It reads one shape, built from the card's own
+   state at Send (while the page holds it) or from the transcript's records (a reload, a chat opened later):
+   { kind: undefined | "plan" | "permission", end: {word, ok, at},
+     questions: qs, picks: [[labels]], own: [your words], notes: [text], qi: the question open at Send;
+     plan: plan, text: the changes asked for; permission: lead, reason, cmd, text: why not allowed } */
+const answeredHere = new Map(); // tool use id -> { sid, d }: the answers sent from this page, until it reloads
+let answeredHook = () => {};
+export function onAnswered(fn) { answeredHook = fn; } // transcript.js: the log draws the card before the dock lets it go
+export const answeredLocal = tid => answeredHere.get(tid)?.d || null;
+/* an answer on its way: its card stays on the dock until the answer is in, even when the records come first */
+export const inDock = tid => [...sends.values()].some(v => v.ask.request?.toolUseId === tid);
+/* the items with each answer sent from this page whose ask has no item yet (its records haven't come): a `done`
+   item at the end, where the answer lands */
+export function withAnswered(items, sid) {
+  const add = [...answeredHere].filter(([tid, v]) => v.sid === sid && !items.some(x => x.id === tid));
+  return add.length ? [...items, ...add.map(([tid, v]) => ({ id: tid, k: "done", ts: new Date(v.at).toISOString(), d: v.d }))] : items;
+}
+const unanswered = rs => rs.filter(r => !answeredHere.has(r.toolUseId)); // a request answered here, until its clearing comes
+const PERM_WORD = { once: "Allowed once", session: "Allowed for this chat", deny: "Not allowed" };
+function doneOfLocal(s, a, st, answer) {
+  const at = Date.now(), c = answer?.choice;
+  if (a.kind === "permission") return { kind: "permission", lead: `${whoOf(s, a.request)} wants to ${a.perm.wants}.`, reason: a.perm.reason, cmd: a.cmd, text: c === "deny" ? answer.text || "" : "", end: { ok: c !== "deny", word: PERM_WORD[c] || "Answered" } };
+  if (a.kind === "plan") return { kind: "plan", plan: a.plan || "", text: c === "changes" ? answer.text || "" : "", end: { ok: c === "approve", word: c === "approve" ? "Approved" : "Changes asked", at } };
+  return { qs: a.qs, picks: a.qs.map((q, i) => [...(st.picks[i] || [])]), own: a.qs.map((q, i) => st.other[i] ? (st.own[i] || "").trim() : ""),
+    notes: a.qs.map((q, i) => (st.notes[i] || "").trim()), qi: st.qi, end: { ok: true, word: "Answered", at } };
+}
+/* an answer as the backend sent it (cards.ts settleQuestion): one label, a multi-select's labels joined with ", ",
+   your own words as one more pick or alone */
+function splitAnswer(q, value) {
+  const labels = q.opts.map(o => o[0]);
+  if (labels.includes(value)) return { picks: [value], own: "" };
+  if (!q.multi) return { picks: [], own: value };
+  const parts = value.split(", "), picks = [], rest = [];
+  for (let i = 0; i < parts.length;) {
+    let j = parts.length; // the longest run of parts that is one label (a label may hold ", ")
+    while (j > i && !labels.includes(parts.slice(i, j).join(", "))) j--;
+    if (j > i) { picks.push(parts.slice(i, j).join(", ")); i = j; } else rest.push(parts[i++]);
+  }
+  return { picks, own: rest.join(", ") };
+}
+const unq = t => String(t || "").replace(/\\(.)/g, "$1");
+/* A question set from the transcript: its ask item, answered or not (`quit`: its process ended first, P4.7), and when
+   the answer came (`at`, the record after it) */
+export function doneOfAsk(it, { quit = false, at = null } = {}) {
+  const qs = it.qs || [], vals = it.state === "answered" ? parseAnswers(it.answer).map(unq) : [], notes = parseNotes(it.answer || "").map(unq);
+  const got = qs.map((q, i) => vals[i] !== undefined ? splitAnswer(q, vals[i]) : { picks: [], own: "" });
+  const ok = vals.length > 0, them = qs.length === 1 ? "it" : "them";
+  const word = ok ? "Answered" : quit || it.state !== "answered" ? "Not answered (Plumie quit)"
+    : /interrupt|AbortError|request failed/i.test(it.answer || "") ? "Not answered: Claude stopped" : `Not answered: you turned ${them} down`;
+  return { qs, picks: got.map(g => g.picks), own: got.map(g => g.own), notes: qs.map((q, i) => ok ? notes[i] || "" : ""), qi: qs.length - 1, end: { ok, word, at: ok ? at : null } };
+}
+/* A plan from the transcript: its ExitPlanMode step with the answer Plumie stored ("Approved", "Changes: …"), or the
+   step's own state when it was answered elsewhere */
+export function doneOfPlan(it, plan, { quit = false, at = null } = {}) {
+  const l = it.answer || "", changes = l.startsWith("Changes: ") ? l.slice(9) : "";
+  const ok = l === "Approved" || (!l && it.state === "done");
+  const word = ok ? "Approved" : changes ? "Changes asked" : quit || it.state === "running" ? "Not answered (Plumie quit)" : "Not approved";
+  return { kind: "plan", plan, text: changes, end: { ok, word, at: ok || changes ? at : null } };
+}
+/* A permission from the transcript: its step and the answer Plumie stored. The sentence is rebuilt from the step's
+   name and target (decision 3), as the card wrote it; a Bash step's target is its description when it has one */
+export function doneOfStep(s, it) {
+  const n = it.name || "", obj = it.obj || "", cmd = n === "Bash" ? it.input || obj : obj, l = it.answer || "";
+  const sk = stepKind({ toolName: n, input: { command: cmd, file_path: obj, url: obj }, cwd: s?.cwd || "" });
+  const deny = /^Denied/.test(l);
+  return { kind: "permission", lead: `Claude wants to ${sk.wants}.`, reason: n === "Bash" && obj !== cmd ? obj : "", cmd, text: deny ? l.replace(/^Denied:? ?/, "") : "", end: { ok: !deny, word: deny ? "Not allowed" : answerWords(l) } };
+}
+const roField = (text, cls = "") => `<span class="field ro${cls}">${esc(text)}</span>`;
+/* one question, read-only: its picks marked, your words in "Something else…", your note where you wrote it */
+function doneQuestionHTML(d, q, i) {
+  const picks = d.picks[i] || [], own = d.own[i] || "", note = d.notes[i] || "", any = picks.length || own;
+  const rows = q.opts.map(([l, ds], oi) => optRow(q, l, ds, oi, picks.includes(l), true)).join("");
+  const other = `<div class="o other ro${own ? " on" : ""}"><span class="pen"></span><span class="l">Something else…</span><span class="d">${own ? roField(own) : ""}</span></div>`;
+  const noteRow = !any ? "" : `<div class="note-row">${note ? `<span class="fl">Note for Claude</span>${roField(note)}` : `<span class="btn sm quiet nb">No note</span>`}</div>`;
+  return `<div class="qt md">${md(q.q || "")}${q.multi ? ` <span class="hint">Pick any.</span>` : ""}</div><div class="opts">${rows}${other}</div>${noteRow}`;
+}
+function doneQuestionsBody(d) {
+  const n = d.qs.length, qi = Math.max(0, Math.min(d.qi ?? n - 1, n - 1));
+  const ans = i => [...(d.picks[i] || []).map(labelOf), ...(d.own[i] ? [d.own[i]] : [])].join(", ");
+  const hd = (q, i) => esc(q.header || `Question ${i + 1}`);
+  const mark = i => ans(i) ? `<span class="am ok">✓</span>` : `<span class="am">○</span>`;
+  /* the question open at Send stays open; each other one keeps its line, which opens it (a fold, as a step's) */
+  return `<div class="qbody">${d.qs.map((q, i) => i === qi
+    ? `<div class="acc-open${n > 1 ? "" : " solo"}">${n > 1 ? `<div class="acc">${mark(i)}<span class="hd">${hd(q, i)}</span></div>` : ""}<div class="acc-b">${doneQuestionHTML(d, q, i)}</div></div>`
+    : `<details class="acc-d"><summary class="acc" data-line="${i}">${mark(i)}<span class="hd">${hd(q, i)}</span>${ans(i)
+      ? `<span class="ans">${esc(ans(i))}${d.notes[i] ? `<span class="nt"> (note: ${esc(d.notes[i])})</span>` : ""}<span class="more"> (click to expand)</span></span>`
+      : `<span class="miss">Not answered<span class="more"> (click to expand)</span></span>`}</summary><div class="acc-b">${doneQuestionHTML(d, q, i)}</div></details>`).join("")}</div>`;
+}
+function donePlanBody(d, item) {
+  return `<div class="qbody plan"><div class="plan-h">Claude's plan<span class="plan-more"></span></div><div class="plan-wrap"><div class="plan-box md" tabindex="0" aria-label="Claude's plan"${item ? ` data-item="${esc(item)}"` : ""}>${md(d.plan || "")}</div><div class="track" aria-hidden="true"><div class="thumb"></div></div></div>${d.text
+    ? `<span class="fl">What should Claude change?</span>${roField(d.text, " ta")}` : ""}</div>`;
+}
+function donePermBody(d) {
+  return `<div class="qbody perm"><p class="lead">${esc(d.lead)}</p>${d.reason ? `<p class="why2"><span class="who">Claude's reason:</span> ${esc(d.reason)}</p>` : ""}<details class="disc-row"><summary class="btn sm quiet dt">Details</summary><div class="details"><code class="cmd">${esc(d.cmd || "")}</code></div></details>${d.text
+    ? `<span class="fl">Why, or what Claude should do instead</span>${roField(d.text)}` : ""}</div>`;
+}
+/* the head's two parts, as the Needs you head has them (the same line box): "Claude asked" and what */
+const doneWhat = d => d.kind === "permission" ? ["Claude asked", "for permission"] : d.kind === "plan" ? ["Claude wrote", "a plan"] : ["Claude asked", nQs(d.qs.length)];
+/* `item`: the plan's own item id, so Find finds the plan's text on the card */
+export function doneHTML(d, item = "") {
+  const [who, what] = doneWhat(d);
+  const head = `<div class="nd-head plain"><b>${ind(d.end.ok ? "done" : "stopped")} ${who}</b> <span class="why">${what}</span></div>`;
+  const body = d.kind === "permission" ? donePermBody(d) : d.kind === "plan" ? donePlanBody(d, item) : doneQuestionsBody(d);
+  const foot = `<div class="nd-foot answered"><span class="fb"><span class="at">${esc(d.end.word)}${d.end.at ? ` ${hhmm(d.end.at)}` : ""}</span></span></div>`;
+  return `<div class="ans-card ask answered ${d.kind || "questions"}" aria-label="Claude's ask, answered">${head}${body}${foot}</div>`;
+}
+/* a plan card in the log: at most 60% of the chat's height as on the dock, its plan scrolling with the bar drawn */
+export function wireDone(el) {
+  if (!el?.querySelector?.(".plan-wrap")) return;
+  const conv = document.getElementById("conv"); if (conv) el.style.maxHeight = `${Math.floor(conv.clientHeight * 0.6)}px`;
+  if (!el._wired) { el._wired = true; wireBar(el); }
+  drawBar(el);
+}
+
 /* ---------- the dock: the card, or the status line when Claude needs you without one ----------
    The dock's line when Claude needs you without a card: a red state whose request isn't here, or a turn that
    failed with a sentence. Signed out has none: its line is in the log, at the message that wasn't answered
@@ -295,15 +419,15 @@ export function renderCard() {
   if (still(html) === lastCard && !focusNext) { fit(); return; }
   lastCard = still(html);
   const conv = document.getElementById("conv"), dock = conv.querySelector(".dock-inner"), composer = dock.querySelector(".composer");
-  const scrolled = conv.querySelector(".qa-card .plan-box")?.scrollTop || 0;
+  const scrolled = dock.querySelector(".qa-card .plan-box")?.scrollTop || 0;
   const kept = keepFields(dock);
   [...dock.children].forEach(el => { if (el !== composer) el.remove(); });
   if (html) composer.insertAdjacentHTML("beforebegin", html);
   kept();
   watchFit(conv);
-  if (pa || ea) { const nb = conv.querySelector(".qa-card .plan-box"); if (nb) nb.scrollTop = scrolled; }
-  if (pa) wire(s, pa, conv.querySelector(".qa-card.ask"), snd);
-  else if (ea) wireBar(conv.querySelector(".qa-card.ask"));
+  if (pa || ea) { const nb = dock.querySelector(".qa-card .plan-box"); if (nb) nb.scrollTop = scrolled; }
+  if (pa) wire(s, pa, dock.querySelector(".qa-card.ask"), snd);
+  else if (ea) wireBar(dock.querySelector(".qa-card.ask"));
   else wireRules(s);
   fit();
 }
@@ -314,7 +438,9 @@ function watchFit(conv) {
   observed = conv; new ResizeObserver(() => fit()).observe(conv);
 }
 function fit() {
-  const conv = document.getElementById("conv"), card = conv?.querySelector(".dock-inner > .qa-card.ask"); if (!card) return;
+  const conv = document.getElementById("conv"); if (!conv) return;
+  for (const el of conv.querySelectorAll("#log .ans-card.plan")) wireDone(el); // the plan cards in the log keep the dock's measure
+  const card = conv.querySelector(".dock-inner > .qa-card.ask"); if (!card) return;
   card.style.maxHeight = `${Math.floor(conv.clientHeight * 0.6)}px`;
   drawBar(card);
 }

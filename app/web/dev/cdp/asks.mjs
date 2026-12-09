@@ -11,6 +11,8 @@
 //   4. an ask in another chat changes only its row and the Dock badge, the window never switches; "1 of 2 asks"
 //   5. a send that fails keeps every pick with "Send again" and "Copy what happened"; when Claude stopped first,
 //      "Put answer in the message box" and "Close"
+//   6. the card stays once answered (decision 50): the same box in the log in the render the dock lets it go, picks,
+//      own words and notes read-only, "Answered" and its time; permissions and plans the same; a reload draws it again
 // None of the never-shown words (session, tool, Bash, subagent, process) shows on a card. Shots: asks-<n>.png.
 // usage: node asks.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node asks.mjs <url> <state-dir> <claude-dir>
@@ -36,6 +38,7 @@ const QUESTIONS = { questions: [
   { question: 'Where should the photos go?', header: 'Photos', multiSelect: false, options: [
     { label: 'Next to each recipe (Recommended)', description: 'Each recipe with a photo gets it beside the steps.' }, { label: 'No photos', description: 'The smallest file.' }] },
 ] };
+const ANSWERED = 'User has answered your questions: "Which page size should the booklet use?"="A5 (Recommended)", "Which sections should the booklet have?"="Starters, Desserts, Mains" notes: Put the two soups under Starters, "Where should the photos go?"="One family photo on the cover". You can now continue with the user\'s answers in mind.';
 const CMD = 'magick mogrify -path photos/small -resize 1200x -quality 85 photos/*.jpg';
 const BASH = { tool: 'Bash', input: { command: CMD, description: 'Make smaller copies of the 24 photos so the booklet file stays under 20 MB.' },
   suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'magick mogrify:*' }], behavior: 'allow', destination: 'localSettings' }] };
@@ -57,7 +60,13 @@ if (process.argv[2] === 'make') {
   fs.writeFileSync(path.join(claude, 'sdk-script.json'), JSON.stringify({
     about: 'asks.mjs: made up', home: HOME,
     sessions: {
-      [Q]: { start: true, steps: [running, { ask: { id: 'q-1', toolUseId: 'toolu_q1', tool: 'AskUserQuestion', input: QUESTIONS } }, ...RESULT] },
+      // the question's records as the CLI writes them: its tool use, then, once answered, the answer's text (cards.ts
+      // settleQuestion, docs/Claude Code transcripts.md) and Claude's next words, so a reload draws the card from them
+      [Q]: { start: true, steps: [running, { append: [{ type: 'assistant', uuid: 'q-a2', message: { id: 'msg_q2', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_q1', name: 'AskUserQuestion', input: QUESTIONS }] } }] },
+        { ask: { id: 'q-1', toolUseId: 'toolu_q1', tool: 'AskUserQuestion', input: QUESTIONS } },
+        { append: [{ type: 'user', uuid: 'q-u2', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_q1', content: ANSWERED }] } },
+          { type: 'assistant', uuid: 'q-a3', message: { id: 'msg_q3', role: 'assistant', content: [{ type: 'text', text: 'A5 with three sections it is. I am laying out the booklet now.' }] } }] },
+        ...RESULT] },
       [P]: { start: true, steps: [running, { ask: { id: 'p-1', toolUseId: 'toolu_p1', ...BASH } }, { ask: { id: 'p-2', toolUseId: 'toolu_p2', ...BASH } },
         { ask: { id: 'p-3', toolUseId: 'toolu_p3', tool: 'Edit', input: { file_path: `${CWD}/booklet.docx`, old_string: 'a', new_string: 'b' } } }, ...RESULT] },
       [L]: { start: true, steps: [running, { ask: { id: 'l-1', toolUseId: 'toolu_l1', tool: 'ExitPlanMode', input: { plan: PLAN } } },
@@ -88,6 +97,10 @@ const lastAnswer = async () => (await answers()).at(-1)?.answer;
 const foot = () => text('.qa-card .nd-foot');
 const disabled = (id) => ev(`(b => b ? { disabled: b.disabled, primary: b.classList.contains('primary') } : null)(document.getElementById('${id}'))`);
 const NEVER = /\b(session|tool|Bash|subagent|process|transcript)\b/i;
+// a card's box, to the half pixel
+const BOX = `(el => { if (!el) return null; const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 2) / 2); })`;
+// PLUMIE_ASKS_SHOTS=<folder>: the answered card's shots for a review, named by the theme (run it again with PLUMIE_CDP_THEME=dark)
+const review = async (name) => { const d = process.env.PLUMIE_ASKS_SHOTS; if (!d) return; fs.mkdirSync(d, { recursive: true }); await shotTo(c, `${d}/${await ev('document.documentElement.dataset.theme')}-${name}.png`); };
 const cardWords = () => ev(`(() => { const k = document.querySelector('.qa-card'); if (!k) return ''; const x = k.cloneNode(true); x.querySelectorAll('.details').forEach(d => d.remove()); return x.textContent; })()`);
 
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
@@ -136,10 +149,38 @@ check('Esc leaves the field, its answer kept', (await focused()) !== 'qa-own' &&
 await clickOn(c, '#qa-back');
 check('Back: question 2 again with its picks', (await ev('__plumie.card().qi')) === 1 && (await ev(`document.querySelectorAll('.qa-card .o.on').length`)) === 3);
 await clickOn(c, '#qa-next');
+await review('1-before-send');
+// decision 50: the card stays. Its box on the dock, then the dock's and the log's card after every change of either
+// (a MutationObserver: each render's end state, not a sampled frame)
+const before = await ev(`(${BOX})(document.querySelector('.dock .qa-card'))`);
+// on a failure: the heights of each card's parts, to see which one moved
+const PARTS = `(sel => [...document.querySelectorAll(sel)].map(e => e.offsetHeight))`;
+const partsBefore = await ev(`${PARTS}('.dock .qa-card > *, .dock .qa-card .qbody > *, .dock .qa-card .acc-b > *')`);
+const PARTS_AFTER = `${PARTS}('#log .ans-card > *, #log .ans-card .qbody > *, #log .ans-card .acc-open .acc-b > *')`;
+await ev(`(() => { const box = ${BOX}; window.__frames = [];
+  const note = () => { const log = box(document.querySelector('#log .ans-card')); __frames.push({ dock: box(document.querySelector('.dock .qa-card')), log, ...(log ? { parts: ${PARTS_AFTER} } : {}) }); };
+  window.__seen = new MutationObserver(note); for (const el of [document.querySelector('#log .log-inner'), document.querySelector('.dock-inner')]) __seen.observe(el, { childList: true, subtree: true }); })()`);
 await clickOn(c, '#qa-send');
 check('Send answers: one answer with every pick, note and own words', await until(`__plumie.sent('answer').length === 1`) && JSON.stringify(await lastAnswer()) === JSON.stringify({ questions: [
   { picks: ['A5 (Recommended)'], own: '', note: '' }, { picks: ['Starters', 'Desserts', 'Mains'], own: '', note: 'Put the two soups under Starters' }, { picks: ['One family photo on the cover'], own: '', note: '' }] }), JSON.stringify(await lastAnswer()));
-check('the card goes, its picks with it', await until(`!document.querySelector('.qa-card') && !__plumie.cards()['${Q}:q-1'] && __plumie.acting() === 0`), JSON.stringify(await ev('__plumie.cards()')));
+check('the dock lets the card go, its picks with it', await until(`!document.querySelector('.qa-card') && !__plumie.cards()['${Q}:q-1'] && __plumie.acting() === 0`), JSON.stringify(await ev('__plumie.cards()')));
+await until(`__frames.some(f => f.log)`, 4000);
+const frames = await ev(`(() => { __seen.disconnect(); return __frames; })()`), at = frames.findIndex((f) => f.log);
+// the log's own scroll bar, where the system draws one (headless does; a Mac's overlay bar takes no width)
+const bar = await ev(`(l => l.offsetWidth - l.clientWidth)(document.getElementById('log'))`);
+check('the card stays where it was: the same box in the log, in the same render the dock let it go', at >= 0 && !frames[at].dock && [before, [before[0], before[1], before[2] - bar, before[3]]].some((b) => JSON.stringify(frames[at].log) === JSON.stringify(b))
+  && frames.slice(0, at).every((f) => JSON.stringify(f.dock) === JSON.stringify(before)), JSON.stringify({ before, bar, frames: frames.slice(0, at + 1), parts: [partsBefore, await ev(PARTS_AFTER)] }));
+await review('2-after-send');
+const AC = '#log .ans-card';
+check('answered: a quiet head, "Answered" and its time in Send answers\' place, nothing to press or type', (await text(`${AC} .nd-head`)) === 'Claude asked 3 questions'
+  && /^Answered \d{1,2}:\d{2}/.test(await text(`${AC} .nd-foot`)) && !(await ev(`!!document.querySelector('${AC} button, ${AC} input, ${AC} textarea')`)), `${await text(`${AC} .nd-head`)} | ${await text(`${AC} .nd-foot`)}`);
+check('answered: the open question as it was, your own words in Something else…, the other options quiet', (await text(`${AC} .acc-open .o.other.on .field`)) === 'One family photo on the cover'
+  && (await ev(`document.querySelectorAll('${AC} .acc-open .o.on').length`)) === 1 && (await ev(`document.querySelectorAll('${AC} .acc-open .o.ro:not(.on)').length`)) === 2, await text(`${AC} .acc-open`));
+check('answered: the other questions keep their lines, with the answer and the note', JSON.stringify(await texts(`${AC} summary.acc`)) === JSON.stringify(['✓Page sizeA5 (click to expand)', '✓SectionsStarters, Desserts, Mains (note: Put the two soups under Starters) (click to expand)']), JSON.stringify(await texts(`${AC} summary.acc`)));
+await ev(`document.querySelector('${AC} summary.acc[data-line="1"]').click()`);
+check('a line opens its question: the picks marked, the note where it was written', JSON.stringify(await texts(`${AC} details[open] .o.on .l`)) === '["Starters","Mains","Desserts"]'
+  && (await text(`${AC} details[open] .note-row .field`)) === 'Put the two soups under Starters', JSON.stringify(await texts(`${AC} details[open] .o.on .l`)));
+await ev(`document.querySelector('${AC} summary.acc[data-line="1"]').click()`);
 
 // ---------- 2. a permission ----------
 await pick(P);
@@ -173,6 +214,9 @@ check('a change of files: its own sentence', await until(`__plumie.pending('${P}
 await clickOn(c, '#qa-once');
 check('Allow once: one click sends it', await until(`__plumie.sent('answer').length === 4`) && JSON.stringify(await lastAnswer()) === '{"choice":"once"}', JSON.stringify(await lastAnswer()));
 check('the answered card goes', await until(`!document.querySelector('.qa-card')`));
+check('each answered permission stays as its card, read-only, in the order answered', await until(`document.querySelectorAll('#log .ans-card.permission').length === 3`)
+  && JSON.stringify(await texts('#log .ans-card.permission .nd-foot')) === '["Not allowed","Allowed for this chat","Allowed once"]'
+  && (await text('#log .ans-card.permission .field.ro')) === 'Keep the photos full size' && (await text('#log .ans-card.permission .lead')) === 'Claude wants to run a command in this chat\'s folder.', JSON.stringify(await texts('#log .ans-card.permission .nd-foot')));
 // the sentence per kind of step (decision 3), on requests handed to the page in an idle chat
 await pick(B);
 const req = (id, toolName, input, extra = {}) => ({ id, kind: 'permission', since: Date.now(), toolName, toolUseId: `toolu_${id}`, agentId: null, input, cwd: '~/dev/recipes', description: '', title: '', decisionReason: '', defaultToNo: false, suggestions: [], always: null, ...extra });
@@ -234,6 +278,11 @@ check('a short plan: the card fits it, no scroll bar', await until(`__plumie.pen
   && (await ev(`getComputedStyle(document.querySelector('.qa-card .track')).display`)) === 'none');
 await clickOn(c, '#qa-approve');
 check('Approve: one click sends it', await until(`__plumie.sent('answer').length === 6`) && JSON.stringify(await lastAnswer()) === '{"choice":"approve"}');
+check('each answered plan stays as its card: the plan, the changes asked for, Approved', await until(`document.querySelectorAll('#log .ans-card.plan').length === 2`)
+  && JSON.stringify((await texts('#log .ans-card.plan .nd-foot')).map((t) => t.replace(/\d.*$/, '').trim())) === '["Changes asked","Approved"]'
+  && (await text('#log .ans-card.plan .field.ro')) === 'Leave out the contents page' && (await ev(`document.querySelectorAll('#log .ans-card.plan')[0].querySelectorAll('.plan-box ol li').length`)) === 14
+  && (await ev(`getComputedStyle(document.querySelector('#log .ans-card.plan .track')).display`)) === 'block', JSON.stringify(await texts('#log .ans-card.plan .nd-foot')));
+await review('4-plans-answered');
 
 // ---------- 4. an ask in another chat ----------
 await pick(B);
@@ -281,5 +330,15 @@ await shot();
 await clickOn(c, '#qa-put');
 check('Put answer in the message box: the answer waits in the box as one message, the card gone', !(await ev(`!!document.querySelector('.qa-card')`))
   && (await ev(`document.getElementById('msg').value`)) === 'Page size: A4 (note: for the cousins abroad).' && (await focused()) === 'msg', await ev(`document.getElementById('msg').value`));
+
+// ---------- 6. the answered card after a reload: the same card, from the transcript's records (decision 50) ----------
+await ev(`document.getElementById('msg').value = ''`);
+await pick(Q);
+check('the answer\'s records came: Claude goes on under the card', await until(`/A5 with three sections/.test(document.getElementById('log').textContent)`, 8000));
+const cardHTML = () => ev(`document.querySelector('#log .ans-card')?.outerHTML.replace(/\\b\\d{1,2}:\\d{2}( ?[AP]M)?/g, 'T') ?? ''`);
+const sent = await cardHTML();
+await c.load(`${url}#${Q.slice(0, 8)}`, `__plumie.current() === '${Q}' && !!__plumie.mounted() && !!document.querySelector('#log .ans-card')`);
+check('a reload draws the same card, from the records', (await cardHTML()) === sent && /^Answered \d{1,2}:\d{2}/.test(await text('#log .ans-card .nd-foot')), `${sent}\n${await cardHTML()}`);
+await review('3-reloaded');
 c.print();
 c.close();

@@ -107,6 +107,9 @@ function land(i) {
   const r = f.ranges[i]; if (!r) return false;
   const log = document.getElementById("log");
   for (let n = r.startContainer.parentElement; n && n !== log; n = n.parentElement) if (n.tagName === "DETAILS" && !n.open) n.open = true;
+  /* a plan on its answered card scrolls in its own box (decision 50): that box first */
+  const box = r.startContainer.parentElement?.closest(".plan-box");
+  if (box) { const br = box.getBoundingClientRect(), mr = r.getBoundingClientRect(); if (mr.top < br.top || mr.bottom > br.bottom) { box.scrollTop += mr.top - br.top - 8; box.dispatchEvent(new Event("scroll")); } }
   const rr = r.getBoundingClientRect(), lr = log.getBoundingClientRect();
   if (rr.top < lr.top + 4 || rr.bottom > lr.bottom - 4) { log.scrollTop += rr.top - lr.top - GAP; log.dispatchEvent(new Event("scroll")); } // noted as a scroll of yours (ui-state.js)
   mark();

@@ -7,7 +7,7 @@ import { request, act } from "./connection.js";
 import * as ui from "./ui-state.js";
 import { openSteps } from "./ui-state.js";
 import { esc, lineHTML, markAt, took, hhmm, day, live, age, until, still, bytes } from "./format.js";
-import { md, parseAnswers, parseNotes, linkText } from "./md.js";
+import { md, linkText } from "./md.js";
 import { toast } from "./toast.js";
 import { ind, kind, KG, kindCount } from "./marks.js";
 import { bgOf, bgState, renderRail } from "./rail.js";
@@ -17,7 +17,7 @@ import { thumbsHTML } from "./images.js";
 import { previewClick } from "./preview.js";
 import { plainClick } from "./plain-click.js";
 import { filesBlockHTML, onFilesRedraw } from "./made-files.js";
-import { renderCard, resetCard, withPending, extAsk, answerWords } from "./card.js";
+import { renderCard, resetCard, withPending, extAsk, withAnswered, answeredLocal, inDock, onAnswered, doneHTML, doneOfAsk, doneOfPlan, doneOfStep, wireDone } from "./card.js";
 import { mountComposer, paintBash, unattach, takeSent, canSendNow, sendNowNow, syncActs } from "./composer.js";
 import { openFind } from "./find.js";
 import { canStop, stopRun } from "./runs.js";
@@ -337,13 +337,24 @@ export function itemsHTML(items, sessionBusy, s) {
   const prompt = (html, ts, key, whole, mid = false) => {
     flush(); if (!mid) endTurn(); putTitles();
     if (ts && day(ts) !== lastDay) { out.push([`day:${key}`, `<div class="done">${day(ts)}</div>`]); lastDay = day(ts); }
-    out.push(whole ? [whole.startsWith('<div class="prompt setting"') ? `you:${key}` : `bang:${key}`, whole] : [`you:${key}`, band(html, ts)]);
+    out.push(whole ? [whole.startsWith('<div class="ans-card') ? key : whole.startsWith('<div class="prompt setting"') ? `you:${key}` : `bang:${key}`, whole] : [`you:${key}`, band(html, ts)]);
     if (!mid) { turnStart = ts; turnKey = key; turnMs = null; }
   };
-  for (const it of items) {
+  /* An answered card (decision 48) is your turn, where your answer lands (R6.7): the card itself, read-only, from
+     what this page sent (card.js answeredLocal) or from the records. A plan answered on its card shows there, not
+     as Claude's reply too. `at`: when the answer came, the time of the record after the ask. */
+  const card = (it, html) => { prompt(null, it.ts, `ans:${it.id}`, html); lastTs = it.ts; };
+  const nextTs = i => { for (let j = i + 1; j < items.length; j++) if (items[j].ts && items[j].k !== "title") return items[j].ts; return null; };
+  const planText = new Map(items.filter(x => x.k === "claude" && x.id.startsWith("plan:")).map(x => [x.id.slice(5), x.text]));
+  const plansOnCard = new Set(items.filter(x => x.k === "tool" && x.name === "ExitPlanMode" && !inDock(x.id) && (answeredLocal(x.id) || (planText.has(x.id) && (x.state !== "running" || !sessionBusy)))).map(x => `plan:${x.id}`));
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
     if (it.folded) continue; // a reply folded into its "waiting" line
-    /* your answer to a permission or plan card shows as your turn, before the tool it let run (R6.7) */
-    if (it.k === "tool" && it.answer) { prompt(esc(answerWords(it.answer)), it.ts, `ans:${it.id}`); lastTs = it.ts; }
+    if (it.k === "done") { card(it, doneHTML(it.d, it.d.kind === "plan" ? `plan:${it.id}` : "")); continue; } // sent from here, its records not in yet
+    if (it.k === "claude" && (plansOnCard.has(it.id) || (it.id.startsWith("plan:") && inDock(it.id.slice(5))))) continue; // on its card, at its step
+    if (it.k === "tool" && plansOnCard.has(`plan:${it.id}`)) { card(it, doneHTML(answeredLocal(it.id) || doneOfPlan(it, planText.get(it.id), { quit: !sessionBusy, at: nextTs(i) }), `plan:${it.id}`)); continue; }
+    /* a permission's card stays, before the step it let run */
+    if (it.k === "tool" && it.name !== "ExitPlanMode" && (it.answer || answeredLocal(it.id)) && !inDock(it.id)) card(it, doneHTML(answeredLocal(it.id) || doneOfStep(s, it)));
     /* a plan whose process ended before you answered reads "Not answered (Plumie quit)", as a question does */
     if (it.k === "tool" && it.name === "ExitPlanMode" && it.state === "running" && !sessionBusy) { flush(); out.push([`na:${it.id}`, notAnswered(it.ts)]); continue; }
     if (it.k === "tool") { run.push(it); if (it.patch || it.patches) turnPatches.push(it); if (it.ts) lastTs = it.ts; continue; }
@@ -382,21 +393,13 @@ export function itemsHTML(items, sessionBusy, s) {
     else if (it.k === "report") {
       const a = s && agentById(s, it.agent);
       out.push([it.id, `<div class="ln agent"><span class="g"${markAt(it.ts)}>${a ? ind(a.review ? "review" : a.fork ? "s_fork" : "s_sub") : "●"}</span><details class="fold"><summary><span class="name">Report from a helper: ${a ? esc(agentName(a)) : ""}</span>${a ? ` <span class="dim">${took(agentMs(a))}</span>` : ""} <span class="hint">(click to read)</span></summary><div class="body md">${md(it.text, REPLY)}</div>${a ? `<p><button class="alink" data-agent="${esc(a.id)}">Show its steps</button></p>` : ""}</details></div>`]);
-    } else if (it.k === "ask" && it.state === "pending" && (it.request || sessionBusy)) {
+    } else if (it.k === "ask" && ((it.state === "pending" && (it.request || sessionBusy) && !answeredLocal(it.id)) || inDock(it.id))) {
       flushFiles();
       out.push([`wait:${it.id}`, `<div class="ln waitln"><span class="g"${markAt(it.ts)}>${ind("pause")}</span><div><b>Waiting for you:</b> <span class="dim">${esc(it.wait || `${(it.qs || []).length === 1 ? "a question" : `${(it.qs || []).length} questions`} from Claude`)}</span></div></div>`]);
       waiting = true; continue;
     } else if (it.k === "ask") {
-      /* the transcript's question (a card's ask is always pending with its request, above) */
-      const picked = parseAnswers(it.answer);
-      out.push([it.id, `<div class="ln ask"><span class="g"${markAt(it.ts)}>●</span><div>${it.qs.map((q, qi) => `<div class="md" style="margin-bottom:.4em">${md(q.q)}</div>
-        <div style="margin-bottom:.85em">${q.opts.map(([l], oi) => `<div class="opt-line ${picked[qi] === l ? "picked" : ""}">${picked[qi] === l ? "❯" : " "} ${oi + 1}. ${esc(l)}</div>`).join("")}</div>`).join("")}</div></div>`]);
-      if (it.state === "pending") { out.push([`na:${it.id}`, notAnswered(it.ts)]); continue; }
-      if (it.state === "answered") {
-        const notes = parseNotes(it.answer); // your note on an answer stays visible (R6.4)
-        const txt = picked.length ? picked.map((p, i) => `<p>${it.qs.length > 1 ? `${i + 1}. ` : ""}${esc(p)}${notes[i] ? `<span class="dim">, note: ${esc(notes[i])}</span>` : ""}</p>`).join("") : md(it.answer);
-        lastTs = it.ts; prompt(txt, it.ts, `ans:${it.id}`); continue;
-      }
+      /* the questions' card, answered or not (a card's ask is pending with its request, above) */
+      card(it, doneHTML(answeredLocal(it.id) || doneOfAsk(it, { quit: it.state === "pending", at: nextTs(i) }))); continue;
     }
     if (it.ts) lastTs = it.ts;
   }
@@ -642,7 +645,7 @@ onHeadChange(renderHeader);
 /* a new session before its first turn: the header has the title and folder, the transcript nothing yet */
 const isEmpty = s => !s.total && !s.items.length && !s.stream && !s.now;
 function logEntries(s, A) {
-  const items = A ? (A.items || []) : placeBangs(placeAsides(withPending(s.items, requestsOf(s), extAsk(s))), s);
+  const items = A ? (A.items || []) : placeBangs(placeAsides(withPending(withAnswered(s.items, s.id), requestsOf(s), extAsk(s))), s);
   const hidden = A ? (A.total || 0) - (A.items || []).length : s.total - s.items.length;
   const out = [];
   onLive = A ? null : liveFg(s);
@@ -703,10 +706,24 @@ export function renderLog() {
   ui.afterLog(); // open diffs and folds stay open (ui-state.js)
   /* only the blocks this render made: a kept block's tables were fitted at the log's width, and a new width or an
      opened fold fits them again (table-fit.js watchTables); reading every table's width laid out the whole log */
-  for (const el of fresh) fitTables(el);
+  for (const el of fresh) { fitTables(el); if (el.classList.contains("ans-card")) wireDone(el); }
   atEndAgain(log, follow);
   paintBash(s); // the placeholder counts the messages that wait
 }
+/* Send answers (decision 48): the log draws the answered card at its end and goes to its end, and the dock lets its
+   card go, in one task, so the log's card is where the dock's was (`was`, its box) in the next frame. In a short chat
+   the log's blocks end above the box: the card keeps the room above it that the empty log had (its own top margin,
+   while this view lasts), so it still sits where it was and what Claude writes next comes under it. */
+onAnswered((sid, tid, was) => {
+  const log = document.getElementById("log"); if (!log || cur()?.id !== sid || view) return;
+  renderLog();
+  chasing = 0; log.scrollTop = log.scrollHeight;
+  renderCard();
+  const el = log.querySelector(`.log-inner > [data-key="ans:${CSS.escape(tid)}"]`);
+  const off = () => was && el ? was.top - el.getBoundingClientRect().top : 0;
+  for (let i = 0, o = off(); i < 2 && o > 0.25; i++, o = off()) el.style.marginTop = `${(parseFloat(el.style.marginTop) || parseFloat(getComputedStyle(el).marginTop) || 0) + o}px`; // a margin collapses with the block's above: measured again
+  ui.note(log);
+});
 /* after a render: the log follows its end, and where you are is noted */
 function atEndAgain(log, follow) {
   const sent = follow && takeSent(id => log.querySelector(`[data-key="q:${CSS.escape(id)}"]`) || landedBlock(id));

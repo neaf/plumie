@@ -52,8 +52,33 @@ test("FR-NEED-09: a question left without a request after Plumie's process ended
     { id: "q1", k: "ask", ts: "2026-11-20T14:24:03.000Z", state: "pending", qs: [{ q: "Which?", opts: [["A", ""]] }] },
   ];
   const out = itemsHTML(items, false, s);
-  assert.deepEqual(keys(out).slice(-2), ["q1", "na"]);
+  assert.deepEqual(keys(out).slice(-1), ["ans"], "the questions' card, as your turn (decision 48)");
+  assert.match(text(out), /<div class="ans-card ask answered questions"/);
   assert.match(text(out), /Not answered \(Plumie quit\)/);
+});
+
+test("decision 48: an answered question set is its card, built from the answer's text: picks, your own words, notes", () => {
+  const qs = [
+    { q: "Which size?", header: "Size", multi: false, opts: [["A5 (Recommended)", "Half a sheet"], ["A4", ""]] },
+    { q: "Which parts?", header: "Parts", multi: true, opts: [["Starters", ""], ["Mains, sides", "a label with a comma"], ["Desserts", ""]] },
+    { q: "Photos?", header: "Photos", multi: false, opts: [["Yes", ""], ["No", ""]] },
+  ];
+  const answer = 'User has answered your questions: "Which size?"="A5 (Recommended)", "Which parts?"="Mains, sides, Desserts, Soups too" notes: two soups, "Photos?"="One on the cover". You can now continue.';
+  const items = [
+    { id: "u1", k: "you", ts: "2026-11-20T14:24:00.000Z", text: "Go" },
+    { id: "q1", k: "ask", ts: "2026-11-20T14:24:03.000Z", state: "answered", qs, answer },
+    { id: "c1", k: "claude", ts: "2026-11-20T14:25:10.000Z", text: "On it." },
+  ];
+  const out = itemsHTML(items, true, s), html = out.find(([k]) => k === "ans:q1")?.[1] || "";
+  assert.ok(html.startsWith('<div class="ans-card ask answered questions"'), "one card, no second compact form");
+  assert.ok(!/opt-line|❯ 1\./.test(html), "no numbered option lines");
+  assert.match(html, /<summary class="acc" data-line="0"><span class="am ok">✓<\/span><span class="hd">Size<\/span><span class="ans">A5<span class="more">/, "the size on its line");
+  assert.match(html, /<span class="ans">Mains, sides, Desserts, Soups too<span class="nt"> \(note: two soups\)<\/span>/, "a label holding a comma, a pick, your own words; the note");
+  assert.equal((html.match(/class="o on ro"/g) || []).length, 3, "A5, Mains, sides and Desserts picked");
+  assert.match(html, /<div class="o other ro on">.*?<span class="field ro">One on the cover<\/span>/, "the last one's own words in Something else…");
+  assert.match(html, /<span class="at">Answered \S+/, "Answered, at the time of the record after it");
+  const no = itemsHTML([{ ...items[1], answer: "The user doesn't want to proceed with this tool use." }], true, s).find(([k]) => k === "ans:q1")[1];
+  assert.match(no, /<span class="at">Not answered: you turned them down<\/span>/, "turned down: the card says so in the same spot");
 });
 
 test("the files Claude made: a heading, one line per file with its name a link, new or its counts, and the loupe (Plumie P5.2)", () => {

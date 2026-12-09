@@ -2,7 +2,7 @@
    bash mode, the box's row of buttons, and the terminal-held line. mountComposer runs once per
    session view (transcript.js renderConv), so data never resets what you type. */
 import { cur, current, view, mounted, queuedOf, requestsOf, folderName, isEmptyChat, needsFolder } from "./state.js";
-import { askFolder } from "./folder-list.js";
+import { holdSend, focusList, onPickSend } from "./folder-list.js";
 import { act } from "./connection.js";
 import { esc } from "./format.js";
 import { menuOf, openModelList, modelName } from "./model-list.js";
@@ -47,7 +47,7 @@ const ACTIONS = [
   { name: "Change mode…", description: s => `Choose when Claude asks before it acts${modeName(s) ? `; now ${modeName(s)}` : ""}`, run: openModeList },
   { name: "Connections", description: "This chat's connections: sign in, reconnect or turn one off", run: toggleMcp },
   { name: "Find", hint: "⌘F", description: "Find words in this chat", when: s => !isEmptyChat(s), run: openFind },
-  { name: "Close chat", hint: "⌘W", description: "Close this chat; Past chats brings it back", when: s => !isEmptyChat(s), run: closeChat },
+  { name: "Close chat", hint: "⌘W", description: "Close this chat; Past chats brings it back", run: closeChat }, // an empty chat too: it goes, leaving nothing (decision 47)
 ].map(a => ({ ...a, act: true }));
 /* the list: the chat's actions, then the skills and commands by name; then the one matcher (fuzzy.js, R3.14), on
    an action's label without its "…": ties keep that order */
@@ -286,7 +286,7 @@ export function focusBox() {
   return true;
 }
 
-const NO_FOLDER = "Select a folder for this chat first";
+const NO_FOLDER = "Pick a folder, and your message goes with it";
 /* the row, drawn once per box; each frame shows or hides its buttons from the state */
 const ROW = `<div class="c-row"><button class="btn" type="button" data-box="actions" aria-haspopup="listbox" title="This chat's actions and your Claude's (or type / first in the box)">Actions</button><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden title="Stop Claude (Esc)">Stop</button><button class="btn primary" type="button" data-box="send" disabled title="Send (Enter)">Send</button></div>`;
 const VROW = `<div class="c-row"><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden>Stop</button></div>`;
@@ -300,7 +300,7 @@ export function syncActs() {
     show("bg", bgSteps(s).length > 0);
     show("stop", canInterrupt(s));
     const send = show("send", true), noFolder = needsFolder(s);
-    send.disabled = noFolder || !(draftIn(ta) || (ta.dataset.bash && ta.value.trim()));
+    send.disabled = !(draftIn(ta) || (ta.dataset.bash && ta.value.trim())); // with no folder it holds the draft for the pick (decision 47)
     send.textContent = ta.dataset.bash ? "Run" : "Send";
     send.title = noFolder ? NO_FOLDER : "Send (Enter)";
     const a = show("actions", true); a.disabled = Boolean(ta.dataset.bash); a.setAttribute("aria-expanded", String(Boolean(menu?.mode() === "cmd")));  } else {
@@ -374,14 +374,14 @@ function clearBox(ta) {
 }
 /* s.id follows the session when its id changes (a new session's real id), so the message reaches it */
 function sendMsg(s, ta) {
-  if (ta.dataset.bash) { if (!askFolder(s)) runBang(s, ta); return; }
+  if (ta.dataset.bash) { if (ta.value.trim() && !holdSend(s)) runBang(s, ta); return; }
   const going = attachments.filter(a => tagged(a, ta.value)); // an image whose tag was deleted stays behind
   const v = ta.value;
   if (!v.trim() && !going.length) return;
   if (v.trim() === "/model" && !going.length) { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); openModelList(); return; } // typed in full: the header's model list, not a message
   const own = OWN.find(o => v.trim() === `/${o.name}`);
   if (own && !going.length) { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); runOwn(own.name); return; } // Plumie's panel or card, not a message (R5.15, R5.17)
-  if (askFolder(s)) return; // no folder yet: the list, and the box keeps the draft (decision 45)
+  if (holdSend(s)) return; // no folder yet: the draft waits in the box and goes with the pick (decision 47)
   const sending = unaliased(v); // before the R5.16 check: the alias names a row the session runs
   const only = terminalOnly(sending);
   if (only) { toast(BUTTONED.has(only) ? "Use the Connections button in the chat's header" : `/${only} works only in a terminal`); return; } // the box keeps it (R5.16)
@@ -426,6 +426,8 @@ function sendNow(s) {
   clearBox(ta);
 }
 
+/* the pick a held Send waited for (folder-list.js): the box's draft goes as Send would send it */
+onPickSend(() => { const ta = document.getElementById("msg"), s = cur(); if (ta && s) sendMsg(s, ta); });
 export function mountComposer(s) {
   const ta = document.getElementById("msg");
   menu = null;
@@ -436,6 +438,8 @@ export function mountComposer(s) {
   /* Enter sends, Shift+Enter breaks the line (the list above takes Enter while it shows); Esc is keys.js's */
   ta.addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMsg(s, ta); }
+    /* ↑ on the first line goes up to the folder list while it shows (decision 47) */
+    else if (e.key === "ArrowUp" && !e.shiftKey && !e.metaKey && !e.altKey && !e.ctrlKey && !ta.value.slice(0, ta.selectionStart).includes("\n") && focusList()) e.preventDefault();
   });
   mountBash(s, ta);
   ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(240, ta.scrollHeight) + "px"; markUntagged(); syncActs(); });

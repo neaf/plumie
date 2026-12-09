@@ -16,7 +16,7 @@ import { pv, previewShown, restorePreview } from "./preview.js";
 import { viewer, showViewer, imageUrl } from "./images.js";
 import { themePref, themeSet } from "./theme-switch.js";
 import { openList, pastChatsShown, restorePastChats } from "./past-chats.js";
-import { fl, folderListShown, restoreFolderList, setAdded } from "./folder-list.js";
+import { fl, folderListOpened, restoreFolderList, setAdded } from "./folder-list.js";
 import { esc, hhmm } from "./format.js";
 import { outEnds, lineAt } from "./bg-view.js";
 
@@ -428,7 +428,7 @@ function top() {
   return {
     current, view: view || null, theme: themePref(), folders: [...fl.added],
     openList: pastChatsShown() ? { filter: openList.filter } : null,
-    folderList: folderListShown() ? { filter: "", sid: fl.sid } : null, // the folder list over the box (no filter since Plumie P2.3)
+    folderList: folderListOpened() ? { filter: "", sid: fl.sid } : null, // the folder list Change opened (no filter since Plumie P2.3); a chat with no folder shows its own anyway
     preview: previewShown() && pv.path ? { path: pv.path, scroll: Math.round(code.scrollTop), find: find && !find.hidden ? document.getElementById("pv-q").value : "" } : null,
     viewer: viewer ? (keep => keep.length ? { srcs: keep.map(k => viewer.srcs[k].replace(/([?&])token=[^&]*&?/, "$1")), froms: keep.map(k => viewer.froms[k] || ""), i: Math.max(0, keep.indexOf(viewer.i)) } : null)(viewer.srcs.map((s, k) => k).filter(k => viewer.srcs[k].startsWith("/api/image?"))) : null,
   };

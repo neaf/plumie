@@ -2,12 +2,13 @@
 // usage: node chats.mjs make <claude-dir>   writes the fixture and its state (run.sh does this first)
 //        node chats.mjs <url> <state-dir> <claude-dir>
 // Checks, acting through the buttons and window.__plumie: the sidebar's rows in Plumie's words, under "Not in a group" with no group;
-// New chat makes one empty chat with no folder (no row until its first message, as Synopia's; decision 45) and opens
-// the folder list at once, nothing picked; a draft is kept, Send greyed with its tooltip; Esc leaves no folder and
-// "Works in: Select folder", Enter opens the list instead of sending, a press outside closes it; New chat or ⌘N again
-// shows it with its list; "A new folder for this chat" picked reads with Change; Cancel closes the list, "Add a
-// folder…" without a picker says so, with the dev fallback's folder it is added and picked, "A new folder for this
-// chat" picks back; a picked folder turns Send on; the first message makes the dated folder in the chats folder, the header
+// New chat makes one empty chat with no folder (no row until its first message, as Synopia's) and shows the folder
+// list, nothing picked, above the box (decision 47): no Cancel, Esc and a press outside leave it, typing works beside
+// it, ↑ goes up into it and ↓ back; switching away and back, New chat, ⌘N and a reload keep the list and the draft;
+// Close chat closes it at once and leaves nothing (no state, folder or transcript). A second new chat: Enter with a
+// draft sends nothing, focuses the list with its line; "Add a folder…" without a picker says so, with the dev
+// fallback's folder it is added and picked and the waiting message goes. A third: "A new folder for this chat"
+// picked reads with Change, Cancel and Esc close the list then; the first message makes the dated folder in the chats folder, the header
 // then reads "Works in <name>" with Open folder; Rename with Save and Cancel; Move to group… with New group…, an
 // existing group and Not in a group's heading; a group's Edit: rename, Move up, Remove group; Past chats in the card's
 // place, its search with no match and a match, a past chat opened back; Close chat shows the next chat; a missing
@@ -52,7 +53,7 @@ if (process.argv[2] === 'make') {
 }
 
 const { connect, sleep } = await import('./cdp.mjs');
-const [url, state] = process.argv.slice(2);
+const [url, state, claudeDir] = process.argv.slice(2);
 const fx = path.join(state, 'fx'), PICK = path.join(state, 'pick-folder');
 const c = await connect();
 const { ev, check, key, until } = c;
@@ -98,55 +99,94 @@ check('New chat opens the folder list over the box, nothing picked, none added y
   && (await text('#fl-card .fo.hint')) === 'No folders added yet.' && !(await ev(`!!document.getElementById('works')`))
   && (await ev(`document.getElementById('msg').placeholder`)) === 'Ask Claude…');
 await shot('empty');
+// the list stays until a pick (decision 47): no Cancel, Esc and a press outside leave it; the box beside it types
+const msgVal = () => ev(`document.getElementById('msg').value`);
+const inList = () => ev(`!!document.activeElement?.closest('#fl-card')`);
+check('the list has no Cancel, and lies above the box, not over it', !(await ev(`!!document.querySelector('[data-fl-cancel]')`))
+  && (await ev(`document.getElementById('fl-card').getBoundingClientRect().bottom <= document.querySelector('.dock .composer').getBoundingClientRect().top + 1`)));
 await type('A draft before any folder');
-check('typing is kept, Send greyed with a tooltip to select a folder', (await ev(`document.getElementById('msg').value`)) === 'A draft before any folder'
-  && JSON.stringify(await sendBtn()) === JSON.stringify({ disabled: true, title: 'Select a folder for this chat first' }), JSON.stringify(await sendBtn()));
-await K.esc();
-check('Esc closes it, no folder: "Works in: Select folder", nothing sent', await until(`!__plumie.folderList().shown`)
-  && (await text('#works')) === 'Works in: Select folder' && (await ev('__plumie.cur().cwd')) === '' && !(await ev('__plumie.cur().newFolder'))
+check('typing works with the list shown; Send is on for the draft, its tooltip says the message waits for a folder', (await msgVal()) === 'A draft before any folder' && (await fl()).shown
+  && JSON.stringify(await sendBtn()) === JSON.stringify({ disabled: false, title: 'Pick a folder, and your message goes with it' }), JSON.stringify(await sendBtn()));
+await K.esc(); await sleep(150);
+check('Esc doesn\'t close it; no folder, nothing sent', (await fl()).shown && !(await ev(`!!document.getElementById('works')`)) && (await ev('__plumie.cur().cwd')) === ''
   && (await sent('chooseFolder')).length === 0 && (await sent('send')).length === 0);
-await shot('no-folder');
-await ev(`document.getElementById('msg').focus()`);
-await K.enter();
-check('Enter with no folder opens the list instead of sending; the draft stays', await until(`__plumie.folderList().shown`)
-  && (await sent('send')).length === 0 && (await ev(`document.getElementById('msg').value`)) === 'A draft before any folder');
-await clickOn(c, '.c-head .c-title');
-check('a press outside closes it, still no folder', await until(`!__plumie.folderList().shown`) && (await text('#works')) === 'Works in: Select folder');
+await clickOn(c, '.c-head .c-title'); await sleep(150);
+check('a press outside doesn\'t close it', (await fl()).shown);
+await ev(`(t => { t.focus(); t.setSelectionRange(0, 0); })(document.getElementById('msg'))`);
+await K.up();
+check('↑ on the box\'s first line goes to the list\'s row next to the box', (await ev(`document.activeElement?.matches('#fl-card .fo-pick')`)) === true, await ev('document.activeElement?.outerHTML'));
+await K.down();
+check('↓ from the list\'s last row goes back to the box, the draft as it was', (await ev('__plumie.focused()')) === 'msg' && (await msgVal()) === 'A draft before any folder');
+// switching to another chat and back, New chat and ⌘N: the list and the draft are there
+await clickOn(c, `.row[data-id="${G}"]`); await until(`__plumie.current() === '${G}'`);
+check('another chat shows no folder list', !(await fl()).shown && !(await ev(`!!document.getElementById('fl-card')`)));
 await clickOn(c, '#new'); await sleep(150);
-check('New chat again shows the same chat with its list open', await until(`__plumie.folderList().shown`) && (await ev('__plumie.current()')) === N);
-await K.esc(); await until(`!__plumie.folderList().shown`);
+check('New chat goes back to the same chat: its list shown, its draft kept', await until(`__plumie.current() === '${N}' && __plumie.folderList().shown`) && (await msgVal()) === 'A draft before any folder');
 await cmdN(); await sleep(150);
 check('New chat and ⌘N again show the same chat, no second one', (await ev('__plumie.current()')) === N && (await sent('newSession')).length === 1 && (await ev(`__plumie.data().filter(s => s.id.startsWith('new-')).length`)) === 1 && (await fl()).shown);
-await clickOn(c, '[data-fl-cancel]');
-check('Cancel closes it', !(await fl()).shown && !(await ev(`!!document.getElementById('fl-card')`)));
+// a reload with it open: the list is back, the draft kept
+await sleep(800); // the draft reaches the backend (ui-state.js)
+await c.load(`${url}`, `__plumie.current() === '${N}' && !!__plumie.mounted()`);
+await ev('__plumie.spy()');
+check('after a reload the list is back, the draft kept', await until(`__plumie.folderList().shown && document.getElementById('msg').value === 'A draft before any folder'`), JSON.stringify([await fl(), await msgVal()]));
+// Close chat: the only way out without a pick; it goes at once and leaves nothing
+const stateHas = (id) => fs.readFileSync(path.join(state, 'state.json'), 'utf8').includes(id);
+const files = (d) => fs.existsSync(d) ? fs.readdirSync(d, { recursive: true }).length : 0;
+const before = files(path.join(claudeDir, 'projects'));
+check('Close chat works on it', (await ev(`document.querySelector('.c-head [data-close-chat]')?.disabled`)) === false);
+await clickOn(c, '.c-head [data-close-chat]');
+check('Close chat closes it at once, no confirm; another chat shows', await until(`!__plumie.data().some(s => s.id === '${N}') && !!__plumie.current() && !__plumie.current().startsWith('new-')`), JSON.stringify(await ev('[__plumie.current(), __plumie.closeConfirming?.()]')));
+await sleep(1200);
+check('it leaves nothing: not in the backend\'s state, no folder made, no transcript, nothing sent', !stateHas(N) && !fs.existsSync(path.join(state, 'Plumie'))
+  && files(path.join(claudeDir, 'projects')) === before && (await sent('send')).length === 0 && (await sent('chooseFolder')).length === 0,
+  JSON.stringify([fs.readFileSync(path.join(state, 'state.json'), 'utf8').split(N).map(x => x.slice(-80)).join(' @@ '), fs.existsSync(path.join(state, 'Plumie')), files(path.join(claudeDir, 'projects')), before, (await sent('send')).length, (await sent('chooseFolder')).length]));
+
+// ---------- asking before a pick: the draft waits, and the pick sends it ----------
+await clickOn(c, '#new');
+check('New chat makes a second one, its list shown', await until(`__plumie.cur()?.id.startsWith('new-') && __plumie.current() !== '${N}' && __plumie.folderList().shown`));
+const N2 = await ev('__plumie.current()');
+await ev(`document.getElementById('msg').focus()`);
+await type('Make a shopping list from these recipes.');
+await K.enter();
+check('Enter with no folder sends nothing: the draft stays, the list gets the focus and one line', await until(`!!document.activeElement?.closest('#fl-card')`)
+  && (await sent('send')).length === 0 && (await msgVal()) === 'Make a shopping list from these recipes.'
+  && (await text('#fl-card .fl-say')) === 'Pick a folder, and your message goes with it.', JSON.stringify([await inList(), await text('#fl-card .fl-h')]));
+fs.mkdirSync('/tmp/folder-review', { recursive: true });
+await shotTo(c, '/tmp/folder-review/stay-held.png');
+await clickOn(c, '[data-fl-add]');
+check('Add a folder… with no picker says so, the list stays, nothing sent', await until(`/folder picker/.test(document.querySelector('#fl-card .fl-err')?.textContent || '')`) && (await fl()).shown && (await sent('send')).length === 0);
+fs.writeFileSync(PICK, `${fx}/Recipes\n`);
+await clickOn(c, '[data-fl-add]');
+check('with the fallback\'s folder: added and picked, and the waiting message goes', await until(`/Recipes$/.test(__plumie.cur().cwd) && __plumie.sent('send').length === 1`, 8000)
+  && JSON.stringify((await fl()).added) === JSON.stringify([`${fx}/Recipes`]) && (await sent('chooseFolder')).at(-1)?.cwd === `${fx}/Recipes`
+  && (await sent('send'))[0].text === 'Make a shopping list from these recipes.', JSON.stringify([await fl(), await sent('send')]));
+check('the chat starts in Recipes, the box empty', await until(`!__plumie.cur().id.startsWith('new-') && document.getElementById('msg').value === ''`, 8000), JSON.stringify(await ev('__plumie.current()')));
+await sleep(400);
+await shotTo(c, '/tmp/folder-review/stay-sent.png');
+check('the list is kept as the page\'s ui state', await until(`__plumie.sent('ui').some(m => JSON.stringify(m.patch.folders) === ${JSON.stringify(JSON.stringify([`${fx}/Recipes`]))})`, 3000));
+fs.rmSync(PICK);
+void N2;
+await clickOn(c, '#new');
+check('a third new chat: its list shown, with Recipes, nothing picked', await until(`__plumie.cur()?.id.startsWith('new-') && __plumie.folderList().shown && __plumie.folderList().rows.length === 1`) && !(await ev(`!!document.querySelector('#fl-card .fo.on')`)));
+await shotTo(c, '/tmp/folder-review/stay-list.png');
+await type('A draft typed beside the list');
+await shotTo(c, '/tmp/folder-review/stay-draft.png');
 await ev(`(t => { t.value = ''; t.dispatchEvent(new Event('input')); })(document.getElementById('msg'))`);
 
-// ---------- Select folder: the folder list over the box ----------
-await clickOn(c, '[data-fl-change]');
-check('Select folder opens the folder list', await until(`__plumie.folderList().shown`) && !(await ev(`!!document.querySelector('#fl-card .fo.on')`)));
+// ---------- once a folder is picked: Change, and the list closes as any list ----------
 await clickOn(c, '[data-fl-pick="new"]');
 check('"A new folder for this chat" picked: the line names it with Change, Send no longer greyed for it', await until(`!__plumie.folderList().shown && __plumie.cur().newFolder === true`)
   && (await text('#works')) === 'Works in: a new folder for this chat Change' && (await sent('chooseFolder')).at(-1)?.newFolder === true
   && (await sendBtn()).title === 'Send (Enter)', JSON.stringify([await text('#works'), await sendBtn()]));
 await clickOn(c, '[data-fl-change]');
 check('Change opens the list with it picked', await until(`__plumie.folderList().shown`) && (await ev(`document.querySelector('#fl-card .fo.on .n')?.textContent`)) === 'A new folder for this chat');
-await clickOn(c, '[data-fl-cancel]'); await until(`!__plumie.folderList().shown`);
+await clickOn(c, '[data-fl-cancel]');
+check('with a folder picked, Cancel closes it', await until(`!__plumie.folderList().shown`));
 await clickOn(c, '[data-fl-change]'); await until(`__plumie.folderList().shown`);
-await clickOn(c, '[data-fl-add]');
-check('Add a folder… with no picker says so, the list stays', await until(`/folder picker/.test(document.querySelector('#fl-card .fl-err')?.textContent || '')`) && (await fl()).shown);
-fs.writeFileSync(PICK, `${fx}/Recipes\n`);
-await clickOn(c, '[data-fl-add]');
-check('with the fallback\'s folder: added, picked for this chat, the list closed, the link now Change', await until(`!__plumie.folderList().shown && /Recipes$/.test(__plumie.cur().cwd)`)
-  && JSON.stringify((await fl()).added) === JSON.stringify([`${fx}/Recipes`]) && (await sent('chooseFolder')).at(-1)?.cwd === `${fx}/Recipes`
-  && (await text('#works')) === 'Works in: Recipes Change', JSON.stringify([await fl(), await sent('chooseFolder')]));
-check('the list is kept as the page\'s ui state', await until(`__plumie.sent('ui').some(m => JSON.stringify(m.patch.folders) === ${JSON.stringify(JSON.stringify([`${fx}/Recipes`]))})`, 3000));
-fs.rmSync(PICK);
-await clickOn(c, '[data-fl-change]');
-check('the list now has it, picked, with Remove from list', await until(`__plumie.folderList().rows.length === 1`)
-  && (await ev(`document.querySelector('#fl-card .fo.on .n').textContent`)) === 'Recipes' && (await text('#fl-card .fo.on [data-fl-remove]')) === 'Remove from list');
+check('the list has Recipes, with Remove from list', (await text('#fl-card .fo:not(.on) [data-fl-remove]')) === 'Remove from list' && (await fl()).rows[0]?.name === 'Recipes');
 await shot('folders');
-await clickOn(c, '[data-fl-pick="new"]');
-check('"A new folder for this chat" picks back', await until(`__plumie.cur().cwd === '' && __plumie.cur().newFolder === true && !__plumie.folderList().shown`) && (await text('#works')) === 'Works in: a new folder for this chat Change');
+await K.esc();
+check('with a folder picked, Esc closes it too', await until(`!__plumie.folderList().shown`) && (await text('#works')) === 'Works in: a new folder for this chat Change');
 
 // ---------- the first message: its own dated folder ----------
 await ev(`document.getElementById('msg').focus()`);
@@ -271,7 +311,7 @@ check('Save renames the group', await until(`__plumie.layout().groups.map(g => g
 await ev(`${editOf('Home')}.querySelector('[data-g="edit"]').click()`);
 await clickOn(c, '.g-edit [data-g="remove"]');
 check('Remove group: its chat goes to Not in a group, nothing closes', await until(`__plumie.layout().groups.map(g => g.name).join() === 'Spring trip' && __plumie.layout().others.includes('${G}')`)
-  && (await ev('__plumie.data().length')) === 4, await L8());
+  && (await ev('__plumie.data().length')) === 5, await L8()); // the fixture's three, the chat sent from Recipes and the dated one
 
 // ---------- Open chat (Past chats) ----------
 await clickOn(c, '#past-chats');
@@ -348,6 +388,6 @@ fs.rmSync(PICK);
 // ---------- no chat left: an empty one ----------
 const ids = await ev(`__plumie.data().map(s => s.id)`);
 await serverSend(url, ...ids.map((sid) => ({ t: 'close', sid })));
-check('with every chat closed an empty chat shows, with no folder and its folder list open', await until(`__plumie.data().length === 1 && __plumie.cur()?.id.startsWith('new-') && __plumie.cur().cwd === '' && !__plumie.cur().newFolder && __plumie.folderList().shown`, 8000), JSON.stringify(await ev('__plumie.data().map(s => s.id)')));
+check('with every chat closed an empty chat shows, with no folder and its folder list open', await until(`__plumie.data().length === 1 && __plumie.cur()?.id.startsWith('new-') && __plumie.cur().cwd === '' && !__plumie.cur().newFolder && __plumie.folderList().shown && !document.querySelector('[data-fl-cancel]')`, 8000), JSON.stringify(await ev('__plumie.data().map(s => s.id)')));
 await sleep(50);
 c.print(); c.close();

@@ -165,7 +165,8 @@ export function renderRail() {
   const shown = hasBackground(s) && !(railOff && !view);
   const old = conv.querySelector(".rail"), html = shown ? railHTML(s, A, B) : "", before = old ? railTw.snap(old) : new Map();
   /* the panel coming or going changes the log's width: a log at its end stays there (a run's card comes 3 s in) */
-  const log = document.getElementById("log"), was = conv.classList.contains("no-rail"), atEnd = !!log && log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  /* read only when the panel comes or goes: the read lays out the log, which a long one's render just changed */
+  const log = document.getElementById("log"), was = conv.classList.contains("no-rail"), atEnd = !!log && was === shown && log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   if (old && html) old.outerHTML = html; else if (old) old.remove(); else if (html) conv.insertAdjacentHTML("beforeend", html);
   conv.classList.toggle("no-rail", !shown);
   if (log && atEnd && was !== conv.classList.contains("no-rail")) log.scrollTop = log.scrollHeight;

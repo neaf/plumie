@@ -38,6 +38,7 @@
 #   app/web/dev/cdp/run.sh tables  markdown tables in a reply 1000px and 640px wide (R5.10): short cells on one line, numbers right, stated alignment, 11px, rules between rows, inside the reply or scrolling in their box, prose still wraps a long token, with shots
 #   app/web/dev/cdp/run.sh copy    the copy button on a reply's code blocks (R5.10, 2026-12-01), light and dark: always drawn at the top right in the block's own right margin, no text covered or moved, a click copies the exact text (a stubbed clipboard), the still check for 1.5 s on a fake clock, Tab and Enter, none on your prompt's block, with shots
 #   app/web/dev/cdp/run.sh stream  a long reply with three tables streamed in small deltas while the view resizes, scrolls and switches: the live line, tables while it streams, three landed, then a reload (R5.10); its main-thread budgets only under `perf`
+#   app/web/dev/cdp/run.sh flicker  a long chat while a reply streams: a stream frame replaces only the streaming block, never builds the whole log; every other block the same node; scrolled up, the place holds (the chase after a send ends); at the end it follows; the anchor's binary search matches a walk from the top
 #   app/web/dev/cdp/run.sh sendnow  Send now (R9.8, P3.5): the queue heading "Claude reads this/these next" and its Send now, gone with nothing queued, a card waiting or not driven, one sendNow with the draft, the bands land, f types; the background route's row reads "in the background", the interrupt route's struck-through "set aside" line (2026-11-26), with shots
 #   app/web/dev/cdp/run.sh agenttools  Plumie's tools for agents (R3.15): a scripted session calls start_session, the permission card, the new session under the caller in its group or a new group, shown only when you look at the caller, Allow for this chat, the step's link, with shots (also in $PLUMIE_SHOTS when set)
 #   app/web/dev/cdp/run.sh mcp    Connections (P6, P7.2): the header menu's item opens the list over the chat, words and mark shapes, only the buttons each state allows, Shared by this folder, Details, Sign in waits for the browser with Cancel then Connected and "Signed in" fades, Sign out, Reconnect, Turn off and on, a failed sign-in's sentence on its row, Close and Esc, the official page; /mcp isn't a way in; a connection failing mid-turn: the line at its step, Reconnect, Open Connections, Copy what happened, "works again"; a Terminal chat; /unknowncmd works only in a terminal (R5.16), with shots (also in $PLUMIE_SHOTS when set)
@@ -61,7 +62,7 @@ set -uo pipefail
 # never a Plumie session's mark on a check's processes: run from inside one, they'd show as its detached runs
 unset PLUMIE_SESSION
 here="$(cd "$(dirname "$0")" && pwd)"
-SUITES=(dnd gap grouporder keys menu states earlier csp files made steps preview tween images rail motion extcard asks restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools sendnow mcp creds find harness schedule detached resources memory words)
+SUITES=(dnd gap grouporder keys menu states earlier csp files made steps preview tween images rail motion extcard asks restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools sendnow mcp creds find harness schedule detached resources memory words flicker)
 times=0; [ "${1:-}" = --times ] && { times=1; shift; }
 name="${1:-}"
 # several suite names: those through the pool below, as `all` runs every suite (check.sh --changed)
@@ -69,7 +70,7 @@ pool=(); if [ "$name" = all ]; then pool=("${SUITES[@]}"); elif [ "$name" != cha
 
 # the suites that read colours, sizes or positions (computed styles, boxes, what shows), and dark: what a change to the
 # page's CSS, fonts or images can break. A suite that starts asserting a colour or a layout goes here
-STYLE=(asks background bang copy csp dark earlier files gap grouporder harness images keys mcp memory motion preview queued rail resources restore scroll sendnow states steps tables titles tween words)
+STYLE=(asks background bang copy csp dark earlier files flicker gap grouporder harness images keys mcp memory motion preview queued rail resources restore scroll sendnow states steps tables titles tween words)
 # changedSuites <base>: the suites for the files changed against <base> (committed, staged, unstaged and new), mapped
 # simply and on the safe side: a suite's own file, that suite; the page's CSS, fonts and images, STYLE; the page's
 # modules, index.html, the harness (cdp.mjs, helpers.mjs, these scripts), the backend's code or fixtures, every suite;
@@ -237,7 +238,7 @@ limit="${PLUMIE_CDP_LIMIT:-$(limitOf "$name")}"
 ( exec 3>&2 2>/dev/null; sleep "$limit" && { echo "FAIL timeout: $name ran past ${limit}s" >&3; kill -TERM $$; } ) & dog=$!
 
 if [ "$name" = viewswitch ]; then fix="$state/claude"; node "$here/earlier.mjs" make "$fix" || exit 1; fi
-if [ "$name" = earlier ] || [ "$name" = images ] || [ "$name" = background ] || [ "$name" = close ] || [ "$name" = titles ] || [ "$name" = queued ] || [ "$name" = bang ] || [ "$name" = chats ] || [ "$name" = scroll ] || [ "$name" = stream ] || [ "$name" = agenttools ] || [ "$name" = asks ] || [ "$name" = sendnow ] || [ "$name" = mcp ] || [ "$name" = creds ] || [ "$name" = find ] || [ "$name" = harness ] || [ "$name" = schedule ] || [ "$name" = detached ] || [ "$name" = memory ]; then fix="$state/claude"; node "$here/$name.mjs" make "$fix" || exit 1; fi
+if [ "$name" = earlier ] || [ "$name" = images ] || [ "$name" = background ] || [ "$name" = close ] || [ "$name" = titles ] || [ "$name" = queued ] || [ "$name" = bang ] || [ "$name" = chats ] || [ "$name" = scroll ] || [ "$name" = stream ] || [ "$name" = agenttools ] || [ "$name" = asks ] || [ "$name" = sendnow ] || [ "$name" = mcp ] || [ "$name" = creds ] || [ "$name" = find ] || [ "$name" = harness ] || [ "$name" = schedule ] || [ "$name" = detached ] || [ "$name" = memory ] || [ "$name" = flicker ]; then fix="$state/claude"; node "$here/$name.mjs" make "$fix" || exit 1; fi
 dry=(); if [ "$name" = preview ] || [ "$name" = made ]; then fix="$state/claude"; dry=(--dry-run); node "$here/$name.mjs" make "$fix" || exit 1; fi
 # the menu check runs with the invented harness plugin (FR-HAR-03): its skill's row, and a typed bare name sent as it
 [ "$name" = menu ] && dry=(--harness "$(cd "$here/../../../backend/test/fixtures/harness" && pwd)")

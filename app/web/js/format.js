@@ -53,8 +53,18 @@ export const still = html => html.replace(/(<span data-(?:live|age|until)="[^"]*
 /* times follow macOS's 12- or 24-hour setting, which the app passes in as window.PLUMIE_CLOCK24 (the web
    view's locale can't see it; docs/WKWebView and AppKit.md); without it the locale decides */
 const hourOpts = () => typeof globalThis.PLUMIE_CLOCK24 === "boolean" ? { hourCycle: globalThis.PLUMIE_CLOCK24 ? "h23" : "h12" } : {};
-export const hhmm = ts => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", ...hourOpts() });
-export const day = ts => new Date(ts).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+/* one formatter per pattern and clock setting: a toLocale…String call builds a new one each time, and a long log
+   formats a time and a day per turn on every render (2026-12-09, about a third of a render's script at 2,000 items) */
+const fmts = new Map();
+const fmt = (opts) => {
+  const key = `${JSON.stringify(opts)}|${globalThis.PLUMIE_CLOCK24}`;
+  let f = fmts.get(key); if (!f) fmts.set(key, f = new Intl.DateTimeFormat([], { ...opts, ...(opts.hour ? hourOpts() : {}) }));
+  return f;
+};
+const format = (opts, ts) => { const d = new Date(ts); return isNaN(d) ? "Invalid Date" : fmt(opts).format(d); };
+const HM = { hour: "2-digit", minute: "2-digit" }, DAY = { weekday: "short", day: "numeric", month: "short" };
+export const hhmm = ts => format(HM, ts);
+export const day = ts => format(DAY, ts);
 /* when a transcript row appeared, for the tip over its mark (2026-11-26): "16:34:12" today, "25 Nov, 16:34:12" on another
    day, with the year when it isn't this one; "" for no time */
 export function markTime(ts, now = Date.now()) {

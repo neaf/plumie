@@ -8,7 +8,7 @@ import { tap, acting } from "./connection.js";
 import { MARKS, ind } from "./marks.js";
 import { tweens } from "./sidebar.js";
 import * as ui from "./ui-state.js";
-import { renderLog } from "./transcript.js";
+import { renderLog, logBuilds } from "./transcript.js";
 import { pv, previewShown } from "./preview.js";
 import { attachments } from "./composer.js";
 import { qstate, pendingAsk, askKey } from "./card.js";
@@ -81,6 +81,7 @@ export function installTestApi({ inject, render }) {
     mark: (kind, size) => ind(kind, size), // a mark's markup
     /* renders on demand, as a server message would: for checks that a render keeps something */
     render: (...parts) => { render(...parts); }, // "side", "conv", "header", "log", "card", "rail"
+    logBuilds: () => logBuilds, // how many times the log built every block's HTML (transcript.js renderLog); a stream frame doesn't
     redraw: () => { document.querySelectorAll("#log .log-inner > *").forEach(e => { e._sig = ""; }); renderLog(); }, // every log block replaced
     resetTweens: () => { tweens.clear(); }, // the sidebar forgets its sub-line tweens
   });

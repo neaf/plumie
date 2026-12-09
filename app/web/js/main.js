@@ -127,7 +127,7 @@ function onMessage(m) {
       break;
     }
     case "stream": {
-      if (state.applyStream(m) && isViewed(m.sid, null)) render("log");
+      if (state.applyStream(m) && isViewed(m.sid, null)) transcript.renderStream(); // only the streaming reply's block
       break;
     }
     case "layout": {

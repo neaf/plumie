@@ -9,7 +9,7 @@ import { openSteps } from "./ui-state.js";
 import { esc, lineHTML, markAt, took, hhmm, day, live, age, until, still, bytes } from "./format.js";
 import { md, parseAnswers, parseNotes, linkText } from "./md.js";
 import { toast } from "./toast.js";
-import { ind, kind } from "./marks.js";
+import { ind, kind, KG, kindCount } from "./marks.js";
 import { bgOf, bgState, renderRail } from "./rail.js";
 import { shownBg, bgHeaderHTML, titleWithCrumb, bgLogEntries, loadEarlierOutput, syncRunDock, runDockHTML, typesTo, applyStepOutput, leaveRuns } from "./bg-view.js";
 import { ownRowHTML, ownRun } from "./runs.js";
@@ -33,6 +33,7 @@ import { mcpOf } from "./mcp-panel.js";
 
 /* a foreground Bash or Agent still running: b, b can send it to the background, and the first b marks it (R9) */
 const REPLY = { copy: true }; // Claude's text, a report and the streaming reply: their code blocks have a copy button (R5.10)
+const STREAMING = { copy: true, live: true }; // the streaming reply's text changes each frame: md.js doesn't keep it
 const isFg = t =>!!t.fg && t.state === "running";
 /* such a step named on the live line carries the mark there, and only there: its own row, group row or
    subagent name doesn't (R9.5). Set by logEntries before it renders. */
@@ -144,12 +145,12 @@ function toolsHTML(run) {
      for as "did a step" (P9.4) */
   const counts = {}, runs = new Set(); run.forEach(t => { const k = stepCount(t); counts[k] = (counts[k] || 0) + 1; if (t.state === "running") runs.add(k); });
   const label = { Plan: n => `showed ${n} plans`, "Loaded tools": n => "got ready", Ran: n => `ran ${n} commands`, Read: n => `read ${n} files`, Edited: n => `edited ${n} files`, Wrote: n => `wrote ${n} files`,
-    Searched: n => `searched ${n} times`, "Searched the web": n => `searched the web ${n} times`, Subagent: n => `started ${n} helpers`, Fetched: n => `fetched ${n} pages`, Skill: n => `used ${n} actions`, Watched: n => `started ${n} commands in the background`, "Start session": n => `started ${n} chats` };
-  const one = { Plan: "showed a plan", "Loaded tools": "got ready", Ran: "ran a command", Read: "read 1 file", Edited: "edited 1 file", Wrote: "wrote 1 file", Searched: "searched once", "Searched the web": "searched the web", Subagent: "started a helper", Fetched: "fetched 1 page", Skill: "used an action", Watched: "started a command in the background", "Start session": "started a chat" };
+    Searched: n => `searched ${n} times`, "Searched the web": n => `searched the web ${n} times`, Subagent: n => `started ${n} helpers`, Fetched: n => `fetched ${n} pages`, Skill: n => `used ${n} actions`, Watched: n => `started ${kindCount("mon", n)}`, "Start session": n => `started ${n} chats` };
+  const one = { Plan: "showed a plan", "Loaded tools": "got ready", Ran: "ran a command", Read: "read 1 file", Edited: "edited 1 file", Wrote: "wrote 1 file", Searched: "searched once", "Searched the web": "searched the web", Subagent: "started a helper", Fetched: "fetched 1 page", Skill: "used an action", Watched: `started a ${KG.mon[0]}`, "Start session": "started a chat" };
   /* a single step that still runs says so in the present, in the live line's words: "Running a command", never
      "Ran a command" while it runs (2026-12-04, the author: "weird working line"); a count of several stays past */
   const doing = { Plan: "showing a plan", "Loaded tools": "getting ready", Ran: "running a command", Read: "reading 1 file", Edited: "changing 1 file", Wrote: "writing 1 file", Searched: "searching",
-    "Searched the web": "searching the web", Subagent: "starting a helper", Fetched: "reading a web page", Skill: "using an action", Watched: "starting a command in the background", "Start session": "starting a chat" };
+    "Searched the web": "searching the web", Subagent: "starting a helper", Fetched: "reading a web page", Skill: "using an action", Watched: `starting a ${KG.mon[0]}`, "Start session": "starting a chat" };
   const said = new Set(Object.values(SAID)), now = v => counts[v] === 1 && runs.has(v);
   /* html: a connection's name is the user's own, in its span (words.mjs skips it) */
   let text = Object.entries(counts).map(([v, n]) => v.startsWith(CONN) ? `${now(v) ? "looking" : "looked"} in <span class="theirs">${esc(v.slice(CONN.length))}</span>${n === 1 ? "" : ` ${n} times`}`
@@ -507,7 +508,7 @@ const liveFg = s => { const t = s.state.light === "green" && !phaseWord(s) && !p
    and what it works on (a file by its name, a command by its description, a connection by its name); a helper by
    the panel's kind tag and its name */
 const ING = { Read: "Reading", Edit: "Changing", MultiEdit: "Changing", Write: "Writing", NotebookEdit: "Changing", Grep: "Searching", Glob: "Searching",
-  WebFetch: "Reading a web page", WebSearch: "Searching the web", Bash: "Running", Skill: "Using an action", Monitor: "Starting a command in the background", ToolSearch: "Getting ready" };
+  WebFetch: "Reading a web page", WebSearch: "Searching the web", Bash: "Running", Skill: "Using an action", Monitor: `Starting a ${KG.mon[0]}`, ToolSearch: "Getting ready" };
 const FILE_STEP = new Set(["Read", "Edit", "MultiEdit", "Write", "NotebookEdit"]);
 const liveWord = t => connOf(t) ? "Looking in" : ING[t?.name] || null;
 const liveName = (s, t) => {
@@ -648,7 +649,7 @@ function logEntries(s, A) {
   if (hidden > 0) out.push(["earlier", earlierHTML(hidden)]);
   out.push(...itemsHTML(items, A ? !A.finished : s.state.light === "green", s));
   if (!A) out.push(...heldHTML(s));
-  if (!A && s.stream) out.push(["stream", `<div class="ln claude"><span class="g">●</span><div class="md">${md(s.stream, REPLY)}</div></div>`]);
+  if (!A && s.stream) out.push(["stream", streamHTML(s)]);
   if (!A) out.push(...sentHTML(s)); // sent while idle: the new turn's prompt, at once, until its record lands
   const so = !A && signedOutHTML(s); if (so) out.push(so); // signed out: at the message that wasn't answered (P1.3)
   /* the live line closes the transcript: a message the turn took in from its queue lands above it (R5.5) */
@@ -687,24 +688,58 @@ export function renderLogKeepingPlace() {
 /* Appends new blocks and replaces changed ones by key; keeps the scroll at the bottom when it was within 40 px of it
    and you are looking (the window visible): a hidden window doesn't follow, so you come back to what you saw. */
 onFilesRedraw(() => renderLog()); // a file line's diff opened or closed (made-files.js)
+export let logBuilds = 0; // each renderLog that built every block's HTML (the test API's count, flicker.mjs)
 export function renderLog() {
   const s = cur(); if (!s || !mounted || ui.holding()) return; // a view just mounted waits for its reset (ui-state.js)
   const log = document.getElementById("log");
+  logBuilds++;
   const follow = ui.atEnd(log) && document.visibilityState === "visible";
   const B = shownBg(); // a shell or monitor shows its output (bg-view.js)
   const inner = log.querySelector(".log-inner"), headWas = qHeadAt(inner);
-  patchChildren(inner, B ? bgLogEntries(s, B, runView) : logEntries(s, view && agentById(s, view)));
+  const fresh = patchChildren(inner, B ? bgLogEntries(s, B, runView) : logEntries(s, view && agentById(s, view)));
   tweenQueueHead(inner, headWas); // Send now follows the latest message
   if (B) syncRunDock(B); // the box's place follows the run: its `!` band while it can type
   syncActs(); // the box's buttons follow the turn, the queue and the run (composer.js)
   ui.afterLog(); // open diffs and folds stay open (ui-state.js)
-  fitTables(log);
+  /* only the blocks this render made: a kept block's tables were fitted at the log's width, and a new width or an
+     opened fold fits them again (table-fit.js watchTables); reading every table's width laid out the whole log */
+  for (const el of fresh) fitTables(el);
+  atEndAgain(log, follow);
+  paintBash(s); // the placeholder counts the messages that wait
+}
+/* after a render: the log follows its end, and where you are is noted */
+function atEndAgain(log, follow) {
   const sent = follow && takeSent(id => log.querySelector(`[data-key="q:${CSS.escape(id)}"]`) || landedBlock(id));
   if (sent) toEnd({ smooth: true }); // a message you sent at the end: you see it and the Working line (R5.5)
-  else if (performance.now() < chasing) toEnd({ smooth: true }); // the end it scrolls to grew meanwhile
+  /* the end it scrolls to grew meanwhile: on to the new end, within the same moment. Each render started the moment
+     again, so while a reply streamed (a render every 50 ms) the log chased its end for the whole reply and pulled you
+     back down when you scrolled up (2026-12-09) */
+  else if (performance.now() < chasing) { const until = chasing; toEnd({ smooth: true }); chasing = until; }
   else if (follow) log.scrollTop = log.scrollHeight;
   ui.note(log); // where you are and what you saw (ui-state.js)
-  paintBash(s); // the placeholder counts the messages that wait
+}
+/* Claude's reply as it streams: the main conversation's last block but the live line and the queue */
+const streamHTML = s => `<div class="ln claude"><span class="g">●</span><div class="md">${md(s.stream, STREAMING)}</div></div>`;
+/* A `stream` frame (up to 20 a second, session.ts STREAM_MS) changes only the streaming reply: that block alone is
+   replaced, as renderLog would. Building every block's HTML again for each frame took 20 to 100 ms at 2,000 items, so
+   a long chat's view stuttered and went white while Claude wrote (2026-12-09). Anything else (the stream's first or
+   last frame, another view, a view waiting for its reset) is a whole renderLog. */
+export function renderStream() {
+  const s = cur(), log = document.getElementById("log");
+  const el = s && mounted && !view && s.stream && log && !ui.holding() ? streamBlock(log.querySelector(".log-inner")) : null;
+  if (!el) return renderLog();
+  const follow = ui.atEnd(log) && document.visibilityState === "visible";
+  const html = streamHTML(s), sig = still(html); if (el._sig === sig) return;
+  const tpl = document.createElement("template"); tpl.innerHTML = html.trim();
+  const fresh = tpl.content.firstElementChild; fresh.dataset.key = "stream"; fresh._sig = sig;
+  carryState(el, fresh); el.replaceWith(fresh);
+  fitTables(fresh);
+  atEndAgain(log, follow);
+}
+/* the stream's block, looked for from the end, where it is */
+function streamBlock(inner) {
+  for (let el = inner.lastElementChild; el; el = el.previousElementSibling) if (el.dataset.key === "stream") return el;
+  return null;
 }
 /* a sent message's prompt block, once its record replaced the sent band */
 const landedBlock = id => { const o = (cur()?.outbox || []).find(q => q.id === id); return o?.landed ? conv.querySelector(`#log [data-key="you:${CSS.escape(o.landed)}"]`) : null; };
@@ -718,9 +753,10 @@ export function toEnd({ smooth = false } = {}) {
   if (smooth) log.scrollTo({ top: log.scrollHeight, behavior: "smooth" }); else log.scrollTop = log.scrollHeight;
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") ui.note(document.getElementById("log")); });
+/* returns the blocks it made */
 function patchChildren(parent, entries) {
   const old = new Map([...parent.children].map(el => [el.dataset.key, el]));
-  const seen = new Set(); let prev = null;
+  const seen = new Set(), made = []; let prev = null;
   for (const [key, html] of entries) {
     if (!html) continue;
     let k = key, n = 1; while (seen.has(k)) k = `${key}#${n++}`;
@@ -730,13 +766,14 @@ function patchChildren(parent, entries) {
       const tpl = document.createElement("template"); tpl.innerHTML = html.trim();
       const fresh = tpl.content.firstElementChild; fresh.dataset.key = k; fresh._sig = sig;
       if (el) { carryState(el, fresh); el.replaceWith(fresh); }
-      el = fresh;
+      el = fresh; made.push(fresh);
     }
     const want = prev ? prev.nextElementSibling : parent.firstElementChild;
     if (want !== el) parent.insertBefore(el, want);
     prev = el;
   }
   for (const [k, el] of old) if (!seen.has(k)) el.remove();
+  return made;
 }
 /* open <details> (by position) and expanded diffs (by id) survive a redraw of their block; steps
    carry their own open state (openSteps, by item id) */

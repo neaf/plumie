@@ -145,10 +145,18 @@ export const atEnd = log => log.scrollHeight - log.scrollTop - log.clientHeight 
    last block on screen instead, with `bottom`, so coming back lands where the end was then, with what came
    since below it, not on the new end. */
 export function anchor(log) {
-  const r = log.getBoundingClientRect(), all = blocks(log);
-  const el = atEnd(log) ? all.filter(c => c.getBoundingClientRect().top < r.bottom).pop() : all.find(c => c.getBoundingClientRect().bottom > r.top);
+  const r = log.getBoundingClientRect(), all = blocks(log), end = atEnd(log);
+  const el = end ? all[firstWhere(all, c => c.getBoundingClientRect().top >= r.bottom) - 1] : all[firstWhere(all, c => c.getBoundingClientRect().bottom > r.top)];
   const a = el ? { id: el.dataset.key, off: Math.round(r.top - el.getBoundingClientRect().top) } : {};
-  return atEnd(log) ? { bottom: true, ...a } : el ? a : { bottom: true };
+  return end ? { bottom: true, ...a } : el ? a : { bottom: true };
+}
+/* the index of the first block for which `test` holds, all.length for none: the blocks stand one under another, so a
+   test on where a block is holds from some block on, and a binary search finds it (a long log read every block's box
+   on each render, 2026-12-09) */
+function firstWhere(all, test) {
+  let lo = 0, hi = all.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (test(all[m])) hi = m; else lo = m + 1; }
+  return lo;
 }
 /* The one record of what you last saw, per session and view: `scroll[view]`, the anchor plus `seen`, the furthest
    item you saw (watchSeen), `seenAt` when you last had it on screen, and `newAt`, the item the line sits above. The anchor is
@@ -195,9 +203,11 @@ function outLines(el, r, run) {
 }
 /* what is on screen now: the blocks whose first line shows, a run's output lines */
 function onScreen(log) {
-  const r = log.getBoundingClientRect(), run = runOf(), vals = [];
-  for (const el of blocks(log)) {
-    const t = el.getBoundingClientRect().top; if (t >= r.bottom - 8) break;
+  const r = log.getBoundingClientRect(), run = runOf(), vals = [], all = blocks(log);
+  /* the main log from its first block on screen; a run's view (a few blocks) from the top, a run's output above
+     the screen can have lines on it */
+  for (let i = run ? 0 : firstWhere(all, c => c.getBoundingClientRect().top >= r.top - 1); i < all.length; i++) {
+    const el = all[i], t = el.getBoundingClientRect().top; if (t >= r.bottom - 8) break;
     const lines = run && el.dataset.end !== undefined ? outLines(el, r, run) : null;
     if (lines) vals.push(...lines); else if (t >= r.top - 1) vals.push(el.dataset.key);
   }

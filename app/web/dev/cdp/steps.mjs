@@ -90,7 +90,7 @@ await ev(`(() => { const s = __plumie.cur();
     { id: 'toolu_bgm', k: 'tool', ts: '${T(12)}', name: 'Monitor', verb: 'Watched', obj: 'Watch the server log', state: 'done', input: 'command: tail -f server.log', out: { text: 'Monitor started (task bgm1).', lines: 1, cut: false } },
     { id: 'bang-shape', k: 'bang', ts: '${T(20)}', cmd: 'ls demo', sh: { out: 'notes.md\\nREADME.md\\n', err: '', cut: false, exit: 0 } }] }); })()`);
 const FOLD3 = `${step('Bash(Count the notes)')}?.closest('details.fold')`;
-check('three foreground Bash steps, a background one and a Monitor fold into one line: "Ran 4 commands, started a command in the background"', await until(`!!${FOLD3} && /^Ran 4 commands, started a command in the background$/.test(${FOLD3}.querySelector('summary .name').textContent)`),
+check('three foreground Bash steps, a background one and a Monitor fold into one line: "Ran 4 commands, started a monitor" (marks.js KG, decision 42)', await until(`!!${FOLD3} && /^Ran 4 commands, started a monitor$/.test(${FOLD3}.querySelector('summary .name').textContent)`),
   await ev(`[...document.querySelectorAll('details.fold > summary')].map(s => s.textContent.replace(/\\s+/g, ' ')).join(' | ')`));
 check('the fold is closed and holds all five; no run row for Claude\'s steps', await ev(`!${FOLD3}.open && ${FOLD3}.querySelectorAll('.body details.step').length === 5 && ${FOLD3}.closest('.ln.tool').getBoundingClientRect().height < 30 && !document.querySelector('#log .ln.tool.runrow, #log .g.ps')`));
 await ev(`${FOLD3}.querySelector('summary').click()`);

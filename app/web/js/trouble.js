@@ -39,7 +39,9 @@ function rowFor(s, server) {
 }
 /* the lines for a run of steps (transcript.js itemsHTML flush): [key, html] after it */
 export function connLines(s, run) {
-  if (!s) return [];
+  /* a run with no failed connection step has no line: the chat's last fails aren't looked for (each run of a long
+     log looked through all its items on every render) */
+  if (!s || !run.some(t => t.state === "failed" && serverOf(t.name))) return [];
   const out = [], last = lastFails(s);
   for (const t of run) {
     const server = serverOf(t.name);

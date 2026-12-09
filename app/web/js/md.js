@@ -37,6 +37,17 @@ export const COPY_BUTTON = `<button class="copy" type="button" data-copy title="
 /* small markdown renderer: code blocks, headings, lists, quotes, bold, inline code, links. With `o.copy` (Claude's
    replies) each code block has the copy button. */
 export function md(src, o = {}) {
+  /* the log renders every reply again on each frame (transcript.js renderLog): a text already rendered is looked up.
+     Pure, so the cache is only a speed-up; the least recently used go past MD_KEEP, and a streaming reply's
+     prefixes (`live`) stay out */
+  const text = src || "", key = `${o.copy ? 1 : 0}${text}`;
+  const hit = mdSeen.get(key); if (hit !== undefined) { mdSeen.delete(key); mdSeen.set(key, hit); return hit; }
+  const html = render(text, o);
+  if (!o.live) { mdSeen.set(key, html); if (mdSeen.size > MD_KEEP) mdSeen.delete(mdSeen.keys().next().value); }
+  return html;
+}
+const MD_KEEP = 1000, mdSeen = new Map();
+function render(src, o) {
   const out = []; const lines = (src || "").split("\n"); let i = 0;
   /* Code spans and [text](url) links are cut out of the raw text first and built from escaped parts, so no
      later step runs inside them or their attributes; the rest is escaped, then bold and bare URLs are added. */

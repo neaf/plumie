@@ -57,8 +57,8 @@ function groupListHTML(s) {
    on its right, decision 31; it opens the model list under the arrow, model-list.js), Change mode… (the
    mode on its right, decision 44; the mode list, mode-list.js) and Connections. Only a
    click on the arrow opens it; its keys are a Mac menu button's (headMenuKey). Each item is the one way to its
-   action; ⌘F, ⌘W and a typed /model stay as extras. An empty chat has nothing to close yet: Close chat greyed, the
-   menu only what works before a message. */
+   action; ⌘F, ⌘W and a typed /model stay as extras. An empty chat's Close chat closes it at once, leaving nothing
+   (decision 47); its menu holds only what works before a message. */
 const hm = { sid: null }; // the chat's menu open for this chat
 export const headMenuShown = () => hm.sid !== null && hm.sid === cur()?.id;
 const CHEV = `<svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4"/></svg>`;
@@ -73,7 +73,7 @@ function actsHTML(s, empty) {
   const c = closeLook(s);
   if (!empty) sayEl();
   return `<div class="c-acts"><span class="c-split" role="group" aria-label="Close chat, and more for this chat">`
-    + `<button class="btn c-close${c.on ? " confirm" : ""}" type="button" data-close-chat data-k="close" data-alt="${c.alt}"${empty ? ' disabled title="Nothing to close before your first message"' : ` title="${esc(c.title)}"`}${c.on ? ' aria-describedby="close-note"' : ""}><span class="lab">${c.label}</span></button>`
+    + `<button class="btn c-close${c.on ? " confirm" : ""}" type="button" data-close-chat data-k="close" data-alt="${c.alt}" title="${esc(c.title)}"${c.on ? ' aria-describedby="close-note"' : ""}><span class="lab">${c.label}</span></button>`
     + `<button class="btn c-more" type="button" data-head-menu data-k="more" aria-haspopup="menu" aria-controls="head-menu" aria-expanded="${open}" aria-label="More for this chat" title="Find, Rename, Change model, Change mode and Connections">${CHEV}</button>`
     + `<span class="c-note" id="close-note"${c.on ? "" : " hidden"}>${esc(c.words)}</span>`
     + `<div class="hm" id="head-menu" role="menu" aria-label="This chat"${open ? "" : " hidden"}>${items}</div>${modelListHTML()}${modeListHTML()}</span></div>`;

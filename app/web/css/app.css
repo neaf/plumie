@@ -1232,7 +1232,9 @@ body { background: none; image-rendering: auto; }
 .fl-h b { font-weight: 700; }
 .fl-b { padding: 8px 12.5px 10px; display: grid; gap: 7px; }
 .fl-b .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.fo-list { display: grid; gap: 4px; }
+/* a long list scrolls in its own part, so the box under it keeps its place and size (decision 47) */
+.fo-list { display: grid; gap: 4px; max-height: min(232px, 30vh); overflow-y: auto; padding: 1px; margin: -1px; }
+.fl-say { font-size: 11.5px; color: var(--ink-2); }
 .fo { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 0 6px 0 0; border: 1px solid var(--line); border-radius: 5.5px; background: var(--panel); box-shadow: var(--bevel); font-size: 12px; }
 .fo.on { border-color: var(--link); background: var(--sel); box-shadow: none; }
 .fo-pick { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 12px minmax(0, 1fr); column-gap: 8px; align-items: center; padding: 4px 6px 4px 9px; min-width: 0; cursor: pointer; }

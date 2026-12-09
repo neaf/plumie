@@ -81,6 +81,9 @@ jobs:
         run: |
           npx -y "playwright@$PLAYWRIGHT_VERSION" install --with-deps --only-shell chromium >/dev/null
           app/web/dev/chrome-bin.sh
+          # Ubuntu 24.04's AppArmor blocks the unprivileged user namespaces Chrome's sandbox needs, and Chrome
+          # dies at start with "Trace/breakpoint trap"; lifting the block keeps the sandbox (no --no-sandbox)
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null
       - name: app/check.sh --page
         # the checks' temp folders (each suite's log under plumie-cdp-all.*) in one place, for the artifact
         run: |

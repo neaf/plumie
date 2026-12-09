@@ -177,8 +177,10 @@ check('the missing one stays plain', looks[MISSING] !== 'underline|pointer', loo
 check('the link colour', await ev(`getComputedStyle(${code(REL)}).color === getComputedStyle(${code(REL)}).textDecorationColor`));
 await shot(c, path.join(stateDir, 'preview-paths.png'));
 
+// at the middle of the path's first line box: a long path (the state folder's, under a long TMPDIR as on CI) wraps,
+// and the middle of its whole box can fall past the end of its first line, on no text
 const clickCode = async (t) => {
-  const r = await ev(`(() => { const e = ${code(t)}; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+  const r = await ev(`(() => { const e = ${code(t)}; e.scrollIntoView({ block: 'center' }); const b = e.getClientRects()[0]; return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
   await c.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', buttons: 1, clickCount: 1 });
   await c.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', buttons: 0, clickCount: 1 });
 };

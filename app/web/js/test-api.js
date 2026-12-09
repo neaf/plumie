@@ -19,7 +19,7 @@ import { rowState } from "./sidebar.js";
 import { mp, mcpShown, mcpOf } from "./mcp-panel.js";
 import { trouble } from "./trouble.js";
 import { rc } from "./rules.js";
-import { findState } from "./find.js";
+import { findState, findPace } from "./find.js";
 import { termState } from "./term.js";
 
 const copy = x => x === undefined || x === null ? null : structuredClone(x);
@@ -65,6 +65,7 @@ export function installTestApi({ inject, render }) {
     cards: () => copy(qstate), // every card's state, by "<sid>:<request id>"
     preview: () => ({ shown: previewShown(), path: pv.path, changed: pv.change?.count ?? null }),
     find: () => findState(),
+    findPace: ms => findPace(ms), // each slice of a find waits ms (find.js), so a check can type while one runs
     term: () => termState(), // a shell view's terminal (term.js): {id, writable, cols, rows, focused, lines}, or null
     pastChats: () => ({ shown: pastChatsShown(), filter: openList.filter, totals: openList.totals, rows: openList.rows.map(r => ({ id: r.id, title: r.title })) }), // Past chats (P8.3)
     /* Connections (P6): the list shown and for which chat, and that chat's last frame (servers, error, note) */

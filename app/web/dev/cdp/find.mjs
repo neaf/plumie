@@ -4,8 +4,11 @@
 // Checks: ⌘F opens the bar with nothing focused and from the box, the header's Find button too; the count; Enter,
 // Shift+Enter, ⌘G, Shift+⌘G and the bar's Next and Previous move, greyed with "No matches"; a match in an earlier
 // page the page hadn't loaded is found and shown; one inside a collapsed group opens it; Esc and the Close button
-// close the bar and keep the place, the box focused again; a subagent's view searches its own transcript. With PLUMIE_PERF=1 (run.sh
-// perf) also no main-thread task over 200 ms and the main thread's summed work under a budget (a Chrome trace).
+// close the bar and keep the place, the box focused again; a subagent's view searches its own transcript; the bar's
+// items on one baseline; on a 3,000-item chat one letter searches without a jump, a key cancels the search running,
+// the count ends right, Next opens a folded step's match, only matches near the view are marked. With PLUMIE_PERF=1
+// (run.sh perf) also no main-thread task over 200 ms and the main thread's summed work under a budget (a Chrome trace),
+// and none over 50 ms while "a" then "ab" is typed on the long chat (2026-12-09: 74 ms before, 10 ms after).
 import fs from 'node:fs';
 import path from 'node:path';
 import { records, keyTable, shot, spySent, clickOn, fromHeadMenu } from './helpers.mjs';
@@ -38,10 +41,32 @@ function subBody() {
   return out;
 }
 
+// The long chat for typing one letter (2026-12-09, "a one-letter query should fire searching … basically not
+// freeze"): 3,000 items of prompts, replies and runs of two steps (each a collapsed group), "a" in nearly every one.
+// "ab" only in "abacus": every 50th reply once, and the output of the second step of the run at LN - 20 (folded).
+const LSID = 'f3f3f3f3-0000-4000-8000-0000000000f3', LN = 3000, LAB = LN / 50 + 1;
+const SAY = ['the plan for the parser', 'a test that reads a sheet', 'what the cache keeps and evicts', 'a patch to the loader', 'the map of each state'];
+const say = (i) => `${SAY[i % SAY.length]}, item ${i}; ${SAY[(i * 3) % SAY.length]} and ${SAY[(i * 7 + 1) % SAY.length]}.`;
+function longBody() {
+  let out = '';
+  for (let i = 0; i < LN; i++) {
+    if (i % 10 === 5) {
+      for (const n of [1, 2]) {
+        out += R.tool(LSID, `lt${i}-${n}`, i, `toolu_l${i}_${n}`, 'Grep', { pattern: `step ${i} ${n}` });
+        const text = i === LN - 15 && n === 2 ? 'one abacus in the output' : `read ${i} lines of ${SAY[(i + n) % SAY.length]}`;
+        out += R.rec(LSID, { type: 'user', uuid: `lr${i}-${n}`, timestamp: ts(i), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `toolu_l${i}_${n}`, content: text }] } });
+      }
+    } else if (i % 2 === 0) out += R.you(LSID, `l${i}`, i, `Prompt ${i}: ${say(i)}`);
+    else out += R.said(LSID, `l${i}`, i, i % 50 === 1 ? `Reply ${i}. An abacus, then ${say(i)}` : `Reply ${i}. ${say(i)}`);
+  }
+  return out;
+}
+
 if (process.argv[2] === 'make') {
   const dir = process.argv[3], proj = path.join(dir, 'projects', '-tmp-plumie-find'), sub = path.join(proj, SID, 'subagents');
   fs.mkdirSync(sub, { recursive: true });
   fs.writeFileSync(path.join(proj, `${SID}.jsonl`), mainBody());
+  fs.writeFileSync(path.join(proj, `${LSID}.jsonl`), longBody());
   fs.writeFileSync(path.join(sub, `agent-${AID}.jsonl`), subBody());
   fs.writeFileSync(path.join(sub, `agent-${AID}.meta.json`), JSON.stringify({ agentType: 'Explore', description: 'Count the wallabies', finished: true }));
   process.exit(0);
@@ -82,6 +107,20 @@ check('nothing focused to start', (await ev('__plumie.focused()')) === null, awa
 await K.cmdF();
 check('⌘F with nothing focused opens the find bar, its field focused', await until(`__plumie.find().shown && __plumie.focused() === 'tf-q'`));
 check('the bar sits under the header, over the log', await ev(`(() => { const b = document.getElementById('tf-find'); return b.previousElementSibling.matches('.c-head') && b.nextElementSibling.id === 'log'; })()`));
+// one text baseline (2026-12-09, "the ⌘F label alignment is wrong, it should be baseline"): the label's, the count's
+// and a button's from a zero-size probe at the end of their text; the field's from its box, its line centred in it
+// (a text input's) and the line's baseline as the same font puts it in a probe line
+const BASELINES = `(() => { const bar = document.getElementById('tf-find'), q = document.getElementById('tf-q'), cnt = bar.querySelector('.pv-count');
+  const at = (el) => { const p = document.createElement('i'); p.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'; el.appendChild(p); const y = p.getBoundingClientRect().bottom; p.remove(); return y; };
+  const had = cnt.textContent; if (!had) cnt.textContent = '1 of 2';
+  const cs = getComputedStyle(q), lh = parseFloat(cs.lineHeight), box = q.getBoundingClientRect();
+  const line = document.createElement('div'); line.style.cssText = 'position:absolute;top:0;left:0;visibility:hidden;font:' + cs.font + ';line-height:' + cs.lineHeight; line.textContent = 'x';
+  document.body.appendChild(line); const off = at(line) - line.getBoundingClientRect().top; line.remove();
+  const inner = box.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth);
+  const out = { label: at(bar.querySelector('.g')), field: box.top + parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth) + (inner - lh) / 2 + off, count: at(cnt), button: at(bar.querySelector('.pv-btns .btn')) };
+  cnt.textContent = had; return out; })()`;
+const bl = await ev(BASELINES);
+check('the ⌘F label, the field\'s text, the count and the buttons on one baseline (within 1 px)', Math.max(...Object.values(bl)) - Math.min(...Object.values(bl)) <= 1, JSON.stringify(bl));
 // from the top of what is loaded, the first match below it is the step in the collapsed group
 await ev(`document.getElementById('log').scrollTop = 0`);
 await type('quokka');
@@ -114,7 +153,7 @@ check('the Previous button steps like Shift+Enter: 2 of 4', (await countIs('2 of
 // the first match is in the first page, not loaded: Shift+Enter loads earlier pages until it is there
 await enter(true);
 check('Shift+Enter to a match in an earlier page: 1 of 4', await countIs('1 of 4'));
-check('its page and those after it load', await until(`__plumie.cur().items.length >= ${N - 160} && !__plumie.restoring()`, 15000), String(await ev('__plumie.cur().items.length')));
+check('its page and those after it load', await until(`__plumie.cur().items.length >= ${N - 160} && !__plumie.restoring()`, 15000), JSON.stringify(await ev('({ n: __plumie.cur().items.length, r: __plumie.restoring(), f: __plumie.find() })')));
 check('the earlier match is shown, near the top, marked current', await until(`(() => { const h = CSS.highlights.get('tf-cur'); if (!h?.size) return false; const r = [...h][0], rr = r.getBoundingClientRect(), lr = document.getElementById('log').getBoundingClientRect();
   return rr.top >= lr.top && rr.top < lr.top + 120 && r.toString() === 'Quokka' && r.startContainer.parentElement.closest('[data-key]').dataset.key === 'm3:0'; })()`, 8000), JSON.stringify(await cur()));
 await cmdG(true);
@@ -188,6 +227,64 @@ check('the find names the subagent', (await sent('find')).pop()?.view === AID);
 await ev(`(() => { const q = document.getElementById('tf-q'); q.value = ''; q.dispatchEvent(new Event('input')); })()`);
 await type('quokka');
 check('and not the main conversation: "No matches" for quokka', await countIs('No matches'));
+await K.esc();
+
+// The long chat (2026-12-09, "a one-letter query should fire searching … basically not freeze"). What the page
+// decides is checked here; the time its tasks take only under PLUMIE_PERF (no wall-clock assertions in --page): there
+// no main-thread task over TYPE_LONG ms from typing "a" until "ab" has its count.
+const TYPE_LONG = 50;
+const clear = () => ev(`(() => { const q = document.getElementById('tf-q'); q.value = ''; q.dispatchEvent(new Event('input')); return true; })()`);
+const settled = (q) => until(`(f => f.q === ${JSON.stringify(q)} && !f.running && !f.waiting)(__plumie.find())`, 20000);
+await clickOn(c, `.row[data-id="${LSID}"]`);
+check('the long chat is shown', await until(`__plumie.current() === '${LSID}' && __plumie.cur().items.length > 0 && !__plumie.restoring()`, 15000));
+await sleep(300);
+const loaded = await ev('__plumie.cur().items.length');
+await K.cmdF();
+await until(`__plumie.focused() === 'tf-q'`);
+const typing = PERF ? await c.trace() : null;
+await type('a');
+check('one letter searches: "a"', await settled('a'), JSON.stringify(await F()));
+const fa = await F();
+check('"a" is capped and none of its known matches is loaded: the count, no jump, no earlier page loaded', fa.count === '10,000+ matches' && fa.at === -1 && (await ev('__plumie.cur().items.length')) === loaded, JSON.stringify(fa));
+await type('b');
+check(`"ab": the count ends right, ${LAB} of ${LAB} (the folded step's match, the first below the top)`, await countIs(`${LAB} of ${LAB}`), JSON.stringify(await F()));
+if (typing) {
+  const t = await typing();
+  console.log(`main thread, typing "a" then "ab" on ${LN} items: ${t.total} ms in ${t.tasks} tasks, the longest ${t.longest} ms`);
+  check(`typing "a" then "ab" on the long chat: no main-thread task over ${TYPE_LONG} ms`, t.longest <= TYPE_LONG, JSON.stringify(t));
+}
+const STEP = `document.querySelector('[data-step="toolu_l${LN - 15}_2"]')`;
+check('the match opened its step and group', await ev(`(s => !!s && s.open && s.closest('details.fold')?.open !== false)(${STEP})`));
+// fold it again, go to the match before and back with Next: the step opens again, its match current
+await ev(`(s => { s.open = false; const g = s.closest('details.fold'); if (g) g.open = false; return true; })(${STEP})`);
+await enter(true);
+check(`Shift+Enter: ${LAB - 1} of ${LAB}, in a reply`, await countIs(`${LAB - 1} of ${LAB}`));
+await clickOn(c, '#tf-find [data-find-step="1"]');
+check(`Next: ${LAB} of ${LAB}`, await countIs(`${LAB} of ${LAB}`));
+m = await cur();
+check('Next goes to the match in the folded step and opens it', (await ev(`(s => s.open && s.closest('details.fold')?.open !== false)(${STEP})`)) && m?.text === 'ab' && m.seen
+  && (await ev(`[...CSS.highlights.get('tf-cur')][0].startContainer.parentElement.closest('[data-step]')?.dataset.step`)) === `toolu_l${LN - 15}_2`, JSON.stringify(m));
+check('no earlier page loaded for it', (await ev('__plumie.cur().items.length')) === loaded);
+
+// only the matches near the screen are marked, again as the view moves: "item" is in every prompt and reply
+await clear(); await type('item');
+await settled('item');
+const loadedHits = await ev(`[...document.querySelectorAll('#log .log-inner > [data-key]')].reduce((n, b) => n + (b.textContent.match(/item/gi) || []).length, 0)`);
+const near = await F();
+check('the marks: those within a screen of the view, not all on the page', near.marked > 0 && near.marked < loadedHits, JSON.stringify({ marked: near.marked, loadedHits }));
+const MARKS_SEEN = `(() => { const lr = document.getElementById('log').getBoundingClientRect(); return [...(CSS.highlights.get('tf-find') || [])].some(r => { const b = r.getBoundingClientRect(); return b.height > 0 && b.top >= lr.top && b.bottom <= lr.bottom; }); })()`;
+await ev(`(l => { l.scrollTop = Math.max(0, l.scrollTop - 4 * l.clientHeight); l.dispatchEvent(new Event('scroll')); return true; })(document.getElementById('log'))`);
+check('scrolled four screens up: the matches shown there are marked', await until(MARKS_SEEN, 3000));
+
+// a key cancels the search running: each slice paced, so "item" is still being taken when "s" comes
+await ev('__plumie.findPace(40)');
+await clear(); await type('item');
+check('a search runs in slices, its count growing', await until(`(f => f.running && /^[\\d,]+…$/.test(f.count))(__plumie.find())`, 8000), JSON.stringify(await F()));
+const before3 = (await F()).cancelled;
+await type('s');
+check('the next key cancels it', await until(`__plumie.find().cancelled > ${before3} && !__plumie.find().running`, 3000), JSON.stringify(await F()));
+check('and its query is searched: "items", No matches', await countIs('No matches'));
+await ev('__plumie.findPace(0)');
 await K.esc();
 
 c.print();

@@ -7,7 +7,7 @@ import { act } from "./connection.js";
 import { esc } from "./format.js";
 import { menuOf, openModelList, modelName } from "./model-list.js";
 import { openModeList, modeName } from "./mode-list.js";
-import { startRename, renaming, closeChat } from "./chat-head.js";
+import { startRename, renaming, closeChat, openGroupList } from "./chat-head.js";
 import { toggleMcp } from "./mcp-panel.js";
 import { openFind } from "./find.js";
 import { thumbHTML } from "./images.js";
@@ -43,6 +43,7 @@ const commandsOf = () => [...OWN, ...MENU().commands.filter(c => !OWN.some(o => 
    function its item or button runs; `when` shows it as the menu does (an empty chat has nothing to find or close) */
 const ACTIONS = [
   { name: "Rename…", description: "Give this chat a new name, here and in Claude Code", when: s => !isEmptyChat(s) && !renaming(), run: startRename },
+  { name: "Move to group…", description: "Put this chat in a group, a new group or none", when: s => !isEmptyChat(s), run: openGroupList },
   { name: "Change model…", description: s => `Choose which Claude answers and how hard it thinks; now ${modelName(s)}`, run: openModelList },
   { name: "Change mode…", description: s => `Choose when Claude asks before it acts${modeName(s) ? `; now ${modeName(s)}` : ""}`, run: openModeList },
   { name: "Connections", description: "This chat's connections: sign in, reconnect or turn one off", run: toggleMcp },

@@ -632,7 +632,7 @@ export function renderHeader() {
       <div class="c-acts">${FIND_BTN}</div>
         <p class="c-now">${A.finished ? `${A.stopped ? "Stopped" : "Finished"}, ${took(agentMs(A))}` : `Working, ${live(A.start, agentMs(A))}`}. A helper${A.type && !A.fork ? ` (${esc(agentType(A))})` : ""}${A.model ? `, Claude version ${esc(A.model)}` : ""}${A.fork ? ", started with all of this chat so far" : ""}</p>
         <p class="c-meta">Helper in “<span class="theirs">${esc(s.title)}</span>”. Its report goes back to that chat.</p>`
-    /* the main conversation (chat-head.js: Close chat and its menu, the Works in and group lines, Move to group…) */
+    /* the main conversation (chat-head.js: Close chat and its menu, the Works in line, the group list) */
     : headHTML(s, {
       nowLine: `<p class="c-now" data-now${s.now ? ` title="${esc(s.now)}"` : ""}>${isEmpty(s) || !s.now ? "&nbsp;" : `Now: ${esc(s.now)}`}</p>`,
     }); });

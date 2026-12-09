@@ -1,10 +1,10 @@
 /* The chat's header, main conversation (Plumie P3, P2.2, P2.5, P5.6, P8.4): the title, wrapping, or Rename's field
-   with Save and Cancel; on the title's line Close chat and its arrow, whose menu holds Find, Rename…, Change model…,
-   Change mode… and Connections;
-   under them, the full width, the Now line and two small lines: "Works in
-   <folder>" with "Open folder" ("moved or deleted" when it is gone), and the chat's group, or "Not in a group", with
-   "Move to group…", which opens the group list under them: the groups, "Not in a group" and "New group…" (a name
-   field with Save and Cancel). An empty chat has only its title and the buttons that work before a message.
+   with Save and Cancel; on the title's line Close chat and its arrow, whose menu holds Find, Rename…, Move to group…,
+   Change model…, Change mode… and Connections;
+   under them, the full width, the Now line and one small line: "Works in <folder>" with "Open folder" ("moved or
+   deleted" when it is gone). Move to group… (the menu's item and the `/` list's, decision 51) opens the group list
+   under them: the groups, "Not in a group" and "New group…" (a name field with Save and Cancel); the chat's group
+   shows only in the sidebar. An empty chat has only its title and the buttons that work before a message.
    The Connections button is another module's: it registers what goes in the header's `connections` slot
    (registerHeaderSlot), which this module draws on every render, empty until then.
    This module holds only page state: which chat is being renamed (and what you typed) and whether the group list
@@ -36,10 +36,6 @@ function worksHTML(s) {
   const name = esc(folderName(s.cwd));
   return `<p class="c-meta c-works">Works in <b>${name}</b>${s.gone ? ' <span class="warn">moved or deleted</span>' : ` <button class="link" type="button" data-h="open-folder">Open folder</button>`}${s.mem ? ` <span class="c-mem">Memory ${esc(bytes(s.mem))}.</span>` : ""}</p>`;
 }
-function groupLineHTML(s) {
-  const g = groupOf(s.id);
-  return `<p class="c-meta c-group">${g ? `Group <b>${esc(g.name)}</b>` : "Not in a group"} <button class="link" type="button" data-h="groups"${groupListShown() ? ' aria-expanded="true"' : ""}>Move to group…</button></p>`;
-}
 function groupListHTML(s) {
   const g = groupOf(s.id);
   const row = (id, name, on) => `<div class="fo${on ? " on" : ""}"><button class="fo-pick" type="button" data-gp-pick="${esc(id)}"><span class="radio" aria-hidden="true"></span><span class="n">${esc(name)}</span></button><span></span></div>`;
@@ -56,7 +52,7 @@ function groupListHTML(s) {
    joined to it by a 1px line, its arrow, which opens the chat's menu: Find (⌘F), Rename…, Change model… (what runs
    on its right, decision 31; it opens the model list under the arrow, model-list.js), Change mode… (the
    mode on its right, decision 44; the mode list, mode-list.js) and Connections. Only a
-   click on the arrow opens it; its keys are a Mac menu button's (headMenuKey). Each item is the one way to its
+   click on the arrow opens it; Move to group… (decision 51) sits after Rename…; its keys are a Mac menu button's (headMenuKey). Each item is the one way to its
    action; ⌘F, ⌘W and a typed /model stay as extras. An empty chat's Close chat closes it at once, leaving nothing
    (decision 47); its menu holds only what works before a message. */
 const hm = { sid: null }; // the chat's menu open for this chat
@@ -68,13 +64,13 @@ const modelItem = s => `<button class="hm-it" type="button" role="menuitem" tabi
 const modeItem = s => `<button class="hm-it" type="button" role="menuitem" tabindex="-1" data-h="mode" data-k="mode" aria-haspopup="listbox"><span>Change mode…</span><span class="hm-v">${esc(modeName(s))}</span></button>`;
 function actsHTML(s, empty) {
   const open = headMenuShown();
-  const items = `${empty ? "" : item('data-find data-k="find"', "Find", "⌘F")}${empty || renaming() ? "" : item('data-h="rename" data-k="rename"', "Rename…")}${modelItem(s)}${modeItem(s)}${slot("connections", s)}`;
+  const items = `${empty ? "" : item('data-find data-k="find"', "Find", "⌘F")}${empty || renaming() ? "" : item('data-h="rename" data-k="rename"', "Rename…")}${empty ? "" : item('data-h="groups" data-k="groups"', "Move to group…")}${modelItem(s)}${modeItem(s)}${slot("connections", s)}`;
   if (cc.sid !== null && (cc.sid !== s.id || empty || !closeStops(s))) endConfirm(); // another chat shows, or nothing would stop now
   const c = closeLook(s);
   if (!empty) sayEl();
   return `<div class="c-acts"><span class="c-split" role="group" aria-label="Close chat, and more for this chat">`
     + `<button class="btn c-close${c.on ? " confirm" : ""}" type="button" data-close-chat data-k="close" data-alt="${c.alt}" title="${esc(c.title)}"${c.on ? ' aria-describedby="close-note"' : ""}><span class="lab">${c.label}</span></button>`
-    + `<button class="btn c-more" type="button" data-head-menu data-k="more" aria-haspopup="menu" aria-controls="head-menu" aria-expanded="${open}" aria-label="More for this chat" title="Find, Rename, Change model, Change mode and Connections">${CHEV}</button>`
+    + `<button class="btn c-more" type="button" data-head-menu data-k="more" aria-haspopup="menu" aria-controls="head-menu" aria-expanded="${open}" aria-label="More for this chat" title="Find, Rename, Move to group, Change model, Change mode and Connections">${CHEV}</button>`
     + `<span class="c-note" id="close-note"${c.on ? "" : " hidden"}>${esc(c.words)}</span>`
     + `<div class="hm" id="head-menu" role="menu" aria-label="This chat"${open ? "" : " hidden"}>${items}</div>${modelListHTML()}${modeListHTML()}</span></div>`;
 }
@@ -139,7 +135,7 @@ export function headHTML(s, { nowLine }) {
   const empty = isEmptyChat(s);
   const acts = actsHTML(s, empty);
   if (empty) return `${titleHTML(s, true)}${acts}`;
-  return `${titleHTML(s, false)}${acts}${nowLine}${worksHTML(s)}${groupLineHTML(s)}${groupListShown() ? groupListHTML(s) : ""}`;
+  return `${titleHTML(s, false)}${acts}${nowLine}${worksHTML(s)}${groupListShown() ? groupListHTML(s) : ""}`;
 }
 
 /* a header render while you type keeps the field, its text and caret; a focused button or menu item keeps the focus */
@@ -191,6 +187,12 @@ function endRename(save) {
   rn.sid = null;
   if (save && s && title && title !== s.title) act({ t: "rename", sid: s.id, title });
   redraw();
+}
+/* Move to group…, the chat menu's item and the `/` list's (composer.js): the group list, the focus on the chat's group */
+export function openGroupList() {
+  const s = cur(); if (!s || isEmptyChat(s)) return;
+  gp.sid = s.id; gp.naming = false; redraw();
+  document.querySelector("#group-list .fo.on .fo-pick")?.focus({ preventScroll: true });
 }
 function toGroup(group) {
   const s = cur(); if (!s) return;
@@ -251,7 +253,7 @@ conv.addEventListener("click", e => {
   else if (h === "rename-save") endRename(true);
   else if (h === "rename-cancel") endRename(false);
   else if (h === "open-folder") request({ t: "openFolder", sid: s.id });
-  else if (h === "groups") { gp.sid = groupListShown() ? null : s.id; gp.naming = false; redraw(); }
+  else if (h === "groups") openGroupList();
   else if (h === "groups-close") { gp.sid = null; redraw(); }
   else if (h === "group-new") { gp.naming = true; redraw(); document.getElementById("gp-input")?.focus(); }
   else if (h === "group-new-cancel") { gp.naming = false; redraw(); }

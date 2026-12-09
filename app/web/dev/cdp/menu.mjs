@@ -22,7 +22,7 @@ await ev(`document.querySelector('.row[data-id^="1111"]').click()`); await ev('d
 
 const shown = () => ev(`!document.getElementById('slash').hidden`);
 const groups = () => ev(`[...document.querySelectorAll('#slash .grp')].map(g => g.textContent)`);
-const ACTS = ['Rename…', 'Change model…', 'Change mode…', 'Connections', 'Find ⌘F', 'Close chat ⌘W'];
+const ACTS = ['Rename…', 'Move to group…', 'Change model…', 'Change mode…', 'Connections', 'Find ⌘F', 'Close chat ⌘W'];
 const ROWS = ACTS.length + 8; // and the fixture folder's eight skills and commands
 
 // a `/` typed first opens the list: the chat's actions under "This chat", then the skills and commands
@@ -35,7 +35,7 @@ check('the chat\'s actions first, in the chat menu\'s order with Close chat', JS
 check('then the folder\'s skills and commands as /<name>, and Plumie\'s rules; no mcp or model row (Connections and Change model… do them)', names && names.length === ROWS && names.slice(ACTS.length).every((n) => n.startsWith('/')) && names.includes('/rules') && !names.some((n) => /^\/(mcp|model)\b/.test(n)), JSON.stringify(names));
 check('the two kinds under their names', JSON.stringify(await groups()) === JSON.stringify(['This chat', 'From your Claude']), JSON.stringify(await groups()));
 check('every row has a one-line description', await ev(`[...document.querySelectorAll('#slash .it .d')].every(d => d.textContent.trim() && d.getBoundingClientRect().height < 24)`));
-check('Change model… says what runs', /now /.test(await ev(`document.querySelectorAll('#slash .it .d')[1].textContent`)), await ev(`document.querySelectorAll('#slash .it .d')[1].textContent`));
+check('Change model… says what runs', /now /.test(await ev(`document.querySelectorAll('#slash .it .d')[2].textContent`)), await ev(`document.querySelectorAll('#slash .it .d')[2].textContent`));
 check('the bundled harness skill is one row, under its plugin name; its user-invocable: false skill is none (FR-HAR-03)', names && names.includes('/harness:greet') && !names.includes('/greet') && !names.some((n) => n.includes('kit-common')), JSON.stringify(names));
 check('internal __ commands left out', names && !names.some((n) => n.includes('__')));
 check('argument hints shown', await ev(`[...document.querySelectorAll('#slash .it .h')].map(h => h.textContent).includes('<number>')`));
@@ -90,7 +90,7 @@ await K.enter();
 check('Find from the list opens the find bar, as the menu\'s Find', await c.until(`__plumie.find().shown === true`) && (await val()) === '');
 await K.esc(); await c.until(`__plumie.find().shown === false`);
 await actions(); await sleep(100);
-await clickOn(c, '#slash .it[data-i="1"]'); // by a click: the second row is Change model…
+await clickOn(c, '#slash .it[data-i="2"]'); // by a click: the third row is Change model…
 await c.until(`document.activeElement?.id === 'model-list'`);
 check('a click on Change model… opens the header\'s model list, and the box\'s / goes', await ev(`!document.getElementById('model-list').hidden`) && (await val()) === '', JSON.stringify([await val(), await ev(`document.activeElement?.id`)]));
 await K.esc();
@@ -156,10 +156,10 @@ await ev(`document.querySelector('#model-list [aria-selected="true"] [data-eff="
 await sleep(300);
 check('hover moves the thinking row, a click on a level picks both', /"model":"default","effort":"high"/.test(await ev(`JSON.stringify(__plumie.sent('setModel').at(-1))`)), await ev(`JSON.stringify(__plumie.sent('setModel').at(-1))`));
 check('Default names what runs, the CLI\'s current model', await c.until(`document.querySelector('#head-menu [data-h="model"] .hm-v')?.textContent === 'Fixture Large, High'`), await itemText());
-// by the keyboard: ↓ on the arrow opens the menu, ↓ ↓ to Change model…, Enter opens the list; Esc closes it
+// by the keyboard: ↓ on the arrow opens the menu, ↓ ↓ ↓ to Change model… (past Rename… and Move to group…), Enter opens the list; Esc closes it
 await ev(`document.querySelector('[data-head-menu]').focus()`);
-await K.down(); await K.down(); await K.down();
-check('↓ on the arrow, then ↓ ↓, reach Change model…', (await focusK()) === 'model', await focusK());
+await K.down(); await K.down(); await K.down(); await K.down();
+check('↓ on the arrow, then ↓ ↓ ↓, reach Change model…', (await focusK()) === 'model', await focusK());
 const picks = (await ev(`__plumie.sent('setModel').length`));
 await K.enter();
 check('Enter on it opens the list, focused, and it marks Default as picked', await c.until(`document.activeElement?.id === 'model-list'`)

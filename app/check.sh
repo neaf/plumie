@@ -7,15 +7,16 @@
 #   app/check.sh --page      then every headless page check (app/web/dev/cdp/run.sh all): the gate before a merge
 #   --times (with any of them) adds each part's seconds, and each page suite's row with its seconds
 #   app/check.sh --queue     who holds the machine-wide slot for heavy page runs and who waits, one line each
+#   app/check.sh --shell     only the shell's part (typecheck, DaemonFilesTest): the CI macOS job (docs/Page checks.md "In CI")
 # A heavy page run (--page, a --changed of 6 suites or more) waits for that slot after the fast parts, and exits 75
 # when a newer run of the same branch cancels it (docs/Page checks.md "One heavy run at a time")
 set -uo pipefail
-page=""; times=0
+page=""; times=0; only=""
 app="$(cd "$(dirname "$0")" && pwd)"
 for a in "$@"; do
   case $a in --page) page=all ;; --changed) page=changed ;; --times) times=1 ;;
-    --queue) exec perl "$app/web/dev/check-queue.pl" status ;;
-    *) echo "usage: app/check.sh [--page|--changed|--queue] [--times]" >&2; exit 2 ;; esac
+    --queue) exec perl "$app/web/dev/check-queue.pl" status ;; --shell) only=shell ;;
+    *) echo "usage: app/check.sh [--page|--changed|--queue|--shell] [--times]" >&2; exit 2 ;; esac
 done
 failed=0
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/plumie-check.XXXXXX")"
@@ -35,15 +36,30 @@ took() { [ $times -eq 1 ] && echo "  ($(( SECONDS - $1 )) s)"; return 0; }
 # few seconds hide under the backend's
 # Backend, then the leak guard (test/end): no process the suite started is still alive. A light part, never queued
 # (about 1.3 cores for 45 s), but niced while a heavy page run holds the machine's slot, so it yields to that run
+# Off macOS (the Linux CI job) the files that drive macOS itself are left out, each for its reason; they run on the
+# Mac's fast parts and in the CI macOS job when their sources change (docs/Page checks.md "In CI")
+MACOS_ONLY=(
+  bang         # every ! command runs under BSD script(1)'s pty
+  creds        # its pty test runs under BSD script(1)
+  daemon-files # the backend.lock is open(2)'s O_EXLOCK, which Linux lacks
+  daemon       # one daemon per state folder rests on that lock: a second one never stops
+  reap         # ps's stopped state and launchd as the orphans' parent
+  resources    # footprint(1) and taskpolicy(8)
+)
 backend() {
-  local out="$tmp/backend.out" guard="$tmp/backend.guard" t=$SECONDS suite leaks nice=()
+  local out="$tmp/backend.out" guard="$tmp/backend.guard" t=$SECONDS suite leaks nice=() files=() f skipped=""
+  for f in "$app"/backend/test/*.test.ts; do
+    if [ "$(uname -s)" != Darwin ] && [[ " ${MACOS_ONLY[*]} " == *" $(basename "$f" .test.ts) "* ]]; then continue; fi
+    files+=("$f")
+  done
+  [ "$(uname -s)" = Darwin ] || skipped="; macOS only, skipped: ${MACOS_ONLY[*]}"
   perl "$app/web/dev/check-queue.pl" busy && nice=(nice -n 10)
   ${nice[@]+"${nice[@]}"} node --experimental-strip-types --disable-warning=ExperimentalWarning \
-    --test --test-reporter=tap "$app"/backend/test/*.test.ts >"$out" 2>&1; suite=$?
+    --test --test-reporter=tap "${files[@]}" >"$out" 2>&1; suite=$?
   node --experimental-strip-types --disable-warning=ExperimentalWarning \
     --test --test-reporter=tap "$app"/backend/test/end/*.test.ts >"$guard" 2>&1; leaks=$?
   if [ $suite -eq 0 ] && [ $leaks -eq 0 ]; then
-    echo "backend: pass ($(sed -n 's/^# pass //p' "$out" | tail -1) tests, none left running)$(took $t)"
+    echo "backend: pass ($(sed -n 's/^# pass //p' "$out" | tail -1) tests, none left running$skipped)$(took $t)"
   else
     [ $suite -eq 0 ] || { echo "backend: fail ($(sed -n 's/^# fail //p' "$out" | tail -1) failing)"; grep -E '^ *not ok ' "$out" | sed -E 's/^( *)not ok [0-9]+ - /\1  /'; }
     [ $leaks -eq 0 ] || { echo "backend: fail (processes left running, now ended)"; grep -E "^ *[+-] +'[0-9]+ " "$guard" | sed 's/^ */  /'; }
@@ -54,6 +70,8 @@ backend() {
 # Shell
 shell() {
   local out="$tmp/shell.out" t=$SECONDS swift bin
+  # the shell is AppKit and WebKit: off macOS (the Linux CI job) it can't be typechecked; CI's macOS job runs it
+  [ "$(uname -s)" = Darwin ] || { echo "shell: skip (macOS only, the CI macOS job runs it)"; return 0; }
   shopt -s nullglob
   swift=("$app"/shell/*.swift)
   if [ ${#swift[@]} -eq 0 ]; then
@@ -93,6 +111,7 @@ web() {
   fi
 }
 
+if [ "$only" = shell ]; then shell; exit $?; fi
 backend >"$tmp/backend.line" 2>&1 & b=$!
 shell >"$tmp/shell.line" 2>&1 & s=$!
 web >"$tmp/web.line" 2>&1 & w=$!

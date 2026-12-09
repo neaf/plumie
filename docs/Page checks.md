@@ -81,6 +81,16 @@ The budgets live in an opt-in mode outside `--page`: `run.sh perf` runs `stream`
 - While it streams the page's main thread is busy most of the trace: the first thing to look at if `stream` fails on a quiet machine.
 - A failure names the longest task's parts (`inLongest`), as above.
 
+### In CI
+
+The full gate runs on GitHub Actions (`.github/workflows/check.yml`, 2026-12-09), so heavy runs stop loading the author's Mac: on every push to `main` and every pull request. Locally, use `--changed` or named suites. The repository is private, with 2,000 free minutes a month and macOS minutes counted 10 times, so macOS runs stay small.
+- `linux` (`ubuntu-latest`, every run): `npm ci` in `app/backend` (npm's cache), chrome-headless-shell from Playwright (`npx playwright@<PLAYWRIGHT_VERSION> install --with-deps --only-shell chromium`, the download cached in `~/.cache/ms-playwright`), then `app/check.sh --page`. It prints the same pass and fail lines as on the Mac. When it fails, the failing suites' logs (`plumie-cdp-all.*` under `$RUNNER_TEMP/check`) are kept as the `page-logs` artifact for 7 days.
+- `macos` (`macos-26`: the shell targets macOS 26, so it needs that SDK), only when `changes` (`dorny/paths-filter`) sees `app/shell/**` or a backend file behind the macOS-only tests change: `app/check.sh --shell` (the Swift typecheck and DaemonFilesTest) for a shell change, the whole fast part (`app/check.sh`) for the others.
+- One run per branch: a newer push cancels the run still going (`concurrency`, `cancel-in-progress`), as the local queue does.
+- Off macOS the scripts switch where macOS is assumed: `chrome-bin.sh` (and `icon.mjs` through it) finds the shell in `~/.cache/ms-playwright` (`chrome-headless-shell-linux64`) or `$PLAYWRIGHT_BROWSERS_PATH`; `run.sh` counts cores with `nproc`, reads the load from `/proc/loadavg` and, with no `top -l`, runs one suite per core; the queue's folder falls back to `$TMPDIR` (no `DARWIN_USER_TEMP_DIR`).
+- The parts that drive macOS itself are left out on Linux, each named in the result line with `macOS only, skipped: …`, and run on the Mac's fast parts and in the `macos` job. Backend tests (`MACOS_ONLY` in `app/check.sh`): `bang` and `creds` (BSD `script(1)` for the pty), `daemon-files` and `daemon` (the lock is `open(2)`'s `O_EXLOCK`; without it a second daemon never stops and the file hangs), `reap` (`ps`'s stopped state, launchd as the orphans' parent), `resources` (`footprint`, `taskpolicy`). The shell part prints `shell: skip`. Page suites (`MACOS_ONLY` in `run.sh`, for `all` and `changed`; named alone a suite still runs): `bang` (`script(1)`) and `detached` (`ps -E`, lsof). A suite or test that starts using a macOS tool goes on its list in the same change.
+- Checked 2026-12-09 in a Linux container (Node 22, chrome-headless-shell 1255, 4 cores): the fast parts pass, and so do `keys`, `dark`, `memory`, `find`, `menu` and `resources`.
+
 ## The scripted SDK
 
 `app/backend/dev/scripted-sdk.ts`, loaded by `main.ts` only with `--sdk-script <file>` (which needs `--claude-dir`). The SDK facts it reproduces are in docs/Agent SDK.md, "The scripted SDK". The script is `<tree>/sdk-script.json`; a missing file is an empty script.

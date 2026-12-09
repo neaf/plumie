@@ -3,8 +3,12 @@
 # chrome-headless-shell. That is a plain binary with no app bundle, so it never shows in the Dock,
 # activates or takes focus (docs/Page checks.md, "Focus rule"). With neither it fails with the install hint:
 # there is no fallback to a browser app.
+# Playwright's cache: $PLAYWRIGHT_BROWSERS_PATH, else ~/Library/Caches/ms-playwright on macOS and ~/.cache/ms-playwright
+# on Linux (CI, docs/Page checks.md "In CI"); its folder is chrome-headless-shell-mac-arm64 or chrome-headless-shell-linux64
 if [ -n "${CHROME:-}" ]; then echo "$CHROME"; exit 0; fi
-shell=$(ls -d "$HOME"/Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-mac-*/chrome-headless-shell 2>/dev/null | sort -V | tail -1)
+case "$(uname -s)" in Darwin) cache="$HOME/Library/Caches/ms-playwright" ;; *) cache="$HOME/.cache/ms-playwright" ;; esac
+cache="${PLAYWRIGHT_BROWSERS_PATH:-$cache}"
+shell=$(ls -d "$cache"/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell 2>/dev/null | sort -V | tail -1)
 if [ -n "$shell" ] && [ -x "$shell" ]; then echo "$shell"; exit 0; fi
 echo "chrome-bin.sh: no chrome-headless-shell; install it with: npx playwright install chromium-headless-shell" >&2
 exit 1

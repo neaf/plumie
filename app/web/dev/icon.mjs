@@ -7,9 +7,9 @@
 // usage: node app/web/dev/icon.mjs [--svg <file>] [--out <dir>]   (default: app/web/icon/icon.svg into app/web/icon;
 //        prints one line per PNG: its name, size and bytes)
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 
 const SIZES = [16, 32, 64, 128, 256, 512, 1024];
 const FAVICONS = [16, 32];
@@ -22,17 +22,10 @@ const svg = readFileSync(src, 'utf8');
 if (!svg.includes('width="1024" height="1024" viewBox="0 0 1024 1024"')) throw new Error(`${src} is not a 1024 px canvas`);
 if (!/<rect id="grain"[^>]*\/>/.test(svg)) throw new Error(`${src} has no <rect id="grain" .../> to leave out`);
 
-// the same binary the page checks use (cdp/run.sh): chrome-headless-shell only, never a browser app
+// the same binary the page checks use (chrome-bin.sh, which knows where it lives on macOS and Linux):
+// chrome-headless-shell only, never a browser app
 function chrome() {
-  if (process.env.CHROME) return process.env.CHROME;
-  const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  const found = (existsSync(cache) ? readdirSync(cache) : [])
-    .filter((d) => d.startsWith('chromium_headless_shell-'))
-    .sort((a, b) => +a.split('-')[1] - +b.split('-')[1])
-    .map((d) => join(cache, d, 'chrome-headless-shell-mac-arm64/chrome-headless-shell'))
-    .filter(existsSync);
-  if (!found.length) throw new Error('no chrome-headless-shell in ' + cache + ' (npx playwright install --only-shell)');
-  return found.at(-1);
+  return execFileSync(join(import.meta.dirname, 'chrome-bin.sh'), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 }
 
 // width and height from the PNG's IHDR chunk

@@ -19,7 +19,8 @@ use POSIX qw(strftime);
 use File::Path qw(make_path);
 
 my $dir = $ENV{PLUMIE_CHECK_QUEUE} // do {
-  # the user's temp folder by its fixed name, not $TMPDIR, which a sandbox or a tool can point elsewhere
+  # the user's temp folder by its fixed name, not $TMPDIR, which a sandbox or a tool can point elsewhere; off macOS
+  # (Linux CI, one run per machine) getconf has no such name, and $TMPDIR or /tmp serves
   my $t = `getconf DARWIN_USER_TEMP_DIR 2>/dev/null`; chomp $t;
   $t = $ENV{TMPDIR} || '/tmp' unless $t; $t =~ s{/+$}{}; "$t/plumie-check-queue" };
 my $poll = 0.25;

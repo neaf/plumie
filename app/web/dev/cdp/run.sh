@@ -106,10 +106,23 @@ if [ "$name" = changed ]; then
   read -r -d '' -a pool <<<"$list"; name=all
   echo "changed against ${2:-main}: ${#pool[@]} of ${#SUITES[@]} suites"
 fi
+# Off macOS (the Linux CI job, docs/Page checks.md "In CI") `all` and `changed` leave out the suites that drive macOS
+# itself, each for its reason; the Mac runs them. Named alone, a suite still runs
+#   bang      every ! command runs under BSD script(1)'s pty
+#   detached  `ps -E` environments and lsof's view of a job's stdout
+MACOS_ONLY=(bang detached); skipped=""
+if [ "$(uname -s)" != Darwin ] && [ "$name" = all ] && { [ "${1:-}" = all ] || [ "${1:-}" = changed ]; }; then
+  kept=(); for s in "${pool[@]}"; do case " ${MACOS_ONLY[*]} " in *" $s "*) skipped="$skipped $s" ;; *) kept+=("$s") ;; esac; done
+  pool=(${kept[@]+"${kept[@]}"}); [ -n "$skipped" ] && skipped="; macOS only, skipped:$skipped"
+  [ ${#pool[@]} -gt 0 ] || { echo "pass: no page suite to run off macOS$skipped"; exit 0; }
+fi
 
 # Each run's time limit in seconds: past it the run stops its check and its teardown runs, and it fails with
 # "FAIL timeout", so one hang can't stall the whole run. 180 s for a check; a check that runs past about 2 minutes on
 # a loaded machine gets its own limit here (docs/Page checks.md "Time limits").
+# the 1-minute load average: sysctl on macOS, /proc/loadavg on Linux (CI)
+load1() { sysctl -n vm.loadavg 2>/dev/null | cut -d' ' -f2 || cut -d' ' -f1 /proc/loadavg 2>/dev/null; }
+
 limitOf() {
   case $1 in
     detached|memory) echo 600 ;;
@@ -123,7 +136,8 @@ if [ "$name" = all ]; then
   failed=0; fails=""
   # PLUMIE_CDP_JOBS suites at a time (default: the machine's cores): each run has its own Chrome, backend, ports and
   # state folder, so they share nothing (docs/Page checks.md "Many at a time")
-  jobs="${PLUMIE_CDP_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
+  # (sysctl on macOS, nproc on Linux: CI, docs/Page checks.md "In CI")
+  jobs="${PLUMIE_CDP_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)}"
   # the longest suites start first, so none of them starts last and runs alone at the end (seconds measured 2026-12-04,
   # 8 at a time); the rest in SUITES order
   SLOW=(detached memory bang tween schedule scroll states dnd dark chats mcp rail images tables)
@@ -153,7 +167,8 @@ if [ "$name" = all ]; then
   done
   # a heavy run waits for the slot (its waiting lines on stderr), then sizes its pool to the cores the rest of the
   # machine leaves idle (top's second sample: the last second, where the load average still counts a run that just
-  # ended), at least 2; PLUMIE_CDP_JOBS keeps its own size. A few suites (a light run) never queue
+  # ended), at least 2; PLUMIE_CDP_JOBS keeps its own size. A few suites (a light run) never queue. On Linux (CI, a
+  # machine of its own) top has no -l: no reading, every core
   HEAVY=6; waited=""
   if [ ${#pool[@]} -ge $HEAVY ]; then
     queueTake "$here" "${PLUMIE_CHECK_WHAT:-run.sh $*}, ${#pool[@]} suites" "$logs/queue" || exit 2
@@ -187,7 +202,7 @@ if [ "$name" = all ]; then
     elif [ "${r%% *}" = FAIL ]; then printf '%-10s %s\n' "$s" "$r"; fi
   done
   [ -n "$fails" ] && printf '\n%s' "$fails"
-  echo "$( [ $failed -eq 0 ] && echo pass || echo FAIL ): $(( ${#pool[@]} - nfail ))/${#pool[@]} suites, $checks checks, $((SECONDS - start)) s, $jobs at a time, load $(sysctl -n vm.loadavg | cut -d' ' -f2)$waited"
+  echo "$( [ $failed -eq 0 ] && echo pass || echo FAIL ): $(( ${#pool[@]} - nfail ))/${#pool[@]} suites, $checks checks, $((SECONDS - start)) s, $jobs at a time, load $(load1)$waited$skipped"
   echo "logs: $logs"
   exit $failed
 fi
@@ -195,7 +210,7 @@ fi
 # never beside other suites), each with its main-thread readings; the load before it, to read them by
 if [ "$name" = perf ]; then
   failed=0
-  echo "load $(sysctl -n vm.loadavg)"
+  echo "load $(sysctl -n vm.loadavg 2>/dev/null || cat /proc/loadavg)"
   for s in stream find; do
     out="$(PLUMIE_PERF=1 "$here/run.sh" "$s" 2>&1)" || failed=1
     printf '%s: %s\n' "$s" "$(grep -E '^[0-9]+/[0-9]+ pass$' <<<"$out" | tail -1)"

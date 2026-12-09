@@ -57,6 +57,7 @@ Code: `skills/harness-common/references/model-tiers.md` "The gate" and "Every sp
 |---|---|
 | A subagent starts in the main conversation's working directory. `cd` does not persist between Bash calls. | Subagents doc |
 | A background subagent keeps Read, Grep, Glob, Bash, Edit, Write, WebFetch, WebSearch, Skill, Monitor, TaskStop, SendMessage and the MCP tools, and loses most other built-in tools. | Subagents doc, "Available tools" |
+| A cross-session `SendMessage` reply goes to the session that sent the message, never to a subagent of it. | The user, 2026-12-09, `unverified` in vendor docs |
 
 ## Monitor tool
 

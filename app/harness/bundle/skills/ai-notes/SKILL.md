@@ -36,6 +36,7 @@ In each area:
 - `findings.md`: the first analysis, with raw numbers.
 - One file per workstream or topic, `<topic>.md`: summary, evidence, proposed fix, status.
 - Deliverables for humans (a stakeholder message, a proposal for another team): their own file, marked with the date they were sent.
+- `oracle-prompt.md`, `oracle-log.md`, `facts.md`: when the area has an oracle session ([oracle](../oracle/SKILL.md)).
 
 ## Writing rules
 

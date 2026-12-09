@@ -592,16 +592,15 @@ export class Session {
     return { ok: true, sid: this.id };
   }
 
-  // Rename (P2.5, Plumie decision 37): a custom title, which the written titles never replace, and the CLI's name
-  // too. Before the first message it waits for the process, which writes it (Options.title). While our process
-  // runs it goes in as a typed `/rename <title>`, the CLI's own command, so the CLI's name in memory changes with
-  // its file: renameSession under a live CLI changes only the file (docs/Claude Code transcripts.md, "A session's
-  // name"). During a turn it waits for the turn's end, as a typed one does. With no process, renameSession
-  // appends the custom-title, which a later process resumes with. A session another Claude Code holds (a
-  // terminal) is refused, so nothing writes under it: a /rename there renames both. The transcript's
-  // custom-title record brings the new name to the pages.
+  // Rename (P2.5, Plumie decisions 37 and 48): a custom title, which the written titles never replace. Before the
+  // first message it waits for the process, which writes it (Options.title). Otherwise renameSession appends the
+  // custom-title at once, our process running or not, mid-turn too: nothing goes to Claude. A process of ours keeps
+  // its old name in memory, which nothing shown reads (`claude --resume` and listSessions read the file, a
+  // resume starts with it, the process never writes it back; docs/Claude Code transcripts.md, "A session's
+  // name"). A session another Claude Code holds (a terminal) is refused, so nothing writes under it: a /rename
+  // there renames both. The transcript's custom-title record brings the new name to the pages.
   async rename(title: string): Promise<SendResult> {
-    const t = title.replace(/\s+/g, ' ').trim().slice(0, 200); // one line: it is the command's argument
+    const t = title.replace(/\s+/g, ' ').trim().slice(0, 200); // one line
     if (!t) return { ok: false, error: 'A session needs a name.' };
     if (this.placeholder) {
       this.renamed = t;
@@ -609,8 +608,7 @@ export class Session {
       this.d.publisher.changed(this.id);
       return { ok: true, sid: this.id };
     }
-    if (this.state === 'starting' || (this.state === 'running' && this.proc)) return this.send(`/rename ${t}`, [], randomUUID());
-    if (this.terminalHolds || this.d.terminals?.recheck(this.id)) {
+    if (!this.proc && (this.terminalHolds || this.d.terminals?.recheck(this.id))) { // our process holds it: no terminal can
       return { ok: false, error: `This chat is open in a terminal. Rename it there with /rename and the new name, and ${APP.name} shows it too.` };
     }
     if (!this.d.sdk.rename) return { ok: false, error: `${APP.name} can't rename sessions here.` };

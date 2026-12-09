@@ -205,19 +205,19 @@ test('the Open list marks a session a terminal holds', async () => {
   assert.equal(rows[0].terminal, 999);
 });
 
-// Rename names the CLI's session too (Plumie decision 37; docs/Claude Code transcripts.md, "A session's name").
-test('rename: while our process runs, it goes in as a typed /rename, on one line, shown as its command line', async () => {
+// A rename is immediate and never goes to Claude (Plumie decisions 37 and 48; docs/Claude Code transcripts.md,
+// "A session's name").
+test('rename: mid-turn, the title is written at once, on one line, and nothing goes to the process', async () => {
   const { sessions, q, renames, last } = setup();
   sessions.get(SID)!.send('hello');
   await tick();
   assert.equal(q.calls.length, 1);
   assert.deepEqual(await sessions.rename(SID, '  Garden club\nnotes '), { ok: true, sid: SID });
+  assert.deepEqual(renames, [[SID, 'Garden club notes']], 'written at once, while the turn runs');
   await tick();
-  assert.deepEqual(q.calls[0].inputs.map((m) => m.message.content), ['hello', '/rename Garden club notes'], 'the CLI renames itself and its file');
-  assert.deepEqual(renames, [], 'nothing writes beside the live CLI');
-  const sent = last()?.outbox?.find((o) => o.text === '/rename Garden club notes');
-  assert.equal(sent?.setting, true, 'the page draws its command line at once');
-  assert.equal(last()?.outbox?.find((o) => o.text === 'hello')?.setting, undefined, 'a message to Claude keeps its prompt band');
+  assert.deepEqual(q.calls[0].inputs.map((m) => m.message.content), ['hello'], 'nothing goes to the process, now or later');
+  assert.deepEqual(last()?.outbox ?? [], [], 'nothing queued');
+  assert.equal(q.calls.length, 1, 'no turn or process started');
 });
 
 test('rename: with no process, renameSession appends the custom title; no process starts', async () => {

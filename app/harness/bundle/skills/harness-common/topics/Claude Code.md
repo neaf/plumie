@@ -72,6 +72,9 @@ Docs read on 2026-12-09: [Manage sessions](https://code.claude.com/docs/en/sessi
 | Transcripts are JSONL at `~/.claude/projects/<project>/<session-id>.jsonl`; `<project>` is the working folder with every non-alphanumeric character replaced by `-` (over 200 characters: truncated plus a hash). `CLAUDE_CONFIG_DIR` moves `~/.claude`; `CLAUDE_CODE_PROJECT_DIR_NAME` (with it) names `<project>`. Retention is 30 days by default (`cleanupPeriodDays`). Agent SDK and `-p` sessions are stored too. | Sessions doc, "Where transcripts are stored", "`/loop`, `-p`, Agent SDK, and background sessions" |
 | Subagent transcripts are `~/.claude/projects/<project>/<session-id>/subagents/agent-<agentId>.jsonl`, beside `agent-<agentId>.meta.json`. The parent receives the agent id when the subagent starts or completes. | Subagents doc |
 | The entry format inside a transcript is internal and changes between versions. | Sessions doc |
+| `claude --resume <id>` (`-r`), run in the session's folder, reopens a session from its transcript. | Sessions doc |
+| `~/.claude/sessions/<pid>.json` describes a running Claude Code process; among its keys are `pid`, `sessionId`, `name`, `cwd` and `status`. Beside it sit `<pid>.<hash>.key` files, which are never read. | Observed 2026-12-09, CLI 2.1.330, keys only; `unverified` in vendor docs. Used by the oracle skill to tell an open session from a closed one |
+| A cross-session message reaches a session only while its process runs; `ListAgents` lists the sessions that `SendMessage` can reach by name. | The user, 2026-12-09, `unverified` in vendor docs |
 
 ### Quirk: titles and dates live inside the internal format
 

@@ -12,7 +12,7 @@
 //        node rail.mjs make <claude-dir> <tasks-dir>: the shells' made-up output files, named in the copied transcripts
 import fs from 'node:fs';
 import path from 'node:path';
-import { shot as shotTo, spySent, outPanel, elsewhere, clickOn, boxButtons } from './helpers.mjs';
+import { shot as shotTo, spySent, outPanel, elsewhere, clickOn, fromHeadMenu, boxButtons } from './helpers.mjs';
 import { connect, sleep } from './cdp.mjs';
 const RV = '77777777-0000-4000-8000-000000000007';
 // a background subagent waiting on its own background work (docs/Claude Code transcripts.md, made up)
@@ -237,18 +237,18 @@ check('a subagent view: "‹ <session title>" at the start of the title line, th
 await ev(`document.querySelector('[data-back-main]').click()`);
 await sleep(300);
 const hMain = await head();
-// the lines both views have sit at the same tops and baselines; the main conversation's header has one line more,
-// its group with "Move to group…" (Plumie P3, P8.4), at the end
-const near = (a, b) => b.length <= a.length && b.every((v, i) => Math.abs(v - a[i]) <= 0.5);
+// the lines sit at the same tops and baselines in both views, as many in each: the main conversation's header has
+// no group line (Plumie P3, decision 53)
+const near = (a, b) => b.length === a.length && b.every((v, i) => Math.abs(v - a[i]) <= 0.5);
 // the header's buttons differ by view (Close chat only in the main one), so they are held to one line, not one count
 const oneLine = (a, b) => a.length > 0 && b.length > 0 && [...a, ...b].every((v) => Math.abs(v - a[0]) <= 0.5);
-check('the header\'s shared lines have the same tops and baselines in the main and the subagent view (within 0.5 px), the group line last in the main one',
-  hMain.tops.length === hSub.tops.length + 1 && near(hMain.tops, hSub.tops) && near(hMain.hs, hSub.hs) && near(hMain.bases, hSub.bases) && oneLine(hMain.acts, hSub.acts), JSON.stringify({ hMain, hSub }));
+check('the header\'s shared lines have the same tops and baselines in the main and the subagent view (within 0.5 px), as many lines in each',
+  hMain.tops.length === hSub.tops.length && near(hMain.tops, hSub.tops) && near(hMain.hs, hSub.hs) && near(hMain.bases, hSub.bases) && oneLine(hMain.acts, hSub.acts), JSON.stringify({ hMain, hSub }));
 // the buttons drawn (the chat menu's items only once it opens, decision 25), then the menu's items
 const acts = () => ev(`[...document.querySelectorAll('.c-head .c-acts button')].filter((b) => b.getClientRects().length).map((b) => (b.hasAttribute('data-find') ? 'find' : b.hasAttribute('data-close-chat') ? 'close-chat' : b.hasAttribute('data-head-menu') ? 'more' : b.id || '?') + ':' + (b.textContent || b.getAttribute('aria-label'))).join()`);
 const menuItems = () => ev(`[...document.querySelectorAll('.c-head #head-menu .hm-it')].map((b) => b.dataset.k + ':' + b.textContent).join()`);
-check("the main conversation's header has Close chat and its arrow, whose menu has Find, Rename…, Change model… and Connections; no model button on the box row",
-  (await acts()) === 'close-chat:Close chat,more:More for this chat' && /^find:Find⌘F,rename:Rename…,model:Change model….+,connections:Connections$/.test(await menuItems()) && await ev(`!document.querySelector('.dock .c-row [data-box="model"]')`), JSON.stringify([await acts(), await menuItems()]));
+check("the main conversation's header has Close chat and its arrow, whose menu has Find, Rename…, Move to group…, Change model… and Connections; no model button on the box row",
+  (await acts()) === 'close-chat:Close chat,more:More for this chat' && /^find:Find⌘F,rename:Rename…,groups:Move to group…,model:Change model….+,connections:Connections$/.test(await menuItems()) && await ev(`!document.querySelector('.dock .c-row [data-box="model"]')`), JSON.stringify([await acts(), await menuItems()]));
 await ev(`document.querySelector('.rail .card[data-agent="bbbb0001"]').click()`); await sleep(300);
 check("a subagent's header has Find only, no Close chat", (await acts()) === 'find:Find', await acts());
 await ev(`document.querySelector('[data-back-main]').click()`); await sleep(300);
@@ -289,7 +289,7 @@ let v = await view();
 check('a shell row opens its view in the pane, not in the panel: it alone is selected, nothing expands', v.view === 'toolu_rsh' && JSON.stringify(v.cur) === '["toolu_rsh"]' && !v.expanded, JSON.stringify(v));
 check('its header names it, says it runs and whose it is', v.title === 'Serve the demo' && /^Running, \d+.*\. A command running in the background, started /.test(v.now) && /^Claude hears when it ends\. In “/.test(v.meta), JSON.stringify(v));
 check('its way back is the crumb at the start of the title line, as in a subagent view: "‹ <session title>"', /^‹ ./.test(v.crumb) && !v.metaBack, JSON.stringify(v));
-{ const hShell = await head(); check('the shell view keeps the header shape of the main conversation (R5.1), but its group line', hMain.tops.length === hShell.tops.length + 1 && near(hMain.tops, hShell.tops) && near(hMain.hs, hShell.hs) && near(hMain.bases, hShell.bases), JSON.stringify({ hMain, hShell })); }
+{ const hShell = await head(); check('the shell view keeps the header shape of the main conversation (R5.1), line for line', hMain.tops.length === hShell.tops.length && near(hMain.tops, hShell.tops) && near(hMain.hs, hShell.hs) && near(hMain.bases, hShell.bases), JSON.stringify({ hMain, hShell })); }
 check('its log is the command, then the whole output in its terminal (escape sequences drawn, not shown), then the moving running mark',
   v.cmd === 'npx serve demo' && v.out.startsWith('   ┌') && v.out.includes('- Local:    http://localhost:3000') && v.out.includes('HTTP  13:00:12') && !/\x1b|\[0m|\[32m/.test(v.out) && v.live && v.moving > 0 && !v.end, JSON.stringify(v));
 check('its log is monospace', await ev(`getComputedStyle(document.querySelector('#log .term-box .xterm-rows')).fontFamily.includes('JetBrains Mono')`));
@@ -627,7 +627,7 @@ await ev(`document.querySelector('[data-back]')?.click()`);
     JSON.stringify(sv.map((l) => [l.key, l.depth])) === JSON.stringify([['sv-a1', 0], ['sv-b1', 1], ['sv-a2', 0]]) && sv.every((l) => l.moving), JSON.stringify(sv));
   // with PLUMIE_SHOTS, the whole window with the chat in a group of its own and the others under "Not in a group" (R4.3)
   if (process.env.PLUMIE_SHOTS) {
-    await clickOn(c, '.c-head [data-h="groups"]');
+    await fromHeadMenu(c, '[data-h="groups"]');
     await c.until(`__plumie.head().groupList`, 3000);
     await clickOn(c, '#group-list [data-h="group-new"]');
     await c.until(`document.activeElement?.id === 'gp-input'`, 3000);

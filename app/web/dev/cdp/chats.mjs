@@ -11,7 +11,7 @@
 // fallback's folder it is added and picked and the waiting message goes. A third: Recipes first, the greyed Send holds
 // the draft, a click on Recipes sends it there (/tmp/folder-review/nodefault.png). A fourth: "Make a new folder for
 // this chat" reached with ↑ ↓ ↓ and picked with Enter reads with Change, Cancel and Esc close the list then; the first message makes the dated folder in the chats folder, the header
-// then reads "Works in <name>" with Open folder; Rename with Save and Cancel; Move to group… with New group…, an
+// then reads "Works in <name>" with Open folder; Rename with Save and Cancel; no group line; Move to group… from the menu and the / list, with New group…, an
 // existing group and Not in a group's heading; a group's Edit: rename, Move up, Remove group; Past chats in the card's
 // place, its search with no match and a match, a past chat opened back; Close chat shows the next chat; a missing
 // folder: no note on the row (decision 30), the header's word, the box's line, Continue in another folder through the folder list,
@@ -229,8 +229,8 @@ await K.enter();
 check('the first message makes the chat\'s folder in the chats folder', await until(`!!__plumie.cur()?.cwd && !__plumie.cur().id.startsWith('new-')`, 8000)
   && fs.readdirSync(path.join(state, 'Plumie')).some((n) => /^\d{4}-\d\d-\d\d \d\d\.\d\d$/.test(n)), JSON.stringify(await ev('__plumie.cur()?.cwd')));
 const S = await ev('__plumie.current()'), dated = fs.readdirSync(path.join(state, 'Plumie'))[0];
-check('the header reads "Works in <its name>" with Open folder; the line over the box is gone', await until(`!document.getElementById('works')`)
-  && (await text('.c-head .c-works')) === `Works in ${dated} Open folder` && (await text('.c-head .c-group')) === 'Not in a group Move to group…');
+check('the header reads "Works in <its name>" with Open folder, its last line, no group line (decision 53); the line over the box is gone', await until(`!document.getElementById('works')`)
+  && (await text('.c-head .c-works')) === `Works in ${dated} Open folder` && await ev(`!document.querySelector('.c-head .c-group') && document.querySelector('.c-head > .c-meta:last-of-type')?.classList.contains('c-works') && !/group/i.test([...document.querySelectorAll('.c-head > p')].map(p => p.textContent).join())`));
 check('the row works, then shows no status word', await until(quietRow(S), 8000), await rowText(S));
 await clickOn(c, '.c-head [data-h="open-folder"]');
 check('Open folder asks to open the chat\'s folder', await until(`__plumie.sent('openFolder').some(m => m.sid === '${S}')`));
@@ -242,12 +242,12 @@ const shownActs = () => ev(`[...document.querySelectorAll('.c-head .c-acts butto
 check('the header holds Close chat and its arrow, the menu shut', (await shownActs()) === 'Close chat|More for this chat' && (await ev(`document.querySelector('.c-head [data-head-menu]')?.getAttribute('aria-expanded')`)) === 'false'
   && !(await ev('__plumie.head().menu')), await shownActs());
 await clickOn(c, '.c-head [data-head-menu]');
-check('a click on the arrow opens the menu: Find, Rename…, Change model… (what runs beside it), Change mode… (the mode beside it), Connections, its first item focused', await until(`__plumie.head().menu`) && /^Find⌘F\|Rename…\|Change model….+\|Change mode….+\|Connections$/.test(await menuText()) && (await focusK()) === 'find', await menuText());
+check('a click on the arrow opens the menu: Find, Rename…, Move to group…, Change model… (what runs beside it), Change mode… (the mode beside it), Connections, its first item focused', await until(`__plumie.head().menu`) && /^Find⌘F\|Rename…\|Move to group…\|Change model….+\|Change mode….+\|Connections$/.test(await menuText()) && (await focusK()) === 'find', await menuText());
 await K.esc();
 check('Esc closes it, the focus back on the arrow, nothing else closed', !(await ev('__plumie.head().menu')) && (await focusK()) === 'more' && (await ev('__plumie.current()')) === S, await focusK());
 await K.down();
 check('↓ on the arrow opens it with Find focused', await until(`__plumie.head().menu`) && (await focusK()) === 'find', await focusK());
-await K.down(); await K.down(); await K.down(); await K.down();
+await K.down(); await K.down(); await K.down(); await K.down(); await K.down();
 check('↓ moves down and stops at Connections', (await focusK()) === 'connections', await focusK());
 await K.down();
 check('… and stays there', (await focusK()) === 'connections', await focusK());
@@ -303,25 +303,34 @@ await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, de
 await rename('Garden summary, December');
 check('Enter in the name field saves it, back to the short title', (await ev(`document.querySelector('.c-head .c-title')?.textContent`)) === 'Garden summary, December');
 
-// ---------- Move to group… ----------
-await clickOn(c, '.c-head [data-h="groups"]');
-check('Move to group… lists Not in a group, picked, and New group…', await until(`__plumie.head().groupList`)
-  && (await ev(`[...document.querySelectorAll('#group-list .fo .n')].map(n => n.textContent).join('|')`)) === 'Not in a group|New group…' && (await text('#group-list .fo.on .n')) === 'Not in a group');
+// ---------- Move to group…: the chat menu's item and the / list's (decision 53) ----------
+await fromHeadMenu(c, '[data-h="groups"]');
+check('Move to group… in the menu lists Not in a group, picked and focused, and New group…; the menu shut', await until(`__plumie.head().groupList`)
+  && (await ev(`[...document.querySelectorAll('#group-list .fo .n')].map(n => n.textContent).join('|')`)) === 'Not in a group|New group…' && (await text('#group-list .fo.on .n')) === 'Not in a group'
+  && (await ev(`document.activeElement?.closest('.fo')?.classList.contains('on')`)) && !(await ev('__plumie.head().menu')));
+await K.esc();
+check('Esc closes the group list, nothing moved', await until(`!__plumie.head().groupList`) && !(await sent('moveToGroup', 'ownGroup')).length);
+await ev(`document.getElementById('msg').focus()`);
+await type('/move');
+check('/move narrows the / list to Move to group…', await until(`document.querySelector('#slash .it .n')?.textContent === 'Move to group…'`), await ev(`document.querySelector('#slash .it .n')?.textContent`));
+await K.enter();
+check('Enter runs it: the same group list, the box empty', await until(`__plumie.head().groupList`) && (await ev(`document.getElementById('msg').value`)) === ''
+  && (await ev(`[...document.querySelectorAll('#group-list .fo .n')].map(n => n.textContent).join('|')`)) === 'Not in a group|New group…');
 await clickOn(c, '#group-list [data-h="group-new"]');
 await until(`document.activeElement?.id === 'gp-input'`);
 await type('Holidays');
 await clickOn(c, '#group-list [data-h="group-save"]');
 check('New group… with Save: a group of this chat; Not in a group\'s heading shows', await until(`__plumie.layout().groups.some(g => g.name === 'Holidays' && g.ids.includes('${S}'))`)
-  && await until(`[...document.querySelectorAll('#groups .g-name')].map(n => n.textContent).join('|') === 'Holidays|Not in a group'`) && (await text('.c-head .c-group')) === 'Group Holidays Move to group…', await L8());
+  && await until(`[...document.querySelectorAll('#groups .g-name')].map(n => n.textContent).join('|') === 'Holidays|Not in a group'`) && !(await ev(`!!document.querySelector('.c-head .c-group')`)), await L8());
 await clickOn(c, `.row[data-id="${L}"]`);
 await until(`__plumie.current() === '${L}'`);
-await clickOn(c, '.c-head [data-h="groups"]');
+await fromHeadMenu(c, '[data-h="groups"]');
 await until(`__plumie.head().groupList`);
 await clickOn(c, '#group-list [data-gp-pick]:not([data-gp-pick="others"])');
 check('picking a group moves the chat into it, by start order', await until(`(g => g && g.ids.join() === '${S},${L}')(__plumie.layout().groups.find(g => g.name === 'Holidays'))`) && !(await ev('__plumie.head().groupList')), await L8());
 await clickOn(c, `.row[data-id="${G}"]`);
 await until(`__plumie.current() === '${G}'`);
-await clickOn(c, '.c-head [data-h="groups"]'); await until(`__plumie.head().groupList`);
+await fromHeadMenu(c, '[data-h="groups"]'); await until(`__plumie.head().groupList`);
 await clickOn(c, '#group-list [data-h="group-new"]'); await until(`document.activeElement?.id === 'gp-input'`);
 await type('Home'); await until(`document.getElementById('gp-input')?.value === 'Home' && document.activeElement?.id === 'gp-input'`); await K.enter();
 check('Enter saves a new group too', await until(`__plumie.layout().groups.map(g => g.name).join() === 'Holidays,Home'`), await L8() + JSON.stringify([await sent('ownGroup'), await ev('[__plumie.current(), __plumie.head(), document.activeElement?.id]'), await ev('__plumie.received("ack").slice(-3)')]));

@@ -4,8 +4,8 @@
 // Checks: the sizes (3 transcript lines high, aspect kept, not scaled up, 320px at most and cropped),
 // sizes known before load, a tool step's images with the step closed, the quiet tile for a 404 and a 415,
 // the endpoint's headers, the viewer (click, ← →, its Previous, Next, zoom and Close buttons, disabled at the
-// ends, Esc, a click outside, keys kept from the page), and the composer: a synthetic paste, the always-drawn
-// Remove, remove, send. Writes images-*.png.
+// ends, Esc, a click outside, keys kept from the page), and the composer: a synthetic paste, each thumbnail's ✕
+// (hidden at rest, shown on hover and focus, a click, Backspace, Delete and Enter remove), send. Writes images-*.png.
 import fs from 'node:fs';
 import path from 'node:path';
 import { shot as shotTo, writeScript, png } from './helpers.mjs';
@@ -264,20 +264,42 @@ check('pasted images show as thumbnails below the text', await until(`document.q
 check('they are object URLs, not the server', await ev(`[...document.querySelectorAll('.composer .attach img')].every(i => i.src.startsWith('blob:'))`));
 const comp = await ev(`[...document.querySelectorAll('.composer .attach img')].map(i => parseFloat(getComputedStyle(i).width) + 'x' + parseFloat(getComputedStyle(i).height)).join()`);
 check('the same size as in the transcript', comp === `${sizes[0].w}x${sizes[0].h},${sizes[2].w}x${sizes[2].h}`, comp);
-const REMOVE = `[...document.querySelectorAll('.composer .thumb-wrap')].map(w => { const u = w.querySelector('button.unattach[data-unattach]'), r = u?.getBoundingClientRect(), t = w.querySelector('.thumb').getBoundingClientRect();
-  return !!u && u.textContent === 'Remove' && getComputedStyle(u).opacity === '1' && getComputedStyle(u).visibility === 'visible' && r.height > 0 && r.top >= t.bottom - 0.5; }).join()`;
-check('each pasted image has the word Remove under it, drawn with no hover', (await ev(REMOVE)) === 'true,true', await ev(REMOVE));
+// each thumbnail's ✕ (decision 48): round, about 20 px, on its top-right corner half outside it, hidden at rest,
+// shown on hover and on focus; no "Remove" word left
+const CROSS = `[...document.querySelectorAll('.composer .thumb-wrap')].map(w => { const u = w.querySelector('button.unattach[data-unattach]'), r = u?.getBoundingClientRect(), t = w.querySelector('.thumb img').getBoundingClientRect(), cs = u && getComputedStyle(u);
+  return !u ? 'none' : [cs.opacity, Math.round(r.width) + 'x' + Math.round(r.height), cs.borderTopLeftRadius === '50%' || parseFloat(cs.borderTopLeftRadius) >= 10, cs.borderTopWidth, cs.boxShadow, r.left < t.right && r.right > t.right && r.top < t.top && r.bottom > t.top, u.title === u.getAttribute('aria-label') && /^Remove pasted image \\d+$/.test(u.title)].join(' '); }).join()`;
+const SHOWN = (o) => `1 20x20 true 1px none true true`.replace(/^1/, o);
+const away = () => mouse('mouseMoved', 2, 2).then(() => sleep(100));
+await away();
+check('each pasted image has its ✕ on its top-right corner, half outside it, hidden at rest', (await ev(CROSS)) === `${SHOWN('0')},${SHOWN('0')}`, await ev(CROSS));
+check('no "Remove" word is drawn in the box', await ev(`!/Remove/.test(document.querySelector('.composer .attach').innerText)`));
+const dock = await ev(`(() => { const r = document.querySelector('.dock').getBoundingClientRect(); return { x: r.left, y: r.top - 8, width: r.width, height: r.height + 8 }; })()`);
+const thumbClip = await ev(`(() => { const r = document.querySelector('.composer .attach').getBoundingClientRect(); return { x: r.left - 12, y: r.top - 14, width: r.width + 24, height: r.height + 22 }; })()`);
+await shot('composer', dock);
+await shot('cross-light-rest', thumbClip);
 const [hx, hy] = await centre('.composer .thumb-wrap', 0);
 await mouse('mouseMoved', hx, hy); await sleep(100);
-check('hover changes nothing about it', (await ev(REMOVE)) === 'true,true');
-const dock = await ev(`(() => { const r = document.querySelector('.dock').getBoundingClientRect(); return { x: r.left, y: r.top - 8, width: r.width, height: r.height + 8 }; })()`);
-await shot('composer', dock);
+check('hover on a thumbnail shows its ✕, only its own', (await ev(CROSS)) === `${SHOWN('1')},${SHOWN('0')}`, await ev(CROSS));
+await shot('cross-light-hover', thumbClip);
+await ev(`document.documentElement.dataset.theme = 'dark'`); await sleep(100);
+await shot('cross-dark-hover', thumbClip);
+await away(); await shot('cross-dark-rest', thumbClip);
+await ev(`document.documentElement.dataset.theme = 'light'`); await sleep(100);
+// headless Chrome can't emulate (hover: none): the rule itself
+check('on a device without hover, every ✕ is always shown', await ev(`[...document.styleSheets].some(s => { try { return [...s.cssRules].some(r => r instanceof CSSMediaRule && r.conditionText.replace(/\\s/g, '') === '(hover:none)' && [...r.cssRules].some(x => x.selectorText === '.thumb-wrap .unattach' && x.style.opacity === '1')); } catch { return false; } })`));
+await ev(`document.querySelectorAll('.composer .thumb')[1].focus()`); await sleep(50);
+check('focus on a thumbnail shows its ✕', (await ev(CROSS)) === `${SHOWN('0')},${SHOWN('1')}`, await ev(CROSS));
+await key('Tab', { code: 'Tab', vk: 9 });
+check('Tab goes from a thumbnail to its ✕, still shown', await ev(`document.activeElement.matches('.composer .unattach') && document.activeElement.dataset.unattach === '1' && getComputedStyle(document.activeElement).opacity === '1'`));
+await ev(`document.getElementById('msg').focus()`);
 const firstUrl = await ev(`document.querySelector('.composer .attach img').src`);
+await mouse('mouseMoved', hx, hy); await sleep(100);
 await click(await centre('.composer .unattach', 0));
-check('Remove removes that image', await ev(`document.querySelectorAll('.composer .attach .thumb').length === 1 && __plumie.attachments().length === 1 && document.querySelector('.composer .attach img').src !== ${JSON.stringify(firstUrl)}`));
+check('a click on the ✕ removes that image', await ev(`document.querySelectorAll('.composer .attach .thumb').length === 1 && __plumie.attachments().length === 1 && document.querySelector('.composer .attach img').src !== ${JSON.stringify(firstUrl)}`));
 check('and its tag, with one space; the other tag keeps its number', (await ev(MSG)) === 'left right [Image #4]', await ev(MSG));
 check('its object URL is freed', (await ev(`new Promise(r => { const i = new Image(); i.onload = () => r('loaded'); i.onerror = () => r('freed'); i.src = ${JSON.stringify(firstUrl)}; })`)) === 'freed');
 check('focus stayed in the message box', await ev(`document.activeElement.id === 'msg'`));
+await away();
 await click(await centre('.composer .thumb', 0));
 check('a pasted thumbnail opens the viewer too', await ev(`!!document.querySelector('.viewer') && document.querySelector('.viewer img').src.startsWith('blob:')`));
 await key('Escape', { code: 'Escape', vk: 27 });
@@ -335,6 +357,28 @@ const refusedText = await ev(MSG);
 await key('Enter', { code: 'Enter', vk: 13 });
 check('a refused send: the backend said why', await until(`__plumie.sent('send').length === 1 && __plumie.acting() === 0 && /empty or damaged/.test(${TOAST})`), await ev(TOAST));
 check('and its text and image are back in the box', (await ev(MSG)) === refusedText && await ev(`__plumie.attachments().length === 1 && document.querySelectorAll('.composer .attach .thumb-wrap').length === 1`), JSON.stringify(await ev(`({ text: ${MSG}, atts: __plumie.attachments().length })`)));
+await click(await centre('.composer .unattach', 0));
+await ev(`(() => { const t = document.getElementById('msg'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
+
+// the keys (decision 48): Backspace or Delete on a focused thumbnail removes it, Enter on its ✕ too; the focus goes
+// to the next thumbnail, or back to the box after the last
+for (const k of ['a', 'b', 'c', 'd', 'a']) await paste(B64[k], k + '.png');
+await until(`__plumie.attachments().length === 5 && document.querySelectorAll('.composer .attach button.thumb').length === 5`);
+const IDS = `__plumie.attachments().map(a => a.n).join()`, AT = `[...document.querySelectorAll('.composer .attach .thumb')].indexOf(document.activeElement)`;
+const ids0 = (await ev(IDS)).split(',');
+await ev(`document.querySelectorAll('.composer .thumb')[1].focus()`);
+await key('Backspace', { code: 'Backspace', vk: 8 });
+check('Backspace on a focused thumbnail removes it; the focus goes to the next one', (await ev(IDS)) === [ids0[0], ...ids0.slice(2)].join() && (await ev(AT)) === 1, `${await ev(IDS)} focus ${await ev(AT)}`);
+await key('Delete', { code: 'Delete', vk: 46 });
+check('Delete does the same', (await ev(IDS)) === [ids0[0], ...ids0.slice(3)].join() && (await ev(AT)) === 1, `${await ev(IDS)} focus ${await ev(AT)}`);
+await ev(`document.querySelectorAll('.composer .thumb')[2].focus()`);
+await key('Backspace', { code: 'Backspace', vk: 8 });
+check('on the last thumbnail, the focus goes back to the box', (await ev(IDS)) === [ids0[0], ids0[3]].join() && await ev(`document.activeElement.id === 'msg'`), `${await ev(IDS)} ${await ev(`document.activeElement.outerHTML.slice(0, 60)`)}`);
+await ev(`document.querySelectorAll('.composer .unattach')[0].focus()`);
+// Enter with its text, as a keyboard sends it, so the focused button acts (as rail.mjs)
+for (const type of ['keyDown', 'keyUp']) await c.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+await sleep(100);
+check('Enter on a focused ✕ removes its image; the focus goes to the next thumbnail', (await ev(IDS)) === ids0[3] && (await ev(AT)) === 0, `${await ev(IDS)} focus ${await ev(AT)}`);
 await click(await centre('.composer .unattach', 0));
 await ev(`(() => { const t = document.getElementById('msg'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
 

@@ -388,8 +388,16 @@ button.thumb:hover img { border-color: var(--faint); }
 button.thumb:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 .thumb.gone { border-color: var(--line-2); color: var(--faint); font: 400 10.5px/1.2 var(--sans); display: grid; place-items: center; text-align: center; overflow: hidden; min-width: 7ch; }
 .thumb-wrap { margin: 0; position: relative; }
-/* a pasted image's Remove: a word under it, always drawn, never a hover cross (Plumie P3.2) */
-.thumb-wrap .unattach { display: block; margin: 2px 0 0; font-family: var(--sans); cursor: pointer; }
+/* a pasted image's ✕, as Slack's: a round frame-dark button on the thumbnail's top-right corner, half outside it,
+   shown while the pointer is over the thumbnail, while it or the ✕ has the focus, and always with no hover
+   (Plumie P3.2, decision 48); hard edges, no blur shadow */
+.thumb-wrap .unattach { all: unset; position: absolute; top: -7px; right: -7px; z-index: 1; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--frame); color: var(--frame-ink); border: 1px solid var(--frame-guide); opacity: 0; }
+.thumb-wrap .unattach svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.thumb-wrap .unattach:hover { background: var(--frame-3); }
+.thumb-wrap:hover .unattach, .thumb-wrap:focus-within .unattach { opacity: 1; }
+.thumb-wrap .unattach:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+@media (hover: none) { .thumb-wrap .unattach { opacity: 1; } }
+.composer .attach.thumbs { column-gap: 12px; } /* room for each ✕ beside the next thumbnail */
 /* a pasted image whose [Image #N] tag was deleted from the text: kept in the row, dimmed with a dashed line, not sent (R5.13) */
 .thumb-wrap.untagged .thumb { opacity: .45; }
 .thumb-wrap.untagged .thumb img { border: 1px dashed var(--ink-3); }

@@ -189,8 +189,10 @@ function insertTag(ta, n) {
   ta.setRangeText(tag, i, j, "end");
   ta.dispatchEvent(new Event("input"));
 }
-/* the ✕: the image goes, with its tag and one space beside it */
+/* the ✕ (or Backspace or Delete on its thumbnail): the image goes, with its tag and one space beside it. Removed
+   from the keyboard, the focus goes to the next thumbnail, or back to the box (decision 48); a click leaves it */
 export function unattach(i) {
+  const keyed = Boolean(document.activeElement?.closest?.(".composer .attach"));
   const [a] = attachments.splice(i, 1), ta = document.getElementById("msg");
   if (a && ta && a.n) {
     const v = ta.value, k = v.indexOf(imageTag(a.n));
@@ -202,6 +204,7 @@ export function unattach(i) {
     }
   }
   renderAttachments(); ui.changed();
+  if (keyed) { const next = conv().querySelectorAll(".composer .attach .thumb")[i]; if (next) next.focus({ preventScroll: true }); else focusBox(); }
 }
 /* a draft kept before tags (its images without a number): each gets one, its tag at the end of the text */
 function tagLoose(s, ta) {
@@ -223,12 +226,15 @@ function markUntagged() {
 let shown = [];
 const flying = new Set();
 const free = list => { for (const a of list) if (!attachments.includes(a) && !flying.has(a) && !ui.held(a.url)) URL.revokeObjectURL(a.url); };
-/* the pasted images as thumbnails (images.js), each with Remove under it, always drawn (P3.2) */
+/* the pasted images as thumbnails (images.js), each with a round ✕ on its top-right corner, shown on hover, on
+   focus and always where there is no hover (P3.2, decision 48) */
+const CROSS = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg>';
 function renderAttachments() {
   free(shown); shown = attachments.slice();
   const box = conv().querySelector(".composer .attach"); if (!box) return;
   box.classList.add("thumbs");
-  box.innerHTML = attachments.map((a, i) => `<figure class="thumb-wrap" data-n="${a.n || 0}">${thumbHTML(a.url, 0, 0, `Pasted image ${a.n || i + 1}`)}<button class="unattach link" type="button" data-unattach="${i}" aria-label="Remove pasted image ${a.n || i + 1}">Remove</button></figure>`).join("");
+  box.innerHTML = attachments.map((a, i) => { const name = `pasted image ${a.n || i + 1}`;
+    return `<figure class="thumb-wrap" data-n="${a.n || 0}">${thumbHTML(a.url, 0, 0, `Pasted image ${a.n || i + 1}`)}<button class="unattach" type="button" data-unattach="${i}" title="Remove ${name}" aria-label="Remove ${name}">${CROSS}</button></figure>`; }).join("");
   markUntagged(); syncActs();
 }
 /* the box's text as a draft keeps it: with the `!` of bash mode */
@@ -446,6 +452,13 @@ export function mountComposer(s) {
   /* the whole box is the touch target: a press anywhere in it that isn't on a control focuses the field,
      with the caret at the end when it lands outside the text */
   const box = ta.closest(".composer");
+  /* Backspace or Delete on a focused thumbnail removes it, as its ✕ does (decision 48) */
+  box.querySelector(".attach")?.addEventListener("keydown", e => {
+    const t = e.target.closest?.(".thumb-wrap > .thumb");
+    if (!t || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || (e.key !== "Backspace" && e.key !== "Delete")) return;
+    const u = t.parentElement.querySelector("[data-unattach]"); if (!u) return;
+    e.preventDefault(); unattach(+u.dataset.unattach);
+  });
   box.addEventListener("mousedown", e => {
     if (e.target === ta || e.target.closest("button, a, input, .slash, .attach img")) return;
     e.preventDefault(); ta.focus(); const n = ta.value.length; ta.setSelectionRange(n, n);

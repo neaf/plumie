@@ -8,7 +8,7 @@ How Synopia's automated checks run, and the browser and test-runner facts they d
 |---|---|
 | `app/check.sh` | backend unit tests, `swiftc -typecheck` of the shell, a parse of every page script and the page unit tests (`node --test app/web/test/*.test.js`), the three at once; one pass or fail line each |
 | `app/check.sh --changed` | the above, then `run.sh changed`: only the page suites the change against `main` can break (below, "The cheap path"); four pass lines. While you work, never the gate |
-| `app/check.sh --page` | the above, then `run.sh all` (45 suites); four pass lines. The gate before a merge. `words` is Plumie's principle 4: it reads the visible text of the main screens and fails on any of the word table's "never shown" words, skipping what Claude or the user wrote (a `.theirs` span, replies, titles, names Claude gave); a new string Plumie shows has to pass it |
+| `app/check.sh --page` | the above, then `run.sh all` (46 suites); four pass lines. The gate before a merge. `words` is Plumie's principle 4: it reads the visible text of the main screens and fails on any of the word table's "never shown" words, skipping what Claude or the user wrote (a `.theirs` span, replies, titles, names Claude gave); a new string Plumie shows has to pass it |
 | `app/check.sh --times …` | with either: each part's seconds, and each page suite's row with its seconds |
 | `app/check.sh --queue` | who holds the machine-wide slot for heavy page runs and who waits, one line each (below, "One heavy run at a time") |
 | `app/web/dev/cdp/run.sh <suite>` | one page suite; the list and what each covers is at the top of `run.sh`. `PLUMIE_CDP_STEPS=1` prints each check as it is recorded, with the seconds since the one before: where a slow suite spends its time |

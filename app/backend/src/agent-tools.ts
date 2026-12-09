@@ -36,6 +36,9 @@ export type Host = {
   started(sid: string, caller: string): void;
   // The new session's real id once its system/init comes, else the id it has after `ms`.
   idOf(sid: string, ms: number): Promise<string>;
+  // The open chat with this session id gets its process with no message (session.ts wake), so other sessions
+  // reach it; `name` is what ListAgents lists it by, `already` that its process ran before.
+  wake(sid: string): Promise<{ ok: true; sid: string; name: string; already: boolean } | { ok: false; error: string }>;
   tilde(p: string): string;
 };
 
@@ -115,7 +118,43 @@ const startSession: Tool = {
   },
 };
 
-const TOOLS: Tool[] = [startSession];
+// ---------- wake_session ----------
+
+// A Plumie chat's process with no message (Plumie decision 54): ListAgents lists a session only while its Claude
+// Code process runs, and Plumie ends an idle chat's process; this starts it again, so SendMessage reaches it.
+const SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const wokeText = (sid: string, name: string, already: boolean): string => already
+  ? `Session ${sid} “${name}” is already running. Other sessions reach it as “${name}”.`
+  : `Woke session ${sid} “${name}”. Other sessions reach it as “${name}” now; no message was sent to it.`;
+
+const wakeSession: Tool = {
+  name: 'wake_session',
+  description: `Start the Claude Code process of a chat open in ${APP.name}, by its session id, without sending it a message, `
+    + 'so other sessions can reach it again (ListAgents lists it, SendMessage gets to it). '
+    + `${APP.name} ends an idle chat's process, and a restart ends them all; use this to bring back a session you recorded `
+    + '(an oracle, for example) instead of starting a new one. Returns the name other sessions reach it by. The user approves each call.',
+  input: {
+    session_id: z.string().describe('The Claude Code session id of the chat to wake'),
+  },
+  verb: 'Wake session',
+  card: (input) => ({
+    header: 'Wake session',
+    wants: 'wake a chat',
+    text: `Start the process of chat ${str(input.session_id).slice(0, 8)} so other sessions can reach it. Nothing is sent to it.`,
+    once: 'Wakes this chat now. Claude asks again next time.',
+    always: 'Wakes chats from this session without asking, until you close it.',
+  }),
+  step: (input) => str(input.session_id).slice(0, 8),
+  async run(input, _caller, host) {
+    const sid = str(input.session_id).trim();
+    if (!SID.test(sid)) return refuse('Give a Claude Code session id, such as 3f2a…-…: the full id, not a name.');
+    const r = await host.wake(sid);
+    if (!r.ok) return refuse(r.error);
+    return text(wokeText(r.sid, r.name, r.already));
+  },
+};
+
+const TOOLS: Tool[] = [startSession, wakeSession];
 const byName = new Map(TOOLS.map((t) => [fullName(t.name), t]));
 
 // ---------- for the rest of the backend ----------

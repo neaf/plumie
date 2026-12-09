@@ -61,6 +61,12 @@ export type State = {
   ended: Record<string, number>;
   // That end was a process failure, so a tool left without a result reads as failed.
   endedFailed: Record<string, boolean>;
+  // The open chats that took part in cross-session messaging (session.ts notePeer, Plumie decision 54), with when
+  // they first did: their process has only the forced idle end. Dropped when the chat closes.
+  peers: Record<string, number>;
+  // The peer chats whose process ran when the backend last handed over (an update or Restart Backend Now):
+  // the next backend starts them again with no message, one at a time (sessions.ts start), then clears it.
+  wake: string[];
   // `history`: the titles the writer gave, oldest first (at most 50), for the transcript's title items.
   // waiting: the writer's answer that the user waits on something running (writer.ts, R8.2, 2026-11-30)
   written: Record<string, { title?: string; now?: string; waiting?: boolean; at: number; history?: { title: string; at: number }[] }>;
@@ -87,6 +93,8 @@ export function defaultState(): State {
     written: {},
     ended: {},
     endedFailed: {},
+    peers: {},
+    wake: [],
     settings: { writerModel: 'haiku', assessModel: 'sonnet' },
     refreshCommand: '',
     harness: { assessed: {}, decisions: {} },
@@ -173,6 +181,8 @@ export function normalize(raw: unknown): State {
   const old = Object.values(entries(raw.refresh, (v) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)));
   s.refreshCommand = typeof raw.refreshCommand === 'string' ? raw.refreshCommand.trim() : old.at(-1) ?? '';
   s.endedFailed = entries(raw.endedFailed, (v) => (typeof v === 'boolean' ? v : undefined));
+  s.peers = entries(raw.peers, (v) => (isNum(v) ? v : undefined));
+  if (isStrArr(raw.wake)) s.wake = [...raw.wake];
   s.written = entries(raw.written, (v) => {
     if (!isObj(v) || !isNum(v.at)) return undefined;
     const w: State['written'][string] = { at: v.at };

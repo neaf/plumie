@@ -234,7 +234,7 @@ const sessions = new Sessions({
   store, transcripts, publisher, log, sdk, home, now: scripted?.clock.now, timer: scripted?.clock.timer, pretendFolder: scripted?.pretendFolder,
   idleMs: ms('idle-ms'), terminals, terms, harness,
   // the idle end by view and memory pressure, and a Bash call's start or end (resources.ts, detached.ts)
-  idleClass: (sid) => (resources.pressed ? 'pressed' : resources.inView === sid ? 'view' : 'away'),
+  idleClass: (sid) => (resources.forced ? 'forced' : resources.pressed ? 'pressed' : resources.inView === sid ? 'view' : 'away'),
   onBash: () => detached.bash(),
   onTurnEnded: (sid) => writer.turnEnded(sid),
   onOpened: (sid) => writer.opened(sid),
@@ -282,6 +282,7 @@ const resources = new Resources({
   changed: (sid) => publisher.changed(sid),
   broadcast: (frame) => publisher.broadcast(frame),
   onPressure: (on) => { writer.setPaused(on); sessions.idleChanged(); },
+  onForced: () => sessions.idleChanged(), // a peer chat's idle end applies only now (session.ts armIdle)
   onView: () => sessions.idleChanged(),
 });
 
@@ -361,7 +362,7 @@ if (flags['no-parent']) process.stdout.write(JSON.stringify({ port: (server as S
 await daemon.ready({
   busy, pages: () => (server as Server).clients.size, broadcast: (msg) => publisher.broadcast(msg),
   refuse: () => { router.stop(); quiet = true; }, // actions still running are acked first
-  stop: () => {
+  stop: (handover) => {
     writer.stop();
     bundleWatch?.stop();
     assessor?.stop();
@@ -372,7 +373,7 @@ await daemon.ready({
     detached.stop();
     leftovers.stop();
     resources.stop();
-    sessions.stop();
+    sessions.stop(handover); // a handover keeps the peer chats that ran, for the next backend to wake
     publisher.stop();
     transcripts.stop();
   },

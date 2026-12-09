@@ -125,7 +125,7 @@ Not part of it: the `<synopia-moved` transcript tag (`claude-jsonl.ts`), which b
 | ready | `ready`: daemon.json written | the idle exit (30 min, checked each minute) and the update check (a reading every 10 s, a busy check each second); neither under `--no-parent` |
 | stopping | `stop(reason)` | the shutdown order below, then exit 0 |
 
-Shutdown order: the router refuses frames and acks running actions `{ok: false}` "Synopia is restarting…"; then the pages get no more frames (a card cleared on the way out would flash away before "Reconnecting…"); daemon.json is removed, or marked with `handover`; every module stops (sessions end their processes); state.json is written; each page's socket closes; the lock is released; exit 0.
+Shutdown order: the router refuses frames and acks running actions `{ok: false}` "Synopia is restarting…"; then the pages get no more frames (a card cleared on the way out would flash away before "Reconnecting…"); daemon.json is removed, or marked with `handover`; every module stops (sessions end their processes; at a handover state.json's `wake` first lists the peer chats whose process ran, for the successor to start again with no message, docs/Agent SDK.md "Reachable by other sessions"); state.json is written; each page's socket closes; the lock is released; exit 0.
 
 An uncaught exception or unhandled rejection writes state.json synchronously, removes daemon.json (unless it is a handover's) and exits 1.
 

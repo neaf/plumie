@@ -197,6 +197,25 @@ test('memory: each session\'s tree summed, rounded as shown, sent on a change; p
   assert.deepEqual(t.changed, ['B']);
 });
 
+test('forced pressure (2026-12-09, Plumie decision 54): the kernel\'s critical level or the sessions\' share, not its warning alone', async () => {
+  const fp = new Map([[100, 300 * MiB], [200, 250 * MiB]]);
+  let forcedCalls = 0;
+  const t = setup({ rows: TREE, roots: ROOTS, fp, total: 8 * GiB });
+  (t.r as unknown as { o: { onForced: () => void } }).o.onForced = () => { forcedCalls++; };
+  await t.r.sample();
+  t.r.setHost({ pressure: 'warning' });
+  assert.deepEqual([t.r.pressed, t.r.forced], [true, false], 'a warning shortens the idle ends but holds no peer chat\'s');
+  t.r.setHost({ pressure: 'critical' });
+  assert.deepEqual([t.r.pressed, t.r.forced], [true, true]);
+  assert.equal(forcedCalls, 1, 'pressed already: the idle ends hear of the change through onForced');
+  t.r.setHost({ pressure: 'normal' });
+  assert.deepEqual([t.r.pressed, t.r.forced], [false, false]);
+  assert.equal(forcedCalls, 1, 'with pressure ending onPressure tells them');
+  fp.set(100, 4200 * MiB);
+  await t.r.sample();
+  assert.deepEqual([t.r.pressed, t.r.forced], [true, true], 'the sessions above half of the memory');
+});
+
 test('the in-view session: the stored one until the page views one, by its current id', () => {
   const t = setup();
   assert.equal(t.r.inView, 'A');

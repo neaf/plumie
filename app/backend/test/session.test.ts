@@ -8,7 +8,7 @@ import path from 'node:path';
 import { Transcripts } from '../src/transcripts.ts';
 import { Publisher } from '../src/publisher.ts';
 import { Sessions } from '../src/sessions.ts';
-import { IDLE_AWAY_MS, IDLE_MS, IDLE_PRESSED_MS, idleTime, resolveModel } from '../src/session.ts';
+import { IDLE_AWAY_MS, IDLE_MS, IDLE_PRESSED_MS, TERMINAL_HOLDS, idleTime, resolveModel } from '../src/session.ts';
 import type { Harness, IdleClass, TerminalSource } from '../src/session.ts';
 import type { Terminal } from '../src/cli-terminals.ts';
 import { MAX_TOTAL_IMAGE_BYTES, imageError } from '../src/sdk.ts';
@@ -24,8 +24,9 @@ const RESULT = { type: 'result', subtype: 'success', is_error: false, terminal_r
 const term = (pid = 777): Terminal => ({ pid, sessionId: SID, procStart: 'Tue Nov 24 10:02:03 2026', cwd: '/tmp/x', status: 'busy', statusUpdatedAt: 1 });
 
 // `confirm`: the start check's answer, resolved by the test.
-function setup(o: { idleMs?: number; idleClass?: (sid: string) => IdleClass; open?: string[]; confirm?: boolean; onSignedOut?: (sid: string, cwd: string, on: boolean) => void; harness?: () => Harness } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-session-'));
+function setup(o: { idleMs?: number; idleClass?: (sid: string) => IdleClass; open?: string[]; confirm?: boolean; onSignedOut?: (sid: string, cwd: string, on: boolean) => void; harness?: () => Harness; held?: Terminal; root?: string; wakeGapMs?: number } = {}) {
+  const again = Boolean(o.root); // a second backend on the same state folder (a restart)
+  const root = o.root ?? fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-session-'));
   const claudeDir = path.join(root, 'claude');
   const cwd = path.join(root, 'scratch');
   fs.mkdirSync(path.join(claudeDir, 'projects'), { recursive: true });
@@ -33,7 +34,7 @@ function setup(o: { idleMs?: number; idleClass?: (sid: string) => IdleClass; ope
   const got: Msg[] = [];
   const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {} };
   const store = openStore(path.join(root, 'state'), { minIntervalMs: 0 });
-  for (const id of o.open ?? [SID]) store.state.open.push({ id, cwd, openedAt: 1, closedAt: null });
+  if (!again) for (const id of o.open ?? [SID]) store.state.open.push({ id, cwd, openedAt: 1, closedAt: null });
   const transcripts = new Transcripts({ claudeDir, home: root, pollMs: 0, watch: false });
   const publisher = new Publisher({ transcripts, clients: () => new Set([c]), home: root, recheckMs: 0 });
   const q = fakeQuery();
@@ -41,18 +42,18 @@ function setup(o: { idleMs?: number; idleClass?: (sid: string) => IdleClass; ope
   const fields: [string, Record<string, unknown>][] = [];
   const checks: ((t: Terminal | null) => void)[] = [];
   const terminals: TerminalSource = {
-    holder: () => null,
-    recheck: () => null,
+    holder: () => o.held ?? null,
+    recheck: () => o.held ?? null,
     onChange: () => {},
     end: async () => true,
     ...(o.confirm ? { confirm: () => new Promise<Terminal | null>((r) => checks.push(r)) } : {}),
   };
   const log = (e: string, f: Record<string, unknown> = {}) => { logs.push(e); fields.push([e, f]); };
-  const sessions = new Sessions({ store, transcripts, publisher, sdk: q.sdk, home: root, idleMs: o.idleMs, idleClass: o.idleClass, terminals, log, onSignedOut: o.onSignedOut, harness: o.harness });
+  const sessions = new Sessions({ store, transcripts, publisher, sdk: q.sdk, home: root, idleMs: o.idleMs, idleClass: o.idleClass, terminals, log, onSignedOut: o.onSignedOut, harness: o.harness, wakeGapMs: o.wakeGapMs });
   sessions.start();
   const take = (t: string) => { const out = got.filter((m) => m.t === t); for (const m of out) got.splice(got.indexOf(m), 1); return out; };
-  const last = () => [...got].reverse().find((m) => m.t === 'session' && m.id === SID) as { state: { status: string; word: string; detail: Record<string, unknown> } } | undefined;
-  return { sessions, store, transcripts, publisher, q, logs, fields, checks, take, last, s: () => sessions.get(SID)! };
+  const last = () => [...got].reverse().find((m) => m.t === 'session' && m.id === SID) as { state: { status: string; word: string; detail: Record<string, unknown> }; reach?: string; peer?: boolean } | undefined;
+  return { root, sessions, store, transcripts, publisher, q, logs, fields, checks, take, last, s: () => sessions.get(SID)! };
 }
 
 // ---------- the bundled harness (FR-HAR-02, FR-HAR-04) ----------
@@ -123,7 +124,7 @@ test('session: idle, running, ending at the idle end, idle at the exit, then run
 
 test('idle end by view and pressure (2026-11-30): 30 min in view, 10 not, 2 under pressure; a shorter idleMs caps all', () => {
   assert.deepEqual([IDLE_MS, IDLE_AWAY_MS, IDLE_PRESSED_MS].map((ms) => ms / 60_000), [30, 10, 2]);
-  assert.deepEqual((['view', 'away', 'pressed'] as const).map((c) => idleTime(IDLE_MS, c) / 60_000), [30, 10, 2]);
+  assert.deepEqual((['view', 'away', 'pressed', 'forced'] as const).map((c) => idleTime(IDLE_MS, c) / 60_000), [30, 10, 2, 2]);
   assert.deepEqual((['view', 'away', 'pressed'] as const).map((c) => idleTime(30, c)), [30, 30, 30]);
 });
 
@@ -177,6 +178,100 @@ test('session: a scheduled task keeps the process past the idle time; with none 
   assert.deepEqual(t.s().scheduled, []);
   assert.ok(t.logs.includes('session.crons'));
   t.sessions.stop();
+});
+
+// ---------- peer chats and Wake (2026-12-09, Plumie decision 54) ----------
+
+// A cross-session message's turn (origin peer, no senderTaskId) and a background subagent's report (senderTaskId set),
+// in the shapes of docs/Agent SDK.md "Reachable by other sessions"; invented values.
+const PEER_IN = { type: 'user', message: { role: 'user', content: 'Which file holds the release dates?' }, origin: { kind: 'peer', from: 'uds:/tmp/writer.sock', name: 'Writer' }, parent_tool_use_id: null };
+const PEER_RESULT = { ...RESULT, origin: { kind: 'peer', from: 'uds:/tmp/writer.sock', name: 'Writer' } };
+const REPORT_RESULT = { ...RESULT, origin: { kind: 'peer', from: 'a1b2', senderTaskId: 'a1b2' } };
+const THIRD = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff';
+
+test('peer chat: a cross-session message keeps its process past the idle ends; only forced pressure ends it', async (tc) => {
+  fakeClock(tc);
+  let cls: IdleClass = 'away';
+  const t = setup({ idleMs: 30, idleClass: () => cls });
+  t.s().send('one');
+  const c = t.q.calls[0];
+  emit(c, REPORT_RESULT);
+  await advance(tc, 1);
+  assert.equal(t.s().isPeer, false, "a subagent's report is no cross-session message");
+  emit(c, PEER_IN);
+  emit(c, PEER_RESULT);
+  await advance(tc, 1);
+  assert.equal(t.s().isPeer, true);
+  assert.equal(typeof t.store.state.peers[SID], 'number', 'kept in state.json');
+  await advance(tc, 100);
+  assert.equal(c.out.ended, false, 'no idle end away from view');
+  cls = 'pressed';
+  t.sessions.idleChanged();
+  await advance(tc, 100);
+  assert.equal(c.out.ended, false, "the kernel's warning alone doesn't end it");
+  cls = 'forced';
+  t.sessions.idleChanged();
+  await advance(tc, 5);
+  assert.equal(c.out.ended, true, 'forced pressure ends it, counted from its last turn');
+  assert.ok(t.fields.some(([e, f]) => e === 'session.idleEnd' && f.cls === 'forced' && f.peer === true));
+  t.sessions.stop();
+});
+
+test('peer chat: a ListAgents call makes one too; a chat that never messaged a peer ends as before', async (tc) => {
+  fakeClock(tc);
+  const t = setup({ idleMs: 30, open: [SID, OTHER] });
+  t.sessions.get(SID)!.send('ask the oracle');
+  t.sessions.get(OTHER)!.send('plain work');
+  emit(t.q.calls[0], { type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu-1', name: 'ListAgents', input: {} }] }, parent_tool_use_id: null });
+  emit(t.q.calls[0], RESULT);
+  emit(t.q.calls[1], RESULT);
+  await advance(tc, 60);
+  assert.equal(t.q.calls[0].out.ended, false, 'the peer chat keeps its process');
+  assert.equal(t.q.calls[1].out.ended, true, 'the other ends at its idle time');
+  t.sessions.close(SID);
+  assert.equal(t.store.state.peers[SID], undefined, 'closing drops it');
+  t.sessions.stop();
+});
+
+test('wake: the process starts with no message and other sessions reach it; refused while a terminal holds it', async () => {
+  const t = setup();
+  assert.equal(t.s().reach, 'asleep');
+  assert.deepEqual(t.sessions.wake(SID), { ok: true, sid: SID });
+  assert.equal(t.q.calls.length, 1);
+  assert.equal(t.q.calls[0].options.resume, SID, 'resumed by its id');
+  assert.equal(t.q.calls[0].inputs.length, 0, 'nothing sent');
+  assert.equal(t.s().reach, 'awake');
+  assert.equal(t.s().isPeer, true);
+  assert.deepEqual([t.last()?.reach, t.last()?.peer], ['awake', true], 'the page hears it');
+  assert.deepEqual(t.sessions.wake(SID), { ok: true, sid: SID }, 'running already: fine as it is');
+  assert.equal(t.q.calls.length, 1);
+  t.sessions.stop();
+  const h = setup({ held: term() });
+  assert.equal(h.s().reach, '', "a terminal's process is the one peers reach");
+  assert.deepEqual(h.sessions.wake(SID), { ok: false, error: TERMINAL_HOLDS });
+  assert.equal(h.q.calls.length, 0);
+  h.sessions.stop();
+});
+
+test('restart: a handover keeps the peer chats that ran; the next backend wakes them one at a time with no message', async (tc) => {
+  fakeClock(tc);
+  const a = setup({ open: [SID, OTHER, THIRD] });
+  a.sessions.wake(SID);
+  a.sessions.wake(THIRD);
+  a.sessions.get(OTHER)!.send('plain work'); // runs, but no peer chat
+  a.sessions.stop(true); // an update or Restart Backend Now
+  assert.deepEqual(a.store.state.wake, [SID, THIRD]);
+  const b = setup({ root: a.root, wakeGapMs: 50 });
+  assert.deepEqual(b.q.calls.map((c) => [c.options.resume, c.inputs.length]), [[SID, 0]], 'one now, with no message');
+  await advance(tc, 50);
+  assert.deepEqual(b.q.calls.map((c) => c.options.resume), [SID, THIRD], 'the next after the gap');
+  assert.deepEqual(b.store.state.wake, []);
+  assert.equal(b.sessions.get(OTHER)!.hasProcess, false, 'a chat that never messaged a peer waits for your message');
+  b.sessions.stop(); // Stop All Work, the idle exit, a quit
+  const c = setup({ root: a.root });
+  assert.equal(c.q.calls.length, 0, 'after any other stop nothing starts');
+  assert.equal(c.sessions.get(SID)!.isPeer, true, 'still a peer chat: Wake and the hint apply');
+  c.sessions.stop();
 });
 
 test('session: the start check runs first; messages wait in starting, then go in order (FR-SES-11)', async () => {

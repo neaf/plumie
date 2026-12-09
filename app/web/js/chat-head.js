@@ -1,6 +1,7 @@
 /* The chat's header, main conversation (Plumie P3, P2.2, P2.5, P5.6, P8.4): the title, wrapping, or Rename's field
    with Save and Cancel; on the title's line Close chat and its arrow, whose menu holds Find, Rename…, Move to group…,
-   Change model…, Change mode… and Connections;
+   Change model…, Change mode…, Connections and, for a chat that talks to other chats while no Claude runs for it,
+   Wake (decision 54);
    under them, the full width, the Now line and one small line: "Works in <folder>" with "Open folder" ("moved or
    deleted" when it is gone). Move to group… (the menu's item and the `/` list's, decision 53) opens the group list
    under them: the groups, "Not in a group" and "New group…" (a name field with Save and Cancel); the chat's group
@@ -34,8 +35,15 @@ function titleHTML(s, empty) {
 }
 function worksHTML(s) {
   const name = esc(folderName(s.cwd));
-  return `<p class="c-meta c-works">Works in <b>${name}</b>${s.gone ? ' <span class="warn">moved or deleted</span>' : ` <button class="link" type="button" data-h="open-folder">Open folder</button>`}${s.mem ? ` <span class="c-mem">Memory ${esc(bytes(s.mem))}.</span>` : ""}</p>`;
+  return `<p class="c-meta c-works">Works in <b>${name}</b>${s.gone ? ' <span class="warn">moved or deleted</span>' : ` <button class="link" type="button" data-h="open-folder">Open folder</button>`}${s.mem ? ` <span class="c-mem">Memory ${esc(bytes(s.mem))}.</span>` : ""}${unreachable(s) ? ` <span class="c-reach">${UNREACHABLE}</span>` : ""}</p>`;
 }
+/* A chat that talks to other sessions (`peer`) with no Claude running (`reach` "asleep", Plumie decision 54): they
+   can't reach it, said quietly on the Works in line; Wake in the chat's menu and the Actions list starts it.
+   Plumie's words (the word table): "other chats", as every Claude Code a chat talks to is one to the user. */
+export const UNREACHABLE = "Other chats can't reach this one until you send here or Wake it.";
+export const unreachable = s => s.peer === true && s.reach === "asleep";
+const WAKE_TIP = "Start this chat's Claude without sending anything, so other chats can reach it";
+export function wakeChat() { const s = cur(); if (s) act({ t: "wake", sid: s.id }); }
 function groupListHTML(s) {
   const g = groupOf(s.id);
   const row = (id, name, on) => `<div class="fo${on ? " on" : ""}"><button class="fo-pick" type="button" data-gp-pick="${esc(id)}"><span class="radio" aria-hidden="true"></span><span class="n">${esc(name)}</span></button><span></span></div>`;
@@ -64,7 +72,7 @@ const modelItem = s => `<button class="hm-it" type="button" role="menuitem" tabi
 const modeItem = s => `<button class="hm-it" type="button" role="menuitem" tabindex="-1" data-h="mode" data-k="mode" aria-haspopup="listbox"><span>Change mode…</span><span class="hm-v">${esc(modeName(s))}</span></button>`;
 function actsHTML(s, empty) {
   const open = headMenuShown();
-  const items = `${empty ? "" : item('data-find data-k="find"', "Find", "⌘F")}${empty || renaming() ? "" : item('data-h="rename" data-k="rename"', "Rename…")}${empty ? "" : item('data-h="groups" data-k="groups"', "Move to group…")}${modelItem(s)}${modeItem(s)}${slot("connections", s)}`;
+  const items = `${empty ? "" : item('data-find data-k="find"', "Find", "⌘F")}${empty || renaming() ? "" : item('data-h="rename" data-k="rename"', "Rename…")}${empty ? "" : item('data-h="groups" data-k="groups"', "Move to group…")}${modelItem(s)}${modeItem(s)}${slot("connections", s)}${!empty && unreachable(s) ? item(`data-h="wake" data-k="wake" title="${WAKE_TIP}"`, "Wake") : ""}`;
   if (cc.sid !== null && (cc.sid !== s.id || empty || !closeStops(s))) endConfirm(); // another chat shows, or nothing would stop now
   const c = closeLook(s);
   if (!empty) sayEl();
@@ -250,6 +258,7 @@ conv.addEventListener("click", e => {
   else if (h === "rename") startRename();
   else if (h === "model") openModelList();
   else if (h === "mode") openModeList();
+  else if (h === "wake") wakeChat();
   else if (h === "rename-save") endRename(true);
   else if (h === "rename-cancel") endRename(false);
   else if (h === "open-folder") request({ t: "openFolder", sid: s.id });

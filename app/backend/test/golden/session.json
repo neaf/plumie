@@ -46,5 +46,7 @@
     "ready": [],
     "gone": []
   },
-  "newFolder": false
+  "newFolder": false,
+  "reach": "awake",
+  "peer": false
 }

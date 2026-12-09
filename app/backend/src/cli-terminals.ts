@@ -94,6 +94,18 @@ export class CliTerminals {
     this.listeners.push(fn);
   }
 
+  // The `name` in the pid file of one of Synopia's own processes (`<pid>.json`, the session's id in it): the name
+  // ListAgents lists the session by (docs/Claude Code terminals.md, "The pid file's name"). Null until the CLI wrote
+  // it, about 8 to 20 s after the start.
+  nameOf(sid: string, pid: number): string | null {
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(this.dir, `${pid}.json`), 'utf8')) as Record<string, unknown>;
+      return j && j.sessionId === sid && typeof j.name === 'string' && j.name.trim() ? j.name.trim() : null;
+    } catch {
+      return null; // not written yet, or caught mid-write
+    }
+  }
+
   // The terminal that holds a session, as of the last scan.
   holder(sid: string): Terminal | null {
     return this.held.get(sid) ?? null;

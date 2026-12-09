@@ -56,6 +56,8 @@ export const PAGE = {
   /* f, f (R9.8): send the queued messages now; `draft` the box's message as a send's {text, images, uuid}, if any */
   sendNow: { id: "str?", sid: "str", draft: "obj?" },
   close: { id: "str?", sid: "str" },
+  /* Wake (Plumie decision 54): the chat's process starts with no message, so other sessions reach it again */
+  wake: { id: "str?", sid: "str" },
   /* a folder as the page shows it (`~/…` or absolute); `create`: mkdir -p it first, the create row's. `newFolder`:
      the session works in a new folder of its own made inside `cwd`, named by the date and time (folders.ts
      makeDated): for newSession with its first message (no folder until then), for continueSession now. `first`:
@@ -117,7 +119,7 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024;
 
 /* the page's frames that are actions: the router acks each one that has an id */
-export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "setMode", "reviewed", "fileRead", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "credsSave", "credsCancel", "bangStop", "stopTask", "detachedStop", "harness", "chooseFolder", "rename", "moveToGroup", "removeGroup"]);
+export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "wake", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "setMode", "reviewed", "fileRead", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "credsSave", "credsCancel", "bangStop", "stopTask", "detachedStop", "harness", "chooseFolder", "rename", "moveToGroup", "removeGroup"]);
 
 /* backend to page */
 export const SERVER = {
@@ -143,6 +145,10 @@ export const SERVER = {
     /* a new session before its first message that works in a folder of its own, made with that message (`cwd` is
        '' until then); a new session with neither has no folder yet and won't start (Plumie decision 45) */
     newFolder: "bool?",
+    /* whether other sessions reach it (session.ts Reach, Plumie decision 54): "awake" while its process runs, "asleep"
+       when Wake can start one, "" neither (no conversation yet, a terminal holds it); `peer`: it took part in
+       cross-session messaging, so the header says when other sessions can't reach it */
+    reach: "str?", peer: "bool?",
   },
   /* memory pressure (resources.ts, 2026-11-30), to every page: `low` while under it, what the sessions use in all
      (bytes), and under it the largest session and its bytes */

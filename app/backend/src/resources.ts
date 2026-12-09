@@ -9,6 +9,8 @@
 // - memory pressure (`pressed`): the kernel's warning or critical level, which the shell reports (a dispatch
 //   source), or the sessions together above half of the Mac's memory, since the kernel's level can come late;
 //   the warning line's `memory` frame to every page;
+// - pressure that forces even a peer chat's idle end (`forced`, 2026-12-09, Plumie decision 54): the kernel's
+//   critical level, or the sessions above SHARE; the kernel's warning alone is not, as it lasted for hours that day;
 // - background priority: `taskpolicy -b` for each process of a session not in view, `-B` for the one in view
 //   (macos.ts setBackground), per pid, a new one too. At the shell's serious or critical thermal state while
 //   Synopia isn't the front app, the session viewed last goes to the background as well: nobody looks at it,
@@ -54,6 +56,7 @@ export type ResourceOptions = {
   changed?: (sid: string) => void; // its shown memory changed
   broadcast?: (frame: MemoryFrame) => void;
   onPressure?: (pressed: boolean) => void;
+  onForced?: () => void; // `forced` began or ended: idle ends count again
   onView?: () => void; // the session in view changed: idle ends count again
   treeMs?: number; memMs?: number; // 0: no timer (tests call walk and sample)
   log?: Log;
@@ -78,6 +81,7 @@ export class Resources {
   private applied = new Map<number, Applied>(); // the priority set per pid, by its start
   private total = 0;
   private low = false;
+  private hard = false; // `forced`
   private timers: NodeJS.Timeout[] = [];
   private walking: Promise<void> | null = null;
   private sampling: Promise<void> | null = null;
@@ -131,6 +135,11 @@ export class Resources {
   // Memory is under pressure: the kernel says so, or the sessions hold more than SHARE of the Mac's memory.
   get pressed(): boolean {
     return this.low;
+  }
+
+  // Pressure that ends even a peer chat's idle process: the kernel's critical level, or the sessions above SHARE.
+  get forced(): boolean {
+    return this.hard;
   }
 
   // A session's memory as shown (bytes), null with no process.
@@ -230,6 +239,12 @@ export class Resources {
   private weigh(moved = false): void {
     const limit = (this.o.totalMem ?? os.totalmem()) * SHARE;
     const low = this.hostNow.pressure !== 'normal' || this.total > limit;
+    const hard = this.hostNow.pressure === 'critical' || this.total > limit;
+    if (hard !== this.hard) {
+      this.hard = hard;
+      this.o.log?.('resources.forced', { on: hard, kernel: this.hostNow.pressure, mb: Math.round(this.total / 1048576) });
+      if (low === this.low) this.o.onForced?.(); // else onPressure below counts the idle ends again
+    }
     if (low !== this.low) {
       this.low = low;
       this.o.log?.('resources.pressure', { on: low, kernel: this.hostNow.pressure, mb: Math.round(this.total / 1048576) });

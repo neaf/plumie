@@ -111,6 +111,41 @@ One scripted check, 2026-11-30 (SDK 0.3.330 with its bundled CLI; haiku; `app/ba
 - The list goes to the page as the session meta's `crons`; the panel and the sidebar draw it (R7.1, `rail.js`, `format.js` `cronWords`).
 - Code: `sdk.ts` `cronsOf`, `buildOptions`; `session.ts` `setCrons`, `armIdle`, `onMessage`; `publisher.ts` `metaOf`. Test: `sdk.test.ts` ("scheduled tasks come from the Stop hook's session_crons …"), `session.test.ts` ("a scheduled task keeps the process past the idle time …"), page check `schedule`.
 
+## Reachable by other sessions
+
+2026-12-09, the author: "We lost an oracle while no session is actually deleted or even closed in Plumie." Two Plumie chats talked through Claude Code's cross-session messaging (ListAgents, SendMessage). The oracle chat stayed open and idle, but the writer's ListAgents no longer listed it and its sends failed.
+
+Cause, from the backend log's event types and times and the pid files only: the oracle's process ended on Plumie's idle end, class `pressed` (2 min), 2 min after its last peer turn. The kernel's memory level had been `warning` since 54 min before, and stayed so; the backend's restart (an update) was 34 min before the oracle started, so it played no part. No pid file named the oracle any more.
+
+### Documented surface
+
+- `SDKMessageOrigin` (sdk.d.ts): `{kind: 'peer', from, fromMode?, name?, fromSession?, senderTaskId?, body?, verifiedPeerPid?}`. `senderTaskId` is "Task id of the in-process background subagent that sent this message … Absent for cross-session peers". A background subagent's report also comes as `origin.kind: 'peer'` (above, "A background helper's end and the turn it owes"), so only a missing `senderTaskId` marks a message from another session.
+- The SDK documents no way to make a session reachable, nor what ListAgents lists; settled with the check below.
+
+### Live run PW-1
+
+One scripted check, 2026-12-09 (SDK 0.3.330 with its bundled CLI; haiku; `app/backend/perf/peer-wake.mjs`, scratch folder `/tmp/plumie-wakecheck`; its session files deleted after; shapes, keys and yes/no only). A throwaway session P had one turn and its process ended; P was then resumed with a prompt iterable that never yields (no message); a second throwaway session W called ListAgents and SendMessage, once while P had had no message, once after P had one turn.
+
+| What | Seen |
+|---|---|
+| P's process ended | no pid file names P |
+| P resumed, no message | a pid file after 8 to 20 s (three runs), with `messagingSocketPath` set, `status` `idle` or absent, `nameSource: derived`; nothing on P's stream (no `system/init`) |
+| W's ListAgents then | a text list (7 or 8 lines); P is in it by its pid file's `name`, not by its session id or pid |
+| W's SendMessage to that name | `{success, message, msg_id}`; P's stream then runs a turn (`session_state_changed`, `system/init`, assistant, `result`) |
+| that turn's `result.origin` | `kind: 'peer'`, no `senderTaskId`; keys `body, from, fromMode, kind, msg_id, name, verifiedLocal, verifiedPeerPid` (`msg_id`, `verifiedLocal` not in the typings) |
+| P after one turn | the same `messagingSocketPath`; ListAgents lists it the same way |
+
+So a session is reachable exactly while a Claude Code process holds it, whether or not a message has gone in, from its pid file on (seconds after the start); it is listed by name.
+
+### What Plumie does
+
+- A chat is a peer chat once a cross-session message comes in on its process (a `user` message or `result` whose origin is `peer` without `senderTaskId`), it calls ListAgents, or it is woken (`session.ts` `peerOrigin`, `notePeer`). Kept in state.json `peers` until the chat closes.
+- A peer chat's idle end is held (`armIdle`) unless the idle class is `forced`: the kernel's critical level or the sessions above half the memory (`resources.ts` `forced`); the kernel's warning alone (`pressed`) no longer ends it. The view and away ends don't apply.
+- A handover (an update, Restart Backend Now) stores the peer chats whose process runs (state.json `wake`); the next backend starts them again with no message, one every 5 s (`sessions.ts` `start`, `WAKE_GAP_MS`). Other stops store none.
+- Wake (the page's `wake` frame; the `wake_session` tool, "Synopia's tools for agents") starts the process with no message (`session.ts` `wake`): the same start as a send, with the folder and terminal checks, and an empty input. `wake_session` answers with the pid file's `name` once the CLI wrote it (`cli-terminals.ts` `nameOf`, at most 20 s), else the chat's title.
+- What ends a session's process now: close, Stop All Work, a quit or handover, a terminal taking it, a failure, and the idle end (30, 10 or 2 min by view and pressure; a peer chat only under forced pressure; never while a scheduled task waits).
+- Code: `session.ts` `peerOrigin`, `notePeer`, `wake`, `armIdle`, `reach`; `sessions.ts` `start`, `wake`, `stop`, `toolHost.wake`; `resources.ts` `forced`; `agent-tools.ts` `wakeSession`. Test: `session.test.ts` ("peer chat: …", "wake: …", "restart: …"), `agent-tools.test.ts` ("wake_session …"), `resources.test.ts` ("forced pressure …"), page check `peers`.
+
 ## Streaming input and control calls
 
 - `interrupt`, `supportedCommands`, `supportedModels`, `setModel`, `setPermissionMode`, `backgroundTasks` and `applyFlagSettings` work only when `prompt` is an AsyncIterable. Code: `sdk.ts` `QueryLike`, `InputQueue`.
@@ -417,6 +452,7 @@ One scripted check, 2026-11-25 (same SDK and CLI; `/tmp/synopia-mcp-login/check.
 
 - Every tool is `always_ask` with `destructiveHint: true` (`sdk.ts` `toolServer`), so each call reaches the card under `auto` too.
 - The CLI suggests no rule, so Synopia makes the "Always allow" row itself: an `addRules` session suggestion for the tool's name, stored in `state.json` `rules` as a card's rule is, and a later call it covers is allowed without a card (`cards.ts` `park`). The CLI's own copy of the rule changes nothing, as `always_ask` overrides it. It goes when the session closes (Q6).- The transcript names the new session through the result's text (`agent-tools.ts` `startedText`, `startedFrom`); a refused call's string content has no id.
+- `wake_session` (2026-12-09, Plumie decision 54): input `{session_id}`, the full Claude Code session id of a chat open in Plumie. It starts that chat's process with no message ("Reachable by other sessions") and answers `Woke session <id> “<name>”. Other sessions reach it as “<name>” now; no message was sent to it.`, or `Session <id> “<name>” is already running. Other sessions reach it as “<name>”.`; `<name>` is what ListAgents lists it by. Refused (`isError`): not an id, an id no open chat has, a closed chat, a chat a terminal holds, a folder that is gone.
 - Code: `agent-tools.ts`, `sdk.ts` `toolServer`, `buildOptions`; `cards.ts` `park`; `transcript.ts` `toolLine`. Test: `agent-tools.test.ts`, `scripted-sdk.test.ts`.
 
 ## MCP servers: status, sign-in
@@ -619,7 +655,7 @@ One scripted check, 2026-11-26 (same SDK and CLI; `/tmp/synopia-ar1b/check.mjs`,
 ## Process cost
 
 - An idle `claude` child is 256 MB just after its turn, 140 to 175 MB at 25 to 80 s, 100 to 155 MB after 90 s (macOS compresses idle pages). Each writer call adds one more `claude` (245 to 290 MB) for a few seconds.
-- Idle session processes end after 30 min, unless a scheduled task waits to fire (2026-11-30, "Scheduled tasks").
+- Idle session processes end after 30, 10 or 2 min by view and pressure, unless a scheduled task waits to fire (2026-11-30, "Scheduled tasks"); a peer chat's only under forced pressure (2026-12-09, "Reachable by other sessions").
 - The backend stays under 200 MB RSS with the 15 largest sessions open (309 MB of JSONL); first view under 0.7 s.
 
 Source: `app/backend/perf/transcripts.mjs`, `processes.mjs` (2026-11-23, 16 GB machine).

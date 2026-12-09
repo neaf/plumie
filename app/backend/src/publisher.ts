@@ -50,6 +50,10 @@ export type SessionMeta = {
   mem: number | null; // its processes' memory in bytes, as shown (resources.ts, 2026-11-30); null with none
   files: Files; // the files Claude made: the created ones not opened yet, those gone (made-files.ts)
   newFolder: boolean; // a new session whose own folder is made with its first message (session.ts newFolderIn)
+  // Whether other sessions reach it (session.ts Reach, Plumie decision 54): 'awake' while its process runs, 'asleep'
+  // when Wake could start one, '' neither; `peer`: it took part in cross-session messaging.
+  reach: '' | 'awake' | 'asleep';
+  peer: boolean;
 };
 
 // What a session shows that it owns itself (session.ts): its queued messages and its `!` run, and
@@ -62,6 +66,8 @@ export type Shown = {
   landed(items: Item[]): void;
   crons?(): Cron[]; // its process's scheduled tasks
   newFolder?(): boolean; // it waits for a folder of its own, made with its first message
+  reach?(): '' | 'awake' | 'asleep'; // whether other sessions reach it
+  peer?(): boolean; // it took part in cross-session messaging
 };
 
 export type PublisherOptions = {
@@ -790,6 +796,8 @@ export class Publisher {
       mem: this.opts.mem?.(p.id) ?? null,
       files,
       newFolder: p.shown?.newFolder?.() ?? false,
+      reach: p.shown?.reach?.() ?? '',
+      peer: p.shown?.peer?.() ?? false,
     };
   }
 

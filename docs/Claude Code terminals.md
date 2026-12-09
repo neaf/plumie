@@ -19,7 +19,8 @@ Transcript files are in [Claude Code transcripts](Claude%20Code%20transcripts.md
 | `status` | `busy`, `idle`, `waiting`, `shell` (a `!` command) | yes |
 | `statusUpdatedAt` | ms epoch | yes |
 | `spare`, `isSpare` | true for a pre-started spare | skipped when true |
-| `startedAt`, `version`, `peerProtocol`, `name`, `nameSource`, `updatedAt`, `waitingFor`, `messagingSocketPath` | seen, not read | no |
+| `name` | the session's name as other sessions' ListAgents lists it (`nameSource` `derived` when the CLI made it up) | only in Synopia's own process's file, for `wake_session`'s answer |
+| `startedAt`, `version`, `peerProtocol`, `peerFeatures`, `nameSource`, `nameSince`, `updatedAt`, `waitingFor`, `messagingSocketPath`, `pidDomain`, `asksForConvertedSkills` | seen, not read | no |
 
 - `<pid>.key` files sit beside them. They hold secrets. Synopia never reads them: only names matching `^\d+\.json$` are opened. Code: `cli-terminals.ts` `NAME`, `files`. Test: `cli-terminals.test.ts` "a .key file is never read".
 - A file counts as a terminal when its pid is alive, `procStart` equals the process's start time, `kind` is `interactive`, `entrypoint` is `cli`, it is not spare, and the pid is not a descendant of Synopia (8 parents walked). Code: `cli-terminals.ts` `files`, `verify`; `macos.ts` `descendsFrom`.
@@ -28,6 +29,7 @@ Transcript files are in [Claude Code transcripts](Claude%20Code%20transcripts.md
 - `status` comes from the CLI: idle, busy (also while it retries the API), idle. The `shell` value comes from strings in the CLI binary (constraints review B2), against the no-internals rule; it is `unverified` live. Any value other than `idle` makes a take-over wait, so the unknown value is safe.
 - A session is free when the last scan finished and no live pid file names it, of any kind or entrypoint (a terminal's, another app's SDK child), passing the same start-time and ancestry checks, spares aside; a file whose `ps` failed leaves it not known. Before the first scan nothing is known (the first scan tells the listeners even when it finds nothing). Synopia's own process is known without its file. A free session with no process of Synopia's has nothing running: `session.ts` marks its transcript's process ended ([Claude Code transcripts](Claude%20Code%20transcripts.md#quirk-a-failed-turn-read-from-the-file-alone-looks-running)). A CLI that writes no pid file (see the inherited-variables quirk below) is not seen, so what it runs reads ended. Code: `cli-terminals.ts` `free`, `pidFiles`, `scanOnce`. Test: `cli-terminals.test.ts` "free …", "another app's SDK child …".
 - Whether the CLI deletes its pid file on exit is `unverified`. Liveness and start time are checked on every scan, so a leftover file never counts.
+- The pid file's name (2026-12-09, live run PW-1 in [Agent SDK](Agent%20SDK.md#reachable-by-other-sessions)): an SDK child writes its file 8 to 20 s after it starts, with no message sent too, and then has `messagingSocketPath` set; from then on other local sessions reach it, and ListAgents lists it by `name`, not by session id or pid. Once the process ended no file named the session (seen twice; deletion stays unverified above). `cli-terminals.ts` `nameOf` reads `name` from `<pid>.json` of Synopia's own process only, checking its `sessionId`. Test: `cli-terminals.test.ts` "nameOf …".
 
 ### Quirk: `procStart` is UTC
 

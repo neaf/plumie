@@ -32,6 +32,7 @@ import type { Host as ToolHost } from './agent-tools.ts';
 import type { Log } from './log.ts';
 import type { Terms } from './terms.ts';
 import { nullLog } from './log.ts';
+import { APP } from './identity.ts';
 import { displayPath, isDir } from './paths.ts';
 import { pruneUi, pruneUiTo, rekeyUi } from './ui-state.ts';
 
@@ -75,7 +76,15 @@ export type SessionsOptions = {
   pretendFolder?: (abs: string) => boolean;
   // The bundled harness for each process start (session.ts SessionDeps); none without --harness.
   harness?: (cwd: string) => Harness;
+  // The gap between two peer chats started again after a handover (start, WAKE_GAP_MS); tests shorten it.
+  wakeGapMs?: number;
 };
+
+// After a handover the peer chats that ran start again one at a time, this far apart, so the starts (about 300 MB
+// and the SessionStart hooks each) don't land together (Plumie decision 54).
+export const WAKE_GAP_MS = 5000;
+// How long wake_session waits for the woken process's pid file to give its name (cli-terminals.ts nameOf).
+export const NAME_WAIT_MS = 20_000;
 
 const gone: SendResult = { ok: false, error: "That session isn't open any more." };
 
@@ -92,6 +101,7 @@ export class Sessions {
   private recent = new Map<string, Recent>(); // the last Open list, for openSession's folder
   private idWaits = new Map<string, ((id: string) => void)[]>(); // a new session's id, awaited by start_session
   private pluginToasted = false; // the bundled plugin's load errors are toasted once per daemon (FR-HAR-02)
+  private stopped = false; // stop ran: no more wakes after a handover
   // The sidebar's layout (layout.ts): the open list gives it its ids.
   readonly layout: Layouts;
   readonly folders: Folders;
@@ -119,6 +129,48 @@ export class Sessions {
     }
     pruneUiTo(this.store, (sid) => this.live.has(sid));
     this.layout.sync();
+    // the peer chats that ran when the last backend handed over start again, with no message (Plumie decision 54)
+    const wake = this.store.state.wake.filter((sid) => this.live.has(sid));
+    if (this.store.state.wake.length) { this.store.state.wake = []; this.store.changed(); }
+    this.wakeInTurn(wake);
+  }
+
+  // One now, the next WAKE_GAP_MS later; a chat closed or busy by then is fine as it is.
+  private wakeInTurn(sids: string[]): void {
+    const [sid, ...rest] = sids;
+    if (!sid || this.stopped) return;
+    const s = this.live.get(sid);
+    if (s && !s.hasProcess) {
+      const r = s.wake();
+      this.log('sessions.rewake', { sid, ok: r.ok });
+    }
+    if (!rest.length) return;
+    const t = setTimeout(() => this.wakeInTurn(rest), this.opts.wakeGapMs ?? WAKE_GAP_MS);
+    t.unref?.();
+  }
+
+  // Wake (the chat's menu, wake_session): its process starts with no message, so other sessions reach it (session.ts wake).
+  wake(sid: string): SendResult {
+    const s = this.get(sid);
+    if (!s) return gone;
+    const r = s.wake();
+    this.log('sessions.wake', { sid: s.id, ok: r.ok });
+    return r;
+  }
+
+  // The name other sessions list it by (ListAgents): its process's pid file `name` once the CLI wrote it (within
+  // `ms`), else its title here.
+  private async peerName(s: Session, ms: number): Promise<string> {
+    const title = () => this.publisher.meta(s.id)?.title || 'New session';
+    const read = this.opts.terminals?.nameOf;
+    if (!read) return title();
+    for (let waited = 0; ; waited += 500) {
+      const pid = s.pid;
+      const name = pid ? read(s.id, pid) : null;
+      if (name) return name;
+      if (waited >= ms || s.reach !== 'awake') return title();
+      await new Promise((r) => { const t = setTimeout(r, 500); t.unref?.(); });
+    }
   }
 
   // The current id for an id the page may still hold.
@@ -333,6 +385,7 @@ export class Sessions {
     const running = s.close();
     this.live.delete(id);
     if (s.placeholder && id in this.store.state.written) { delete this.store.state.written[id]; this.store.changed(); }
+    if (id in this.store.state.peers) { delete this.store.state.peers[id]; this.store.changed(); } // closed: no longer a peer chat
     const e = this.store.state.open.find((x) => x.id === id);
     if (e) {
       e.closedAt = this.now();
@@ -346,8 +399,13 @@ export class Sessions {
     return { ok: true, sid: id };
   }
 
-  // Quit: every process ends now.
-  stop(): void {
+  // Quit: every process ends now. A handover (an update, Restart Backend Now) first keeps the peer chats whose
+  // process runs, for the next backend to start again (start); any other stop (Stop All Work, the idle exit, a
+  // quit) starts nothing again.
+  stop(handover = false): void {
+    this.stopped = true;
+    this.store.state.wake = handover ? [...this.live.values()].filter((s) => s.isPeer && s.hasProcess && !s.placeholder).map((s) => s.id) : [];
+    this.store.changed();
     for (const s of this.live.values()) s.stop();
     this.store.flush();
   }
@@ -387,6 +445,18 @@ export class Sessions {
       if (!r.ok) { this.close(id); return r; }
       this.log('tools.startSession', { sid: id });
       return { ok: true, sid: id };
+    },
+    wake: async (sid) => {
+      const id = this.resolve(sid);
+      const s = this.live.get(id);
+      if (!s || s.placeholder) {
+        const closed = this.store.state.open.some((e) => e.id === id && e.closedAt !== null);
+        return { ok: false, error: closed ? `That chat is closed in ${APP.name}: open it from Past chats first.` : `${APP.name} has no open chat with session id ${sid}.` };
+      }
+      const already = s.hasProcess;
+      const r = this.wake(id);
+      if (!r.ok) return r;
+      return { ok: true, sid: s.id, name: await this.peerName(s, NAME_WAIT_MS), already };
     },
     placeUnder: (sid, caller, group) => this.layout.placeUnder(this.resolve(sid), this.resolve(caller), group),
     started: (sid, caller) => this.publisher.started(this.resolve(sid), this.resolve(caller)),
@@ -462,7 +532,7 @@ export class Sessions {
       if (old in st.written) { st.written[newId] = st.written[old]; delete st.written[old]; } // its first title (R3.15)
     } else {
       for (const e of st.open) if (e.id === old) { e.id = newId; e.cwd = s.cwd; } // a fork into another folder moves it (R3.11)
-      for (const k of ['models', 'rules', 'status', 'ended', 'endedFailed'] as const) {
+      for (const k of ['models', 'rules', 'status', 'ended', 'endedFailed', 'peers'] as const) {
         const rec = st[k] as Record<string, unknown>;
         if (old in rec) { rec[newId] = rec[old]; delete rec[old]; }
       }

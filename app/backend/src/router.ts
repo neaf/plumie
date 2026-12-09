@@ -271,6 +271,7 @@ export class Router {
       setMode: (_client, m) => this.act(m.sid, (s) => s.setMode(m.mode as string)),
       cancelTakeover: (_client, m) => this.act(m.sid, (s) => s.cancelTakeover()),
       close: (_client, m) => sessions.close(m.sid as string),
+      wake: (_client, m) => sessions.wake(m.sid as string),
       newSession: (_client, m) => sessions.newSessionIn(m.cwd as string, m.create === true, { newFolder: m.newFolder === true, first: m.first === true }),
       continueSession: (_client, m) => sessions.continueSession(m.sid as string, m.cwd as string, m.create === true, m.newFolder === true),
       chooseFolder: (_client, m) => sessions.chooseFolder(m.sid as string, m.cwd as string, m.newFolder === true),

@@ -172,6 +172,16 @@ test('terminals: confirm (the start check) verifies every live pid afresh; a fai
   assert.equal(await reg.confirm(SID), null, 'gone');
 });
 
+test('terminals: nameOf reads the name in our own process\'s pid file, for that session only (2026-12-09)', () => {
+  const { reg, dir } = setup();
+  assert.equal(reg.nameOf(SID, 7001), null, 'not written yet');
+  fs.writeFileSync(path.join(dir, '7001.json'), JSON.stringify({ pid: 7001, sessionId: SID, procStart: START, kind: 'interactive', entrypoint: 'sdk-ts', name: ' Oracle: demo notes ', nameSource: 'derived', messagingSocketPath: '/tmp/x.sock' }));
+  assert.equal(reg.nameOf(SID, 7001), 'Oracle: demo notes');
+  assert.equal(reg.nameOf('66666666-7777-4888-8999-aaaaaaaaaaaa', 7001), null, 'another session\'s file');
+  fs.writeFileSync(path.join(dir, '7001.json'), '{"pid": 70');
+  assert.equal(reg.nameOf(SID, 7001), null, 'caught mid-write');
+});
+
 test('terminals: a .key file is never read, and odd names are skipped', async () => {
   const { reg, write, procs, dir } = setup();
   procs.set(4242, { start: START, parent: 1 });

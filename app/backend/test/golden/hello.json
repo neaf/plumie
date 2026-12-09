@@ -61,6 +61,8 @@
         ]
       },
       "newFolder": false,
+      "reach": "awake",
+      "peer": false,
       "agents": [],
       "background": [],
       "stream": null,
@@ -112,6 +114,8 @@
         "gone": []
       },
       "newFolder": false,
+      "reach": "awake",
+      "peer": false,
       "agents": [],
       "background": [],
       "stream": null,
@@ -164,6 +168,8 @@
         "gone": []
       },
       "newFolder": false,
+      "reach": "awake",
+      "peer": false,
       "agents": [],
       "background": [
         {
@@ -255,6 +261,8 @@
         "gone": []
       },
       "newFolder": false,
+      "reach": "awake",
+      "peer": false,
       "agents": [
         {
           "id": "aaaa0001",
@@ -417,6 +425,8 @@
         "gone": []
       },
       "newFolder": false,
+      "reach": "awake",
+      "peer": false,
       "agents": [],
       "background": [],
       "stream": null,

@@ -253,6 +253,8 @@ Written atomically (temp file, then rename), 0600, at most once per second, only
   "status":   {"<sid>": {"status": "idle", "at": 0}},
   "ended":    {"<sid>": 0},
   "endedFailed": {"<sid>": true},
+  "peers":    {"<sid>": 0},
+  "wake":     ["<sid>"],
   "written":  {"<sid>": {"title": "…", "now": "…", "waiting": true, "at": 0, "history": [{"title": "…", "at": 0}]}},
   "settings": {"writerModel": "haiku", "assessModel": "sonnet", "model": "…"},
   "harness": {
@@ -277,6 +279,7 @@ Written atomically (temp file, then rename), 0600, at most once per second, only
 ```
 
 - `harness` (`assess.ts`, its one owner): `assessed` holds only successful comparisons (a failed one runs again at the next start); its findings show only while both hashes still match. A decision applies while both its quotes are in their files (the bundled rules and your CLAUDE.md), and goes into the append with or without the rules. A project file's entries and decisions (scope: its path, before 2026-12-01) are dropped on load: a project's AGENTS.md wins by the bundled rule itself. At most 12 conflicts.
+- `peers` (`session.ts` `notePeer`, Plumie decision 54): the chats that took part in cross-session messaging, with when they first did; moved with an id swap, dropped at close. `wake` (`sessions.ts` `stop`): the peer chats whose process ran at a handover, which the next backend starts again with no message and then clears.
 - Caps: `reviewed` (subagent ids, and `file:<item id>|<path>` for the files you opened or marked "Done reading", made-files.ts) keeps the newest 4000, `answers` 2000, `plans` 100 (`store.ts`), trimmed on write and on load. `written.history` keeps 50 titles. Every map entry is validated on load; a wrong one is dropped.
 - `ui` (R3.9, `ui-state.ts`; page side `ui-state.js`): `<view>` is `""` for the main conversation, else the agent id. The page sends `ui {patch}` with the fields that changed, 300 ms after the last change (2 s at most) and at once on `visibilitychange` (hidden), `pagehide` and a send. A top-level field replaces the stored one; `sessions` merges per session and per field, `null` removing it. Unknown fields and malformed values are dropped. It is never broadcast: the last writer wins. `hello` returns it.
 - The page applies `ui` before its first render. The scroll waits for the view's reset items, re-requests earlier items up to the stored oldest id, then goes to the anchor (the first block whose bottom is below the top of the log, and the pixels into it; at the end, the last block on screen, so what came since is below it), loading up to 5 more pages of earlier items to find it. A missing anchor block goes to the bottom. A view follows its end only while the window is visible. `seen` is the furthest block whose first line was on screen 1 s in a row with the window focused (`run@<offset>` for a line of a shell's or monitor's output, `bg-view.js` `outEnds`), `seenAt` when you last had it on screen, and `newAt` `{id, at}` the block the "New since" line sits above: placed when you come back to the view or the window is shown again, kept over a reload (`watchSeen`, `placeNew`, `drawNew`; 2026-11-25).

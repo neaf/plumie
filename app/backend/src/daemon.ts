@@ -230,7 +230,7 @@ export type Parts = {
   pages: () => number;
   broadcast: (msg: object) => void;
   refuse: () => void; // no frame acts any more, running actions are acked, and the pages get nothing more
-  stop: () => void; // every module's timers and processes
+  stop: (handover: boolean) => void; // every module's timers and processes; `handover`: a successor takes over
   flush: () => void; // state.json, synchronously
   close: () => Promise<void>; // the server: each page's socket, then the listener
 };
@@ -328,7 +328,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     parts.refuse();
     if (successor !== undefined && markHandover(stateDir, process.pid, { reason: reason as HandoverReason, successor })) handedOver = true;
     else removeDaemonInfo(stateDir, process.pid);
-    parts.stop();
+    parts.stop(handedOver);
     // every process tree Synopia started ends before the exit (reap.ts): at most its 3 s grace and the SIGKILL
     await reaper.settled();
     parts.flush();

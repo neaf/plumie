@@ -10,7 +10,7 @@ import { Publisher } from '../src/publisher.ts';
 import { Sessions } from '../src/sessions.ts';
 import { openStore } from '../src/store.ts';
 import { placeUnder } from '../src/layout.ts';
-import { callServed, cardOf, firstWords, fullName, sessionOf, startedText, stepOf } from '../src/agent-tools.ts';
+import { callServed, cardOf, firstWords, fullName, sessionOf, startedText, stepOf, wokeText } from '../src/agent-tools.ts';
 import { toolLine } from '../src/transcript.ts';
 import { writerOptions } from '../src/sdk.ts';
 import { emit, fakeQuery } from './support/fake-query.ts';
@@ -74,7 +74,7 @@ test('agent tools: every session Synopia runs gets the synopia server; the write
   const servers = call.options.mcpServers as Record<string, { type: string; name: string; tools?: unknown[] }>;
   assert.deepEqual(Object.keys(servers), ['synopia']);
   assert.equal(servers.synopia.type, 'sdk');
-  assert.deepEqual(servers.synopia.tools, [{ name: 'start_session', permission_policy: 'always_ask' }], 'each call asks (live run TL-1)');
+  assert.deepEqual(servers.synopia.tools, [{ name: 'start_session', permission_policy: 'always_ask' }, { name: 'wake_session', permission_policy: 'always_ask' }], 'each call asks (live run TL-1)');
   assert.deepEqual(writerOptions('haiku', '/tmp/w', 'x').mcpServers, {});
   assert.equal(writerOptions('haiku', '/tmp/w', 'x').persistSession, false);
 });
@@ -173,6 +173,55 @@ test('agent tools: the card words the call; Always allow keeps a session rule th
   assert.equal(t.take('pending').length, 0);
   t.sessions.close(CALLER);
   assert.equal(t.store.state.rules[CALLER], undefined, 'the rule goes with the session (Q6)');
+});
+
+// ---------- wake_session (Plumie decision 54) ----------
+
+const WAKE = fullName('wake_session');
+const ORACLE = '44444444-5555-4666-8777-888888888888';
+const wake = async (from: FakeCall, input: Record<string, unknown>) => {
+  const res = await callServed(from.options.mcpServers as Record<string, unknown>, WAKE, input)!;
+  return { res, text: res.content.map((b) => b.text).join('') };
+};
+
+test('agent tools: wake_session starts an open chat\'s process with no message and names it; again it says it runs', async () => {
+  const t = setup();
+  const call = await caller(t);
+  t.store.state.open.push({ id: ORACLE, cwd: t.cwd, openedAt: 1, closedAt: null });
+  t.sessions.start(); // opens the stored chat, with no process
+  const n = t.q.calls.length;
+  const first = await wake(call, { session_id: ORACLE });
+  assert.equal(first.res.isError, undefined, first.text);
+  assert.equal(t.q.calls.length, n + 1, 'its process started');
+  const woke = t.q.calls.at(-1)!;
+  assert.equal(woke.options.resume, ORACLE, 'resumed by its id');
+  assert.equal(woke.inputs.length, 0, 'no message went to it');
+  assert.equal(first.text, wokeText(ORACLE, 'New session', false), 'no pid file name here: its title');
+  assert.equal(t.sessions.get(ORACLE)!.isPeer, true, 'a peer chat from now on');
+  assert.ok(t.store.state.peers[ORACLE], 'kept in state.json');
+  const again = await wake(call, { session_id: ORACLE });
+  assert.equal(again.text, wokeText(ORACLE, 'New session', true));
+  assert.equal(t.q.calls.length, n + 1, 'no second process');
+  assert.deepEqual(stepOf(WAKE, { session_id: ORACLE }), ['Wake session', '44444444']);
+  assert.match(cardOf(WAKE, { session_id: ORACLE }, '~')!.text, /^Start the process of chat 44444444 so other sessions can reach it\. Nothing is sent to it\.$/);
+});
+
+test('agent tools: wake_session refuses an id Plumie doesn\'t know, a closed chat and a name (a terminal\'s: session.test.ts)', async () => {
+  const t = setup();
+  const call = await caller(t);
+  const unknown = await wake(call, { session_id: ORACLE });
+  assert.equal(unknown.res.isError, true);
+  assert.equal(unknown.text, `Synopia has no open chat with session id ${ORACLE}.`);
+  const name = await wake(call, { session_id: 'Oracle: notes' });
+  assert.equal(name.res.isError, true);
+  assert.match(name.text, /the full id, not a name/);
+  t.store.state.open.push({ id: ORACLE, cwd: t.cwd, openedAt: 1, closedAt: null });
+  t.sessions.start();
+  t.sessions.close(ORACLE);
+  const closed = await wake(call, { session_id: ORACLE });
+  assert.equal(closed.res.isError, true);
+  assert.match(closed.text, /closed in Synopia: open it from Past chats first/);
+  assert.equal(t.store.state.peers[ORACLE], undefined);
 });
 
 test('agent tools: wording, the step and the result', () => {

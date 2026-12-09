@@ -39,13 +39,27 @@ import { seedTitle } from './writer.ts';
 // The idle end (2026-11-30, the resource plan, option A): a process with no turn ends this long after its last
 // one, the session in view (resources.ts `inView`, the one viewed last) at IDLE_MS, one not in view at
 // IDLE_AWAY_MS, any under memory pressure at IDLE_PRESSED_MS; a shorter `idleMs` (tests) caps all three.
+// A peer chat (`peer`: it took part in cross-session messaging, 2026-12-09, Plumie decision 54) has no idle end
+// but the `forced` one: pressure that is the kernel's critical level or the sessions above half the memory
+// (resources.ts `forced`), at IDLE_PRESSED_MS; so other sessions keep reaching it while it is open.
 export const IDLE_MS = 30 * 60 * 1000;
 export const IDLE_AWAY_MS = 10 * 60 * 1000;
 export const IDLE_PRESSED_MS = 2 * 60 * 1000;
-export type IdleClass = 'view' | 'away' | 'pressed';
+export type IdleClass = 'view' | 'away' | 'pressed' | 'forced';
 export function idleTime(idleMs: number, c: IdleClass): number {
-  return c === 'pressed' ? Math.min(idleMs, IDLE_PRESSED_MS) : c === 'away' ? Math.min(idleMs, IDLE_AWAY_MS) : idleMs;
+  return c === 'pressed' || c === 'forced' ? Math.min(idleMs, IDLE_PRESSED_MS) : c === 'away' ? Math.min(idleMs, IDLE_AWAY_MS) : idleMs;
 }
+// What makes a chat a peer chat (notePeer): a cross-session message came in (a user message or result whose origin is
+// `peer` with no `senderTaskId`, which only an in-process subagent's message has: sdk.d.ts SDKMessageOrigin), it
+// called ListAgents, or you or a session woke it (wake).
+export function peerOrigin(m: { origin?: unknown; message?: unknown }): boolean {
+  const o = (m.origin ?? (m.message as { origin?: unknown } | undefined)?.origin) as { kind?: unknown; senderTaskId?: unknown } | undefined;
+  return o?.kind === 'peer' && o.senderTaskId === undefined;
+}
+// Whether other sessions can reach it now (the page's hint and Wake): 'awake' while a process of ours runs, 'asleep'
+// when one could start with no message (wake), '' when neither applies (no conversation yet, a terminal holds it).
+export type Reach = '' | 'awake' | 'asleep';
+export const TERMINAL_HOLDS = 'A terminal holds this chat: other sessions reach it while that terminal runs it.';
 const STREAM_MS = 50; // at most one stream preview per this many ms and session
 const YIELD_INTERRUPT_MS = 3000; // a yield waits this long for the interrupt before it ends the process
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -137,6 +151,8 @@ export type TerminalSource = {
   confirm?(sid: string): Promise<Terminal | null>; // the start check: every live pid verified afresh
   onChange(fn: () => void): void;
   end(t: Terminal, note: string, sid: string): Promise<boolean>; // the CLI ended and its transcript settled
+  // The `name` the pid file of our own process `pid` gives the session (what ListAgents lists it by), null until written.
+  nameOf?(sid: string, pid: number): string | null;
 };
 
 export type SessionDeps = {
@@ -203,6 +219,9 @@ export class Session {
   private streamTimer: NodeJS.Timeout | null = null;
   private idleTimer: NodeJS.Timeout | null = null;
   private idleFrom = 0; // when the idle end was armed (its last turn's end), so a new idle time counts from there
+  private idleArmed = false; // armed: with its timer, or held by the peer rule until pressure forces it (armIdle)
+  private peer = false; // it took part in cross-session messaging (notePeer; state.json `peers`)
+  private wakeNext = false; // woken while its process was ending: the next one starts at the exit
   private bashIds = new Set<string>(); // its Bash calls' tool use ids, until their result
   private interrupting = false; // an interrupt is on its way: held messages go back to the box
   private contextOnly = false; // the process took only bash mode's context: its init starts no turn
@@ -255,7 +274,8 @@ export class Session {
   open(): void {
     const { transcripts, publisher, store } = this.d;
     transcripts.open(this.id, { cwd: this.cwd });
-    publisher.attach(this.id, { outbox: () => this.shownOutbox(), bang: () => this.shownBang, bangs: () => this.bangList(), bangOutput: (id) => this.bangOutput(id), landed: (items) => this.landedItems(items), crons: () => this.crons, newFolder: () => this.placeholder && !this.cwd && !!this.newFolderIn });
+    publisher.attach(this.id, { outbox: () => this.shownOutbox(), bang: () => this.shownBang, bangs: () => this.bangList(), bangOutput: (id) => this.bangOutput(id), landed: (items) => this.landedItems(items), crons: () => this.crons, newFolder: () => this.placeholder && !this.cwd && !!this.newFolderIn, reach: () => this.reach, peer: () => this.peer });
+    this.peer = !this.placeholder && store.state.peers[this.id] !== undefined;
     this.terminal = this.placeholder ? null : this.d.terminals?.holder(this.id) ?? null;
     if (this.terminal) {
       this.state = 'yielded';
@@ -283,6 +303,50 @@ export class Session {
 
   get hasProcess(): boolean {
     return Boolean(this.proc);
+  }
+
+  // Whether other sessions can reach it now (Reach): a process of ours runs, or one could start with no message.
+  get reach(): Reach {
+    if (this.terminal || this.takeover) return '';
+    if (this.state === 'running' || this.state === 'starting') return 'awake';
+    return this.placeholder ? '' : 'asleep';
+  }
+
+  // It took part in cross-session messaging (notePeer), so its process has only the forced idle end.
+  get isPeer(): boolean {
+    return this.peer;
+  }
+
+  // A cross-session message came in, it called ListAgents, or it was woken: a peer chat from now on, kept in
+  // state.json `peers` (the one owner; sessions.ts moves it with the id and drops it at close) so a restart knows.
+  private notePeer(why: string): void {
+    if (!this.peer) {
+      this.peer = true;
+      this.d.log('session.peer', { sid: this.id, why });
+      this.d.publisher.changed(this.id);
+      if (this.idleArmed) this.armIdle(this.idleFrom); // its idle end is held from now on
+    }
+    if (this.placeholder) return; // stored with its id, at its next peer message
+    const st = this.d.store.state;
+    if (st.peers[this.id] === undefined) { st.peers[this.id] = this.d.now(); this.d.store.changed(); }
+  }
+
+  // Wake (2026-12-09, Plumie decision 54): its process starts with no message, so other sessions reach it again
+  // (ListAgents lists it by name and SendMessage reaches it: docs/Agent SDK.md, "Reachable by other sessions").
+  // It is a peer chat from now on. A process already running or starting is fine as it is.
+  wake(): SendResult {
+    if (this.closed) return { ok: false, error: 'This chat is closed.' };
+    if (this.placeholder) return { ok: false, error: 'This chat has no conversation yet: send its first message.' };
+    if (this.terminal || this.takeover) return { ok: false, error: TERMINAL_HOLDS };
+    if (this.state === 'running' || this.state === 'starting') { this.notePeer('wake'); return { ok: true, sid: this.id }; }
+    if (this.state === 'ending') { this.notePeer('wake'); this.wakeNext = true; return { ok: true, sid: this.id }; }
+    if (this.state !== 'idle') return { ok: false, error: TERMINAL_HOLDS };
+    const why = this.start();
+    if (why) return { ok: false, error: why === 'terminal' ? TERMINAL_HOLDS : why };
+    this.notePeer('wake');
+    this.d.log('session.wake', { sid: this.id });
+    this.d.publisher.changed(this.id);
+    return { ok: true, sid: this.id };
   }
 
   // A terminal holds it, or a message of yours waits to take it back: a send stays in the box.
@@ -737,6 +801,7 @@ export class Session {
     this.armIdle(); // a prompt clears it; context alone starts no turn that would
     this.input(this.queue.splice(0));
     void this.readModeSettings(); // for the list, and the next start
+    this.d.publisher.changed(this.id); // reachable by other sessions now (reach)
   }
 
   // init.plugin_errors of the bundled plugin: logged with counts, and sessions.ts toasts the first.
@@ -792,8 +857,12 @@ export class Session {
       const why = tail.length ? tail[tail.length - 1] : error?.message || 'it exited';
       this.toast(`Claude stopped unexpectedly: ${why.slice(0, 300)}`);
     }
-    // Messages sent while it was ending start the next process (resumed), in order.
+    this.d.publisher.changed(this.id); // other sessions no longer reach it (reach)
+    // Messages sent while it was ending start the next process (resumed), in order; a wake then starts one with none.
     const next = this.queue.splice(0);
+    const wake = this.wakeNext;
+    this.wakeNext = false;
+    if (!next.length && wake && !this.closed) { this.wake(); return; }
     if (!next.length || this.closed) return;
     const why = this.start();
     if (why) {
@@ -820,6 +889,8 @@ export class Session {
   private onMessage(m: Msg): void {
     const { transcripts, publisher, log } = this.d;
     this.noteBash(m);
+    if ((m.type === 'user' || m.type === 'result') && peerOrigin(m)) this.notePeer('message');
+    else if (m.type === 'assistant' && toolNames(m).includes('ListAgents')) this.notePeer('listAgents');
     if (m.type === 'system' && m.subtype === 'init') {
       if (typeof m.session_id === 'string' && m.session_id && m.session_id !== this.id) this.d.rekey(this, m.session_id, this.placeholder ? 'init' : 'moved');
       if (typeof m.permissionMode === 'string') { this.modeNext = null; this.noteMode(m.permissionMode); } // the mode it started in
@@ -913,7 +984,7 @@ export class Session {
     this.crons = crons;
     this.d.log('session.crons', { sid: this.id, n: crons.length });
     this.d.publisher.changed(this.id);
-    if (!this.idleTimer && !crons.length && this.proc && !this.status.working && this.status.status !== 'waiting') this.armIdle();
+    if (!this.idleArmed && !crons.length && this.proc && !this.status.working && this.status.status !== 'waiting') this.armIdle();
     else if (crons.length) this.clearIdle();
   }
 
@@ -922,34 +993,40 @@ export class Session {
   }
 
   // A process ends after the idle time with no turn, card, subagent, background work or scheduled task. The
-  // time is its class's (in view, not in view, under memory pressure: idleTime), counted from `from`.
+  // time is its class's (in view, not in view, under memory pressure: idleTime), counted from `from`. A peer
+  // chat's is held (armed, no timer) until pressure forces it ('forced'), so other sessions keep reaching it.
   private armIdle(from = this.d.now()): void {
     this.clearIdle();
     if (!this.proc || this.crons.length) return;
     this.idleFrom = from;
+    this.idleArmed = true;
     const cls = this.d.idleClass?.(this.id) ?? 'view';
+    if (this.peer && cls !== 'forced') return;
     const wait = Math.max(0, idleTime(this.d.idleMs, cls) - (this.d.now() - from));
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
+      this.idleArmed = false;
       if (!this.proc || this.state !== 'running' || this.status.working || this.crons.length) return;
       // still at work in the transcript, or owing the turn for a background subagent's report (status.ts settling)
       if (this.d.transcripts.facts(this.id)?.working || this.status.settling) { this.armIdle(); return; }
-      this.d.log('session.idleEnd', { sid: this.id, cls });
+      this.d.log('session.idleEnd', { sid: this.id, cls, peer: this.peer });
       this.state = 'ending';
       this.proc.end();
+      this.d.publisher.changed(this.id); // other sessions no longer reach it (reach)
     }, wait);
     this.idleTimer.unref?.();
   }
 
-  // Its idle class may have changed (the view moved, memory pressure began or ended): an armed idle end
-  // counts the new time from the same start.
+  // Its idle class may have changed (the view moved, memory pressure began, ended or forces now): an armed idle
+  // end counts the new time from the same start.
   idleChanged(): void {
-    if (this.idleTimer) this.armIdle(this.idleFrom);
+    if (this.idleArmed) this.armIdle(this.idleFrom);
   }
 
   private clearIdle(): void {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.idleTimer = null;
+    this.idleArmed = false;
   }
 
   // Its process's pid (sdk.ts, the spawned CLI), null with none or under a fake query: the root of its tree
@@ -1505,6 +1582,12 @@ export class Session {
 }
 
 type Msg = { type: string; subtype?: string; [k: string]: unknown };
+
+// The tools an assistant message calls (its tool_use blocks' names).
+function toolNames(m: Msg): string[] {
+  const content = (m.message as { content?: unknown } | undefined)?.content;
+  return Array.isArray(content) ? content.filter((b) => b?.type === 'tool_use' && typeof b.name === 'string').map((b) => b.name as string) : [];
+}
 
 // The images a prompt's content sends, in its order (userContent: the order of their tags).
 function sentImages(content: Content): Image[] {

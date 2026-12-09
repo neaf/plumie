@@ -2,14 +2,16 @@
    dock's own part (`#dock-own`, transcript.js), between the conversation and the box, so the box stays free to type
    in. A new chat starts with no folder (decision 47): while it has none the list is always shown (renderDockOwn
    opens it on every render), with no Cancel, and Esc or a press outside don't close it; Close chat is the only way
-   out without a pick. Send (or Enter) with a draft then sends nothing: the draft waits (`fl.held`), the list gets
-   the focus and one line, "Pick a folder, and your message goes with it.", and the pick sends it (`onPickSend`,
-   composer.js). After a pick "Works in" names the folder with "Change", which, or "Continue in another folder" on a
-   chat whose folder was moved or deleted, opens the list again: "A new folder for this chat", the folders you added,
-   each with "Remove from list" (a missing one dimmed, read "Moved or deleted", with only Remove, and can't be
-   picked), then "Add a folder…", which opens the Mac folder picker (folder-pick.js), and "Cancel". A pick closes
-   it; so do Cancel, Esc (keys.js) and a press outside it once a folder is picked. ↑ on the box's first line goes
-   to the list, ↑ and ↓ move in it, ↓ from its last row goes back to the box. No path is ever shown: a folder is
+   out without a pick. Send (or Enter) with a draft then sends nothing: the draft waits (`fl.held`), the focus stays
+   in the box, the list gets one line, "Pick a folder, and your message goes with it.", and the pick sends it
+   (`onPickSend`, composer.js). Nothing is preselected, and only a click, or Enter or Space on a row the user moved
+   to, picks (2026-12-09). The list: the folders you added, the one used last first, each with "Remove from list" (a
+   missing one dimmed, read "Moved or deleted", with only Remove, and can't be picked), then "Add a folder…", which
+   opens the Mac folder picker (folder-pick.js), "Cancel" once a folder is picked, and last, across a 1px line,
+   "Make a new folder for this chat". After a pick "Works in" names the folder with "Change", which, or "Continue in
+   another folder" on a chat whose folder was moved or deleted, opens the list again. A pick closes it; so do
+   Cancel, Esc (keys.js) and a press outside it once a folder is picked. ↑ on the box's first line goes to the
+   list's top (or the picked row), ↑ and ↓ move in it, ↓ from its last row goes back to the box. No path is ever shown: a folder is
    its name, and "in <the folder it sits in>" when two share a name.
    This module owns the list of added folders (kept by the backend as the page's ui state, `ui.folders`, ui-state.js)
    and which chat's list is open. The backend owns the chat's folder (its meta's `cwd`, '' while a new chat has none
@@ -35,7 +37,7 @@ export const folderListOpened = () => folderListShown() && !mustPick(cur());
 let pickSend = () => {};
 /* composer.js: sends the box's draft, once the chat it waited in has its folder */
 export function onPickSend(fn) { pickSend = fn; }
-const NEW = "A new folder for this chat";
+const NEW = "Make a new folder for this chat";
 const MAX = 100; // ui-state.ts FOLDERS_MAX
 
 /* the stored list (ui-state.js, from hello) and the hook that stores a change */
@@ -59,22 +61,26 @@ export function askFolder(s) {
   if (!folderListShown()) showFolderList({ sid: s.id, mode: "choose" });
   return true;
 }
-/* Send or Enter in a chat with no folder yet: the draft waits for the pick, and the list gets the focus and its
-   line, once per press (decision 47); false when it has a folder and can send */
+/* Send or Enter in a chat with no folder yet: the draft waits for the pick and the list's head gets its line, once
+   per press; the focus stays in the box, so no key can pick a row unasked (decision 47, 2026-12-09); false when it
+   has a folder and can send */
 export function holdSend(s) {
   if (!askFolder(s)) return false;
   fl.held.add(s.id);
   renderDockOwn();
-  focusList("first");
+  const ta = document.getElementById("msg");
+  if (ta && document.activeElement !== ta) ta.focus({ preventScroll: true });
   return true;
 }
-/* the list's rows the arrows move through, top to bottom (Tab reaches its buttons too) */
-const stops = () => [...document.querySelectorAll("#fl-card .fo-pick:not(:disabled)")];
-/* ↑ from the box's first line (composer.js) or a held Send: the row next to the box, or the top one */
-export function focusList(which = "last") {
+/* the list's stops the arrows move through, top to bottom: the folders, Add a folder…, the new folder last (Tab
+   reaches the other buttons too) */
+const stops = () => [...document.querySelectorAll("#fl-card .fo-pick:not(:disabled), #fl-card [data-fl-add]:not(:disabled)")];
+/* ↑ from the box's first line (composer.js): the picked row, else the top one (the folder used last, or Add a
+   folder…), never the new folder's row first */
+export function focusList() {
   if (!folderListShown()) return false;
   const all = stops(), on = document.querySelector("#fl-card .fo.on .fo-pick");
-  const b = which === "first" ? all[0] : on || all.at(-1);
+  const b = on || all[0];
   if (!b) return false;
   b.focus({ preventScroll: true }); b.scrollIntoView({ block: "nearest" });
   return true;
@@ -109,9 +115,9 @@ export function rows() {
 }
 const rowName = r => `${esc(r.name)}${r.parent ? `<small>in ${esc(r.parent)}</small>` : ""}${r.gone ? "<small>Moved or deleted</small>" : ""}`;
 function listHTML(s) {
-  /* the folder this chat would work in: a new chat's own choice, none before a pick; continuing, a new folder until
-     you pick one */
-  const on = fl.mode === "choose" ? (s.cwd || (s.newFolder ? "" : null)) : "";
+  /* the folder this chat would work in: a new chat's own choice, none before a pick; continuing, none: nothing is
+     ever preselected (decision 47, 2026-12-09) */
+  const on = fl.mode === "choose" ? (s.cwd || (s.newFolder ? "" : null)) : null;
   const title = fl.mode === "continue" ? "Continue in a folder" : "Where this chat works";
   const list = rows();
   const html = list.map((r, i) => `<div class="fo${samePath(r.path, on) ? " on" : ""}${r.gone ? " gone" : ""}" role="listitem">
@@ -121,12 +127,10 @@ function listHTML(s) {
   const held = fl.mode === "choose" && fl.held.has(s.id);
   return `<div class="fl-card" id="fl-card" role="group" aria-label="${title}">
     <div class="fl-h"><b>${title}</b>${held ? `<span class="fl-say" role="status">Pick a folder, and your message goes with it.</span>` : ""}</div>
-    <div class="fl-b"><div class="fo-list" role="list">
-      <div class="fo${on === "" ? " on" : ""}" role="listitem"><button class="fo-pick" type="button" data-fl-pick="new"><span class="radio" aria-hidden="true"></span><span class="n">${NEW}</span></button><span></span></div>
-      ${html}${list.length ? "" : `<div class="fo hint" role="listitem"><span class="n">No folders added yet.</span></div>`}
-    </div>
+    <div class="fl-b">${list.length ? `<div class="fo-list" role="list">${html}</div>` : ""}
     ${fl.error ? `<p class="fl-err" role="alert">${esc(fl.error)}</p>` : ""}
-    <div class="acts"><button class="btn sm" type="button" data-fl-add${fl.busy ? " disabled" : ""}>Add a folder…</button>${mustPick(s) ? "" : `<button class="btn sm quiet" type="button" data-fl-cancel>Cancel</button>`}</div></div>
+    <div class="acts"><button class="btn sm" type="button" data-fl-add${fl.busy ? " disabled" : ""}>Add a folder…</button>${mustPick(s) ? "" : `<button class="btn sm quiet" type="button" data-fl-cancel>Cancel</button>`}</div>
+    <div class="fo-new"><div class="fo${on === "" ? " on" : ""}"><button class="fo-pick" type="button" data-fl-pick="new"><span class="radio" aria-hidden="true"></span><span class="n">${NEW}</span></button><span></span></div></div></div>
   </div>`;
 }
 /* "Works in: …" over a new chat's box (P2.2), once a folder is picked: the folder with Change while the list is
@@ -151,9 +155,11 @@ export function renderDockOwn() {
 }
 
 /* ---------- acting ---------- */
-/* a folder of the list (path), or a new folder of its own (null) */
+/* a folder of the list (path), or a new folder of its own (null); the folder picked goes to the top, the list being
+   the most recently used first */
 function pick(path) {
   const s = cur(); if (!s || fl.sid !== s.id) return;
+  if (path && fl.added[0] !== path && fl.added.includes(path)) { fl.added = [path, ...fl.added.filter(p => p !== path)]; fl.changed(); }
   const where = path ? { cwd: path } : { cwd: chatsDir(), newFolder: true };
   const msg = fl.mode === "continue" ? { t: "continueSession", sid: s.id, ...where } : { t: "chooseFolder", sid: s.id, ...where };
   fl.busy = true; renderDockOwn();
@@ -186,9 +192,14 @@ function remove(i) {
   fl.changed(); renderDockOwn();
 }
 
+/* the key that may pick a row (decision 47, 2026-12-09): Enter or Space pressed while that row already had the focus,
+   so never the press that moved the focus there, nor a held key's repeat */
+let keyOn = null;
+window.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") keyOn = e.repeat ? null : document.activeElement; }, true);
 /* the buttons are the only way in (P2.3): Change, Continue in another folder (the box's gone line), and the list's own */
 document.getElementById("conv").addEventListener("click", e => {
   const b = e.target.closest("#dock-own button, .gone-line [data-gone]"); if (!b || b.disabled) return;
+  if (e.detail === 0 && b.matches(".fo-pick, [data-fl-add]") && keyOn !== b) return; // a key's click, not pressed on it
   const s = cur(); if (!s) return;
   if (b.hasAttribute("data-fl-change")) showFolderList({ sid: s.id, mode: "choose" });
   else if (b.hasAttribute("data-gone")) showFolderList({ sid: s.id, mode: "continue" });

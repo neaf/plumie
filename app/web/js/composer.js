@@ -300,7 +300,9 @@ export function syncActs() {
     show("bg", bgSteps(s).length > 0);
     show("stop", canInterrupt(s));
     const send = show("send", true), noFolder = needsFolder(s);
-    send.disabled = !(draftIn(ta) || (ta.dataset.bash && ta.value.trim())); // with no folder it holds the draft for the pick (decision 47)
+    send.disabled = !(draftIn(ta) || (ta.dataset.bash && ta.value.trim()));
+    /* with no folder it looks not ready, yet a press holds the draft for the pick (decision 47, 2026-12-09) */
+    if (noFolder) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
     send.textContent = ta.dataset.bash ? "Run" : "Send";
     send.title = noFolder ? NO_FOLDER : "Send (Enter)";
     const a = show("actions", true); a.disabled = Boolean(ta.dataset.bash); a.setAttribute("aria-expanded", String(Boolean(menu?.mode() === "cmd")));  } else {

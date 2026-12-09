@@ -59,6 +59,27 @@ Code: `skills/harness-common/references/model-tiers.md` "The gate" and "Every sp
 | A background subagent keeps Read, Grep, Glob, Bash, Edit, Write, WebFetch, WebSearch, Skill, Monitor, TaskStop, SendMessage and the MCP tools, and loses most other built-in tools. | Subagents doc, "Available tools" |
 | A cross-session `SendMessage` reply goes to the session that sent the message, never to a subagent of it. | The user, 2026-12-09, `unverified` in vendor docs |
 
+## Transcripts and session ids
+
+Docs read on 2026-12-09: [Manage sessions](https://code.claude.com/docs/en/sessions), [Environment variables](https://code.claude.com/docs/en/env-vars), [Hooks](https://code.claude.com/docs/en/hooks), [Status line](https://code.claude.com/docs/en/statusline), [Subagents](https://code.claude.com/docs/en/sub-agents).
+
+| Fact | Source |
+|---|---|
+| `CLAUDE_CODE_SESSION_ID` is set to the current session id in Bash and PowerShell tool subprocesses, hook commands and stdio MCP servers. For Bash and hooks it matches the hooks' `session_id` and follows `/clear` and `--resume <id>`. | Env vars doc, `CLAUDE_CODE_SESSION_ID` |
+| In a subagent's Bash tool, `CLAUDE_CODE_SESSION_ID` holds the parent session's id, and that id names the parent's transcript file. A host that runs Claude Code through the Agent SDK (Plumie) sets it the same way. | Observed 2026-12-09, CLI 2.1.330, in a Plumie subagent: the value equalled the parent's `<session-id>.jsonl` name |
+| Hooks get `session_id`, `transcript_path` and `cwd` on stdin; inside a subagent, tool events also carry `agent_id` and `agent_type`. Status line commands get `session_id`, `transcript_path` and `session_name` (the `--name` or `/rename` name, else the generated title). | Hooks doc, "Common input fields"; Status line doc, "Available data" |
+| The model has no documented way to read its own session's title. | Sessions, Status line and Env vars docs: the title reaches hooks' and status line commands' stdin only |
+| Transcripts are JSONL at `~/.claude/projects/<project>/<session-id>.jsonl`; `<project>` is the working folder with every non-alphanumeric character replaced by `-` (over 200 characters: truncated plus a hash). `CLAUDE_CONFIG_DIR` moves `~/.claude`; `CLAUDE_CODE_PROJECT_DIR_NAME` (with it) names `<project>`. Retention is 30 days by default (`cleanupPeriodDays`). Agent SDK and `-p` sessions are stored too. | Sessions doc, "Where transcripts are stored", "`/loop`, `-p`, Agent SDK, and background sessions" |
+| Subagent transcripts are `~/.claude/projects/<project>/<session-id>/subagents/agent-<agentId>.jsonl`, beside `agent-<agentId>.meta.json`. The parent receives the agent id when the subagent starts or completes. | Subagents doc |
+| The entry format inside a transcript is internal and changes between versions. | Sessions doc |
+
+### Quirk: titles and dates live inside the internal format
+
+- Symptom: the finder needs a session's date, working folder and title, and the only local source is the transcript, whose entries are internal.
+- Shape, observed 2026-12-09 on CLI 2.1.330 (keys only, no values read): each line is an object with `type`; message entries carry `timestamp` (ISO 8601) and `cwd`; a `custom-title` entry carries `customTitle` (a `/rename` or host-given name), an `ai-title` entry carries `aiTitle` (the generated title); both repeat, the last one counts.
+- Workaround: one function reads these shapes, and falls back to the file's modification date and to no title. A release that changes them breaks only that function, and its test shows it. `unverified` on any other version; the check is `sessions.py <area> -v` against a session whose title you know.
+- Code: `claude_code.py` `transcript_facts` (with `config_dir`, `transcripts`, `subagent_transcripts`); used by `skills/ai-notes/scripts/sessions.py`. Test: `skills/ai-notes/tests/test_sessions.py`.
+
 ## Monitor tool
 
 | Fact | Source |

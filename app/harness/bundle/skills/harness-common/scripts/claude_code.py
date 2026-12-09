@@ -1,8 +1,9 @@
-"""Claude Code adapter: install paths, agent rendering and the plugins the global rules depend on.
+"""Claude Code adapter: install paths, agent rendering, the plugins the global rules depend on, and the
+session transcripts the ai-notes session log points at.
 
 Facts: skills/harness-common/topics/Claude Code.md.
 """
-import json, os, subprocess
+import datetime, json, os, subprocess
 from pathlib import Path
 
 BINARY = "claude"
@@ -20,6 +21,78 @@ class Failed(Exception):
 def paths(home):
     base = Path(home) / ".claude"
     return {"base": base, "agents": base / "agents", "skills": base / "skills", "instructions": base / "CLAUDE.md"}
+
+
+def config_dir(home, env=None):
+    """`$CLAUDE_CONFIG_DIR`, else `<home>/.claude`: where transcripts live (Claude Code.md "Transcripts")."""
+    value = (os.environ if env is None else env).get("CLAUDE_CONFIG_DIR")
+    return Path(value).expanduser() if value else Path(home) / ".claude"
+
+
+def transcripts(config):
+    """Every session transcript, `<config>/projects/<project>/<session-id>.jsonl`, as {session id: path}."""
+    return {p.stem: p for p in sorted((Path(config) / "projects").glob("*/*.jsonl"))}
+
+
+def subagent_transcripts(session_path):
+    """The session's subagent transcripts, `<project>/<session-id>/subagents/agent-<agent id>.jsonl`."""
+    return sorted((Path(session_path).with_suffix("") / "subagents").glob("agent-*.jsonl"))
+
+
+def subagent_transcript(session_path, agent_id):
+    path = Path(session_path).with_suffix("") / "subagents" / f"agent-{agent_id}.jsonl"
+    return path if path.is_file() else None
+
+
+# The entry format is internal and changes between releases (Claude Code.md "Transcripts").
+# Everything that reads inside a transcript is here, and it reads only these shapes.
+TITLE_KEYS = (("custom-title", "customTitle"), ("ai-title", "aiTitle"))
+
+
+def transcript_facts(path, needles=()):
+    """{'date', 'cwd', 'title', 'mentions'} of one session transcript, never its content.
+
+    date: the first entry's `timestamp` (YYYY-MM-DD), else the file's modification date. cwd: the first `cwd`.
+    title: the last `customTitle`, else the last `aiTitle`. mentions: whether any needle occurs in the raw
+    transcript or in one of the session's subagent transcripts.
+    """
+    facts = {"date": None, "cwd": None, "title": None, "mentions": False}
+    titles = {}
+    raw = [n.encode() for n in needles if n]
+    files = [Path(path)] + (subagent_transcripts(path) if raw else [])
+    for index, file in enumerate(files):
+        if index and facts["mentions"]:
+            break
+        try:
+            handle = open(file, "rb")
+        except OSError:
+            continue
+        with handle:
+            for line in handle:
+                if raw and not facts["mentions"] and any(n in line for n in raw):
+                    facts["mentions"] = True
+                if index or (facts["date"] and facts["cwd"] and b'-title"' not in line):
+                    continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(entry, dict):
+                    continue
+                if not facts["date"] and isinstance(entry.get("timestamp"), str):
+                    facts["date"] = entry["timestamp"][:10]
+                if not facts["cwd"] and isinstance(entry.get("cwd"), str):
+                    facts["cwd"] = entry["cwd"]
+                for kind, key in TITLE_KEYS:
+                    if entry.get("type") == kind and isinstance(entry.get(key), str):
+                        titles[kind] = entry[key]
+    if not facts["date"]:
+        try:
+            facts["date"] = datetime.date.fromtimestamp(Path(path).stat().st_mtime).isoformat()
+        except OSError:
+            pass
+    facts["title"] = titles.get("custom-title") or titles.get("ai-title")
+    return facts
 
 
 def render_agent(meta, body, preamble):

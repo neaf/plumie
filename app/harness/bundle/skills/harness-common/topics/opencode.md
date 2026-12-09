@@ -140,6 +140,17 @@ Code: `opencode.py:23-24` (`SANDBOX_LINE`), added to opencode agents only (FR-AG
 
 Code: none since 2026-12-04, when the `!` prefix rule left `instructions/global.md`.
 
+## Sessions
+
+[CLI](https://opencode.ai/docs/cli/) read on 2026-12-09.
+
+| Fact | Source |
+|---|---|
+| How a session learns its own id: `unverified`. The CLI page documents no environment variable for it. Check: in an opencode session, run `env \| grep -i opencode` through the shell tool and compare any id-like value with the session list in the TUI. | none |
+| Where session data lives on disk, and its layout: `unverified`. The CLI page says uninstalling keeps session data, and `opencode debug paths db` prints the database path (`OPENCODE_DB` overrides it), without saying sessions are in it. Check: `opencode debug paths`, then `opencode --help` for a session list or export command. | CLI doc |
+
+Code: `skills/ai-notes/SKILL.md` "Session log" writes `?` for an opencode session without an id; `scripts/sessions.py` finds no opencode transcripts and says so.
+
 ## Skills and global instructions
 
 | Fact | Source |

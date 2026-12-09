@@ -63,7 +63,7 @@ function sessionKey(e) {
   if (e.key === "Backspace" && !inField(e.target) && leaveBash(false)) { e.preventDefault(); return; }
   /* a field types its own keys; a focused button takes its Space and Enter */
   if (inField(e.target)) return;
-  if (e.target.closest?.("button, [role=button], a[href], summary, #model-list") && (e.key === " " || e.key === "Enter")) return;
+  if (e.target.closest?.("button, [role=button], a[href], summary, #model-list, #mode-list") && (e.key === " " || e.key === "Enter")) return;
   /* its folder is gone: no field to type in; "Continue in another folder" is its button (P7.8) */
   if (cur()?.gone) return;
   if (e.key.length !== 1) return;

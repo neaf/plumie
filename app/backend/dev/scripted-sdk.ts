@@ -2,7 +2,7 @@
 // played from a script instead of a Claude Code CLI, so the real Sessions, status, writer and menu
 // code run over a fixture tree with no model call. main.ts loads it only with --sdk-script <file>.
 // - A session's query plays its script's steps (SDK messages, canUseTool calls, records appended to
-//   the transcript, messages you send) and answers the control calls: the menu, setModel,
+//   the transcript, messages you send) and answers the control calls: the menu, setModel, setPermissionMode,
 //   applyFlagSettings, backgroundTasks and interrupt (queued messages not yet in the transcript are
 //   cancelled, the turn ends stopped). A message that starts a turn, and bash mode's context, are
 //   appended to the transcript as the CLI writes them. For f, f (docs/Agent SDK.md, "Sending queued
@@ -36,7 +36,7 @@ import type { CanUseTool, McpServerStatus, ModelInfo, Options, SDKMessage, SDKSe
 import { CANCEL_QUEUED } from '../src/sdk.ts';
 import { callServed } from '../src/agent-tools.ts';
 import { SYSTEM_PROMPT as ASSESS_PROMPT } from '../src/assess.ts';
-import type { ListFn, QueryFn, QueryLike, RenameFn, Sdk } from '../src/sdk.ts';
+import type { ListFn, ModeSettings, QueryFn, QueryLike, RenameFn, Sdk } from '../src/sdk.ts';
 import type { McpRunner } from '../src/mcp.ts';
 import type { Probe, EndDeps } from '../src/cli-terminals.ts';
 import type { Timer } from '../src/status.ts';
@@ -83,6 +83,8 @@ export type Script = {
   about?: string;
   home?: string; // `~` for paths
   menu?: { commands: SlashCommand[]; models: ModelInfo[] };
+  // what the folders' settings say about the permission modes (sdk.ts ModeSettings); without it, NO_MODE_SETTINGS
+  modes?: ModeSettings;
   // the writer's reply; without it every call fails. Without `title`, the call keeps the session's current one.
   writer?: { title?: string; now: string; waiting?: boolean };
   // the rules assessment's reply (assess.ts), after `ms` (default 0); its quotes must be in the fixture's files.
@@ -253,10 +255,12 @@ class ScriptedSession implements QueryLike {
   private title: string; // a new session's Options.title: its custom-title record with the first prompt
   private tasks = new Map<string, string>(); // task id -> tool use id, from the task_started messages it played
   private options: Options; // its plugins and skillOverrides: its init and its command list
+  private mode: string; // its permission mode: the start's, else the user's `auto`; setPermissionMode changes it
 
   constructor(env: Scripted, options: Options, prompt: AsyncIterable<SDKUserMessage>) {
     this.env = env;
     this.options = options;
+    this.mode = options.permissionMode ?? 'auto';
     this.sid = options.resume ?? options.sessionId ?? randomUUID();
     this.cwd = options.cwd ?? '';
     this.canUseTool = options.canUseTool as CanUseTool;
@@ -317,6 +321,12 @@ class ScriptedSession implements QueryLike {
   async reconnectMcpServer(name: string): Promise<void> { this.env.mcpReconnect(name, Object.keys(this.mcpServers ?? {})); }
   async toggleMcpServer(name: string, enabled: boolean): Promise<void> { this.env.mcpToggle(name, enabled, Object.keys(this.mcpServers ?? {})); }
   async setModel(): Promise<void> {}
+  // the CLI's answer (perf/permission-mode.mjs): a system/status with the mode; bypass needs the start's allow flag
+  async setPermissionMode(mode: string): Promise<void> {
+    if (mode === 'bypassPermissions' && !this.options.allowDangerouslySkipPermissions) throw new Error('Cannot set permission mode to bypassPermissions because the session was not launched with --dangerously-skip-permissions');
+    this.mode = mode;
+    await this.out.deliver({ type: 'system', subtype: 'status', status: null, permissionMode: mode, uuid: randomUUID(), session_id: this.sid } as unknown as SDKMessage);
+  }
   async applyFlagSettings(): Promise<void> {}
   // stopTask: its task_notification `stopped` at once, also between turns (docs/Agent SDK.md, CON-SDK-12).
   async stopTask(taskId: string): Promise<void> {
@@ -344,7 +354,7 @@ class ScriptedSession implements QueryLike {
   }
 
   private init(): Record<string, unknown> {
-    return { type: 'system', subtype: 'init', session_id: this.sid, cwd: this.cwd, capabilities: [CANCEL_QUEUED], tools: [], model: 'fixture-large', plugins: this.env.pluginsOf(this.options) };
+    return { type: 'system', subtype: 'init', session_id: this.sid, cwd: this.cwd, capabilities: [CANCEL_QUEUED], tools: [], model: 'fixture-large', permissionMode: this.mode, plugins: this.env.pluginsOf(this.options) };
   }
 
   // Your messages: bash mode's context joins the transcript; one sent during a turn is queued; any
@@ -372,7 +382,7 @@ class ScriptedSession implements QueryLike {
       this.running = true;
       const rename = /^\/rename\s+(\S.*)$/.exec(text.trim());
       if (rename) { this.renameCommand(text.trim(), rename[1]); continue; }
-      this.env.append(this.sid, this.cwd, [{ type: 'user', uuid, message: { role: 'user', content: m.message.content } }]);
+      this.env.append(this.sid, this.cwd, [{ type: 'user', uuid, permissionMode: this.mode, message: { role: 'user', content: m.message.content } }]);
       if (this.title) this.env.append(this.sid, this.cwd, [{ type: 'custom-title', customTitle: this.title }]);
       this.title = '';
       const on = this.env.script.sessions[this.sid]?.onSend ?? this.env.script.onSend ?? [];
@@ -624,7 +634,8 @@ export class Scripted {
     const listSessions: ListFn = async () => fixtureSessions(this.claudeDir).map((s) => sessionInfo(s.id, s.path));
     // renameSession: the custom-title record appended to the session's file, as the SDK does
     const rename: RenameFn = async (sid, title) => { this.append(sid, '', [{ type: 'custom-title', customTitle: title }]); };
-    this.sdk = { query, listSessions, rename };
+    const modes = this.script.modes;
+    this.sdk = { query, listSessions, rename, ...(modes ? { modeSettings: async () => ({ ...modes }) } : {}) };
     const pidFile = (pid: number) => path.join(this.claudeDir, 'sessions', `${pid}.json`);
     this.probe = {
       alive: (pid) => !this.gone.has(pid) && fs.existsSync(pidFile(pid)),

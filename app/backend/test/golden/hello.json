@@ -35,6 +35,14 @@
       "ask": null,
       "model": "claude-opus-4-1",
       "effort": "high",
+      "mode": "auto",
+      "modes": [
+        "default",
+        "acceptEdits",
+        "plan",
+        "auto",
+        "bypassPermissions"
+      ],
       "outbox": [],
       "bang": null,
       "bangs": [],
@@ -84,6 +92,13 @@
       "ask": null,
       "model": null,
       "effort": null,
+      "mode": "auto",
+      "modes": [
+        "default",
+        "acceptEdits",
+        "plan",
+        "auto"
+      ],
       "outbox": [],
       "bang": null,
       "bangs": [],
@@ -127,6 +142,14 @@
       "ask": null,
       "model": null,
       "effort": null,
+      "mode": "auto",
+      "modes": [
+        "default",
+        "acceptEdits",
+        "plan",
+        "auto",
+        "bypassPermissions"
+      ],
       "outbox": [],
       "bang": null,
       "bangs": [],
@@ -210,6 +233,13 @@
       "ask": null,
       "model": null,
       "effort": null,
+      "mode": "auto",
+      "modes": [
+        "default",
+        "acceptEdits",
+        "plan",
+        "auto"
+      ],
       "outbox": [],
       "bang": null,
       "bangs": [],
@@ -363,6 +393,14 @@
       "ask": null,
       "model": null,
       "effort": null,
+      "mode": "plan",
+      "modes": [
+        "default",
+        "acceptEdits",
+        "plan",
+        "auto",
+        "bypassPermissions"
+      ],
       "outbox": [],
       "bang": null,
       "bangs": [],

@@ -247,6 +247,9 @@ type Base = { uuid: string; ts: string | null; sidechain: boolean };
 export type UserRecord = Base & {
   kind: 'user'; cwd: string; text: string; images: ImageBlock[]; results: ToolResult[];
   toolUse: ToolUseResult | null; notes: TaskNote[]; body: UserBody; unanswered: string;
+  // The permission mode the prompt was sent in (`permissionMode` on a prompt's record), '' when the record has
+  // none: an SDK-driven CLI writes no `permission-mode` record (docs/Claude Code transcripts.md, "Permission mode").
+  mode: string;
 };
 export type AssistantRecord = Base & {
   kind: 'assistant'; messageId: string; requestedModel: unknown; effort: unknown; blocks: AssistantBlock[];
@@ -344,7 +347,7 @@ function userOf(d: JsonRecord, base: Base, content: unknown): UserRecord {
   const images = imageBlocks(content);
   const body = bodyOf(d, text, images.length, onlyResults);
   const notes = body.kind === 'results' || body.kind === 'bash-input' || body.kind === 'bash-output' || body.kind === 'meta' ? [] : taskNotes(text);
-  return { ...base, kind: 'user', cwd: str(d.cwd), text, images, results, toolUse, notes, body, unanswered: unansweredOf(d, results) };
+  return { ...base, kind: 'user', cwd: str(d.cwd), text, images, results, toolUse, notes, body, unanswered: unansweredOf(d, results), mode: str(d.permissionMode) };
 }
 
 // One raw record (a parsed JSONL line) as a typed one. Record types Synopia doesn't read are `other`.

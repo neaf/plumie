@@ -15,7 +15,8 @@ What the CLI writes to disk is in [Claude Code transcripts](Claude%20Code%20tran
 | `settings` | `{bashEditDiffEnabled: true}` | shell edits in the transcript |
 | `env` | `{...process.env, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', SYNOPIA_SESSION: <session id>}` | state events; `env` replaces; the mark (2026-11-30): what Claude starts inherits it, so a job it detaches is found again (`detached.ts`, docs/macOS.md "Processes by an environment variable") |
 | `sessionId` | a fresh UUID for a new session or a fork, unset on a plain resume (2026-11-30) | the mark names the id the session will have; the typings: "Use a specific session ID … Cannot be used with `continue` or `resume` unless `forkSession` is also set". The scripted SDK takes it too |
-| `permissionMode` | unset, `plan` for a plan session | the user's `auto` applies |
+| `permissionMode` | unset for a new session; else the mode chosen with Change mode… while no process ran, else the transcript's last mode (`plan` for a plan session) | the user's `auto` applies to a new session; a session keeps its mode across processes (2026-12-09, "Changing the permission mode") |
+| `allowDangerouslySkipPermissions` | true only where the user's settings allow the bypass mode | so the process can be switched into `bypassPermissions` later |
 | `resume`, `model`, `effort`, `allowedTools` | per session | |
 | `mcpServers` | `{synopia: <a fresh in-process server>}` | Synopia's tools for agents (below) |
 | `hooks` | `{Stop: [one callback]}` on a session's process (2026-11-30) | the scheduled tasks (below, "Scheduled tasks"); it returns `{}` |
@@ -192,6 +193,21 @@ Code: `cards.ts`. Test: `cards.test.ts` (partly). Source: live run S3-1, spike r
 
 - A new session started with `permissionMode: 'plan'` reports `permissionMode: 'plan'` in `system/init`. Claude calls `EnterPlanMode` itself when asked (no card under `auto`).
 - On resume the CLI answers a question a quit left open with a `[Tool call interrupted: …]` tool result.
+
+### Changing the permission mode
+
+The typed `Query.setPermissionMode(mode: PermissionMode): Promise<void>`, streaming input only. `PermissionMode` in SDK 0.3.330: `default`, `acceptEdits`, `plan`, `auto`, `dontAsk`, `bypassPermissions`. Settled by live run PM-1 where the typings leave it open.
+
+- It resolves at once, also while a tool runs. A `system/status` with `status: null` and the new `permissionMode` follows at once. The running tool is not stopped: a `sleep 5` Bash went on to its normal result. The mode applies from Claude's next step; the next turn's `system/init` reports it.
+- Between turns it works the same, several calls in a row each with their own `system/status`, and an idle process (no turn yet, no model call) takes it too.
+- `bypassPermissions` throws "Cannot set permission mode to bypassPermissions because the session was not launched with --dangerously-skip-permissions" unless the process started with `allowDangerouslySkipPermissions: true`; with it, the switch works. So `buildOptions` passes that option where the user's settings allow the bypass mode (`sdk.ts` `modeSettingsOf`: `skipDangerousModePermissionPrompt` and no `permissions.disableBypassPermissionsMode`, read with `resolveSettings` and `filterEscalatingDefaultMode`).
+- A resume with `permissionMode` starts in it (`system/init` says so).
+- The CLI writes no `permission-mode` record for any of this: the mode reaches the transcript only on the next prompt's record, as its `permissionMode` field (Claude Code transcripts.md, "Permission mode"). So a mode changed and no prompt sent is the backend's to remember: `session.ts` carries the process's last mode to the next start.
+- Code: `sdk.ts` `SessionProcess.setPermissionMode`, `MODES`, `modeSettingsOf`; `session.ts` `setMode`, `startMode`. Test: `sessions.test.ts` ("mode: …"), `takeover.test.ts` ("mode: a terminal holds it"), `sdk.test.ts`.
+
+#### Live run PM-1
+
+One scripted check, 2026-12-09 (SDK 0.3.330 with its bundled CLI; haiku; `app/backend/perf/permission-mode.mjs`, scratch folder `/tmp/plumie-modecheck`; its session files deleted after; shapes only). Run A: a new session with no `permissionMode` (init: `auto`), `setPermissionMode('acceptEdits')` as soon as a Bash `tool_use` came, then between turns `plan`, `bypassPermissions` (threw, as above) and `default`, and a second prompt (init: `default`). Run B: A's session resumed with `permissionMode: 'acceptEdits'` (init: `acceptEdits`). Run C: an idle process with `allowDangerouslySkipPermissions: true`: `bypassPermissions`, then `auto`, each answered by a `system/status`. A's transcript held `user` records with `permissionMode` `auto`, `default`, `acceptEdits` (B's prompt) and one `mode: normal` record; no `permission-mode` record.
 
 ## Menu: commands and models
 

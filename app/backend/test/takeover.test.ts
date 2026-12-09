@@ -228,6 +228,22 @@ test('rename: with no process, renameSession appends the custom title; no proces
   assert.deepEqual(events, ['recheck'], 'the files read again right before writing');
 });
 
+test('mode: a terminal holds it: refused in plain words, nothing stored, the terminal kept', async () => {
+  const { sessions, q, reg } = setup({ terminal: term('idle') });
+  const r = await sessions.get(SID)!.setMode('plan');
+  assert.equal(r.ok, false);
+  assert.match(r.ok ? '' : r.error, /open in a terminal\. Change its mode there with Shift\+Tab/);
+  assert.equal(q.calls.length, 0);
+  assert.equal(reg.ends.length, 0, 'not taken over');
+  reg.set(null);
+  reg.fresh = () => term('idle'); // a terminal that opened it since the last scan
+  assert.equal((await sessions.get(SID)!.setMode('plan')).ok, false);
+  reg.fresh = null;
+  assert.equal(sessions.get(SID)!.send('hello').ok, true);
+  await tick();
+  assert.equal(q.calls.at(-1)?.options.permissionMode, undefined, 'no mode was stored for the next start');
+});
+
 test('rename: a terminal holds it: refused, nothing written, the terminal kept', async () => {
   const { sessions, q, reg, renames } = setup({ terminal: term('idle') });
   const r = await sessions.rename(SID, 'Garden club notes');

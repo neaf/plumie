@@ -853,6 +853,18 @@ test('a permission-mode record and a queue-operation in their real shapes', () =
   assert.equal(t.turnRunning(NOW, QUIET), false, 'a queue-operation opens no turn: only the queued_command attachment does');
 });
 
+// An SDK-driven CLI writes no permission-mode record: each prompt's record carries the mode it was sent in
+// (perf/permission-mode.mjs, 2026-12-09). A subagent's prompt doesn't say the session's mode.
+test('the permission mode from the prompts\' records, the last one winning', () => {
+  const t = new Transcript({ home: HOME });
+  t.pushAll([
+    { type: 'user', uuid: 'pm-1', timestamp: ago(4), sessionId: SID, permissionMode: 'acceptEdits', message: { role: 'user', content: 'first' } },
+    { type: 'user', uuid: 'pm-2', timestamp: ago(3), sessionId: SID, permissionMode: 'plan', message: { role: 'user', content: 'plan it' } },
+    { type: 'user', uuid: 'pm-3', timestamp: ago(2), sessionId: SID, isSidechain: true, permissionMode: 'default', message: { role: 'user', content: 'a helper' } },
+  ]);
+  assert.deepEqual([t.permissionMode, t.lastNonPlanMode], ['plan', 'acceptEdits']);
+});
+
 test('a foreground Bash moved to the background (backgroundTaskId) is a background shell from then', () => {
   const t = new Transcript({ home: HOME });
   t.pushAll([

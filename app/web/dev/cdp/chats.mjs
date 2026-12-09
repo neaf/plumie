@@ -138,17 +138,17 @@ const shownActs = () => ev(`[...document.querySelectorAll('.c-head .c-acts butto
 check('the header holds Close chat and its arrow, the menu shut', (await shownActs()) === 'Close chat|More for this chat' && (await ev(`document.querySelector('.c-head [data-head-menu]')?.getAttribute('aria-expanded')`)) === 'false'
   && !(await ev('__plumie.head().menu')), await shownActs());
 await clickOn(c, '.c-head [data-head-menu]');
-check('a click on the arrow opens the menu: Find, Rename…, Change model… (what runs beside it), Connections, its first item focused', await until(`__plumie.head().menu`) && /^Find⌘F\|Rename…\|Change model….+\|Connections$/.test(await menuText()) && (await focusK()) === 'find', await menuText());
+check('a click on the arrow opens the menu: Find, Rename…, Change model… (what runs beside it), Change mode… (the mode beside it), Connections, its first item focused', await until(`__plumie.head().menu`) && /^Find⌘F\|Rename…\|Change model….+\|Change mode….+\|Connections$/.test(await menuText()) && (await focusK()) === 'find', await menuText());
 await K.esc();
 check('Esc closes it, the focus back on the arrow, nothing else closed', !(await ev('__plumie.head().menu')) && (await focusK()) === 'more' && (await ev('__plumie.current()')) === S, await focusK());
 await K.down();
 check('↓ on the arrow opens it with Find focused', await until(`__plumie.head().menu`) && (await focusK()) === 'find', await focusK());
-await K.down(); await K.down(); await K.down();
+await K.down(); await K.down(); await K.down(); await K.down();
 check('↓ moves down and stops at Connections', (await focusK()) === 'connections', await focusK());
 await K.down();
 check('… and stays there', (await focusK()) === 'connections', await focusK());
 await K.up();
-check('↑ moves up to Change model…', (await focusK()) === 'model', await focusK());
+check('↑ moves up to Change mode…', (await focusK()) === 'mode', await focusK());
 await K.tab();
 check('Tab closes it', await until(`!__plumie.head().menu`), await focusK());
 await clickOn(c, '.c-head [data-head-menu]'); await until(`__plumie.head().menu`);

@@ -1,6 +1,7 @@
 {
   "about": "Script for the scripted SDK (app/backend/dev/scripted-sdk.ts, --sdk-script). Made up. A step's `after` is ms after the step before, `ago` how far in the past it plays; an `ask` waits for its answer. 11111111 is idle with a process (the menu comes from it); 22222222, 33333333 and 55555555 wait on a question, a permission with an \"Always allow\" suggestion and a plan, and work 3 s once answered; 44444444 works, with a stream preview. A message that starts a turn is worked on for 3 s.",
   "home": "/Users/fixture",
+  "modes": { "usual": "auto", "auto": true, "bypass": true },
   "menu": {
     "models": [
       { "value": "default", "displayName": "Default", "description": "Use the default model (currently Fixture Large (Default))", "supportedEffortLevels": ["low", "medium", "high"] },

@@ -11,8 +11,8 @@
 import { randomUUID } from 'node:crypto';
 import { APP } from './identity.ts';
 import type { SlashCommand } from '@anthropic-ai/claude-agent-sdk';
-import { SessionProcess, imageError, imagesIn, pluginErrorsOf, userContent } from './sdk.ts';
-import type { Content, Cron, Image, InterruptResult, McpControl, MenuSource, Plugin, PluginError, Returned, Sdk, StartOptions } from './sdk.ts';
+import { MODES, NO_MODE_SETTINGS, SessionProcess, imageError, imagesIn, pluginErrorsOf, userContent } from './sdk.ts';
+import type { Content, Cron, Image, InterruptResult, McpControl, MenuSource, ModeSettings, Plugin, PluginError, Returned, Sdk, StartOptions } from './sdk.ts';
 import type { Append } from './bundle.ts';
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
 import { cardOf } from './agent-tools.ts';
@@ -219,6 +219,13 @@ export class Session {
   private bangBy: By = null; // the page that ran it
   private forkNext = false; // the next process forks it into `cwd` (continueIn)
   private crons: Cron[] = []; // the process's scheduled tasks (setCrons)
+  // The permission mode (setMode): its process's, by system/init and system/status; the one you chose while no
+  // process ran, which the next start passes; the mode before plan mode, for a plan's approval; what its folder's
+  // settings allow (sdk.ts ModeSettings, null until read).
+  private modeNow: string | null = null;
+  private modeNext: string | null = null;
+  private beforePlan: string | null = null;
+  private modeSettings: ModeSettings | null = null;
 
   constructor(id: string, cwd: string, placeholder: boolean, init: StatusEntry | null, d: SessionDeps) {
     this.id = id;
@@ -233,7 +240,7 @@ export class Session {
       clear: (rid) => { d.publisher.clearPending(this.id, rid); d.onWaiting?.(this.id); },
       count: (n) => this.status.setPending(n),
       drained: () => this.releaseHeld(),
-      context: () => ({ cwd: d.tilde(this.cwd), modeBefore: d.transcripts.facts(this.id)?.modeBeforePlan || 'auto' }),
+      context: () => ({ cwd: d.tilde(this.cwd), modeBefore: this.beforePlan || d.transcripts.facts(this.id)?.modeBeforePlan || 'auto' }),
       own: (name, input) => cardOf(name, input, d.tilde(this.cwd)), // Synopia's own tools word their card
       tilde: d.tilde,
       now: d.now,
@@ -254,8 +261,11 @@ export class Session {
       this.state = 'yielded';
       this.status.setTerminal(this.terminal.pid); // read-only from the start (R3.2)
     }
+    if (!this.d.sdk.modeSettings) this.modeSettings = NO_MODE_SETTINGS; // known at once: no read to wait for
+    this.publishMode(true); // goes with the status, in one frame
     publisher.setStatus(this.id, this.status.status, this.status.at, this.status.detail);
     publisher.setChoice(this.id, this.choiceOf() ?? null);
+    void this.readModeSettings();
     this.feedRunning(); // working while its subagents or forks, or a turn of another process, run
     this.askId = transcripts.running(this.id).ask?.toolUseId ?? ''; // an ask already there at open is no change
     const ended = store.state.ended[this.id];
@@ -718,11 +728,12 @@ export class Session {
     this.state = 'running';
     this.contextOnly = true; // until a prompt goes in
     this.feedRunning(); // our process drives it now: the transcript's open turn is ours
-    this.d.log('session.start', { sid: this.id, resume: Boolean(start.resume), model: start.model ?? null, plan: Boolean(start.plan) });
+    this.d.log('session.start', { sid: this.id, resume: Boolean(start.resume), model: start.model ?? null, mode: start.mode ?? null });
     // the parts of the append, never its text (FR-HAR-04)
     if (harness) this.d.log('harness.append', { sid: this.id, names: true, rules: harness.append.rules ? 'used' : 'skipped', decisions: harness.append.decisions });
     this.armIdle(); // a prompt clears it; context alone starts no turn that would
     this.input(this.queue.splice(0));
+    void this.readModeSettings(); // for the list, and the next start
   }
 
   // init.plugin_errors of the bundled plugin: logged with counts, and sessions.ts toasts the first.
@@ -748,7 +759,7 @@ export class Session {
       mark: fresh ?? this.id,
       model: m.model && m.model !== 'default' ? m.model : undefined,
       effort: m.effort || undefined,
-      plan: facts?.permissionMode === 'plan',
+      ...this.startMode(facts?.permissionMode ?? null),
       allowedTools: this.cards.rules(),
       mcpServers: this.d.tools?.(() => this.id),
       ...(this.placeholder && this.renamed ? { title: this.renamed } : {}), // renamed before its first message
@@ -764,6 +775,10 @@ export class Session {
     this.clearIdle();
     this.clearStream();
     this.setCrons([]); // they fire only while a process runs (a resume brings CronCreate's back; its next Stop lists them)
+    // its last mode is the next start's: the transcript has it only with a prompt sent in it
+    if (this.modeNow) this.modeNext = this.modeNow;
+    this.modeNow = null;
+    this.publishMode();
     const failed = !ended;
     this.d.log('session.exit', { sid: this.id, ended, error: Boolean(error) });
     this.ended(failed);
@@ -804,13 +819,15 @@ export class Session {
     this.noteBash(m);
     if (m.type === 'system' && m.subtype === 'init') {
       if (typeof m.session_id === 'string' && m.session_id && m.session_id !== this.id) this.d.rekey(this, m.session_id, this.placeholder ? 'init' : 'moved');
+      if (typeof m.permissionMode === 'string') { this.modeNext = null; this.noteMode(m.permissionMode); } // the mode it started in
       // a process started only for bash mode's context runs no turn, unless a scheduled task fired (its turn has no
       // message of ours: docs/Agent SDK.md, "Scheduled tasks")
       if (!this.contextOnly || this.crons.length) this.status.turnStarted();
     } else if (m.type === 'system' && m.subtype === 'session_state_changed') {
       this.status.stateChanged(String(m.state));
     } else if (m.type === 'system' && m.subtype === 'status' && typeof m.permissionMode === 'string') {
-      log('session.mode', { sid: this.id, mode: m.permissionMode }); // after a plan approval (back to auto), or a model switch
+      log('session.mode', { sid: this.id, mode: m.permissionMode }); // after setMode, a plan approval (back to the mode before), or a model switch
+      this.noteMode(m.permissionMode);
     } else if (m.type === 'system' && m.subtype === 'task_notification' && typeof m.tool_use_id === 'string') {
       // A task ended. The CLI writes its notification to the JSONL only when a turn runs, so
       // between turns this is the only sign that it ended (docs/Agent SDK.md, "Task notifications").
@@ -999,6 +1016,76 @@ export class Session {
       return { ok: false, error: `${APP.name} stored the model, but Claude didn't take it now: ${String((e as Error)?.message ?? e).slice(0, 200)}. It applies when the session starts again.` };
     }
     return { ok: true, sid: this.id };
+  }
+
+  // Change mode… (Plumie P3.18): a running process gets setPermissionMode, which applies from Claude's next step
+  // and never stops a tool that runs; with none the choice waits for the next start (startMode). A chat a terminal
+  // holds is refused: its CLI owns the mode, and Shift+Tab there changes it.
+  async setMode(mode: string): Promise<SendResult> {
+    if (!MODES.includes(mode)) return { ok: false, error: 'No such mode.' };
+    if (mode !== this.shownMode() && !this.offered().includes(mode)) return { ok: false, error: `Your Claude Code settings don't allow that mode here.` };
+    if (this.terminalHolds || (!this.proc && this.d.terminals?.recheck(this.id))) {
+      return { ok: false, error: `This chat is open in a terminal. Change its mode there with Shift+Tab, and ${APP.name} shows it too.` };
+    }
+    const proc = this.proc;
+    this.d.log('session.setMode', { sid: this.id, mode, running: Boolean(proc && !proc.done) });
+    if (!proc || proc.done) {
+      this.noteMode(mode, true);
+      return { ok: true, sid: this.id };
+    }
+    try {
+      await proc.setPermissionMode(mode);
+    } catch (e) {
+      this.d.log('session.setModeFailed', { sid: this.id });
+      return { ok: false, error: `Claude didn't change its mode: ${String((e as Error)?.message ?? e).slice(0, 200)}` };
+    }
+    if (this.proc === proc) this.noteMode(mode); // its system/status says the same
+    return { ok: true, sid: this.id };
+  }
+
+  // The mode the chat shows: its process's, else the one its next start takes, else its transcript's last, else
+  // the one its folder's settings start in.
+  private shownMode(): string | null {
+    return this.modeNow ?? this.modeNext ?? this.d.transcripts.facts(this.id)?.permissionMode ?? this.modeSettings?.usual ?? null;
+  }
+
+  // The modes Change mode… offers: Ask each time, Accept edits and Plan first; Auto unless your settings turn it
+  // off; Skip all permission checks only where they allow it (sdk.ts ModeSettings).
+  private offered(): string[] {
+    const s = this.modeSettings ?? NO_MODE_SETTINGS;
+    return ['default', 'acceptEdits', 'plan', ...(s.auto ? ['auto'] : []), ...(s.bypass ? ['bypassPermissions'] : [])];
+  }
+
+  // A mode the process reports (`next`: one chosen for the next start). Going into plan mode keeps the mode before
+  // it, which the plan's approval sets back (cards.ts); leaving it forgets that.
+  private noteMode(mode: string, next = false): void {
+    const was = this.shownMode();
+    if (mode === 'plan' && was && was !== 'plan') this.beforePlan = was;
+    else if (mode !== 'plan') this.beforePlan = null;
+    if (next) this.modeNext = mode; else this.modeNow = mode;
+    this.publishMode();
+  }
+
+  private publishMode(quiet = false): void {
+    this.d.publisher.setMode(this.id, { now: this.modeNow ?? this.modeNext, usual: this.modeSettings?.usual ?? null, offer: this.offered() }, quiet);
+  }
+
+  // What the folder's settings say about the modes, read at open and before each start (a setting may change).
+  private async readModeSettings(): Promise<void> {
+    const read = this.d.sdk.modeSettings;
+    const s = read && this.cwd ? await read(this.cwd).catch(() => NO_MODE_SETTINGS) : NO_MODE_SETTINGS;
+    if (this.closed || JSON.stringify(s) === JSON.stringify(this.modeSettings)) return;
+    this.modeSettings = s;
+    this.publishMode();
+  }
+
+  // The start's mode: the one you chose while no process ran, else the transcript's last (a plan session stays in
+  // plan mode). One the settings don't allow (now) isn't passed: your own setting applies.
+  private startMode(transcript: string | null): Pick<StartOptions, 'mode' | 'allowBypass'> {
+    const s = this.modeSettings ?? NO_MODE_SETTINGS;
+    const mode = this.modeNext ?? transcript;
+    const ok = mode && MODES.includes(mode) && (mode !== 'auto' || s.auto) && (mode !== 'bypassPermissions' || s.bypass);
+    return { ...(ok ? { mode } : {}), ...(s.bypass ? { allowBypass: true } : {}) };
   }
 
   // b, b (R9): the session's foreground Bash commands and subagents go to the background
@@ -1199,6 +1286,9 @@ export class Session {
     const waiting = this.queue.splice(0);
     this.state = 'yielded';
     if (had) return;
+    // the terminal's CLI sets the mode from here: its transcript says it when the chat comes back
+    this.modeNow = null; this.modeNext = null; this.beforePlan = null;
+    this.publishMode();
     this.d.log('terminal.took', { sid: this.id, pid: t.pid, running: Boolean(proc) });
     this.giveBack(waiting.filter((m): m is Prompt => m.kind === 'prompt'));
     if (!proc) return;

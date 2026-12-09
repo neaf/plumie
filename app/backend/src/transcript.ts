@@ -593,11 +593,7 @@ export class Transcript {
         }
         return;
       case 'permission-mode':
-        if (rec.mode) {
-          r.permissionMode = rec.mode;
-          if (rec.mode !== 'plan') r.lastNonPlanMode = rec.mode;
-          r.metaChanged = true;
-        }
+        this.noteMode(rec.mode);
         return;
       case 'turn-end':
         if (!foreign) this.turnEnd(rec.by, rec.durationMs, rec.sidechain, ts);
@@ -609,10 +605,11 @@ export class Transcript {
           if (idle) this.opened(ts); // taken in after the turn ended: it begins the next one
           r.turnOpen = true; // written when a turn takes it in
           r.afterMarker = false;
-          if (rec.user) this.user(rec.user, rec.uuid || `attachment@${r.seq}`, true, idle);
+          if (rec.user) { this.noteMode(rec.user.mode); this.user(rec.user, rec.uuid || `attachment@${r.seq}`, true, idle); }
         }
         return;
       case 'user':
+        if (!rec.sidechain) this.noteMode(rec.mode);
         if (!foreign) this.user(rec, rec.uuid || `user@${r.seq}`);
         return;
       case 'assistant':
@@ -624,6 +621,16 @@ export class Transcript {
       case 'other':
         return;
     }
+  }
+
+  // The session's permission mode by its records: a `permission-mode` record, or the `permissionMode` a prompt's
+  // record carries (docs/Claude Code transcripts.md, "Permission mode"); the last one wins.
+  private noteMode(mode: string): void {
+    const r = this.r;
+    if (!mode || mode === r.permissionMode) return;
+    r.permissionMode = mode;
+    if (mode !== 'plan') r.lastNonPlanMode = mode;
+    r.metaChanged = true;
   }
 
   // turn_duration or stop_hook_summary (docs/Claude Code transcripts.md#turn-ends).

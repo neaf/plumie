@@ -268,6 +268,7 @@ export class Router {
         return s.sendNow(d ? { text: str(d.text) ?? '', images, uuid: str(d.uuid) ?? undefined } : null, client);
       }),
       setModel: (_client, m) => this.act(m.sid, (s) => s.setModel(m.model as string, str(m.effort) || null)),
+      setMode: (_client, m) => this.act(m.sid, (s) => s.setMode(m.mode as string)),
       cancelTakeover: (_client, m) => this.act(m.sid, (s) => s.cancelTakeover()),
       close: (_client, m) => sessions.close(m.sid as string),
       newSession: (_client, m) => sessions.newSessionIn(m.cwd as string, m.create === true, { newFolder: m.newFolder === true, first: m.first === true }),

@@ -12,10 +12,11 @@
 //   idle probe, and the path of the bundled CLI that mcp.ts runs `claude mcp login|logout` with.
 // - The user's `skyAuthRefresh` setting (resolveSettings, read from the home folder), creds.ts's first guess at
 //   the machine's refresh command (2026-12-03).
+// - The permission modes a folder's settings allow, and the one a process starts in there (resolveSettings, 2026-12-09).
 // `query` and `listSessions` are injectable as one Sdk pair: tests pass a fake, dev a script.
-import { query as sdkQuery, listSessions as sdkListSessions, renameSession as sdkRenameSession, createSdkMcpServer, tool as sdkTool, resolveSettings } from '@anthropic-ai/claude-agent-sdk';
+import { query as sdkQuery, listSessions as sdkListSessions, renameSession as sdkRenameSession, createSdkMcpServer, tool as sdkTool, resolveSettings, filterEscalatingDefaultMode } from '@anthropic-ai/claude-agent-sdk';
 import type {
-  CanUseTool, EffortLevel, ListSessionsOptions, McpSdkServerConfigWithInstance, McpServerStatus, ModelInfo, Options, PermissionUpdate,
+  CanUseTool, EffortLevel, ListSessionsOptions, McpSdkServerConfigWithInstance, McpServerStatus, ModelInfo, Options, PermissionMode, PermissionUpdate,
   SDKControlInterruptResponse, SDKMessage, SDKSessionInfo, SDKUserMessage, SlashCommand,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { ZodRawShape } from 'zod';
@@ -37,6 +38,7 @@ export type QueryLike = AsyncIterable<SDKMessage> & {
   supportedCommands?: () => Promise<SlashCommand[]>;
   supportedModels?: () => Promise<ModelInfo[]>;
   setModel?: (model?: string) => Promise<void>;
+  setPermissionMode?: (mode: PermissionMode) => Promise<void>;
   applyFlagSettings?: (settings: { effortLevel?: EffortLevel | null }) => Promise<void>;
   backgroundTasks?: (toolUseId?: string) => Promise<boolean>;
   stopTask?: (taskId: string) => Promise<void>;
@@ -48,11 +50,13 @@ export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options:
 export type ListFn = (opts?: ListSessionsOptions) => Promise<SDKSessionInfo[]>;
 // renameSession (P2.5): appends a custom-title record to the session's file, which wins over Claude's title.
 export type RenameFn = (sessionId: string, title: string, opts?: { dir?: string }) => Promise<void>;
-export type Sdk = { query: QueryFn; listSessions: ListFn; rename?: RenameFn };
+// modeSettings: what a folder's settings say about the permission modes (modeSettingsOf); a fake or the scripted
+// SDK may leave it out, and NO_MODE_SETTINGS applies.
+export type Sdk = { query: QueryFn; listSessions: ListFn; rename?: RenameFn; modeSettings?: (cwd: string) => Promise<ModeSettings> };
 export type Content = SDKUserMessage['message']['content'];
 
 // The real SDK. The cast is the untyped `interrupt({cancelQueued})` of QueryLike.
-export const realSdk: Sdk = { query: sdkQuery as unknown as QueryFn, listSessions: sdkListSessions, rename: sdkRenameSession };
+export const realSdk: Sdk = { query: sdkQuery as unknown as QueryFn, listSessions: sdkListSessions, rename: sdkRenameSession, modeSettings: (cwd) => modeSettingsOf(cwd) };
 
 // docs/Agent SDK.md, "State events need an undocumented flag".
 export const STATE_FLAG = 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS';
@@ -71,7 +75,12 @@ export type StartOptions = {
   fork?: boolean;
   model?: string;
   effort?: string;
-  plan?: boolean; // the session's last permission-mode record is `plan`
+  // The permission mode to start in (one of MODES): the one you chose while no process ran, else the transcript's
+  // last (session.ts startOptions). Unset: your own setting applies.
+  mode?: string;
+  // Your settings allow "Skip all permission checks" (ModeSettings.bypass): allowDangerouslySkipPermissions, so
+  // the process can take that mode later (docs/Agent SDK.md, "Changing the permission mode").
+  allowBypass?: boolean;
   allowedTools?: string[];
   // Synopia's tools for agents (agent-tools.ts): a fresh server per process, by its key in mcpServers.
   mcpServers?: Record<string, McpSdkServerConfigWithInstance>;
@@ -179,7 +188,7 @@ export function userMessage(content: Content, uuid: string): SDKUserMessage {
 }
 
 // The start options (docs/Agent SDK.md, "Options Synopia passes"): permissionMode unset so your own
-// setting applies, except plan; settingSources at its default; `env` replaces the environment, so
+// setting applies, except a mode the session has (StartOptions.mode); settingSources at its default; `env` replaces the environment, so
 // the state flag (and the session's mark, detached.ts) goes on top of the inherited one. bashEditDiffEnabled: without it an SDK-driven
 // CLI writes no `bashEditDiff` (docs/Claude Code transcripts.md). The append needs Claude Code's
 // preset (an omitted systemPrompt is a minimal one) and `snapshot: false`, or a session first
@@ -217,7 +226,8 @@ export function buildOptions(o: StartOptions, canUseTool: CanUseTool, stderr: (d
   if (o.resume && o.fork) opts.forkSession = true;
   if (o.model) opts.model = o.model;
   if (o.effort && EFFORTS.includes(o.effort)) opts.effort = o.effort as EffortLevel;
-  if (o.plan) opts.permissionMode = 'plan';
+  if (o.mode && MODES.includes(o.mode) && (o.mode !== 'bypassPermissions' || o.allowBypass)) opts.permissionMode = o.mode as PermissionMode;
+  if (o.allowBypass) opts.allowDangerouslySkipPermissions = true;
   if (o.allowedTools?.length) opts.allowedTools = [...o.allowedTools];
   if (o.mcpServers && Object.keys(o.mcpServers).length) opts.mcpServers = { ...o.mcpServers };
   if (o.title && !o.resume) opts.title = o.title;
@@ -436,6 +446,14 @@ export class SessionProcess {
   async setModel(model: string | undefined): Promise<void> {
     if (this.done || !this.q.setModel) throw new Error('no running process');
     await this.q.setModel(model);
+  }
+
+  // The permission mode from Claude's next step (docs/Agent SDK.md, "Changing the permission mode"): a tool that
+  // runs goes on, and a system/status names the new mode. Throws on a mode the process can't take.
+  async setPermissionMode(mode: string): Promise<void> {
+    if (this.done || !this.q.setPermissionMode) throw new Error('no running process');
+    if (!MODES.includes(mode)) throw new Error(`no such mode: ${mode}`);
+    await this.q.setPermissionMode(mode as PermissionMode);
   }
 
   async setEffort(effort: string | null): Promise<void> {
@@ -679,6 +697,32 @@ export async function skyAuthRefreshOf(cwd: string): Promise<string> {
     return v;
   } catch {
     return '';
+  }
+}
+
+// ---------- permission modes ----------
+
+// The modes of this SDK's PermissionMode type.
+export const MODES: readonly string[] = ['default', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions'];
+// What a folder's settings say about the modes. `usual`: the mode a process started with no permissionMode takes
+// there (Options.permissionMode: `permissions.defaultMode`, trust-filtered, else `auto`, else `default` where
+// auto mode is off). `auto`: auto mode isn't turned off. `bypass`: you accepted the bypass mode's warning in
+// Claude Code (`skipDangerousModePermissionPrompt`) and no setting turns that mode off.
+export type ModeSettings = { usual: string; auto: boolean; bypass: boolean };
+export const NO_MODE_SETTINGS: ModeSettings = { usual: 'auto', auto: true, bypass: false };
+
+export async function modeSettingsOf(cwd: string): Promise<ModeSettings> {
+  try {
+    type Read = { permissions?: { defaultMode?: unknown; disableBypassPermissionsMode?: unknown; disableAutoMode?: unknown }; disableAutoMode?: unknown; skipDangerousModePermissionPrompt?: unknown };
+    const s = filterEscalatingDefaultMode(await resolveSettings({ cwd })) as Read;
+    const p = s.permissions ?? {};
+    const auto = p.disableAutoMode !== 'disable' && s.disableAutoMode !== 'disable';
+    const bypass = s.skipDangerousModePermissionPrompt === true && p.disableBypassPermissionsMode !== 'disable';
+    const dm = p.defaultMode === 'manual' ? 'default' : p.defaultMode;
+    const usual = typeof dm === 'string' && MODES.includes(dm) && (dm !== 'auto' || auto) && (dm !== 'bypassPermissions' || bypass) ? dm : auto ? 'auto' : 'default';
+    return { usual, auto, bypass };
+  } catch {
+    return NO_MODE_SETTINGS;
   }
 }
 

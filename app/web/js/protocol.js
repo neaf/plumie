@@ -70,6 +70,9 @@ export const PAGE = {
   openSession: { id: "str?", sid: "str" },
   cancelTakeover: { id: "str?", sid: "str" },
   setModel: { id: "str?", sid: "str", model: "str", effort: "str?" },
+  /* the chat's permission mode (Change mode…): a running process takes it from Claude's next step, a stopped
+     chat at its next start; refused while a terminal holds the chat */
+  setMode: { id: "str?", sid: "str", mode: "str" },
   reviewed: { id: "str?", agentId: "str" },
   /* a file Claude made was opened or marked read on the page (made-files.ts): no longer in `session.files.ready` */
   fileRead: { id: "str?", sid: "str", path: "str" },
@@ -114,7 +117,7 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024;
 
 /* the page's frames that are actions: the router acks each one that has an id */
-export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "reviewed", "fileRead", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "credsSave", "credsCancel", "bangStop", "stopTask", "detachedStop", "harness", "chooseFolder", "rename", "moveToGroup", "removeGroup"]);
+export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "setMode", "reviewed", "fileRead", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "credsSave", "credsCancel", "bangStop", "stopTask", "detachedStop", "harness", "chooseFolder", "rename", "moveToGroup", "removeGroup"]);
 
 /* backend to page */
 export const SERVER = {
@@ -125,6 +128,8 @@ export const SERVER = {
     id: "str", replaces: "str?", title: "str?", name: "str?", now: "str?", cwd: "str?", prs: "arr?", state: "obj?",
     model: "any", effort: "any", ask: "obj?", outbox: "arr?", bang: "obj?", bangs: "arr?", held: "arr?",
     agents: "arr?", background: "arr?", stream: "str?", layout: "obj?", gone: "bool?",
+    /* its permission mode (the SDK's PermissionMode; null until known) and the ones Change mode… offers */
+    mode: "any", modes: "arr?",
     /* its process's scheduled tasks (R7.1, 2026-11-30): [{id, schedule, recurring, prompt}] */
     crons: "arr?",
     /* the processes Claude left running past its Bash calls (detached.ts, R7.1, 2026-11-30):

@@ -12,6 +12,7 @@
 #   app/web/dev/cdp/run.sh grouporder  reordering groups (R4.5, 2026-12-02), light and dark: a heading drags the whole group, only the places between groups are targets (blue line and dot, no row, no gap), the third group to first kept over a reload, a click stays a click, a double-click renames, Not in a group isn't dragged, a session's drag as before, with shots
 #   app/web/dev/cdp/run.sh keys    no keyboard modes (Plumie P3): typing goes to the box from anywhere, old letters only type, Esc closes the nearest thing then stops Claude, ⌘⇧[ ], the box's Stop, cards answered by clicks ("Something else…" focused on one click, Add a note, Don't allow's reason, Ask for changes, Esc doing Back), a new card never takes the focus
 #   app/web/dev/cdp/run.sh menu    the Actions list (P3.14) and the model list (R5.14, R3.7, P3.16, decision 31: no button on the box row; the header menu's "Change model…" with what runs beside it, Default named for what runs and marked in the list, opened by a click, by keys and by /model, a pick, Esc and Close; full-window shots in PLUMIE_MODEL_SHOTS when set), with the invented harness plugin: `/` typed first and the Actions button open the one list (decision 39), typing narrows it, ↑↓, Tab, Enter and a click pick, an action runs its menu item's function, a skill goes in as `/<name> ` text, Esc and Close keep the text, a `/` mid-text opens nothing (shots of `/re` in PLUMIE_SLASH_SHOTS), its row, a typed bare name sent as `harness:` (FR-HAR-03)
+#   app/web/dev/cdp/run.sh modes   Change mode… (P3.18, decision 44): the mode beside the item, the list headed "Mode" by a click, by keys and from the Actions list, the current mode marked, the risky mode worded as risky, a pick sends setMode and the item follows the backend's answer, Esc and Close send nothing; shots in PLUMIE_MODE_SHOTS when set
 #   app/web/dev/cdp/run.sh states  session states of status.ts (R8.2) on the states fixture, with shots
 #   app/web/dev/cdp/run.sh earlier loading earlier items, on a long transcript generated into the temp state: nothing loads at the top by itself, its Show N earlier button keeps the place
 #   app/web/dev/cdp/run.sh csp     the page under its CSP, the H1 payload, an injected handler blocked
@@ -62,7 +63,7 @@ set -uo pipefail
 # never a Plumie session's mark on a check's processes: run from inside one, they'd show as its detached runs
 unset PLUMIE_SESSION
 here="$(cd "$(dirname "$0")" && pwd)"
-SUITES=(dnd gap grouporder keys menu states earlier csp files made steps preview tween images rail motion extcard asks restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools sendnow mcp creds find harness schedule detached resources memory words flicker)
+SUITES=(dnd gap grouporder keys menu modes states earlier csp files made steps preview tween images rail motion extcard asks restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools sendnow mcp creds find harness schedule detached resources memory words flicker)
 times=0; [ "${1:-}" = --times ] && { times=1; shift; }
 name="${1:-}"
 # several suite names: those through the pool below, as `all` runs every suite (check.sh --changed)
@@ -70,7 +71,7 @@ pool=(); if [ "$name" = all ]; then pool=("${SUITES[@]}"); elif [ "$name" != cha
 
 # the suites that read colours, sizes or positions (computed styles, boxes, what shows), and dark: what a change to the
 # page's CSS, fonts or images can break. A suite that starts asserting a colour or a layout goes here
-STYLE=(asks background bang copy csp dark earlier files flicker gap grouporder harness images keys mcp memory motion preview queued rail resources restore scroll sendnow states steps tables titles tween words)
+STYLE=(asks background bang copy csp dark earlier files flicker gap grouporder harness images keys mcp memory modes motion preview queued rail resources restore scroll sendnow states steps tables titles tween words)
 # changedSuites <base>: the suites for the files changed against <base> (committed, staged, unstaged and new), mapped
 # simply and on the safe side: a suite's own file, that suite; the page's CSS, fonts and images, STYLE; the page's
 # modules, index.html, the harness (cdp.mjs, helpers.mjs, these scripts), the backend's code or fixtures, every suite;

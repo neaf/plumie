@@ -33,9 +33,16 @@ import type { Files } from './made-files.ts';
 export { WINDOW } from './transcripts.ts';
 export const RECHECK_MS = 60_000;
 
+// A session's permission mode as session.ts knows it: `now` its process's (or the one its next process starts in),
+// `usual` the one a start without a mode takes in its folder, `offer` the modes its folder's settings allow.
+export type ModeView = { now: string | null; usual: string | null; offer: string[] };
+
 export type SessionMeta = {
   id: string; title: string; name: string; now: string; cwd: string; prs: unknown[];
   state: SessionState; model: unknown; effort: unknown;
+  // The permission mode it runs in, or starts in at its next process (session.ts setMode), and the ones
+  // "Change mode…" offers; null until known.
+  mode: string | null; modes: string[];
   ask: PendingAsk | null; outbox: QueuedMessage[]; bang: ShownBang | null; bangs: BangMeta[];
   gone: boolean; // its folder was checked and isn't there (R3.11)
   crons: Cron[]; // its process's scheduled tasks (session.ts setCrons, R7.1, 2026-11-30)
@@ -108,6 +115,7 @@ type Pub = {
   id: string;
   status: Status | null; statusAt: number; statusDetail: StatusDetail; // set by session.ts; null: from the transcript
   choice: ModelChoice | null; pending: PendingRequest[]; held: string[]; stream: string | null;
+  mode: ModeView | null; // set by session.ts; the transcript's mode shows between `now` and `usual`
   sent: string; // the last `session` meta sent
   ran: string; // the last Running given to onRunning
   working: Set<string>; // background work and subagents seen running, to tell when one ends
@@ -233,6 +241,15 @@ export class Publisher {
     if (!p) return;
     p.choice = choice;
     this.changed(sid);
+  }
+
+  // The permission mode as the session knows it (session.ts): its process's, or the one its next process starts in.
+  // `quiet`: kept for the next frame, none sent for it alone.
+  setMode(sid: string, mode: ModeView | null, quiet = false): void {
+    const p = this.pub(sid);
+    if (!p) return;
+    p.mode = mode;
+    if (!quiet) this.changed(sid);
   }
 
   setPending(sid: string, request: PendingRequest): void {
@@ -703,7 +720,7 @@ export class Publisher {
     let p = this.pubs.get(sid);
     if (p || !this.transcripts.has(sid)) return p;
     p = {
-      id: sid, status: null, statusAt: 0, statusDetail: {}, choice: null, pending: [], held: [], stream: null,
+      id: sid, status: null, statusAt: 0, statusDetail: {}, choice: null, pending: [], held: [], stream: null, mode: null,
       sent: '', ran: '', working: new Set(), since: new Map(), cmdTimer: null, cmdDue: 0, shown: null, queued: false, gone: false,
     };
     this.pubs.set(sid, p);
@@ -730,6 +747,9 @@ export class Publisher {
     // FR-SES-06: your rename, then Claude's title, then the CLI's ai-title, then the first prompt.
     const title = t.customTitle || w?.title || t.aiTitle || first.split('\n')[0].slice(0, 80) || 'New session';
     const files = this.opts.files?.(p.id, t.items, this.transcripts.cwdOf(p.id)) ?? { ready: [], gone: [] };
+    // the session's own mode, else the transcript's last, else the one a start without one takes (sdk.ts ModeSettings)
+    const mode = p.mode?.now ?? t.permissionMode ?? p.mode?.usual ?? null;
+    const modes = p.mode?.offer ?? [];
     return {
       id: p.id,
       title,
@@ -758,6 +778,7 @@ export class Publisher {
       }),
       ask,
       ...resolveModel(p.choice, { model: typeof t.requestedModel === 'string' ? t.requestedModel : null, effort: effortOf(t.effort) }, this.opts.defaultModel?.()),
+      mode, modes: mode && modes.length && !modes.includes(mode) ? [...modes, mode] : modes,
       outbox: p.shown?.outbox() ?? [],
       bang: p.shown?.bang() ?? null,
       bangs: p.shown?.bangs() ?? [],

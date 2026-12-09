@@ -1218,6 +1218,11 @@ body { background: none; image-rendering: auto; }
 /* Change model…'s list (decision 31): the box's list rows, under the arrow where the menu was, hard edges as the menu */
 .c-split > .slash.mlist { top: calc(100% + 5px); bottom: auto; left: auto; right: 0; z-index: 6; width: min(560px, calc(100vw - 48px)); cursor: default; outline: none; box-shadow: var(--bevel), 0 2px 0 var(--lo); }
 .c-split > .slash.mlist .it { grid-template-columns: minmax(0, 24ch) minmax(0, 1fr); }
+/* Change mode…'s list (decision 44): the same rows, the name column wide enough for "Skip all permission checks";
+   the risky mode's name in red and its line led by the word "Risky:", so the warning isn't colour alone */
+.c-split > .slash.mlist.modes .it { grid-template-columns: minmax(0, 29ch) minmax(0, 1fr); }
+.slash.modes .it.risky .n, .slash.modes .it.risky .d b { color: var(--red); }
+.slash.modes .it.risky .d b { font-weight: 600; }
 
 /* the folder list and "Works in" over the box (P2.3): rows raised by hard edges, the picked one blue */
 .dock-own:empty { display: none; }

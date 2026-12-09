@@ -96,6 +96,10 @@ export function fakeQuery(o: FakeOptions = {}) {
       interrupt: async (req?: { cancelQueued?: boolean }) => { call.interrupts.push(req); o.events?.push('interrupt'); return call.reply; },
       setModel: async (m?: string) => { call.controls.push(['setModel', m]); },
       applyFlagSettings: async (x: unknown) => { call.controls.push(['applyFlagSettings', x]); },
+      setPermissionMode: async (m: string) => {
+        call.controls.push(['setPermissionMode', m]);
+        if (m === 'bypassPermissions' && !options.allowDangerouslySkipPermissions) throw new Error('Cannot set permission mode to bypassPermissions because the session was not launched with --dangerously-skip-permissions');
+      },
       backgroundTasks: async (id?: string) => {
         call.controls.push(['backgroundTasks', id]);
         if (call.background instanceof Error) throw call.background;

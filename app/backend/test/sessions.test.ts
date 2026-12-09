@@ -1029,6 +1029,82 @@ test('model: a running process gets setModel and applyFlagSettings; an effort ch
   assert.equal(t.sessions.get('nope'), undefined, 'an id no session has');
 });
 
+// Change mode… (Plumie P3.18): the backend owns the mode, from init and status, else the transcript.
+const modeOf = (t: { publisher: Publisher }, id: string) => t.publisher.meta(id) as unknown as { mode: string | null; modes: string[] };
+test('mode: a running process gets setPermissionMode; the meta follows it and its system/status', async () => {
+  const t = setup();
+  const id = t.sessions.newSession();
+  t.sessions.get(id)!.send('hello');
+  await tick();
+  emit(t.q.calls[0], { ...init(REAL), permissionMode: 'auto' });
+  await tick();
+  assert.deepEqual([modeOf(t, REAL).mode, modeOf(t, REAL).modes], ['auto', ['default', 'acceptEdits', 'plan', 'auto']], 'the started mode; no bypass without your settings\' allow');
+  t.take();
+  assert.deepEqual(await t.sessions.get(REAL)!.setMode('acceptEdits'), { ok: true, sid: REAL });
+  assert.deepEqual(t.q.calls[0].controls, [['setPermissionMode', 'acceptEdits']]);
+  assert.equal(modeOf(t, REAL).mode, 'acceptEdits');
+  assert.ok(t.take('session').some((m) => m.id === REAL && m.mode === 'acceptEdits'), 'pages get the change');
+  emit(t.q.calls[0], { type: 'system', subtype: 'status', status: null, permissionMode: 'default' }); // changed elsewhere (a plan approval)
+  await tick();
+  assert.equal(modeOf(t, REAL).mode, 'default');
+  const no = await t.sessions.get(REAL)!.setMode('bypassPermissions');
+  assert.equal(no.ok, false, 'not offered: refused before the process is asked');
+  assert.equal(t.q.calls[0].controls.length, 1);
+  assert.equal((await t.sessions.get(REAL)!.setMode('bogus')).ok, false);
+  assert.equal(t.q.calls.length, 1, 'no new process');
+});
+
+test('mode: with no process the choice is stored, shown, and passed at the next start; the last mode carries over', async () => {
+  const t = setup();
+  const id = t.sessions.newSession();
+  assert.deepEqual(await t.sessions.get(id)!.setMode('plan'), { ok: true, sid: id });
+  assert.equal(t.q.calls.length, 0, 'no process starts for it');
+  assert.equal(modeOf(t, id).mode, 'plan');
+  t.sessions.get(id)!.send('hello');
+  await tick();
+  assert.equal(t.q.calls[0].options.permissionMode, 'plan');
+  emit(t.q.calls[0], { ...init(REAL), permissionMode: 'plan' });
+  await tick();
+  await t.sessions.get(REAL)!.setMode('acceptEdits');
+  t.q.calls[0].out.end(); // the process ends, no prompt sent in the new mode
+  await tick();
+  assert.equal(modeOf(t, REAL).mode, 'acceptEdits');
+  t.sessions.get(REAL)!.send('again');
+  await tick();
+  assert.equal(t.q.calls[1].options.permissionMode, 'acceptEdits', 'the mode it had, not your setting');
+});
+
+test('mode: a plan approval sets back the mode before plan mode, as chosen here', async () => {
+  const t = await waitingSession();
+  await t.sessions.get(REAL)!.setMode('acceptEdits');
+  await t.sessions.get(REAL)!.setMode('plan');
+  const a = askOpts('p');
+  let r: unknown = null;
+  void t.canUseTool('ExitPlanMode', { plan: '1. Do it' }, a.o).then((x) => (r = x));
+  await tick();
+  await t.sessions.get(REAL)!.answer('rq-p', { choice: 'approve' });
+  await tick();
+  assert.deepEqual((r as { updatedPermissions: unknown }).updatedPermissions, [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }]);
+});
+
+test('mode: bypass is offered and taken only where your settings allow it', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const t = setup(root);
+  const q = t.q;
+  (q.sdk as { modeSettings?: unknown }).modeSettings = async () => ({ usual: 'default', auto: true, bypass: true });
+  const sessions = new Sessions({ store: t.store, transcripts: t.transcripts, publisher: t.publisher, sdk: q.sdk, home: root });
+  const id = sessions.newSession(t.cwd);
+  await tick();
+  assert.deepEqual([modeOf(t, id).mode, modeOf(t, id).modes.at(-1)], ['default', 'bypassPermissions'], 'your usual mode, and bypass offered');
+  sessions.get(id)!.send('hello');
+  await tick();
+  assert.equal(q.calls[0].options.allowDangerouslySkipPermissions, true);
+  emit(q.calls[0], { ...init(REAL), permissionMode: 'default' });
+  await tick();
+  assert.deepEqual(await sessions.get(REAL)!.setMode('bypassPermissions'), { ok: true, sid: REAL });
+  assert.deepEqual(q.calls[0].controls, [['setPermissionMode', 'bypassPermissions']]);
+});
+
 test('needs you: held messages go out when the last card ends by its own signal (M1)', async () => {
   const t = await waitingSession();
   const a = askOpts('1', { agentID: 'agent-7' });

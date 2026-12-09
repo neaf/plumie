@@ -22,7 +22,8 @@ await ev(`document.querySelector('.row[data-id^="1111"]').click()`); await ev('d
 
 const shown = () => ev(`!document.getElementById('slash').hidden`);
 const groups = () => ev(`[...document.querySelectorAll('#slash .grp')].map(g => g.textContent)`);
-const ACTS = ['Rename…', 'Change model…', 'Connections', 'Find ⌘F', 'Close chat ⌘W'];
+const ACTS = ['Rename…', 'Change model…', 'Change mode…', 'Connections', 'Find ⌘F', 'Close chat ⌘W'];
+const ROWS = ACTS.length + 8; // and the fixture folder's eight skills and commands
 
 // a `/` typed first opens the list: the chat's actions under "This chat", then the skills and commands
 await ev(`document.getElementById('msg').focus()`);
@@ -30,8 +31,8 @@ await K.slash();
 let names = await box(); if (!Array.isArray(names)) console.log('box:', names);
 check('/ typed first opens the list above the box, the box keeps the /', Array.isArray(names) && (await val()) === '/' && (await ev('document.activeElement.id')) === 'msg'
   && await ev(`(() => { const l = document.getElementById('slash').getBoundingClientRect(), b = document.getElementById('msg').getBoundingClientRect(); return l.bottom <= b.top; })()`));
-check('the chat\'s actions first, in the chat menu\'s order with Close chat', JSON.stringify(names?.slice(0, 5)) === JSON.stringify(ACTS), JSON.stringify(names));
-check('then the folder\'s skills and commands as /<name>, and Plumie\'s rules; no mcp or model row (Connections and Change model… do them)', names && names.length === 13 && names.slice(5).every((n) => n.startsWith('/')) && names.includes('/rules') && !names.some((n) => /^\/(mcp|model)\b/.test(n)), JSON.stringify(names));
+check('the chat\'s actions first, in the chat menu\'s order with Close chat', JSON.stringify(names?.slice(0, ACTS.length)) === JSON.stringify(ACTS), JSON.stringify(names));
+check('then the folder\'s skills and commands as /<name>, and Plumie\'s rules; no mcp or model row (Connections and Change model… do them)', names && names.length === ROWS && names.slice(ACTS.length).every((n) => n.startsWith('/')) && names.includes('/rules') && !names.some((n) => /^\/(mcp|model)\b/.test(n)), JSON.stringify(names));
 check('the two kinds under their names', JSON.stringify(await groups()) === JSON.stringify(['This chat', 'From your Claude']), JSON.stringify(await groups()));
 check('every row has a one-line description', await ev(`[...document.querySelectorAll('#slash .it .d')].every(d => d.textContent.trim() && d.getBoundingClientRect().height < 24)`));
 check('Change model… says what runs', /now /.test(await ev(`document.querySelectorAll('#slash .it .d')[1].textContent`)), await ev(`document.querySelectorAll('#slash .it .d')[1].textContent`));
@@ -81,7 +82,7 @@ check('Esc cancels the rename', await c.until(`!document.getElementById('title-i
 
 // Actions opens the same list, unfiltered
 await actions(); await sleep(100);
-check('Actions opens the same list, its / in the box, the box focused, the button pressed', JSON.stringify((await box())?.slice(0, 5)) === JSON.stringify(ACTS) && (await box()).length === 13 && (await val()) === '/'
+check('Actions opens the same list, its / in the box, the box focused, the button pressed', JSON.stringify((await box())?.slice(0, ACTS.length)) === JSON.stringify(ACTS) && (await box()).length === ROWS && (await val()) === '/'
   && (await ev('document.activeElement.id')) === 'msg' && (await ev(`document.querySelector('.dock [data-box="actions"]').getAttribute('aria-expanded')`)) === 'true', JSON.stringify(await box()));
 await type('find');
 check('typing after it narrows it as /', (await box())?.[0] === 'Find ⌘F' && (await val()) === '/find', JSON.stringify(await box()));
@@ -105,7 +106,7 @@ await K.esc(); await c.until(`__plumie.mcp().shown === false`);
 // over your words: unfiltered, a pick goes before them, and a key you type closes it
 await ev(`(() => { const t = document.getElementById('msg'); t.value = 'draft words'; t.dispatchEvent(new Event('input')); t.focus(); })()`);
 await actions(); await sleep(100);
-check('Actions over your words opens it unfiltered, the words kept', (await box())?.length === 13 && (await val()) === 'draft words');
+check('Actions over your words opens it unfiltered, the words kept', (await box())?.length === ROWS && (await val()) === 'draft words');
 await type('x');
 check('the next key typed closes it', !(await shown()) && (await val()) === 'draft wordsx');
 await actions(); await sleep(100);

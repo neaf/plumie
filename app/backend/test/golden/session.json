@@ -28,6 +28,13 @@
   "ask": null,
   "model": null,
   "effort": null,
+  "mode": "auto",
+  "modes": [
+    "default",
+    "acceptEdits",
+    "plan",
+    "auto"
+  ],
   "outbox": [],
   "bang": null,
   "bangs": [],

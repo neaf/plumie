@@ -41,9 +41,19 @@ test('sdk: start options leave permissionMode to your settings, add the state fl
   assert.equal(o.perTaskStopAffordance, true);
   assert.equal(o.includePartialMessages, true);
   assert.deepEqual(o.settings, { bashEditDiffEnabled: true });
-  const p = buildOptions({ cwd: '/w', resume: 'r', model: 'haiku', effort: 'bogus', plan: true, allowedTools: ['Bash(ls)'] }, noAsk, () => {});
+  const p = buildOptions({ cwd: '/w', resume: 'r', model: 'haiku', effort: 'bogus', mode: 'plan', allowedTools: ['Bash(ls)'] }, noAsk, () => {});
   assert.deepEqual([p.resume, p.model, p.effort, p.permissionMode, p.allowedTools], ['r', 'haiku', undefined, 'plan', ['Bash(ls)']]);
   assert.equal(buildOptions({ cwd: '/w', effort: 'high' }, noAsk, () => {}).effort, 'high');
+  assert.equal(o.allowDangerouslySkipPermissions, undefined);
+});
+
+test('sdk: a start mode; bypass only with your settings\' allow, which also lets the process switch into it later', () => {
+  assert.equal(buildOptions({ cwd: '/w', mode: 'acceptEdits' }, noAsk, () => {}).permissionMode, 'acceptEdits');
+  assert.equal(buildOptions({ cwd: '/w', mode: 'bogus' }, noAsk, () => {}).permissionMode, undefined);
+  const no = buildOptions({ cwd: '/w', mode: 'bypassPermissions' }, noAsk, () => {});
+  assert.deepEqual([no.permissionMode, no.allowDangerouslySkipPermissions], [undefined, undefined]);
+  const yes = buildOptions({ cwd: '/w', mode: 'auto', allowBypass: true }, noAsk, () => {});
+  assert.deepEqual([yes.permissionMode, yes.allowDangerouslySkipPermissions], ['auto', true]);
 });
 
 test('sdk: every process carries the session\'s mark; a new session or a fork gets its id up front', () => {

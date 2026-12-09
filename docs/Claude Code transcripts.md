@@ -407,7 +407,12 @@ Code: `sdk.ts` `buildOptions`, `claude-jsonl.ts` `bashEditOf`, `transcript.ts` `
 ## Plans
 
 - ExitPlanMode's `tool_use` input in the JSONL can hold an older plan revision than `canUseTool`'s `input.plan`: the CLI reads the plan file when it asks, and a revision changed it. The page shows the request's plan while pending. Code: `transcript.ts` `toolUse` (`planOf`).
-- The mode before plan mode falls back to `auto` when the transcript has no non-plan `permission-mode` record, even in a folder whose settings say `default`.
+- The mode before plan mode falls back to `auto` when the transcript has no non-plan mode (a `permission-mode` record or a prompt's `permissionMode`), even in a folder whose settings say `default`. A switch into plan mode made in Plumie remembers the mode before it itself (`session.ts` `beforePlan`).
+
+## Permission mode
+
+- An SDK-driven CLI writes no `permission-mode` record, not at its start nor after `setPermissionMode` (Agent SDK.md, live run PM-1). Each prompt's `user` record carries `permissionMode`, the mode it was sent in (a `queued_command` attachment's record is read the same way, if it has one).
+- The session's mode is the last of either: a `permission-mode` record or a main-thread prompt's `permissionMode`. A subagent's records (`isSidechain`) don't count. Code: `claude-jsonl.ts` `UserRecord.mode`, `transcript.ts` `noteMode`. Test: `transcript.test.ts` ("the permission mode from the prompts' records").
 - During plan mode the transcript's `requestedModel` can differ from the session's model.
 
 ## Fixture rules

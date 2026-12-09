@@ -10,7 +10,7 @@
 import { store, cur, view, mounted, nowish, agentsOf, agentById, agentName, bgById, bgAll, agentMs, isClaudeBg, isEmptyChat } from "./state.js";
 import { bgState, cardDue, whoHTML, canStop } from "./runs.js";
 import { esc, live, took, hhmm, cronWords } from "./format.js";
-import { ind, kind, KG, kindKey, bgMarkKey, sessionMark } from "./marks.js";
+import { ind, kind, KG, kindKey, kindCount, kindTitle, bgMarkKey, sessionMark } from "./marks.js";
 import { lineTweens, graceScan, inGrace } from "./tween.js";
 import { rowState } from "./row-state.js";
 
@@ -62,12 +62,14 @@ function itemsOf(s) {
 }
 /* the word after a card's name: its kind, "command left running" for a process Claude left running past its Bash
    call (2026-11-30) */
-const kindWord = x => x.detached ? "command left running" : KG[kindKey(x)][0];
+const kindWord = x => x.detached ? `${KG.shell[0]} left running` : KG[kindKey(x)][0];
+/* a Past line's tooltip, the same word: "Monitor" */
+const capWord = x => x.detached ? "Command left running" : kindTitle(kindKey(x));
 /* the Main conversation tree of a session (the sidebar's sub-lines, R4.2) */
 export const mainTree = s => itemsOf(s).tree;
 /* a scheduled task's line: the clock, its prompt's first line, "scheduled" and its schedule in words. No timer and
    nothing to open: it is a plan, not work (2026-11-30) */
-const cronHTML = x => `<div class="kid" data-line="${esc(x.key)}"><i class="tg"></i><div class="card kc-cron sched" title="${esc(x.cron.schedule)}">${ind("s_cron")}<span class="n">${esc(x.name)}</span><span class="m"><span class="kw">${esc(KG.cron[0])}</span>, ${esc(x.when)}</span><span class="d"></span></div></div>`;
+const cronHTML = x => `<div class="kid" data-line="${esc(x.key)}"><i class="tg"></i><div class="card kc-cron sched" title="${esc(x.cron.schedule)}">${ind("s_cron")}<span class="n">${esc(x.name)}</span><span class="m"><span class="kw">scheduled</span>, ${esc(x.when)}</span><span class="d"></span></div></div>`;
 /* Past draws its newest PAST lines (2026-11-30): the panel is rebuilt on each change, and a long day's Past grew
    without end. The one on screen stays, however old; an older one opens from its step in the transcript, and the
    count says how many there are. */
@@ -99,7 +101,7 @@ export function railHTML(s, A, B = null) { // exported for the escape test
         <button class="btn quiet rv-done" data-reviewed="${esc(x.agent.id)}">Done reading</button></div>`).join("")}</div>` : "")(past.filter(x => bgMarkKey(x) === "review"))}
     <div class="past" id="past">
       ${past.length ? `<h3>Past <span class="cnt">${past.length}</span></h3>` : ""}
-      ${pastShown(past.filter(x => bgMarkKey(x) !== "review"), A, B).map(x => `<button class="pr ${x.failed ? "failed" : ""}" ${attrs(x)}><span class="pm">${ind(bgMarkKey(x))}${ind("s_" + kindKey(x))}</span><span class="n">${whoHTML(x.who)}${esc(x.name)}${x.st === "timed out" ? ` <span class="k">timed out</span>` : x.detached ? ` <span class="k">left running, ${x.st === "killed" ? "stopped" : "ended"}</span>` : x.failed ? ` <span class="k">failed</span>` : x.bg && x.bg.leftover ? ` <span class="k">left over</span>` : x.agent && x.agent.noReport ? ` <span class="k">ended without a report</span>` : ""}${x.bg && x.bg.agentId ? ` <span class="in">in ${esc(nameOfAgent(x.bg.agentId))}</span>` : ""}</span><span class="d">${took(x.ms)}</span></button>`).join("")}
+      ${pastShown(past.filter(x => bgMarkKey(x) !== "review"), A, B).map(x => `<button class="pr ${x.failed ? "failed" : ""}" ${attrs(x)} title="${esc(capWord(x))}"><span class="pm">${ind(bgMarkKey(x))}${ind("s_" + kindKey(x))}</span><span class="n">${whoHTML(x.who)}${esc(x.name)}${x.st === "timed out" ? ` <span class="k">timed out</span>` : x.detached ? ` <span class="k">left running, ${x.st === "killed" ? "stopped" : "ended"}</span>` : x.failed ? ` <span class="k">failed</span>` : x.bg && x.bg.leftover ? ` <span class="k">left over</span>` : x.agent && x.agent.noReport ? ` <span class="k">ended without a report</span>` : ""}${x.bg && x.bg.agentId ? ` <span class="in">in ${esc(nameOfAgent(x.bg.agentId))}</span>` : ""}</span><span class="d">${took(x.ms)}</span></button>`).join("")}
     </div>
   </aside>`;
 }
@@ -119,23 +121,29 @@ const railTw = lineTweens({
 });
 
 /* The chat's background line (Plumie P3.9, the chat storyboard's scenario 4): one line between the log and the box,
-   while something runs or a scheduled task is set up, "2 helpers working, 1 command running, 1 scheduled task", with
-   each kind's mark (the running ones move, the task's clock is still). Its "Hide" puts the panel above away and
+   while something runs or a scheduled task is set up, "2 helpers, 1 command and 1 monitor running, 1 scheduled task"
+   ("2 helpers working" alone), with each kind's mark (the running ones move, the task's clock is still), the words and
+   marks by kind from marks.js (KG, decision 42). Its "Hide" puts the panel above away and
    "Show" brings it back, for every chat until the page reloads; the panel holds the list (each item opens its steps
    or output, with Stop on a command), what ended, and the reports to read. The sidebar's sub-lines (R4.2, P8.10) name each item under its row. */
 let railOff = false;
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-/* what runs or is set up in the background, counted once for this line and for Close chat's note (chat-head.js) */
+/* what runs or is set up in the background, by kind (a fork counts as a helper), counted once for this line and for
+   Close chat's note (chat-head.js): { sub, shell, mon, cron } */
 export function bgCounts(s) {
   const all = [], walk = xs => xs.forEach(x => { all.push(x); walk(x.kids || []); });
   walk(itemsOf(s).tree);
-  return { helpers: all.filter(x => x.agent && x.running).length, cmds: all.filter(x => x.bg && x.running).length, tasks: all.filter(x => x.cron).length };
+  const n = { sub: 0, shell: 0, mon: 0, cron: 0 };
+  for (const x of all) if (x.cron) n.cron++; else if (x.running) n[kindKey(x) === "fork" ? "sub" : kindKey(x)]++;
+  return n;
 }
+/* the running kinds in words, in the panel's order: ["2 helpers", "1 command", "1 monitor"] */
+export const runningWords = n => ["sub", "shell", "mon"].filter(k => n[k]).map(k => kindCount(k, n[k]));
+const andList = xs => xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0];
 export function bgLineHTML(s) {
-  const { helpers, cmds, tasks } = bgCounts(s);
-  if (!helpers && !cmds && !tasks) return "";
-  const words = [...(helpers ? [`${plural(helpers, "helper", "helpers")} working`] : []), ...(cmds ? [`${plural(cmds, "command", "commands")} running`] : []), ...(tasks ? [plural(tasks, "scheduled task", "scheduled tasks")] : [])];
-  const marks = `${helpers ? ind("k_sub") : ""}${cmds ? ind("k_shell") : ""}${tasks ? ind("s_cron") : ""}`;
+  const n = bgCounts(s), run = runningWords(n);
+  if (!run.length && !n.cron) return "";
+  const words = [...(run.length ? [`${andList(run)} ${run.length === 1 && n.sub ? "working" : "running"}`] : []), ...(n.cron ? [kindCount("cron", n.cron)] : [])];
+  const marks = ["sub", "shell", "mon"].filter(k => n[k]).map(k => ind("k_" + k)).join("") + (n.cron ? ind("s_cron") : "");
   return `<div class="bgline" role="status"><span class="marks" aria-hidden="true">${marks}</span><span class="txt">${esc(words.join(", "))}</span>`
     + `<button class="btn sm quiet" type="button" data-bgline aria-expanded="${!railOff}" title="${railOff ? "Show the list of what runs in the background" : "Hide the list of what runs in the background"}">${railOff ? "Show" : "Hide"}</button></div>`;
 }

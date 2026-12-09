@@ -11,7 +11,9 @@
 // not on its step line, also after a redraw and when the live line re-renders; the live line names a subagent by its
 // kind tag and name, a Bash as Bash(…), never a background subagent while the turn runs; once the main turn is over
 // there is no live line at all, even with a background shell and subagent running: the transcript ends with "Worked
-// for" (2026-11-26); one Esc in the box stops Claude, with no question. Writes background-asking.png (the row with its
+// for" (2026-11-26); a monitor beside them reads "monitor" on its card and sub-line, the background line counts by
+// kind with each kind's own mark ("1 helper, 1 command and 1 monitor running", decision 42) and Close chat's note
+// names it; one Esc in the box stops Claude, with no question. Writes background-asking.png (the row with its
 // button) and background-live.png.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -205,6 +207,37 @@ await ev(`(s => __plumie.inject({ t: 'items', sid: '${A}', agent: null, total: s
 check('the main turn over, a background shell and subagent running: no live line, the transcript ends with "Worked for"', await c.until(`!document.querySelector('#log .liveln') && /^Worked for /.test([...document.querySelectorAll('#log .log-inner > *')].filter(e => e.textContent.trim()).pop()?.textContent.trim() || '')`),
   JSON.stringify([await liveText(), await ev(`[...document.querySelectorAll('#log .log-inner > *')].slice(-2).map(e => e.className + ': ' + e.textContent.trim().slice(0, 80))`)]));
 check('the panel shows what runs: Main conversation counts them (the shell once its card is due)', await c.until(`(document.querySelector('.rail .main-row .m')?.textContent || '') === '2 running in the background'`, 5000), await ev(`document.querySelector('.rail .main-row')?.textContent || ''`));
+
+// a watcher is a monitor everywhere (decision 42, the author: "In bottom left it says command but in top right it's
+// a monitor."): its card's tag, its sub-line, the background line counting by kind with each kind's own mark, and
+// Close chat's note. An invented monitor beside the shell.
+const bgMon = { toolUseId: 'toolu_bgmon', taskId: 'bgmon1', kind: 'monitor', description: 'Watch the deploy log', command: 'tail -f deploy.log', timeout: 0, persistent: false, start: iso, status: 'running', summary: '', end: null };
+const setBg = (list, agentRuns = true) => ev(`(s => __plumie.inject({ t: 'session', id: '${A}', agents: (s.agents || []).map(a => a.toolUseId === 'toolu_bbg' ? { ...a, finished: !${agentRuns}, running: ${agentRuns} } : a), background: ${JSON.stringify(list)} }))(__plumie.cur())`);
+const bgLine = () => ev(`document.querySelector('#bgline .txt')?.textContent ?? null`);
+const kinds = () => ev(`(() => { const r = document.querySelector('#groups .row[data-id="${A}"]'), card = (k) => document.querySelector('.rail .now .card[data-bg="' + k + '"]'), sub = (k) => r?.querySelector('.r-agent[data-line="b:' + k + '"]');
+  return { line: [...document.querySelectorAll('#bgline .marks .ind')].map(e => e.innerHTML), shellMark: card('toolu_bgsh')?.querySelector('.ind')?.innerHTML, monMark: card('toolu_bgmon')?.querySelector('.ind')?.innerHTML,
+    shellSub: sub('toolu_bgsh')?.querySelector('.ind')?.innerHTML, monSub: sub('toolu_bgmon')?.querySelector('.ind')?.innerHTML, helperMark: document.querySelector('.rail .now .card[data-agent] .ind')?.innerHTML,
+    shellTag: card('toolu_bgsh')?.querySelector('.m')?.textContent, monTag: card('toolu_bgmon')?.querySelector('.m')?.textContent, shellTip: sub('toolu_bgsh')?.title, monTip: sub('toolu_bgmon')?.title }; })()`);
+await setBg([bgShell, bgMon]);
+check('a helper, a command and a monitor: the background line counts each kind', await c.until(`document.querySelector('#bgline .txt')?.textContent === '1 helper, 1 command and 1 monitor running'`, 5000), await bgLine());
+{
+  const k = await kinds();
+  check("the monitor's card reads monitor, the shell's command", /^monitor, started \d{1,2}:\d\d/.test(k.monTag || '') && /^command, started \d{1,2}:\d\d/.test(k.shellTag || ''), JSON.stringify([k.monTag, k.shellTag]));
+  check("the background line has each kind's own mark, the cards' and the sub-lines' (the monitor's not the shell's)", k.monMark && k.shellMark && k.monMark !== k.shellMark && JSON.stringify(k.line) === JSON.stringify([k.helperMark, k.shellMark, k.monMark]) && k.monSub === k.monMark && k.shellSub === k.shellMark, JSON.stringify(k));
+  check('the sub-lines say Monitor and Command on hover', k.monTip === 'Monitor' && k.shellTip === 'Command', JSON.stringify([k.monTip, k.shellTip]));
+  await clickOn(c, '.c-head [data-close-chat]');
+  const note = await c.until(`document.getElementById('close-note')?.textContent === 'Stops 1 helper, 1 command and 1 monitor.'`, 2000);
+  check("Close chat's note names the monitor", note, await ev(`document.getElementById('close-note')?.textContent ?? null`));
+  await K.esc();
+  check('Esc puts Close chat back, nothing closed', await c.until(`document.querySelector('.c-head [data-close-chat]').textContent === 'Close chat'`, 2000) && !(await sentOf('close')).length, await ev(`document.querySelector('.c-head [data-close-chat]').textContent`));
+}
+await setBg([bgShell, bgMon], false);
+check('the helper over: "1 command and 1 monitor running"', await c.until(`document.querySelector('#bgline .txt')?.textContent === '1 command and 1 monitor running'`, 8000), await bgLine());
+if (process.env.PLUMIE_SHOTS) { await sleep(1000); fs.mkdirSync(process.env.PLUMIE_SHOTS, { recursive: true }); await shot(c, path.join(process.env.PLUMIE_SHOTS, `monitor-word-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`)); }
+await setBg([bgMon], false);
+check('the monitor alone: "1 monitor running", with its mark', await c.until(`document.querySelector('#bgline .txt')?.textContent === '1 monitor running'`, 8000) && (k => k.line.length === 1 && k.line[0] === k.monMark)(await kinds()), JSON.stringify([await bgLine(), await kinds()]));
+await setBg([bgShell]);
+await c.until(`document.querySelector('#bgline .txt')?.textContent === '1 helper and 1 command running'`, 8000);
 
 // a session Plumie doesn't drive: no button, and b types. Its Bash runs in the other process's
 // foreground (no SDK task of Plumie's marks it `fg`: task_started reaches only the process that runs it)

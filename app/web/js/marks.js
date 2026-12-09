@@ -51,9 +51,15 @@ export const ind = (k, size) => {
   const p = MARKS[k]; if (!p) throw new Error("no indicator " + k);
   return `<span class="ind ${p[0]}" role="img" aria-hidden="true"${size ? ` style="font-size:${size}px"` : ""}>${p[1]}</span>`;
 };
-/* each kind's word, Plumie's (the word table): a subagent or fork is a helper, a shell or monitor a command; the
-   mark's shape still tells them apart */
-export const KG = { sub: ["helper"], fork: ["helper"], shell: ["command"], mon: ["command"], cron: ["scheduled"] };
+/* each kind's word, one and many, Plumie's (the word table): a subagent or fork is a helper, a background shell a
+   command, a watcher Synopia's "monitor" (decision 42: its word goes with its mark). The one owner of kind to word
+   and, with MARKS' "k_"/"s_" + kind, kind to mark: the panel, Past, the sub-lines, the background line and Close
+   chat's note all read it */
+export const KG = { sub: ["helper", "helpers"], fork: ["helper", "helpers"], shell: ["command", "commands"], mon: ["monitor", "monitors"], cron: ["scheduled task", "scheduled tasks"] };
+/* "Monitor", for a tooltip */
+export const kindTitle = k => KG[k][0].replace(/^./, c => c.toUpperCase());
+/* "1 monitor", "2 commands" */
+export const kindCount = (k, n) => `${n} ${KG[k][n === 1 ? 0 : 1]}`;
 /* kind tag: the still version of the kind's own mark plus its name (no person or eye glyphs) */
 export const kind = (k, glyphOnly) => `<span class="kind kd-${k}${glyphOnly ? " g" : ""}"${glyphOnly ? ` title="${KG[k][0]}" aria-label="${KG[k][0]}" role="img"` : ""}>${ind("s_" + k)}${glyphOnly ? "" : KG[k][0]}</span>`;
 

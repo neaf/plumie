@@ -13,7 +13,7 @@
 import { store, cur, view, bgById, agentById, agentName, nowish } from "./state.js";
 import { request, send } from "./connection.js";
 import { esc, lineHTML, markAt, live, took, hhmm } from "./format.js";
-import { ind } from "./marks.js";
+import { ind, KG } from "./marks.js";
 import { bgState } from "./runs.js";
 import { feed, mountTerm, unmountTerm, keepStream, termOn, focusTerm } from "./term.js";
 
@@ -101,8 +101,9 @@ export function loadEarlierOutput() {
 }
 
 const kb = n => n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
-/* what it is, in Plumie's words: a command, yours or Claude's, in its turn or in the background */
-const kindWord = b => b.own ? "Your command" : b.step ? "A command in Claude's turn" : b.detached ? "A command Claude left running" : b.kind === "monitor" ? (b.persistent ? "A command running in the background, until the chat closes" : "A command running in the background") : "A command running in the background";
+/* what it is, in Plumie's words: a command, yours or Claude's, in its turn or in the background, or a monitor (KG) */
+const kindWord = b => b.own ? "Your command" : b.step ? "A command in Claude's turn" : b.detached ? "A command Claude left running"
+  : `A ${KG[b.kind === "monitor" ? "mon" : "shell"][0]} running in the background${b.kind === "monitor" && b.persistent ? ", until the chat closes" : ""}`;
 /* how it ended, as the panel words it (rail.js bgState): the word, its status mark */
 const ENDS = { done: ["Finished", "done"], failed: ["Failed", "failed"], stopped: ["Stopped", "stopped"], killed: ["Stopped", "stopped"], "timed out": ["Timed out", "timeout"], ended: ["Ended", "done"] };
 const endOf = st => ENDS[st] || ["Finished", "done"];

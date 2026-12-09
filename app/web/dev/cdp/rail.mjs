@@ -270,7 +270,7 @@ const bare = (st) => st.side.length > 0 && st.side.every((l) => l.text === l.nam
   // "Let's remove all the times.")
   check('a sub-line reads its name only: no timer, no state word', bare(st), JSON.stringify(st.side));
   // the chat's background line between the log and the box says it in words too, with each kind's moving mark (P3.9)
-  check("the background line names what runs in words, its marks moving, above the box", /^\d+ helpers? working, \d+ commands? running$/.test(bl?.txt || '') && bl.moving > 0 && bl.above, JSON.stringify(bl));
+  check("the background line names what runs in words, its marks moving, above the box", /^\d+ helpers?, \d+ commands? and \d+ monitors? running$/.test(bl?.txt || '') && bl.moving > 0 && bl.above, JSON.stringify(bl));
 }
 check("the main transcript doesn't show them", await ev(`!/Resize the images|Watch the resize log|Optimise the images/.test(document.getElementById('log').textContent)`));
 // ---------- R7.2: a shell or monitor opens in the pane, as a subagent does ----------
@@ -531,7 +531,7 @@ await ev(`document.querySelector('#groups .row[data-id^="99999999"]').click()`);
 await c.until(`(__plumie.current() || '').startsWith('99999999') && ${settled} && !!document.querySelector('.rail .pr[data-agent="${LA}"]')`, 8000);
 const doneView = () => ev(`(() => { const row = document.querySelector('#groups .row[data-id^="99999999"]'), pr = (q) => document.querySelector('.rail .pr' + q)?.textContent || '';
   return JSON.stringify({ nowLA: !!document.querySelector('.rail .now [data-agent="${LA}"]'), nowNA: !!document.querySelector('.rail .now [data-agent="${NA}"]'),
-    pastLA: pr('[data-agent="${LA}"]'), pastNA: pr('[data-agent="${NA}"]'), pastSh: pr('[data-bg="toolu_lsh"]'), pastMon: pr('[data-bg="toolu_lmon"]'),
+    pastLA: pr('[data-agent="${LA}"]'), pastNA: pr('[data-agent="${NA}"]'), pastSh: pr('[data-bg="toolu_lsh"]'), pastMon: pr('[data-bg="toolu_lmon"]'), tipSh: document.querySelector('.rail .pr[data-bg="toolu_lsh"]')?.title, tipMon: document.querySelector('.rail .pr[data-bg="toolu_lmon"]')?.title,
     main: document.querySelector('.main-row .m')?.textContent, side: row?.querySelector('.r-state')?.textContent || '', subs: row ? row.querySelectorAll('.r-agent').length : -1,
     waitnotes: [...document.querySelectorAll('#log .waitnote')].map((e) => e.textContent), replies: (document.getElementById('log').textContent.match(/Still nothing to do\\./g) || []).length,
     live: !!document.querySelector('#log .liveln') }); })()`).then(JSON.parse);
@@ -539,6 +539,7 @@ const d = await doneView();
 check('a subagent that handed its report back, with only leftover work the CLI lists, is done: in Past, not running, in the panel and the sidebar',
   !d.nowLA && /Warm the cache/.test(d.pastLA) && d.main === 'Nothing running in the background' && !/running|Working|Thinking/i.test(d.side) && d.subs === 0, JSON.stringify(d));
 check('its leftover shell and monitor read ended, left over, in Past', /Wait for the cache left over in Warm the cache/.test(d.pastSh) && /Cache log left over in Warm the cache/.test(d.pastMon), JSON.stringify(d));
+check('in Past the monitor says Monitor on hover, the shell Command (decision 42)', d.tipMon === 'Monitor' && d.tipSh === 'Command', JSON.stringify([d.tipMon, d.tipSh]));
 check('its repeated "waiting" notifications are one quiet line with a count, the replies to the repeats folded',
   d.waitnotes.length === 1 && /^Warm the cache is waiting on its own background work, 3 times, last at \d{1,2}:\d\d( [AP]M)?$/.test(d.waitnotes[0]) && d.replies === 1 && !d.live, JSON.stringify(d));
 check('a subagent whose meta says finished with no notification is in Past, ended without a report', !d.nowNA && /Find the flaky test ended without a report/.test(d.pastNA), JSON.stringify(d));
@@ -607,7 +608,14 @@ await ev(`document.querySelector('[data-back]')?.click()`);
   check('each shell and monitor named, by its description, else its command', ['tr-b1', 'tr-b2', 'tr-b3', 'tr-b4', 'tr-b5', 'tr-b6'].every((k) => st.side.find((l) => l.key === k)?.name === want.find((w) => w[0] === k)[2]), JSON.stringify(mine));
   check('nothing grouped: no count line, no "N more"', !st.grouped.length && !(await ev(`!!document.querySelector('#groups .row[aria-current="true"] [data-line="bg"]')`)), JSON.stringify(st.grouped));
   check('each line has its kind mark, moving while it runs', mine.every((l) => l.moving), JSON.stringify(mine.filter((l) => !l.moving)));
-  check('the background line counts them in words: 5 helpers working, 6 commands running', await c.until(`document.querySelector('#bgline .txt')?.textContent === '5 helpers working, 6 commands running'`, 3000), await ev(`document.querySelector('#bgline .txt')?.textContent ?? 'no line'`));
+  check('the background line counts them by kind: 5 helpers, 4 commands and 2 monitors running (decision 42)', await c.until(`document.querySelector('#bgline .txt')?.textContent === '5 helpers, 4 commands and 2 monitors running'`, 3000), await ev(`document.querySelector('#bgline .txt')?.textContent ?? 'no line'`));
+  // a watcher is a monitor in every place (decision 42): its card's tag, its sub-line's hover, its mark the same in
+  // the card, the sub-line and the background line, never the shell's
+  const mw = await ev(`(() => { const r = document.querySelector('#groups .row[aria-current="true"]'), card = (k) => document.querySelector('.rail .now .card[data-bg="' + k + '"]'), sub = (k) => r.querySelector('.r-agent[data-line="b:' + k + '"]');
+    return { tag: card('tr-b3')?.querySelector('.kw')?.textContent, shTag: card('tr-b1')?.querySelector('.kw')?.textContent, tip: sub('tr-b3')?.title, mark: card('tr-b3')?.querySelector('.ind')?.innerHTML, subMark: sub('tr-b3')?.querySelector('.ind')?.innerHTML,
+      shMark: card('tr-b1')?.querySelector('.ind')?.innerHTML, line: [...document.querySelectorAll('#bgline .marks .ind')].map(e => e.innerHTML) }; })()`);
+  check("the monitor's card says monitor, the shell's command, the sub-line Monitor on hover", mw.tag === 'monitor' && mw.shTag === 'command' && mw.tip === 'Monitor', JSON.stringify(mw));
+  check("the monitor's mark is the same on its card, its sub-line and the background line, and not the shell's", !!mw.mark && mw.mark === mw.subMark && mw.mark !== mw.shMark && mw.line.length === 3 && mw.line[1] === mw.shMark && mw.line[2] === mw.mark, JSON.stringify(mw));
   await shot('rail-side-tree');
   // two helpers, one with its own command in the background (R4.2, P8.10): three sub-lines, the command one level
   // under its helper, every mark moving (made-up work on the current chat)

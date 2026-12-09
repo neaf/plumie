@@ -6,7 +6,7 @@
 import { store, data, current, select, isEmptyChat } from "./state.js";
 import { esc } from "./format.js";
 import { act } from "./connection.js";
-import { ind, bgMarkKey, kindKey } from "./marks.js";
+import { ind, bgMarkKey, kindKey, kindTitle } from "./marks.js";
 import { lineTweens } from "./tween.js";
 import { scanGrace, mainTree } from "./rail.js";
 import { whoHTML } from "./runs.js";
@@ -50,7 +50,7 @@ function subLines(s) {
 function subLine(x, depth) {
   const k = kindKey(x), at = depth ? ` style="--depth:${depth}"` : "";
   const mark = x.cron ? ind("s_cron") : x.waits ? ind("pause") : x.waiting || x.input ? ind("s_" + k) : x.running ? ind("k_" + k) : `${ind(bgMarkKey(x))}${ind("s_" + k)}`;
-  return `<span class="r-agent kc-${k}${x.waits ? " waits" : ""}${x.input ? " input" : ""}" data-line="${x.cron ? "" : x.agent ? "a:" : "b:"}${esc(x.key)}"${x.input ? ` title="Waiting for input"` : x.detached ? ` title="Left running"` : x.agent && x.agent.noReport ? ` title="Ended without a report"` : ""}${at}><i class="el"></i>${mark} <b class="kw">${whoHTML(x.who)}${esc(x.name)}</b></span>`;
+  return `<span class="r-agent kc-${k}${x.waits ? " waits" : ""}${x.input ? " input" : ""}" data-line="${x.cron ? "" : x.agent ? "a:" : "b:"}${esc(x.key)}"${x.input ? ` title="Waiting for input"` : x.detached ? ` title="Left running"` : x.agent && x.agent.noReport ? ` title="Ended without a report"` : ` title="${kindTitle(k)}"`}${at}><i class="el"></i>${mark} <b class="kw">${whoHTML(x.who)}${esc(x.name)}</b></span>`;
 }
 export { rowState, cmdTimer };
 

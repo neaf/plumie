@@ -13,7 +13,8 @@ import { cur, isEmptyChat, folderName } from "./state.js";
 import { act, request } from "./connection.js";
 import { esc, bytes } from "./format.js";
 import { shownGroups, groupOf, closeSession } from "./sidebar.js";
-import { bgCounts } from "./rail.js";
+import { bgCounts, runningWords } from "./rail.js";
+import { kindCount } from "./marks.js";
 import { modelName, modelListHTML, openModelList, closeModelList } from "./model-list.js";
 
 const rn = { sid: null }; // Rename open for this chat
@@ -91,15 +92,14 @@ function sayEl() { // made with the first header, before it speaks, so its first
 }
 const say = text => { sayEl().textContent = text; };
 export const closeConfirming = () => cc.sid !== null && cc.sid === cur()?.id;
-const count = (n, one, many) => n ? [`${n} ${n === 1 ? one : many}`] : [];
 const list = xs => xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0];
-/* what closing stops, in the background line's counts (rail.js bgCounts): "Stops Claude's turn, 2 helpers and
-   1 command." and "Cancels 1 scheduled task."; "" when nothing would stop or another process drives the chat */
+/* what closing stops, in the background line's counts and words (rail.js bgCounts, runningWords): "Stops Claude's
+   turn, 2 helpers, 1 command and 1 monitor." and "Cancels 1 scheduled task."; "" when nothing would stop or another process drives the chat */
 export function closeStops(s) {
   if (!s.state.driven || s.state.detail?.terminal) return "";
-  const { helpers, cmds, tasks } = bgCounts(s);
-  const work = [...(s.state.light !== "amber" && s.state.status !== "idle" ? ["Claude's turn"] : []), ...count(helpers, "helper", "helpers"), ...count(cmds, "command", "commands")];
-  return [...(work.length ? [`Stops ${list(work)}.`] : []), ...(tasks ? [`Cancels ${count(tasks, "scheduled task", "scheduled tasks")[0]}.`] : [])].join(" ");
+  const n = bgCounts(s);
+  const work = [...(s.state.light !== "amber" && s.state.status !== "idle" ? ["Claude's turn"] : []), ...runningWords(n)];
+  return [...(work.length ? [`Stops ${list(work)}.`] : []), ...(n.cron ? [`Cancels ${kindCount("cron", n.cron)}.`] : [])].join(" ");
 }
 function closeLook(s) {
   const on = closeConfirming(), words = on ? closeStops(s) : "";

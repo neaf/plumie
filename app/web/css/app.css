@@ -1181,8 +1181,12 @@ body { background: none; image-rendering: auto; }
    ===================================================================================================== */
 .btn.sm { padding: 2.5px 10px; font-size: 11.5px; }
 .btn.sm.quiet { padding: 2.5px 8px; }
-/* a group's heading: its Edit, quiet on the frame */
-.side .g-edit-btn { color: var(--frame-ink-2); flex: none; }
+/* a group's heading: its Edit, quiet on the frame, shown while the pointer is over the heading, while the heading
+   or its Edit has the focus, and always with no hover (Plumie P8.4, decision 52); opacity keeps its room and its
+   place in the Tab order, and it simply appears, no fade */
+.side .g-edit-btn { color: var(--frame-ink-2); flex: none; opacity: 0; }
+.side .th:hover .g-edit-btn, .side .th:focus-within .g-edit-btn { opacity: 1; }
+@media (hover: none) { .side .g-edit-btn { opacity: 1; } }
 .side .g-edit-btn:hover { background: var(--frame-2); color: var(--frame-ink); }
 /* a group's Edit (P8.4): its name as a field, its buttons, where its chats go */
 .g-edit { margin: 0 9px 4px 10px; padding: 6px 7px 7px; border: 1px solid var(--frame-line); border-radius: 6px; background: var(--frame-3); display: grid; gap: 6px; }

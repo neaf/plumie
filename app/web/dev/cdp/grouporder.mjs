@@ -43,6 +43,9 @@ await serverSend(url,
   { t: 'moveSession', id: 'o4', sid: ids[3], after: ids[2] });
 check('three groups', await until(`document.querySelectorAll('#groups .group:not(.others)').length === 3 && ${ROW('4')}?.closest('section').dataset.group === 'gGamma'`), await L());
 
+// headless Chrome can't emulate (hover: none): the rule itself
+check('on a device without hover, every group\'s Edit is always shown', await ev(`[...document.styleSheets].some(s => { try { return [...s.cssRules].some(r => r instanceof CSSMediaRule && r.conditionText.replace(/\\s/g, '') === '(hover:none)' && [...r.cssRules].some(x => x.selectorText === '.side .g-edit-btn' && x.style.opacity === '1')); } catch { return false; } })`));
+
 for (const theme of ['light', 'dark']) {
   await c.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
   check(`${theme}: the page is in the ${theme} theme`, await until(`document.documentElement.dataset.theme === '${theme}'`));
@@ -61,7 +64,19 @@ for (const theme of ['light', 'dark']) {
   check(`${theme}: a double-click on a heading opens its name field in the heading and drags nothing`, await until(`document.activeElement?.id === 'g-input' && !!document.activeElement.closest('.th') && document.activeElement.dataset.group === ${SEC(2)}.dataset.group`, 2000) && (await L()) === before, await L());
   await ev(`document.getElementById('g-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   check(`${theme}: Esc closes the heading's field, the name kept`, !(await ev(`!!document.getElementById('g-input')`)) && (await L()) === before, await L());
-  const eb = await rect(`${SEC(2)}.querySelector('[data-g="edit"]')`);
+  // its Edit shows only while the pointer is over its heading or the heading has the focus, in its place (P8.4, decision 52)
+  const EB = `${SEC(2)}.querySelector('[data-g="edit"]')`, op = (i) => ev(`getComputedStyle(${SEC(i)}.querySelector('[data-g="edit"]')).opacity`);
+  const nameAt = () => ev(`${SEC(2)}.querySelector('.g-name').getBoundingClientRect().left`), name0 = await nameAt();
+  await mouse('mouseMoved', 5, 890); await sleep(50);
+  check(`${theme}: at rest every group's Edit is hidden`, (await op(0)) === '0' && (await op(1)) === '0' && (await op(2)) === '0', [await op(0), await op(1), await op(2)]);
+  await mouse('mouseMoved', h.l + 20, h.y + h.h / 2); await sleep(50);
+  check(`${theme}: hovering a heading shows its Edit alone, and its name doesn't move`, (await op(2)) === '1' && (await op(1)) === '0' && (await nameAt()) === name0, [await op(2), await op(1)]);
+  await mouse('mouseMoved', 5, 890); await ev(`${EB}.focus()`); await sleep(50);
+  check(`${theme}: with the focus on it, its Edit shows with the pointer away`, (await op(2)) === '1' && (await op(1)) === '0', await op(2));
+  await ev(`document.activeElement.blur()`);
+  const eb = await rect(EB);
+  await mouse('mouseMoved', eb.x, eb.y + eb.h / 2); await sleep(50);
+  check(`${theme}: with the pointer on it, its Edit shows`, (await op(2)) === '1', await op(2));
   await c.mouse('mousePressed', eb.x, eb.y + eb.h / 2); await c.mouse('mouseReleased', eb.x, eb.y + eb.h / 2);
   check(`${theme}: a click on its Edit opens its name field and drags nothing`, await until(`document.activeElement?.id === 'g-input' && document.activeElement.dataset.group === ${SEC(2)}.dataset.group`, 2000) && (await L()) === before, await L());
   await ev(`document.getElementById('g-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);

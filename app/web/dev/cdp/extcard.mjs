@@ -109,9 +109,11 @@ check('badge: 2', (await badge()) === 2, String(await badge()));
 // 6. answered in the other process: the card goes, the answer is your turn, the row works
 await open(Q);
 const at = new Date().toISOString();
-fs.appendFileSync(file(claudeDir, Q), JSON.stringify({ type: 'user', uuid: 'x1-u3', timestamp: at, cwd: '/Users/fixture/dev/demo', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_xask1', content: 'User has answered your questions: "Which release channel should the checklist target?"="Beta", "Which checks should run before the release?"="Unit tests, Page checks". You can now continue.' }] } }) + '\n');
+fs.appendFileSync(file(claudeDir, Q), JSON.stringify({ type: 'user', uuid: 'x1-u3', timestamp: at, cwd: '/Users/fixture/dev/demo', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_xask1', content: 'User has answered your questions: "Which release channel should the checklist target?"="Beta (Recommended)", "Which checks should run before the release?"="Unit tests, Page checks". You can now continue.' }] } }) + '\n');
 check('answered: the card goes', await until(`!document.querySelector('.dock .qa-card')`));
-check('answered: your answer as your turn', await until(`[...document.querySelectorAll('.log .prompt')].some(p => p.textContent.includes('Beta') && p.textContent.includes('Unit tests, Page checks'))`));
+// the card stays as your turn, read-only, its picks marked and an answer that is no option in "Something else…" (P4.9, decision 48)
+const picked = `(() => { const a = document.querySelector('.log .ans-card.questions'); return a ? [...a.querySelectorAll('.o.on')].map(o => o.matches('.other') ? o.querySelector('.field').textContent : o.querySelector('.l').firstChild.textContent).join(', ') + ' | ' + a.querySelector('.nd-foot').textContent : ''; })()`;
+check('answered: your answer as your turn, the card read-only with your picks', await until(`/^Beta, Unit tests, Page checks \\| Answered\\b/.test(${picked})`), await ev(picked));
 check('answered: no waiting line', !(await ev(`!!document.querySelector('.log .waitln')`)));
 check('answered: row working', await until(`document.querySelector('.row[data-id^="${Q.slice(0, 8)}"]')?.dataset.state === 'green'`), JSON.stringify(await row(Q)));
 await sleep(800);

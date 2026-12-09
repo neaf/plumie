@@ -112,13 +112,16 @@ await c.until(`!!document.querySelector('#log .ln.agent.one') && !!document.quer
 await ev('document.fonts.ready');
 const CENTRES = `(() => { const out = [], cv = document.createElement('canvas').getContext('2d');
   const firstChar = el => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => /\\S/.test(n.data) ? 1 : 3 }), t = w.nextNode(); return t && [t, t.data.search(/\\S/)]; };
-  const dotMid = (el, glyph = '●') => { const cs = getComputedStyle(el); cv.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily; const m = cv.measureText(glyph); return (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2; };
+  /* a glyph's ink above and below the baseline at el's font, measured 100 times as large and scaled: Linux's Skia
+     rounds a glyph's ink box to whole pixels (●'s 8.04 px ascent reads 9 at 12px), macOS's doesn't */
+  const ink = (el, glyph) => { const cs = getComputedStyle(el); cv.font = cs.fontStyle + " " + cs.fontWeight + " " + parseFloat(cs.fontSize) * 100 + "px " + cs.fontFamily; const m = cv.measureText(glyph); return { asc: m.actualBoundingBoxAscent / 100, desc: m.actualBoundingBoxDescent / 100 }; };
+  const dotMid = (el, glyph = '●') => { const m = ink(el, glyph); return (m.asc - m.desc) / 2; };
   const baseline = (t, i) => { const p = document.createElement('span'); p.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
     const rest = t.splitText(i); rest.before(p); const y = p.getBoundingClientRect().bottom; p.remove(); t.parentNode.normalize(); return y; };
   const drawn = m => { const s = m.querySelector('svg > circle, svg > rect, svg > path'); return (s || m).getBoundingClientRect(); };
   const probe = (name, m, textEl) => { const fc = firstChar(textEl); if (!fc) return; const mid = dotMid(fc[0].parentElement), want = baseline(fc[0], fc[1]) - mid;
-    let r; if (m.classList.contains('ind')) r = drawn(m); else { const t = m.firstChild; const cs = getComputedStyle(m); cv.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
-      const q = cv.measureText('●'), y = baseline(t, 0); r = { top: y - q.actualBoundingBoxAscent, height: q.actualBoundingBoxAscent + q.actualBoundingBoxDescent }; }
+    let r; if (m.classList.contains('ind')) r = drawn(m); else { const t = m.firstChild;
+      const q = ink(m, '●'), y = baseline(t, 0); r = { top: y - q.asc, height: q.asc + q.desc }; }
     out.push({ name, dy: +((r.top + r.height / 2) - want).toFixed(2) }); };
   document.querySelectorAll('#log .ln > .g').forEach(g => { const m = g.querySelector('.ind') || (g.textContent.trim() && g); if (m) probe(g.parentElement.className + ' ' + (m.querySelector?.('svg') ? 'svg' : m.textContent.trim() || m.className), m, g.nextElementSibling); });
   document.querySelectorAll('#log .wgrid > .ind').forEach(m => probe('wave row', m, m.nextElementSibling));

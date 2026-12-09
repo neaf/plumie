@@ -97,8 +97,10 @@ const lastAnswer = async () => (await answers()).at(-1)?.answer;
 const foot = () => text('.qa-card .nd-foot');
 const disabled = (id) => ev(`(b => b ? { disabled: b.disabled, primary: b.classList.contains('primary') } : null)(document.getElementById('${id}'))`);
 const NEVER = /\b(session|tool|Bash|subagent|process|transcript)\b/i;
-// a card's box, to the half pixel
-const BOX = `(el => { if (!el) return null; const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 2) / 2); })`;
+// a card's box, to the hundredth of a pixel; two boxes are the same within a quarter pixel (`sameBox`): rounding each
+// to the half pixel let a 0.09 px difference fail when it straddled a half (315.72 and 315.81 on Linux)
+const BOX = `(el => { if (!el) return null; const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 100) / 100); })`;
+const sameBox = (a, b) => !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) <= 0.25);
 // PLUMIE_ASKS_SHOTS=<folder>: the answered card's shots for a review, named by the theme (run it again with PLUMIE_CDP_THEME=dark)
 const review = async (name) => { const d = process.env.PLUMIE_ASKS_SHOTS; if (!d) return; fs.mkdirSync(d, { recursive: true }); await shotTo(c, `${d}/${await ev('document.documentElement.dataset.theme')}-${name}.png`); };
 const cardWords = () => ev(`(() => { const k = document.querySelector('.qa-card'); if (!k) return ''; const x = k.cloneNode(true); x.querySelectorAll('.details').forEach(d => d.remove()); return x.textContent; })()`);
@@ -168,8 +170,8 @@ await until(`__frames.some(f => f.log)`, 4000);
 const frames = await ev(`(() => { __seen.disconnect(); return __frames; })()`), at = frames.findIndex((f) => f.log);
 // the log's own scroll bar, where the system draws one (headless does; a Mac's overlay bar takes no width)
 const bar = await ev(`(l => l.offsetWidth - l.clientWidth)(document.getElementById('log'))`);
-check('the card stays where it was: the same box in the log, in the same render the dock let it go', at >= 0 && !frames[at].dock && [before, [before[0], before[1], before[2] - bar, before[3]]].some((b) => JSON.stringify(frames[at].log) === JSON.stringify(b))
-  && frames.slice(0, at).every((f) => JSON.stringify(f.dock) === JSON.stringify(before)), JSON.stringify({ before, bar, frames: frames.slice(0, at + 1), parts: [partsBefore, await ev(PARTS_AFTER)] }));
+check('the card stays where it was: the same box in the log, in the same render the dock let it go', at >= 0 && !frames[at].dock && [before, [before[0], before[1], before[2] - bar, before[3]]].some((b) => sameBox(frames[at].log, b))
+  && frames.slice(0, at).every((f) => sameBox(f.dock, before)), JSON.stringify({ before, bar, frames: frames.slice(0, at + 1), parts: [partsBefore, await ev(PARTS_AFTER)] }));
 await review('2-after-send');
 const AC = '#log .ans-card';
 check('answered: a quiet head, "Answered" and its time in Send answers\' place, nothing to press or type', (await text(`${AC} .nd-head`)) === 'Claude asked 3 questions'

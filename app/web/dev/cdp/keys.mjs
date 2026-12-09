@@ -178,7 +178,8 @@ check('permission: no "Press i", no key hints', !(await ev(`/Press i/.test(docum
 await clickOn(c, '#qa-chat');
 check('permission: one click on Allow for this chat sends it', await c.until(`__plumie.sent('answer').length === ${sent0 + 1}`) && (await answers())[sent0] === 'session', JSON.stringify(await answers()));
 check('permission: the answered card goes', await c.until(`!__plumie.pending('${perm}').length`));
-const again = async (id) => { await ev(`__plumie.inject({ t: 'pending', sid: '${perm}', request: { ...${JSON.stringify(req)}, id: '${id}' } })`); await sleep(100); };
+// each its own step (toolUseId): a step answered here stays answered, its card in the log (decision 48)
+const again = async (id) => { await ev(`__plumie.inject({ t: 'pending', sid: '${perm}', request: { ...${JSON.stringify(req)}, id: '${id}', toolUseId: 'toolu_${id}' } })`); await sleep(100); };
 /* a request handed to the page alone: the backend refuses its answer, and once it goes the card says Claude stopped (P4.11); Close */
 const drop = async (id) => { await c.until('__plumie.acting() === 0', 3000); await ev(`__plumie.inject({ t: 'pending', sid: '${perm}', cleared: '${id}' })`); await sleep(100); await clickOn(c, '#qa-close'); await sleep(50); };
 await again('req-permission-again');

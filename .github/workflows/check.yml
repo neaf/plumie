@@ -84,6 +84,11 @@ jobs:
           # Ubuntu 24.04's AppArmor blocks the unprivileged user namespaces Chrome's sandbox needs, and Chrome
           # dies at start with "Trace/breakpoint trap"; lifting the block keeps the sandbox (no --no-sandbox)
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null
+      - name: bat
+        # the file preview highlights with bat (preview.ts findBat looks for `bat`); Ubuntu names its binary batcat
+        run: |
+          sudo apt-get install -y -qq bat >/dev/null
+          sudo ln -sf /usr/bin/batcat /usr/local/bin/bat
       - name: app/check.sh --page
         # the checks' temp folders (each suite's log under plumie-cdp-all.*) in one place, for the artifact
         run: |

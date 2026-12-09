@@ -52,6 +52,7 @@
           "/Users/fixture/dev/demo/.tidy-stamp"
         ]
       },
+      "newFolder": false,
       "agents": [],
       "background": [],
       "stream": null,
@@ -95,6 +96,7 @@
         "ready": [],
         "gone": []
       },
+      "newFolder": false,
       "agents": [],
       "background": [],
       "stream": null,
@@ -138,6 +140,7 @@
         "ready": [],
         "gone": []
       },
+      "newFolder": false,
       "agents": [],
       "background": [
         {
@@ -221,6 +224,7 @@
         "ready": [],
         "gone": []
       },
+      "newFolder": false,
       "agents": [
         {
           "id": "aaaa0001",
@@ -374,6 +378,7 @@
         "ready": [],
         "gone": []
       },
+      "newFolder": false,
       "agents": [],
       "background": [],
       "stream": null,

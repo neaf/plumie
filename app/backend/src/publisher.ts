@@ -42,6 +42,7 @@ export type SessionMeta = {
   detached: DetachedMeta[]; // the processes Claude left running past its Bash calls (detached.ts, R7.1, 2026-11-30)
   mem: number | null; // its processes' memory in bytes, as shown (resources.ts, 2026-11-30); null with none
   files: Files; // the files Claude made: the created ones not opened yet, those gone (made-files.ts)
+  newFolder: boolean; // a new session whose own folder is made with its first message (session.ts newFolderIn)
 };
 
 // What a session shows that it owns itself (session.ts): its queued messages and its `!` run, and
@@ -53,6 +54,7 @@ export type Shown = {
   bangOutput(id: string): { cmd: string; out: string; err: string; running: boolean } | null; // one run's, for its shell view
   landed(items: Item[]): void;
   crons?(): Cron[]; // its process's scheduled tasks
+  newFolder?(): boolean; // it waits for a folder of its own, made with its first message
 };
 
 export type PublisherOptions = {
@@ -766,6 +768,7 @@ export class Publisher {
       detached: (this.opts.detached?.(p.id) ?? []).map((d) => (d.path ? { ...d, path: displayPath(d.path, this.home) } : d)),
       mem: this.opts.mem?.(p.id) ?? null,
       files,
+      newFolder: p.shown?.newFolder?.() ?? false,
     };
   }
 

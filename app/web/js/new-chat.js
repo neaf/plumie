@@ -1,11 +1,11 @@
 /* New chat (Plumie P2.1, P1.1): the button at the sidebar's foot, ⌘N (keys.js), and the empty chat the window
    always has when no chat is open. While an empty chat exists it shows that one instead of making a second; else it
-   asks the backend for one (`newSession` with `newFolder`: it works in a new folder of its own inside the chats
-   folder, made with its first message), which shows when its `session` frame arrives (main.js, `want.new`). */
+   asks the backend for one (`newSession` with no folder: none is chosen for you, decision 45), which shows when its
+   `session` frame arrives (main.js, `want.new`). Either way, a chat with no folder yet opens the folder list
+   (folder-list.js askFolder). */
 import { data, isEmptyChat, select, store } from "./state.js";
 import { act } from "./connection.js";
 import { want, hidePastChats } from "./past-chats.js";
-import { chatsDir } from "./folder-list.js";
 
 let shown = () => {};
 /* main.js: the whole page renders and the box takes the focus */
@@ -17,8 +17,8 @@ export function newChat() {
   const empty = data.find(isEmptyChat);
   if (empty) { select(empty.id); shown(); return; }
   if (want.new) return; // asked already
-  /* a folder of its own in the chats folder, made with its first message; first in the list (P8.9) */
-  if (act({ t: "newSession", cwd: chatsDir(), newFolder: true, first: true }, { done: ok => { if (!ok) want.new = false; } })) want.new = true;
+  /* no folder until you pick one; first in the list (P8.9) */
+  if (act({ t: "newSession", cwd: "", first: true }, { done: ok => { if (!ok) want.new = false; } })) want.new = true;
 }
 /* connected with no chat open (the first launch, or the last chat closed): an empty chat, once */
 export function ensureChat() {

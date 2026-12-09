@@ -248,7 +248,7 @@ export class Session {
   open(): void {
     const { transcripts, publisher, store } = this.d;
     transcripts.open(this.id, { cwd: this.cwd });
-    publisher.attach(this.id, { outbox: () => this.shownOutbox(), bang: () => this.shownBang, bangs: () => this.bangList(), bangOutput: (id) => this.bangOutput(id), landed: (items) => this.landedItems(items), crons: () => this.crons });
+    publisher.attach(this.id, { outbox: () => this.shownOutbox(), bang: () => this.shownBang, bangs: () => this.bangList(), bangOutput: (id) => this.bangOutput(id), landed: (items) => this.landedItems(items), crons: () => this.crons, newFolder: () => this.placeholder && !this.cwd && !!this.newFolderIn });
     this.terminal = this.placeholder ? null : this.d.terminals?.holder(this.id) ?? null;
     if (this.terminal) {
       this.state = 'yielded';
@@ -660,6 +660,11 @@ export class Session {
       this.d.transcripts.moveCwd(this.id, made.abs);
       this.d.publisher.changed(this.id);
       this.d.log('session.newFolder', { sid: this.id });
+    }
+    // a new session with no folder chosen: refused, never given one (Plumie decision 45)
+    if (!anyFolder && this.placeholder && !this.cwd && !this.newFolderIn) {
+      this.d.log('session.noFolder', { sid: this.id });
+      return 'Select a folder for this chat first.';
     }
     if (!anyFolder && (this.checkFolder() || !this.cwd)) {
       this.status.failed();

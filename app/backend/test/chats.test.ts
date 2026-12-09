@@ -1,5 +1,5 @@
 // New folders, chosen folders, renames and groups (generic capabilities a client asks for; Synopia's chats use them):
-// folders.ts makeDated, newSession's `newFolder` and `first`, chooseFolder, continueSession's `newFolder`, rename,
+// folders.ts makeDated, newSession's `newFolder`, `first` and no folder, chooseFolder, continueSession's `newFolder`, rename,
 // the layout's intoGroup and removeGroup, `open` of a folder itself, and the page's `ui.folders` list.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -62,6 +62,25 @@ test('sessions: a new session with newFolder has no folder until its first messa
   assert.equal(q.calls[0].options.cwd, path.join(home, 'Chats', '2026-12-03 14.05'));
   assert.ok(fs.statSync(q.calls[0].options.cwd as string).isDirectory());
   assert.equal((await sessions.chooseFolder(sid, os.tmpdir())).ok, false, 'its folder can\'t change after the first message');
+});
+
+test('sessions: a new session with no folder refuses to start until one is chosen, and is never given one', async () => {
+  const { sessions, q, home, publisher } = setup();
+  const r = await sessions.newSessionIn('', false, { first: true });
+  assert.ok(r.ok);
+  const sid = r.ok ? r.sid : '';
+  const s = sessions.get(sid)!;
+  assert.equal(s.cwd, '');
+  assert.equal(s.newFolderIn, '');
+  assert.equal(publisher.meta(sid)?.newFolder, false);
+  const sent = s.send('hello');
+  assert.equal(sent.ok, false);
+  assert.match(sent.ok ? '' : sent.error ?? '', /Select a folder/);
+  await tick();
+  assert.equal(q.calls.length, 0, 'no process started');
+  assert.deepEqual(fs.readdirSync(home), [], 'no folder made');
+  assert.deepEqual(await sessions.chooseFolder(sid, '~/Chats', true), { ok: true, sid });
+  assert.equal(publisher.meta(sid)?.newFolder, true);
 });
 
 test('sessions: chooseFolder before the first message: a folder that is there, or back to a new folder of its own', async () => {

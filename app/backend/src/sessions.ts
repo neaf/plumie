@@ -183,11 +183,12 @@ export class Sessions {
   // `title`: its first title (a session that start_session started, R3.15), stored as written text
   // the writer replaces after a turn; never a custom-title record.
   // `newFolder`: `cwd` is the folder its own new folder is made in, with its first message (folders.ts makeDated);
-  // until then it has no folder. `first`: it goes first under Not in a group, else last.
+  // until then it has no folder. `cwd` '': no folder at all until chooseFolder. `first`: it goes first under Not in
+  // a group, else last.
   newSession(cwd: string, title = '', o: NewOptions = {}): string {
     const id = `new-${randomUUID()}`;
     if (title) seedTitle(this.store, id, title, this.now());
-    const s = this.add(id, o.newFolder ? '' : this.expand(cwd), true, null);
+    const s = this.add(id, o.newFolder || !cwd ? '' : this.expand(cwd), true, null);
     if (o.newFolder) s.newFolderIn = this.expand(cwd);
     this.layout.sync(); // last under Not in a group
     if (o.first) this.layout.first(id);
@@ -216,7 +217,9 @@ export class Sessions {
 
   // A new session in a folder the page names (R3.3): made first with `create` (mkdir -p, folders.ts), and
   // refused when it isn't there. With `newFolder` it is the folder the session's own new folder will be made in.
+  // With no folder ('') it has none until chooseFolder gives it one, and refuses to start before (Plumie decision 45).
   async newSessionIn(folder: string, create = false, o: NewOptions = {}): Promise<SendResult> {
+    if (!folder && !o.newFolder) return { ok: true, sid: this.newSession('', '', o) };
     if (o.newFolder) {
       const abs = this.folders.expand(folder);
       return abs ? { ok: true, sid: this.newSession(abs, '', o) } : { ok: false, error: 'Type a folder that starts with ~ or /.' };

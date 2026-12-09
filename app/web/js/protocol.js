@@ -135,6 +135,9 @@ export const SERVER = {
     /* the files Claude made (made-files.ts): {ready: [path], gone: [path]}, absolute paths; ready
        are the created ones not opened yet, gone the ones not where Claude left them */
     files: "obj?",
+    /* a new session before its first message that works in a folder of its own, made with that message (`cwd` is
+       '' until then); a new session with neither has no folder yet and won't start (Plumie decision 45) */
+    newFolder: "bool?",
   },
   /* memory pressure (resources.ts, 2026-11-30), to every page: `low` while under it, what the sessions use in all
      (bytes), and under it the largest session and its bytes */

@@ -1118,15 +1118,11 @@ body { background: none; image-rendering: auto; }
 .btn.quiet { box-shadow: none; }
 .btn:disabled, .btn[aria-disabled="true"] { box-shadow: none; }
 .rv-done { padding: 3px 10px; }
-/* on the frame: a pale plum pill (New chat); Past chats stays quiet beside it */
+/* on the frame: a pale plum pill (New chat); Open chat stays quiet beside it */
 .side-foot .btn { background: #F3ECF1; border-color: #F3ECF1; color: #1F2328; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(40, 24, 36, .14), 0 1px 0 rgba(18, 10, 16, .45); }
 .side-foot .btn:hover { background: #FFFFFF; border-color: #FFFFFF; }
 .side-foot .btn.quiet { background: none; border-color: transparent; color: var(--frame-ink-2); box-shadow: none; }
 .side-foot .btn.quiet:hover, .side-foot .btn.quiet[aria-pressed="true"] { background: var(--frame-2); color: var(--frame-ink); }
-/* New chat and Past chats at the foot's left (Plumie P2.1, P8.3, decision 29), the look switch at its right */
-.side-foot .new-chat { margin-left: 0; }
-.side-foot #past-chats { padding-left: 8px; padding-right: 8px; }
-.side-foot .theme-btn { margin-left: auto; }
 /* New chat greyed while Claude Code is missing: the reason under it, always drawn (P1.2) */
 .new-why { margin: 0; flex: 1 0 100%; font-size: 11px; line-height: 15px; color: var(--frame-ink-2); }
 .new-why[hidden] { display: none; }

@@ -72,9 +72,10 @@ const L8 = () => ev('JSON.stringify(__plumie.layout())');
 const quietRow = (sid) => `(r => !!r && !r.classList.contains('empty') && !r.querySelector('.r-state') && /<rect/.test(r.querySelector('.r-side .ind')?.innerHTML ?? '') && !r.querySelector('.r-side .ind .rot, .r-side .ind .bounce') && !r.querySelector('.r-side').title)(document.querySelector('.row[data-id="${sid}"]'))`;
 check('a finished chat\'s row has no status word and Synopia\'s grey square', (await ev(quietRow(G))) && JSON.stringify(await ev(`__plumie.row('${G}')`)) === JSON.stringify({ word: '', mark: 'stopped', tone: 'amber' }), await ev(`document.querySelector('.row[data-id="${G}"]')?.outerHTML`));
 check('no group: the "Not in a group" heading shows all the same (R4.3)', (await ev(`[...document.querySelectorAll('#groups .th')].map(t => t.textContent.trim()).join('|')`)) === 'Not in a group' && (await ev(`document.querySelectorAll('#groups .row').length`)) === 3);
-// the foot (decisions 29, 39): New chat, then Open chat, then the look switch at its right; the head holds only the title
-check('the foot: New chat, Open chat, the look switch at its right; the head only "Plumie"', JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot .btn')].map(b => b.textContent)`)) === '["New chat","Open chat"]'
-  && (await ev(`(() => { const n = document.getElementById('new').getBoundingClientRect(), p = document.getElementById('past-chats').getBoundingClientRect(), t = document.getElementById('theme').getBoundingClientRect(); return Math.abs(n.top - p.top) < 2 && n.right <= p.left && p.right < t.left; })()`))
+// the foot (decisions 29, 43): as Synopia's, the look switch at its left, then Open chat, then New chat at its right;
+// the tab order is the same; the head holds only the title
+check('the foot: the look switch, Open chat, New chat at its right; the head only "Plumie"', JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot button')].map(b => b.id)`)) === '["theme","past-chats","new"]'
+  && (await ev(`(() => { const f = document.querySelector('.side-foot').getBoundingClientRect(), n = document.getElementById('new').getBoundingClientRect(), p = document.getElementById('past-chats').getBoundingClientRect(), t = document.getElementById('theme').getBoundingClientRect(); return Math.abs(n.top - p.top) < 2 && t.right < p.left && p.right <= n.left && f.right - n.right < 16; })()`))
   && (await ev(`!document.querySelector('.side-head button') && !document.getElementById('help') && !document.getElementById('side-copy')`)),
   JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot .btn')].map(b => b.textContent)`)));
 

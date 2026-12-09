@@ -36,7 +36,7 @@ await system('dark');
 check('the system turns dark: the page follows at once, without a reload', await until(`document.documentElement.dataset.theme === 'dark'`, 1000), await theme());
 check('in dark mode the switch is a sun labelled Light mode', (await label()) === 'Light mode|Light mode|none|block', await label());
 check('the switch has no border and no background', await ev(`(s => s.borderTopWidth === '0px' && s.backgroundColor === 'rgba(0, 0, 0, 0)')(getComputedStyle(document.getElementById('theme')))`));
-check('the switch sits in the sidebar\'s foot, right of Open chat', await ev(`(() => { const t = document.getElementById('theme').getBoundingClientRect(), o = document.getElementById('past-chats').getBoundingClientRect(); return t.left >= o.right && !!document.getElementById('theme').closest('.side-foot'); })()`));
+check('the switch sits first in the sidebar\'s foot, left of Open chat', await ev(`(() => { const t = document.getElementById('theme').getBoundingClientRect(), o = document.getElementById('past-chats').getBoundingClientRect(); return t.right <= o.left && !!document.getElementById('theme').closest('.side-foot'); })()`));
 
 /* ---------- a choice sticks: stored, and kept over a reload against the system ---------- */
 await clickSwitch(false);

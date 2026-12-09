@@ -8,7 +8,7 @@ import { displayIn } from './paths.ts';
 import { BANG_CAP } from './bang.ts';
 import { stepOf, sessionOf } from './agent-tools.ts';
 import type { BashOutput } from './bang.ts';
-import { classify, agentMetaOf } from './claude-jsonl.ts';
+import { classify, agentMetaOf, reportText } from './claude-jsonl.ts';
 import type { AgentMeta, AssistantRecord, BashEdit, ClaudeRecord, Denial, FileEdit, ImageBlock, Question, RawHunk, TaskNote, ToolUse, UserRecord } from './claude-jsonl.ts';
 
 export type { Question } from './claude-jsonl.ts';
@@ -27,7 +27,11 @@ export type Output = { text: string; lines: number; cut: boolean; interrupted?: 
 // content); the page loads it from `GET /api/image`. `w` and `h` come from the image's header when cheap.
 export type ImageRef = { ref: string; mediaType: string; w?: number; h?: number };
 export type Item = {
-  id: string; k: 'you' | 'claude' | 'tool' | 'report' | 'ask' | 'title' | 'bang' | 'moved' | 'resumed' | 'aside' | 'sched' | 'waitnote'; ts: string | null;
+  id: string; k: 'you' | 'claude' | 'tool' | 'report' | 'peer' | 'ask' | 'title' | 'bang' | 'moved' | 'resumed' | 'aside' | 'sched' | 'waitnote'; ts: string | null;
+  // peer: a message from another Claude session (docs/Claude Code transcripts.md, "Messages between sessions"): its
+  // `text`, the sender's name (`from`) and session id when its host gave one (`fromSession`); it opens Claude's turn
+  // as your prompt does, or is `queued` when a running turn took it in.
+  from?: string; fromSession?: string;
   // waitnote: a subagent's "is waiting on its own background work" notifications, one quiet line per subagent
   // (`agent`) at the first one, `n` of them, the latest at `last` (2026-12-01). claude: `folded` names the
   // waitnote line a text-only reply to a repeat of them folds into; the page doesn't show it.
@@ -150,7 +154,7 @@ export function toolLine(name: string, input: JsonRecord, home: string): [string
   if (name === 'ToolSearch') return ['Loaded tools', str(inp.query).split('select:').join('')];
   if (name === 'ScheduleWakeup') return ['Scheduled a check-in', str(inp.reason)];
   if (name === 'TaskOutput') return ['Checked a background task', ''];
-  if (name === 'SendMessage') return ['Messaged a subagent', str(inp.summary) || str(inp.message).split('\n')[0].slice(0, 120)]; // the recipient is the item's `to`
+  if (name === 'SendMessage') return ['Sent a message', str(inp.summary) || str(inp.message).split('\n')[0].slice(0, 120)]; // the recipient is the item's `to`
   if (name === 'Monitor') return ['Watched', str(inp.description)];
   if (name.startsWith('mcp__')) {
     const parts = name.split('__');
@@ -222,6 +226,7 @@ export function previewOf(text: string): Output {
 // `key: value` line per short field. Edit and Write show nothing here: their diff is the way to see them.
 export function inputOf(name: string, input: JsonRecord): string {
   if (name === 'Bash') return clip(str(input.command), PREVIEW_BYTES);
+  if (name === 'SendMessage') return clip(str(input.message), PREVIEW_BYTES); // the message, as the step shows it
   if (name === 'Edit' || name === 'Write' || name === 'NotebookEdit' || name === 'AskUserQuestion' || name === 'ExitPlanMode') return '';
   const out: string[] = [];
   for (const [k, v] of Object.entries(input)) {
@@ -368,6 +373,7 @@ class ReadState {
   ends = new Map<string, Note[]>(); // tool_use id -> its end notifications that weren't "waiting", oldest first
   sdkEnd = new WeakSet<Note>(); // ends the SDK told of, until the JSONL's own note of them
   resumes = new Map<string, string>(); // agent id -> when a SendMessage last resumed it (its result's `resumedAgentId`)
+  peerNames = new Map<string, string>(); // a peer session's address (`uds:<socket>`) -> its name, from its messages here
   outFiles = new Map<string, string>(); // tool_use id -> a background shell's output file (its result, or its end notification)
   events = new Map<string, OutEvent[]>(); // task id -> a monitor's events, oldest first (the last MAX_EVENTS)
   taskIds: Map<string, string>; // tool_use id -> the SDK task id (background_tasks_changed lists these)
@@ -824,6 +830,18 @@ export class Transcript {
       this.opened(u.ts);
       return;
     }
+    // A message from another Claude session (2026-12-09): it opens Claude's turn as your prompt does (a running turn
+    // that took it in goes on through it), shown as that session's message, not your band and not a helper's report
+    if (body.kind === 'peer') {
+      if (body.from && body.name) r.peerNames.set(body.from, body.name);
+      r.turnOpen = true;
+      r.afterMarker = false;
+      r.lastErrors = [];
+      r.lastYou = this.put({ id: uuid, k: 'peer', ts: u.ts, text: clip(body.text), from: body.name.slice(0, 80),
+        ...(body.session ? { fromSession: body.session.slice(0, 120) } : {}), ...(queued ? { queued } : {}) });
+      if (!queued) this.opened(u.ts);
+      return;
+    }
     const turnIdle = queued ? idle : !r.turnOpen;
     for (const n of u.notes) {
       const line = this.note(n, u.ts);
@@ -911,7 +929,7 @@ export class Transcript {
     // (a recovered report gives way to it: the delivered one, or the CLI's own after all)
     if (n.result !== null && !n.waiting && n.taskId && tool && (tool.name === 'Agent' || tool.name === 'Task') && (r.reportKind.get(n.taskId) ?? 'handback') === 'handback') {
       r.reportKind.set(n.taskId, 'result');
-      this.put({ id: `report:${n.taskId}`, k: 'report', ts, agent: n.taskId, text: clip(n.result.trim(), 3000) });
+      this.put({ id: `report:${n.taskId}`, k: 'report', ts, agent: n.taskId, text: clip(reportText(n.result).trim(), 3000) });
     }
     this.refreshTool(tid);
     if (!n.waiting || !n.taskId || !tool || !(tool.name === 'Agent' || tool.name === 'Task')) return null;
@@ -1003,7 +1021,8 @@ export class Transcript {
       if (plan.trim()) this.put({ id: `plan:${tid}`, k: 'claude', ts, text: clip(plan) });
       const [verb, o] = toolLine(name, b.input, this.home);
       const item: Item = { id: tid, k: 'tool', ts, name, verb, obj: o.slice(0, 200), state: 'running' };
-      if (name === 'SendMessage' && b.to !== null) item.to = b.to.slice(0, 80); // whom it went to
+      // whom it went to; a reply to a peer session goes to its address, which its message here names
+      if (name === 'SendMessage' && b.to !== null) item.to = (r.peerNames.get(b.to) ?? b.to).slice(0, 80);
       if (name === 'Agent' || name === 'Task') item.toolUseId = tid;
       const input = inputOf(name, b.input);
       if (input) item.input = input;

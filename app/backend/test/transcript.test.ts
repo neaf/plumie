@@ -1407,3 +1407,33 @@ test("a subagent's edit with no toolUseResult takes its patch from the input, ou
   t.push(result('toolu_e2', 3, { is_error: true }));
   assert.equal(byId(t, 'toolu_e2').patch, undefined, 'a failed edit changed nothing');
 });
+
+// docs/Claude Code transcripts.md, "Messages between sessions" (invented values): a peer's message opens Claude's turn as
+// its own item, a reply to its address names it, and a helper's report stays a report.
+test('a message from another session opens the turn as its own item; the reply step names that session', () => {
+  const t = new Transcript({ home: HOME });
+  const sock = 'uds:/tmp/made-up/202.sock';
+  t.pushAll([
+    { type: 'user', uuid: 'p-u1', timestamp: ago(10), isMeta: true, promptSource: 'system', turnOrigin: 'peer',
+      origin: { kind: 'peer', from: sock, name: 'writer-x', fromMode: 'prompting', body: 'Which colour is the banner?' },
+      message: { role: 'user', content: `Another Claude session sent a message:\n<cross-session-message from="${sock}" from-name="writer-x" from-mode="prompting">\nWhich colour is the banner?\n</cross-session-message>\n\nThis came from another Claude session — made-up rest.` } },
+    replied('p-a1', ago(9), [{ type: 'tool_use', id: 'toolu_pm', name: 'SendMessage', input: { to: sock, message: 'Teal.\n\nSee the notes.', summary: 'answer the banner question' } }]),
+    toolResult('p-r1', ago(9), 'toolu_pm'),
+  ]);
+  const p = byId(t, 'p-u1');
+  assert.deepEqual([p.k, p.from, p.text, p.queued], ['peer', 'writer-x', 'Which colour is the banner?', undefined]);
+  assert.equal(t.items.some((i) => i.k === 'report' || i.k === 'you'), false, 'not a report, not your prompt');
+  assert.equal(t.turnRunning(NOW, QUIET), true, 'it opened the turn');
+  const s = byId(t, 'toolu_pm');
+  assert.deepEqual([s.verb, s.obj, s.to, s.input], ['Sent a message', 'answer the banner question', 'writer-x', 'Teal.\n\nSee the notes.']);
+});
+
+test('a notification result with the hand-back wrapper reads as the report itself', () => {
+  const t = new Transcript({ home: HOME });
+  t.pushAll([typed('h-u1', 'Go', ago(20)),
+    replied('h-a1', ago(19), [{ type: 'tool_use', id: 'toolu_hag', name: 'Agent', input: { description: 'Count the pears', prompt: 'x', run_in_background: true } }]),
+    { ...toolResult('h-r1', ago(19), 'toolu_hag', { content: 'Async agent launched successfully.' }), toolUseResult: { isAsync: true, status: 'async_launched', agentId: 'hhhh0001' } },
+    { type: 'user', uuid: 'h-n1', timestamp: ago(10), origin: { kind: 'task-notification' }, message: { role: 'user', content:
+      '<task-notification>\n<task-id>hhhh0001</task-id>\n<tool-use-id>toolu_hag</tool-use-id>\n<status>completed</status>\n<summary>Agent "Count the pears" finished</summary>\n<result><agent-message from="hhhh0001">\n[Subagent hand-back] Two pears.\n</agent-message></result>\n</task-notification>' } }]);
+  assert.deepEqual(t.items.filter((i) => i.k === 'report').map((i) => [i.id, i.text]), [['report:hhhh0001', 'Two pears.']]);
+});

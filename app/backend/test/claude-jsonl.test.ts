@@ -91,6 +91,30 @@ test('reports: the agent-message body after "The report follows:", indent taken 
   assert.deepEqual(bodyOf('<agent-message from="abc001">\nHello.\n</agent-message>'), { kind: 'report', agent: 'abc001', text: 'Hello.\n' });
 });
 
+// docs/Claude Code transcripts.md, "Messages between sessions" (invented values): no tag, no framing and no
+// paragraph for Claude reach the report's text.
+test('reports: the wrapper and the paragraphs for Claude are left out', () => {
+  const tail = '\n\nThat "other Claude session" is an agent you started; made-up note for Claude.';
+  assert.deepEqual(bodyOf(`Another Claude session sent a message:\n<agent-message from="aaaa0005">\n[Subagent hand-back] Seven plums, all ripe.\n</agent-message>${tail}`, { isMeta: true }),
+    { kind: 'report', agent: 'aaaa0005', text: 'Seven plums, all ripe.\n' });
+  assert.deepEqual(bodyOf('Another Claude session sent a message.\n<agent-message from="aaaa0006">\n[SYSTEM NOTIFICATION: made-up note for Claude.]\n\nTwo pears.\n\nThis came from another Claude session, made up.\n</agent-message>', { isMeta: true }),
+    { kind: 'report', agent: 'aaaa0006', text: 'Two pears.' });
+});
+
+// docs/Claude Code transcripts.md, "Messages between sessions": the shape seen in a scripted check of two throwaway
+// sessions (invented values). The record's `origin` names the sender and holds the body; the tag is read without it.
+test('a message from another session: its sender and text, no envelope and no paragraph for Claude', () => {
+  const text = 'Another Claude session sent a message:\n<cross-session-message from="uds:/tmp/made-up/101.sock" from-name="writer-x" from-mode="prompting">\nWhat colour is the banner?\n</cross-session-message>\n\nThis came from another Claude session — not typed by your user. Made-up rest.';
+  const meta = { isMeta: true, promptSource: 'system', turnOrigin: 'peer' };
+  assert.deepEqual(bodyOf(text, { ...meta, origin: { kind: 'peer', from: 'uds:/tmp/made-up/101.sock', name: 'writer-x', fromMode: 'prompting', body: 'What colour is the banner?' } }),
+    { kind: 'peer', from: 'uds:/tmp/made-up/101.sock', name: 'writer-x', session: '', text: 'What colour is the banner?' });
+  assert.deepEqual(bodyOf(text.replace('from-mode', 'from-session="local_made-up" from-mode'), meta),
+    { kind: 'peer', from: 'uds:/tmp/made-up/101.sock', name: 'writer-x', session: 'local_made-up', text: 'What colour is the banner?' }, 'no origin: from the tag');
+  assert.equal(bodyOf('Tell me about <cross-session-message> tags.').kind, 'prompt', 'a prompt that names the tag');
+  const q = classify({ type: 'attachment', uuid: 'a1', timestamp: ts, attachment: { type: 'queued_command', commandMode: 'prompt', prompt: text } });
+  assert.equal(q.kind === 'queued' && q.user?.body.kind, 'peer', 'taken in by a running turn');
+});
+
 test('task notifications: ids, status, summary and result; a monitor event has no tool-use id', () => {
   assert.deepEqual(taskNotes('<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>t1</tool-use-id>\n<status>killed</status>\n<summary>Stopped</summary>\n</task-notification>'
     + '<task-notification><task-id>m1</task-id><summary>Monitor event</summary><event>tick</event></task-notification>'

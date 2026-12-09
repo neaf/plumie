@@ -42,6 +42,13 @@ const fgMark = t => isFg(t) && t.id !== onLive ? " data-fg" : "";
 /* a step a permission check denied with no card answer above it says who said no: auto mode, or you at a terminal */
 const deniedWord = t => t.state === "denied" && !t.answer ? (t.denied === "auto" ? "Blocked by auto mode" : "Denied") : "";
 /* a start_session step that started a session (R3.15): its result line links to it, as a subagent's name does */
+/* a message from another Claude session (2026-12-09): "Message from <name>" on a quiet card, the name a link when Plumie
+   has that chat, and the message under it as a reply is drawn. The CLI's envelope and its paragraph for Claude never
+   reach the page (claude-jsonl.ts peerOf) */
+function peerHTML(it) {
+  const name = it.from || "another session", s = peerChat(it.from, it.fromSession);
+  return `<div class="ln peer${it.queued ? " mid" : ""}"><span class="g"${markAt(it.ts)}>${ind("s_peer")}</span><div class="peer-card"><div class="peer-head">Message from ${chatLink(name, s)}</div><div class="md">${md(it.text || "", REPLY)}</div></div></div>`;
+}
 const startedHTML = t => `<span class="started">Started <button class="alink" data-session="${esc(t.session)}" title="Open this chat">${esc(t.obj || "the new chat")}</button></span>`;
 let showSession = () => {};
 export function onSession(fn) { showSession = fn; } // main.js: selects it, or opens it again
@@ -111,6 +118,8 @@ function runView({ key = "", input = "", desc = "", out = null, err = "", trunca
 }
 function stepHTML(t) {
   if (editOf(t)) return editHTML(t);
+  /* a message Claude sent (2026-12-09): the text it sent, drawn as a reply is; the tool's own receipt isn't shown */
+  if (t.name === "SendMessage" && t.input) return `<div class="step-out"><div class="res sent"><span class="lcorner" aria-hidden="true"></span><div class="md">${md(t.input, REPLY)}</div></div></div>`;
   const o = t.out, full = fullOut.get(stepKey(t.id)), running = t.state === "running" && !o;
   /* the SDK's tool_progress carries only the elapsed time (sdk.d.ts SDKToolProgressMessage), so a
      driven session's step says its output comes at the end; a session Plumie doesn't drive has no progress.
@@ -154,6 +163,7 @@ function toolsHTML(run) {
   const said = new Set(Object.values(SAID)), now = v => counts[v] === 1 && runs.has(v);
   /* html: a connection's name is the user's own, in its span (words.mjs skips it) */
   let text = Object.entries(counts).map(([v, n]) => v.startsWith(CONN) ? `${now(v) ? "looking" : "looked"} in <span class="theirs">${esc(v.slice(CONN.length))}</span>${n === 1 ? "" : ` ${n} times`}`
+    : v.startsWith(MSG) ? `${now(v) ? "sending" : "sent"} ${n === 1 ? "a message" : `${n} messages`} to <span class="theirs">${esc(v.slice(MSG.length))}</span>`
     : esc(said.has(v) ? `${v}${n === 1 ? "" : ` ${n} times`}` : now(v) ? (doing[v] || "doing a step") : n === 1 ? (one[v] || "did a step") : (label[v] || (n => `did ${n} steps`))(n))).join(", ");
   text = text.charAt(0).toUpperCase() + text.slice(1);
   /* "1 running" counts only the running steps the words don't name in the present already */
@@ -175,6 +185,7 @@ function toolName(t) { const c = connOf(t); return c ? `Looked in ${c}` : t.name
 /* the connection a step looked in: its name as the chat's Connections list has it (mcp-panel.js), else the
    step's name's part for it; null for any other step, and for Plumie's own tools (agent-tools.ts) */
 const CONN = "\u0001conn:";
+const MSG = "\u0001msg:"; // a SendMessage step, counted by whom it went to: "Sent a message to <name>"
 function connOf(t) {
   const sv = /^mcp__(.+?)__/.exec(t?.name || "")?.[1]; if (!sv || sv === "plumie") return null;
   const r = (mcpOf(current)?.servers || []).find(x => String(x.name).replace(/[^A-Za-z0-9_-]/g, "_") === sv);
@@ -182,17 +193,37 @@ function connOf(t) {
 }
 /* the words the folded line counts a step by (toolsHTML); the backend's own sentence verbs in Plumie's words */
 const KNOWN = new Set(["Plan", "Loaded tools", "Ran", "Read", "Edited", "Wrote", "Searched", "Searched the web", "Subagent", "Fetched", "Skill", "Watched", "Start session"]);
-const SAID = { "Asked you": "asked you", "Scheduled a check-in": "scheduled a check-in", "Checked a background task": "checked on a command in the background", "Messaged a subagent": "messaged a helper" };
+const SAID = { "Asked you": "asked you", "Scheduled a check-in": "scheduled a check-in", "Checked a background task": "checked on a command in the background" };
 function stepCount(t) {
   const c = connOf(t); if (c) return CONN + c;
+  if (t.name === "SendMessage") return MSG + sentTo(t).name;
   return KNOWN.has(t.verb) ? t.verb : SAID[t.verb] ? SAID[t.verb] : "other";
 }
-/* a step's target, the part of its line in brackets. SendMessage names whom it went to (the subagent's name, from its id) and
-   its summary, so it reads as a message to that subagent */
+/* Messages between sessions (2026-12-09): another Claude session Plumie knows, by the session id its message gave, else
+   by its name, the chat's title (one chat of that title only); null for a session Plumie has no chat of */
+export function peerChat(name, sid) {
+  const all = [...store.sessions.values()].filter(x => x.id !== current);
+  if (sid) { const s = all.find(x => x.id === sid); if (s) return s; }
+  const n = String(name || "").trim(); if (!n) return null;
+  const hits = all.filter(x => String(x.title || "").trim() === n);
+  return hits.length === 1 ? hits[0] : null;
+}
+/* the name of a chat Plumie knows, as a link that shows it; any other name as text */
+const chatLink = (name, s) => s ? `<button class="alink" data-session="${esc(s.id)}" title="Show this chat">${esc(name)}</button>` : esc(name);
+/* whom a SendMessage went to: one of this chat's helpers (by its id or name), else another session (its name; a reply to an
+   address with no name known here reads "another session") */
+function sentTo(t) {
+  const s = cur(), a = s && t.to ? agentById(s, t.to) || agentsOf(s).find(x => x.name && x.name === t.to) : null;
+  if (a) return { name: agentName(a), agent: a };
+  const to = String(t.to || "");
+  if (!to || /^uds:/.test(to)) return { name: "another session" };
+  return { name: to, chat: peerChat(to) };
+}
+/* a step's target, the part of its line in brackets. SendMessage names whom it went to and its summary */
 function objOf(t) {
   if (t.name === "SendMessage" && t.to) {
-    const a = cur() && agentById(cur(), t.to), who = a ? a.description : t.to;
-    return `to “${esc(who)}”${t.obj ? `: ${esc(t.obj)}` : ""}`;
+    const w = sentTo(t);
+    return `to “${w.chat ? chatLink(w.name, w.chat) : esc(w.name)}”${t.obj ? `: ${esc(t.obj)}` : ""}`;
   }
   return t.obj ? esc(t.obj) : "";
 }
@@ -337,7 +368,7 @@ export function itemsHTML(items, sessionBusy, s) {
   const prompt = (html, ts, key, whole, mid = false) => {
     flush(); if (!mid) endTurn(); putTitles();
     if (ts && day(ts) !== lastDay) { out.push([`day:${key}`, `<div class="done">${day(ts)}</div>`]); lastDay = day(ts); }
-    out.push(whole ? [whole.startsWith('<div class="ans-card') ? key : whole.startsWith('<div class="prompt setting"') ? `you:${key}` : `bang:${key}`, whole] : [`you:${key}`, band(html, ts)]);
+    out.push(whole ? [whole.startsWith('<div class="ans-card') ? key : whole.startsWith('<div class="prompt setting"') ? `you:${key}` : whole.startsWith('<div class="ln peer"') ? `peer:${key}` : `bang:${key}`, whole] : [`you:${key}`, band(html, ts)]);
     if (!mid) { turnStart = ts; turnKey = key; turnMs = null; }
   };
   /* An answered card (decision 50) is your turn, where your answer lands (R6.7): the card itself, read-only, from
@@ -362,6 +393,9 @@ export function itemsHTML(items, sessionBusy, s) {
     if (it.k === "resumed") { prompt(null, it.ts, it.id, `<div class="done retitle resumed">Resumed after the credential refresh</div>`); turnMs = it.workedMs || null; lastTs = it.ts; continue; }
     /* a scheduled task fired (2026-11-30): its prompt opens Claude's turn, as the task's line with the clock mark, not your band */
     if (it.k === "sched") { prompt(null, it.ts, it.id, `<div class="ln sched"><span class="g"${markAt(it.ts)}>${ind("s_cron")}</span><div><span class="name">Scheduled task</span><div class="md">${md(it.text || "")}</div></div></div>`); turnMs = it.workedMs || null; lastTs = it.ts; continue; }
+    /* a message from another Claude session (2026-12-09): it opens Claude's turn as your prompt does, as that session's
+       message on a quiet card, not your band; a running turn that took it in goes on through it */
+    if (it.k === "peer") { const mid = !!it.queued && !!turnStart && !turnMs; prompt(null, it.ts, it.id, peerHTML(it), mid); turnMs = it.workedMs || (mid ? turnMs : null); lastTs = it.ts; continue; }
     if (it.k === "you") { const mid = !!it.queued && !!turnStart && !turnMs; prompt(youBody(it, view), it.ts, it.id, it.setting ? settingBand(it.text || "", it.ts) : null, mid); turnMs = it.workedMs || (mid ? turnMs : null); lastTs = it.ts; continue; }
     /* a bash-mode command: on your prompt's band. Plumie's end of one starts Claude's turn (R5.13, 2026-11-27),
        so its row is that turn's start; one a running turn took in from its queue (or that runs during a turn)
@@ -392,7 +426,7 @@ export function itemsHTML(items, sessionBusy, s) {
     if (it.k === "claude") out.push([it.id, `<div class="ln claude${it.aside ? " aside" : ""}"><span class="g"${markAt(it.ts)}>●</span><div class="md">${md(it.text, REPLY)}</div></div>`]);
     else if (it.k === "report") {
       const a = s && agentById(s, it.agent);
-      out.push([it.id, `<div class="ln agent"><span class="g"${markAt(it.ts)}>${a ? ind(a.review ? "review" : a.fork ? "s_fork" : "s_sub") : "●"}</span><details class="fold"><summary><span class="name">Report from a helper: ${a ? esc(agentName(a)) : ""}</span>${a ? ` <span class="dim">${took(agentMs(a))}</span>` : ""} <span class="hint">(click to read)</span></summary><div class="body md">${md(it.text, REPLY)}</div>${a ? `<p><button class="alink" data-agent="${esc(a.id)}">Show its steps</button></p>` : ""}</details></div>`]);
+      out.push([it.id, `<div class="ln agent"><span class="g"${markAt(it.ts)}>${a ? ind(a.review ? "review" : a.fork ? "s_fork" : "s_sub") : "●"}</span><details class="fold"><summary><span class="name">Report from ${a ? esc(agentName(a)) : "a helper"}</span>${a ? ` <span class="dim">${took(agentMs(a))}</span>` : ""} <span class="hint">(click to read)</span></summary><div class="body md quote">${md(it.text, REPLY)}</div>${a ? `<p><button class="alink" data-agent="${esc(a.id)}">Show its steps</button></p>` : ""}</details></div>`]);
     } else if (it.k === "ask" && ((it.state === "pending" && (it.request || sessionBusy) && !answeredLocal(it.id)) || inDock(it.id))) {
       flushFiles();
       out.push([`wait:${it.id}`, `<div class="ln waitln"><span class="g"${markAt(it.ts)}>${ind("pause")}</span><div><b>Waiting for you:</b> <span class="dim">${esc(it.wait || `${(it.qs || []).length === 1 ? "a question" : `${(it.qs || []).length} questions`} from Claude`)}</span></div></div>`]);

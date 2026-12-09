@@ -251,6 +251,8 @@ export class Transcripts {
       if (i.k === 'you' && i.turnedDown) continue; // a tool you turned down: Claude carried on
       if (i.folded) continue; // a reply to a repeat "waiting" notification
       if (i.k === 'you' && !i.interrupted) out.push({ you: i.text ?? '', claude: '' });
+      // a message from another session opens a turn too; the writer reads whose it was
+      else if (i.k === 'peer') out.push({ you: `(A message from the session “${i.from || 'another session'}”, not typed by you.)\n${i.text ?? ''}`, claude: '' });
       else if (i.k === 'you' && out.length) {
         // An Esc Esc interrupt: say so, or the writer reads the turn as still waiting on its tool.
         const cur = out[out.length - 1];

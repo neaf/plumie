@@ -230,6 +230,8 @@ export type UserBody =
   | { kind: 'meta' } // an isMeta note: skipped
   | { kind: 'notification' } // task notifications only (in `notes`)
   | { kind: 'report'; agent: string | null; text: string }
+  // a message from another Claude session (peerOf): the sender's address, name and session id, and its text
+  | { kind: 'peer'; from: string; name: string; session: string; text: string }
   | { kind: 'command'; text: string } // a slash command you typed: `/name args`
   | { kind: 'system' } // reminders, local command output, hooks: skipped
   | { kind: 'interrupt'; interrupt: Interrupt }
@@ -272,16 +274,45 @@ export type ClaudeRecord =
 
 const REPORT_PREFIX = 'Another Claude session sent a message';
 
-// A subagent's report: the text after "The report follows:", else the agent-message's body, two
-// spaces of indent taken off each line.
+// The paragraphs the CLI adds for Claude around a peer message or a helper's report (docs/Claude Code
+// transcripts.md, "Messages between sessions"): boilerplate for the model, never shown.
+const FOR_CLAUDE = /^(\[SYSTEM NOTIFICATION|This came from another Claude session|That ["'“]other Claude session["'”] is)/;
+const dropForClaude = (s: string) => s.split(/\r?\n[ \t]*\r?\n/).filter((p) => !FOR_CLAUDE.test(p.trim())).join('\n\n');
+
+// A helper's report as it reads: the text after "The report follows:", else the agent-message's body, with
+// no tags, no "[Subagent hand-back]" framing, no paragraph for Claude, and two spaces of indent taken off
+// each line. Also for a notification's `<result>`, which can carry the same wrapper.
+export function reportText(raw: string): string {
+  let body = raw.replace(/<\/agent-message>[\s\S]*$/, '');
+  body = body.includes('The report follows:')
+    ? body.replace(/^[\s\S]*?The report follows:[ \t]*\r?\n?/, '')
+    : body.replace(/^\s*Another Claude session sent a message[.:]?\s*/, '').replace(/^<agent-message[^>]*>[ \t]*\r?\n?/, '').replace(/^\s*\[Subagent hand-back\][ \t]*/, '');
+  body = dropForClaude(body);
+  return body.split(/\r?\n/).map((l) => (l.startsWith('  ') ? l.slice(2) : l)).join('\n');
+}
+
 function reportOf(text: string): { agent: string | null; text: string } {
-  let body = text.includes('The report follows:')
-    ? text.replace(/^[\s\S]*?The report follows:[ \t]*\r?\n?/, '')
-    : text.replace(/^<agent-message[^>]*>\s*/, '');
-  body = body.replace(/<\/agent-message>[\s\S]*$/, '');
-  body = body.split(/\r?\n/).map((l) => (l.startsWith('  ') ? l.slice(2) : l)).join('\n');
   const frm = /agent-message from="([0-9a-z]+)/.exec(text);
-  return { agent: frm ? frm[1] : null, text: body };
+  return { agent: frm ? frm[1] : null, text: reportText(text) };
+}
+
+// A message from another Claude session (SendMessage across sessions, docs/Claude Code transcripts.md,
+// "Messages between sessions"): `Another Claude session sent a message:`, the `<cross-session-message from=…
+// from-name=… from-mode=…>` envelope, then a paragraph for Claude. The record's documented `origin` (sdk.d.ts
+// SDKMessageOrigin, kind `peer`) gives the name and the body without the envelope; the tag is read when it has none.
+// `from`: the address a reply goes to (`uds:<socket>`); `name`: the sender's; `session`: its session id when its
+// host gave one (`from-session`).
+const attrOf = (attrs: string, name: string) => unescapeAttr(new RegExp(`\\s${name}="([^"]*)"`).exec(attrs)?.[1] ?? '');
+function peerOf(d: JsonRecord, text: string): UserBody | null {
+  if (!text.startsWith(REPORT_PREFIX) && !text.startsWith('<cross-session-message')) return null;
+  const m = /<cross-session-message([^>]*)>([\s\S]*?)<\/cross-session-message>/.exec(text);
+  if (!m) return null;
+  const o = obj(d.origin), peer = o.kind === 'peer';
+  const body = peer && typeof o.body === 'string' ? o.body : m[2].replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+  return {
+    kind: 'peer', from: (peer && str(o.from)) || attrOf(m[1], 'from'), name: (peer && str(o.name)) || attrOf(m[1], 'from-name'),
+    session: (peer && str(o.fromSession)) || attrOf(m[1], 'from-session'), text: body,
+  };
 }
 
 // Synopia's own context line when it continues a session whose folder is gone in another folder (R3.11):
@@ -311,6 +342,8 @@ function bodyOf(d: JsonRecord, text: string, images: number, onlyResults: boolea
   }
   if (text.startsWith('<bash-stdout>')) return { kind: 'bash-output', out: parseBashOutput(text) };
   if (d.turnOrigin === 'scheduled' && text.trim()) return { kind: 'scheduled' };
+  const peer = peerOf(d, text);
+  if (peer) return peer;
   if (d.isMeta && !text.startsWith(REPORT_PREFIX)) return { kind: 'meta' };
   if (text.startsWith('<task-notification>')) return { kind: 'notification' };
   if (text.startsWith(REPORT_PREFIX) || text.startsWith('<agent-message')) return { kind: 'report', ...reportOf(text) };
@@ -377,7 +410,8 @@ export function classify(d: JsonRecord): ClaudeRecord {
     if (a.type !== 'queued_command' || (!prompt && !images)) return { ...base, kind: 'other' };
     const typed = a.commandMode === 'prompt' && (!prompt.startsWith('<') || images);
     // a `!` command taken in by a running turn comes as two of these: its input, then its output (bang.ts)
-    const shown = typed || (a.commandMode === 'prompt' && (prompt.startsWith('<bash-input>') || prompt.startsWith('<bash-stdout>'))) || prompt.startsWith('<task-notification>') || prompt.startsWith('<agent-message');
+    const shown = typed || (a.commandMode === 'prompt' && (prompt.startsWith('<bash-input>') || prompt.startsWith('<bash-stdout>'))) || prompt.startsWith('<task-notification>') || prompt.startsWith('<agent-message')
+      || prompt.startsWith('<cross-session-message') || (prompt.startsWith(REPORT_PREFIX) && prompt.includes('<cross-session-message'));
     return { ...base, kind: 'queued', user: shown ? userOf(d, base, blocks ?? prompt) : null };
   }
   if (t === 'user') return userOf(d, base, obj(d.message).content);

@@ -1,16 +1,18 @@
 /* Where a chat works (Plumie P2.2, P2.3, P2.6, P7.8), in place above the message box: this module alone fills the
-   dock's own part (`#dock-own`, transcript.js). A new chat before its first message reads "Works in: <folder>" with
-   "Change". "Change", or "Continue in another folder" on a chat whose folder was moved or deleted, opens the folder
-   list: "A new folder for this chat", the folders you added, each with "Remove from list" (a missing one dimmed, read
-   "Moved or deleted", with only Remove, and can't be picked), then "Add a folder…", which opens the Mac folder picker
-   (folder-pick.js), and "Cancel". A pick closes the list. No path is ever shown: a folder is its name, and "in <the
-   folder it sits in>" when two share a name.
+   dock's own part (`#dock-own`, transcript.js). A new chat starts with no folder (decision 45): New chat opens the
+   list at once (`askFolder`), and until a pick the line reads "Works in: Select folder"; after one it names the
+   folder with "Change". Either, or "Continue in another folder" on a chat whose folder was moved or deleted, opens
+   the folder list: "A new folder for this chat", the folders you added, each with "Remove from list" (a missing one
+   dimmed, read "Moved or deleted", with only Remove, and can't be picked), then "Add a folder…", which opens the Mac
+   folder picker (folder-pick.js), and "Cancel". A pick closes the list; so do Cancel, Esc (keys.js) and a press
+   outside it, which pick nothing. No path is ever shown: a folder is its name, and "in <the folder it sits in>" when
+   two share a name.
    This module owns the list of added folders (kept by the backend as the page's ui state, `ui.folders`, ui-state.js)
-   and which chat's list is open. The backend owns the chat's folder (its meta's `cwd`, '' while a new chat waits for a
-   folder of its own) and makes the new folders: a chat with "A new folder for this chat" asks for one inside the
-   chats folder (`newFolder`, folders.ts makeDated), made with its first message. Each folder of the list gets one
-   check per opening (`checkFolders`, chosen: you picked it). */
-import { cur, store, isEmptyChat, folderName } from "./state.js";
+   and which chat's list is open. The backend owns the chat's folder (its meta's `cwd`, '' while a new chat has none
+   or waits for a folder of its own, then `newFolder`) and makes the new folders: a chat with "A new folder for this
+   chat" asks for one inside the chats folder (`newFolder`, folders.ts makeDated), made with its first message. Each
+   folder of the list gets one check per opening (`checkFolders`, chosen: you picked it). */
+import { cur, store, isEmptyChat, needsFolder, folderName } from "./state.js";
 import { request, act } from "./connection.js";
 import { esc } from "./format.js";
 import { pickFolder } from "./folder-pick.js";
@@ -38,6 +40,12 @@ export function showFolderList({ sid, mode }) {
   Object.assign(fl, { sid, mode, error: "", busy: false, gone: new Map() });
   checkAll();
   renderDockOwn();
+}
+/* New chat, and Enter or Send in a chat with no folder yet: the list, unless one is picked (decision 45) */
+export function askFolder(s) {
+  if (!needsFolder(s) || s.gone) return false;
+  if (!folderListShown()) showFolderList({ sid: s.id, mode: "choose" });
+  return true;
 }
 export function hideFolderList() {
   if (!fl.sid) return false;
@@ -69,8 +77,9 @@ export function rows() {
 }
 const rowName = r => `${esc(r.name)}${r.parent ? `<small>in ${esc(r.parent)}</small>` : ""}${r.gone ? "<small>Moved or deleted</small>" : ""}`;
 function listHTML(s) {
-  /* the folder this chat would work in: a new chat's own choice; continuing, a new folder until you pick one */
-  const on = fl.mode === "choose" ? s.cwd : "";
+  /* the folder this chat would work in: a new chat's own choice, none before a pick; continuing, a new folder until
+     you pick one */
+  const on = fl.mode === "choose" ? (s.cwd || (s.newFolder ? "" : null)) : "";
   const title = fl.mode === "continue" ? "Continue in a folder" : "Where this chat works";
   const list = rows();
   const html = list.map((r, i) => `<div class="fo${samePath(r.path, on) ? " on" : ""}${r.gone ? " gone" : ""}" role="listitem">
@@ -86,10 +95,13 @@ function listHTML(s) {
     <div class="acts"><button class="btn sm" type="button" data-fl-add${fl.busy ? " disabled" : ""}>Add a folder…</button><button class="btn sm quiet" type="button" data-fl-cancel>Cancel</button></div></div>
   </div>`;
 }
-/* "Works in: …" over a new chat's box (P2.2), with Change while the list is closed */
+/* "Works in: …" over a new chat's box (P2.2): "Select folder" before a pick, then the folder with Change, while the
+   list is closed (decision 45); with the list open and nothing picked, the list alone */
 function worksHTML(s) {
+  const shown = folderListShown();
+  if (needsFolder(s)) return shown ? "" : `<div class="wk" id="works">Works in: <button class="link" type="button" data-fl-change>Select folder</button></div>`;
   const name = s.cwd ? esc(folderName(s.cwd)) : "a new folder for this chat";
-  return `<div class="wk" id="works">Works in: <b>${name}</b>${folderListShown() ? "" : `<button class="link" type="button" data-fl-change>Change</button>`}</div>`;
+  return `<div class="wk" id="works">Works in: <b>${name}</b>${shown ? "" : `<button class="link" type="button" data-fl-change>Change</button>`}</div>`;
 }
 /* the dock's own part, after each render of the view (transcript.js renderHeader) and each change here */
 export function renderDockOwn() {
@@ -148,4 +160,9 @@ document.getElementById("conv").addEventListener("click", e => {
   else if (b.dataset.flPick === "new") pick(null);
   else if (b.dataset.flPick !== undefined) { const r = rows()[+b.dataset.flPick]; if (r && !r.gone) pick(r.path); }
   else if (b.dataset.flRemove !== undefined) remove(+b.dataset.flRemove);
+});
+/* a press outside a new chat's list closes it, picking nothing (decision 45); not while the Mac's picker is up */
+document.addEventListener("pointerdown", e => {
+  if (!folderListShown() || fl.mode !== "choose" || fl.busy || e.target.closest?.("#fl-card, [data-fl-change]")) return;
+  hideFolderList();
 });

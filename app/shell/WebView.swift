@@ -150,7 +150,8 @@ final class PageView: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
 
   // MARK: WKScriptMessageHandlerWithReply
 
-  /// "Add a folder…": the Mac folder picker as a sheet on the window, folders only. The reply is the folder's
+  /// "Add a folder…": the Mac folder picker as a sheet on the window, folders only, with New Folder so a folder made
+  /// there is picked at once (Plumie decision 45). The reply is the folder's
   /// path, or nil when cancelled; only messages from the backend's page are answered.
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                              replyHandler: @escaping (Any?, String?) -> Void) {

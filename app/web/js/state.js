@@ -83,7 +83,10 @@ export const agentMs = a => a.start ? (a.finished ? new Date(a.end) : nowish) - 
 
 /* a new chat no message went to yet (Plumie P1.1, P2.1): it has no sidebar row (decision 30), and "New chat" shows it
    instead of making a second one */
-export const isEmptyChat = s => !!s && s.id.startsWith("new-") && !s.total && !s.items.length && !(s.outbox || []).length && s.state.light !== "green";
+/* a new chat with no folder chosen yet (Plumie decision 45): no `cwd`, nor `newFolder` (its own new folder, made with
+   its first message); it sends nothing until one is picked */
+export const needsFolder = s => !!s && s.id.startsWith("new-") && !s.cwd && !s.newFolder;
+export const isEmptyChat = s =>!!s && s.id.startsWith("new-") && !s.total && !s.items.length && !(s.outbox || []).length && s.state.light !== "green";
 /* a folder's name, the last part of its path: the page never shows a path (Plumie, "The words Plumie uses") */
 export const folderName = p => String(p || "").split("/").filter(Boolean).pop() || "";
 

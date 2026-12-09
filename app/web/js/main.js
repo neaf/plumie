@@ -16,7 +16,7 @@ import { applyOutput, applyTerm } from "./bg-view.js";
 import { renderCard, qstate } from "./card.js";
 import { syncActs, syncTakeover, syncGone, restoreTexts, focusBox } from "./composer.js";
 import { want, applyRecent, recentAgain, applyOpenFolderState, onShowOpen } from "./past-chats.js";
-import { applyFolderState, foldersAgain } from "./folder-list.js";
+import { applyFolderState, foldersAgain, askFolder } from "./folder-list.js";
 import { applyPicked, pickAgain } from "./folder-pick.js";
 import { onNewChat } from "./new-chat.js";
 import { renderAll } from "./keys.js";
@@ -63,7 +63,7 @@ function onMessage(m) {
       const had = store.sessions.has(m.id) || store.sessions.has(m.replaces);
       if (m.replaces) renamed(m.replaces, m.id);
       state.applySession(m);
-      if (!had && want.new && m.id.startsWith("new-")) { want.new = false; state.select(m.id); renderAll(); focusBox(); break; } // a new session: its box has the focus
+      if (!had && want.new && m.id.startsWith("new-")) { want.new = false; state.select(m.id); askFolder(state.cur()); renderAll(); focusBox(); break; } // a new session: its folder list open, its box has the focus
       if (want.open === m.id) { want.open = null; state.select(m.id); renderAll(); break; } // opened from the Open list
       if (!state.current) state.pickCurrent();
       syncActs(); syncTakeover(); syncGone(); // the box's buttons follow the turn
@@ -190,7 +190,7 @@ function runHooks(m) {
 ui.useLog(transcript.renderLog, transcript.loadEarlier);
 sidebar.onPick(renderAll); // a row's click shows its session
 onShowOpen(renderAll); // an open chat the Open chat view found by its id, the same
-onNewChat(() => { renderAll(); focusBox(); }); // New chat showing the empty chat there is (new-chat.js)
+onNewChat(() => { askFolder(state.cur()); renderAll(); focusBox(); }); // New chat showing the empty chat there is (new-chat.js)
 /* a start_session step's link (R3.15): the session it started, or, once closed, opened again from the Open list's route */
 transcript.onSession(sid => {
   if (store.sessions.has(sid)) { state.select(sid); renderAll(); return; }

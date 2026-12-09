@@ -1,7 +1,8 @@
 /* Composer: the message box, pasted images, the box's list (`/` and Actions; split from prototype/app.html),
    bash mode, the box's row of buttons, and the terminal-held line. mountComposer runs once per
    session view (transcript.js renderConv), so data never resets what you type. */
-import { cur, current, view, mounted, queuedOf, requestsOf, folderName, isEmptyChat } from "./state.js";
+import { cur, current, view, mounted, queuedOf, requestsOf, folderName, isEmptyChat, needsFolder } from "./state.js";
+import { askFolder } from "./folder-list.js";
 import { act } from "./connection.js";
 import { esc } from "./format.js";
 import { menuOf, openModelList, modelName } from "./model-list.js";
@@ -285,6 +286,7 @@ export function focusBox() {
   return true;
 }
 
+const NO_FOLDER = "Select a folder for this chat first";
 /* the row, drawn once per box; each frame shows or hides its buttons from the state */
 const ROW = `<div class="c-row"><button class="btn" type="button" data-box="actions" aria-haspopup="listbox" title="This chat's actions and your Claude's (or type / first in the box)">Actions</button><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden title="Stop Claude (Esc)">Stop</button><button class="btn primary" type="button" data-box="send" disabled title="Send (Enter)">Send</button></div>`;
 const VROW = `<div class="c-row"><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden>Stop</button></div>`;
@@ -297,8 +299,10 @@ export function syncActs() {
   if (ta) {
     show("bg", bgSteps(s).length > 0);
     show("stop", canInterrupt(s));
-    const send = show("send", true); send.disabled = !(draftIn(ta) || (ta.dataset.bash && ta.value.trim()));
+    const send = show("send", true), noFolder = needsFolder(s);
+    send.disabled = noFolder || !(draftIn(ta) || (ta.dataset.bash && ta.value.trim()));
     send.textContent = ta.dataset.bash ? "Run" : "Send";
+    send.title = noFolder ? NO_FOLDER : "Send (Enter)";
     const a = show("actions", true); a.disabled = Boolean(ta.dataset.bash); a.setAttribute("aria-expanded", String(Boolean(menu?.mode() === "cmd")));  } else {
     const b = s && stoppable(s), step = Boolean(shownBg()?.step) && canInterrupt(s);
     show("bg", bgSteps(s).length > 0);
@@ -370,13 +374,14 @@ function clearBox(ta) {
 }
 /* s.id follows the session when its id changes (a new session's real id), so the message reaches it */
 function sendMsg(s, ta) {
-  if (ta.dataset.bash) { runBang(s, ta); return; }
+  if (ta.dataset.bash) { if (!askFolder(s)) runBang(s, ta); return; }
   const going = attachments.filter(a => tagged(a, ta.value)); // an image whose tag was deleted stays behind
   const v = ta.value;
   if (!v.trim() && !going.length) return;
   if (v.trim() === "/model" && !going.length) { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); openModelList(); return; } // typed in full: the header's model list, not a message
   const own = OWN.find(o => v.trim() === `/${o.name}`);
   if (own && !going.length) { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); runOwn(own.name); return; } // Plumie's panel or card, not a message (R5.15, R5.17)
+  if (askFolder(s)) return; // no folder yet: the list, and the box keeps the draft (decision 45)
   const sending = unaliased(v); // before the R5.16 check: the alias names a row the session runs
   const only = terminalOnly(sending);
   if (only) { toast(BUTTONED.has(only) ? "Use the Connections button in the chat's header" : `/${only} works only in a terminal`); return; } // the box keeps it (R5.16)

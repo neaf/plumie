@@ -36,7 +36,7 @@ const OWN = [
    not sent when typed */
 const BUTTONED = new Set(["mcp"]);
 /* Claude's commands one of the chat's actions does (Change model…, Rename…): not listed, so the list has one row for
-   each thing; typed, they still go as before (/model opens the model list, /rename goes to Claude Code) */
+   each thing; typed, they do the action (/model opens the model list, /rename with a name renames at once) */
 const AS_ACTION = new Set(["model", "rename"]);
 const commandsOf = () => [...OWN, ...MENU().commands.filter(c => !OWN.some(o => o.name === c.name) && !BUTTONED.has(c.name) && !AS_ACTION.has(c.name))];
 /* the chat's actions (decision 39): the items of the chat's menu (chat-head.js), and Close chat, each run by the
@@ -387,6 +387,8 @@ function sendMsg(s, ta) {
   const v = ta.value;
   if (!v.trim() && !going.length) return;
   if (v.trim() === "/model" && !going.length) { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); openModelList(); return; } // typed in full: the header's model list, not a message
+  const rn = /^\/rename\s+(\S[\s\S]*)$/.exec(v.trim()); // with a name: Rename's own action, at once, never to Claude (decision 49)
+  if (rn && !going.length) { act({ t: "rename", sid: s.id, title: rn[1] }, { done: ok => { if (ok && ta.value === v) { clearBox(ta); ui.changed(); } } }); return; }
   const own = OWN.find(o => v.trim() === `/${o.name}`);
   if (own && !going.length) { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); runOwn(own.name); return; } // Plumie's panel or card, not a message (R5.15, R5.17)
   if (holdSend(s)) return; // no folder yet: the draft waits in the box and goes with the pick (decision 47)

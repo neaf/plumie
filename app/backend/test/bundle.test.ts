@@ -1,13 +1,15 @@
 // bundle.ts: the bundled agent-harness plugin read from an invented fixture (two skills, one
 // `user-invocable: false`, one agent, short rules), a missing or broken one as null with one log
-// line, and a real daemon started with --harness logging the bundle's counts.
+// line, a changed bundle read again in place (BundleWatch), and real daemons started with --harness:
+// the bundle's counts logged, and a changed rules file reloaded and assessed again.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { DECIDED_HEADING, appendFor, holdsRules, load, nameLine } from '../src/bundle.ts';
-import { scripted, startDaemon, tmp, waitFor } from './daemon-harness.ts';
+import { BundleWatch, DECIDED_HEADING, appendFor, holdsRules, load, nameLine } from '../src/bundle.ts';
+import { connectPage, fixtureCopy, scripted, startDaemon, tmp, waitFor } from './daemon-harness.ts';
+import type { Msg } from './daemon-harness.ts';
 
 const FIXTURE = new URL('./fixtures/harness', import.meta.url).pathname;
 
@@ -92,6 +94,77 @@ test('bundle: the append is the name line, then the rules unless your CLAUDE.md 
   assert.deepEqual(appendFor(b, claude, decided), { text: `${line}\n\n${DECIDED_HEADING}\n- ${decided[0]}`, rules: false, decisions: 1 }, 'CLAUDE.md holds the rules');
   mine(null);
   assert.deepEqual(appendFor(b, claude, decided), { text: `${line}\n\n${b.rules.trimEnd()}\n\n${DECIDED_HEADING}\n- ${decided[0]}`, rules: true, decisions: 1 }, 'with the rules');
+});
+
+test('bundle watch: a change counts once two readings agree; a broken or same bundle keeps the current one (FR-HAR-08)', async () => {
+  const dir = copy();
+  const r = recorder();
+  const w = await BundleWatch.open(dir, r.log);
+  assert.ok(w);
+  const first = w.current;
+  const seen: string[] = [];
+  w.onChange = (b, was) => seen.push(`${was.rulesHash.slice(0, 4)}>${b.rulesHash.slice(0, 4)}`);
+  assert.equal(await w.read(), false, 'nothing changed');
+  writeFileSync(join(dir, 'instructions/global.md'), '# Invented working rules\n\n- Answer in two lines.\n');
+  assert.equal(await w.read(), false, 'the first reading of a new stamp waits');
+  assert.equal(await w.read(), true, 'the second loads it');
+  assert.notEqual(w.current.rulesHash, first.rulesHash);
+  assert.equal(w.current.rules, '# Invented working rules\n\n- Answer in two lines.\n');
+  assert.equal(seen.length, 1);
+  assert.match(r.lines.at(-1) ?? '', /^harness\.reloaded from=\w{12} to=\w{12}$/);
+  // a half-copied bundle: the current one stays, and the same stamp isn't loaded again
+  const good = w.current;
+  writeFileSync(join(dir, '.claude-plugin/plugin.json'), '{');
+  await w.read();
+  assert.equal(await w.read(), false);
+  assert.equal(await w.read(), false);
+  assert.equal(w.current, good);
+  assert.equal(r.lines.filter((l) => l.startsWith('harness.missing')).length, 1, 'one load of the broken stamp');
+  // a rewrite with the same content: read, but no change
+  writeFileSync(join(dir, '.claude-plugin/plugin.json'), readFileSync(join(FIXTURE, '.claude-plugin/plugin.json')));
+  await w.read();
+  assert.equal(await w.read(), false, 'the same bundle');
+  assert.equal(seen.length, 1);
+  // an added skill
+  cpSync(join(dir, 'skills/greet'), join(dir, 'skills/wave'), { recursive: true });
+  await w.read();
+  assert.equal(await w.read(), true);
+  assert.deepEqual(w.current.skills, ['greet', 'kit-common', 'wave']);
+  assert.equal(await BundleWatch.open(join(dir, 'none'), r.log), null, 'a missing bundle at start: no watch');
+});
+
+test('a daemon reloads a changed bundle: the assessment runs on the new rules and the stale finding goes (FR-HAR-08)', async () => {
+  const claude = fixtureCopy();
+  writeFileSync(join(claude, 'CLAUDE.md'), '# Mine\n\n- Answer at length.\n- Greet people by name.\n');
+  const script = JSON.parse(readFileSync(join(claude, 'sdk-script.json'), 'utf8'));
+  // one reply for every comparison: a conflict whose quote left the rules is dropped (assess.ts)
+  script.assess = { reply: { conflicts: [
+    { topic: 'How long to answer', ours: 'Answer in one line.', theirs: 'Answer at length.', why: 'One is short, one is long.', merged: 'Answer in one line, then more if asked.' },
+    { topic: 'How to greet', ours: 'Greet with the `greet` skill.', theirs: 'Greet people by name.', why: 'A skill or a name.', merged: 'Greet people by name with the `greet` skill.' },
+  ], overlaps: [], effects: [] } };
+  writeFileSync(join(claude, 'sdk-script.json'), JSON.stringify(script));
+  const bundle = copy();
+  const d = await startDaemon([...scripted(claude), '--harness', bundle, '--update-read-ms', '100']);
+  try {
+    await waitFor(() => /assess\.done kind=user file=CLAUDE\.md conflicts=2 /.test(d.log()), 15_000, 'the first assessment');
+    const p = await connectPage(d.info);
+    try {
+      p.send({ t: 'view', sid: '11111111-0000-4000-8000-000000000001', agent: null });
+      const quotes = (m: Msg) => (m.conflicts as { ours: string }[]).map((c) => c.ours).sort();
+      const before = await p.next('harness', (m) => (m.conflicts as unknown[]).length > 0);
+      assert.deepEqual(quotes(before), ['Answer in one line.', 'Greet with the `greet` skill.']);
+      const since = p.frames.length;
+      writeFileSync(join(bundle, 'instructions/global.md'), '# Invented working rules\n\n- Greet with the `greet` skill.\n- Answer in two lines.\n');
+      await waitFor(() => /harness\.reloaded /.test(d.log()), 15_000, 'harness.reloaded');
+      await waitFor(() => /assess\.done kind=user file=CLAUDE\.md conflicts=1 .*dropped=1/.test(d.log()), 15_000, 'the assessment on the new rules');
+      const after = await p.next('harness', (m) => (m.comparing as unknown[]).length === 0 && (m.conflicts as unknown[]).length === 1, 15_000, since);
+      assert.deepEqual(quotes(after), ['Greet with the `greet` skill.'], 'the old rule\'s finding is gone');
+    } finally {
+      await p.close();
+    }
+  } finally {
+    await d.stop();
+  }
 });
 
 test('a daemon started with --harness logs the bundle\'s counts; a missing one still starts', async () => {

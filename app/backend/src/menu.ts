@@ -32,8 +32,9 @@ export type MenusOptions = {
   // model ("Haiku 5.5") before the folder's menu is read again.
   cacheFile?: string;
   // The bundled harness (bundle.ts): the idle probe loads it as a session's process does, and every
-  // menu leaves out its skills' bare copies and carries their aliases (FR-HAR-03).
-  plugin?: Plugin | null;
+  // menu leaves out its skills' bare copies and carries their aliases (FR-HAR-03). Asked at each use:
+  // the bundle may change under the daemon (FR-HAR-08).
+  plugin?: () => Plugin | null;
 };
 
 function loadModels(file: string): Map<string, MenuModel[]> {
@@ -112,7 +113,7 @@ export class Menus {
   async viewed(client: Client, folder: string, abs: string, proc: MenuSource | null): Promise<void> {
     if (proc) {
       try {
-        this.put(folder, await readMenu(proc, this.opts.processTimeoutMs ?? PROCESS_TIMEOUT_MS, undefined, this.opts.plugin));
+        this.put(folder, await readMenu(proc, this.opts.processTimeoutMs ?? PROCESS_TIMEOUT_MS, undefined, this.opts.plugin?.()));
       } catch (e) {
         this.log('menu.processFailed', { error: (e as Error)?.message === 'timeout' ? 'timeout' : 'error' });
       }
@@ -133,7 +134,7 @@ export class Menus {
   // (the last launch's, when the folder has no menu yet).
   commandsChanged(folder: string, commands: SlashCommand[]): void {
     const m = this.cache.get(folder);
-    this.put(folder, menuOf(commands, m?.models.length ? m.models : this.seed.get(folder) ?? [], this.opts.plugin));
+    this.put(folder, menuOf(commands, m?.models.length ? m.models : this.seed.get(folder) ?? [], this.opts.plugin?.()));
   }
 
   // Stores a folder's menu; pages that had the old one get the new one.
@@ -183,7 +184,7 @@ export class Menus {
     const ac = new AbortController();
     this.aborts.add(ac);
     try {
-      const m = await probeMenu((this.opts.sdk ?? realSdk).query, abs, { timeoutMs: this.opts.timeoutMs, abortController: ac, plugin: this.opts.plugin });
+      const m = await probeMenu((this.opts.sdk ?? realSdk).query, abs, { timeoutMs: this.opts.timeoutMs, abortController: ac, plugin: this.opts.plugin?.() });
       this.log('menu.idle', { ms: this.now() - started, commands: m.commands.length, models: m.models.length });
       return m;
     } catch (e) {

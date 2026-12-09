@@ -38,7 +38,8 @@ import { startDaemon } from './daemon.ts';
 import { EXIT } from './daemon-files.ts';
 import { draftImage } from './ui-state.ts';
 import { FileRefs } from './file-refs.ts';
-import { appendFor, load as loadBundle } from './bundle.ts';
+import { appendFor, BundleWatch } from './bundle.ts';
+import type { Bundle } from './bundle.ts';
 import { Assessor } from './assess.ts';
 import { Thumbs } from './thumbs.ts';
 import type { Plugin } from './sdk.ts';
@@ -136,20 +137,23 @@ if (!scripted) await loadLoginEnv({ log });
 // A daemon started from a session's shell has that session's mark: what it starts carries only its own (detached.ts).
 delete process.env[DETACHED_MARK];
 const store = openStore(stateDir, { log });
-// The bundled agent-harness (R3.17): read once, its counts logged. Every process a session starts
-// loads it as a plugin with its rules appended (built afresh per start: your CLAUDE.md may change),
-// and so does the idle menu probe; the writer, the MCP probe and the assessment never do.
-const bundle = flags.harness === undefined ? null : await loadBundle(expand(flags.harness), log);
-const plugin: Plugin | null = bundle && { path: bundle.dir, name: bundle.name, skills: bundle.skills, agents: bundle.agents };
-// The rules assessment (assess.ts): your CLAUDE.md at start and at each process start (a folder's name
-// clashes then too); the decisions you made go into the append.
-const assessor = bundle && new Assessor({
-  store, bundle, claudeDir, home, stateDir, log, sdk,
+// The bundled agent-harness (R3.17): read at start, its counts logged, and read again in place when the
+// folder changes under the daemon (bundle.ts BundleWatch, FR-HAR-08). Every process a session starts
+// loads the current one as a plugin with its rules appended (built afresh per start: your CLAUDE.md may
+// change), and so does the idle menu probe; the writer, the MCP probe and the assessment never do.
+const bundleWatch = flags.harness === undefined ? null : await BundleWatch.open(expand(flags.harness), log);
+const pluginOf = (b: Bundle): Plugin => ({ path: b.dir, name: b.name, skills: b.skills, agents: b.agents });
+let plugin: Plugin | null = bundleWatch && pluginOf(bundleWatch.current);
+// The rules assessment (assess.ts): your CLAUDE.md at start, at each process start (a folder's name
+// clashes then too) and on a changed bundle; the decisions you made go into the append.
+const assessor = bundleWatch && new Assessor({
+  store, bundle: bundleWatch.current, claudeDir, home, stateDir, log, sdk,
   broadcast: (frame) => publisher.broadcast(frame),
 });
-const harness = bundle && plugin && assessor ? (cwd: string) => {
+if (bundleWatch && assessor) bundleWatch.onChange = (b) => { plugin = pluginOf(b); assessor.rulesChanged(b); };
+const harness = bundleWatch && assessor ? (cwd: string) => {
   void assessor.folderStarted(cwd);
-  return { plugin, append: appendFor(bundle, claudeDir, assessor.decidedLines()) };
+  return { plugin: pluginOf(bundleWatch.current), append: appendFor(bundleWatch.current, claudeDir, assessor.decidedLines()) };
 } : undefined;
 const token = randomBytes(32).toString('hex');
 
@@ -208,7 +212,7 @@ const publisher = new Publisher({
 // bat for the file preview, found once (plain text without it)
 const bat = loadBat({ log });
 // The slash menu and the model list per folder.
-const menus = new Menus({ clients: pages, reply: (c, msg) => publisher.reply(c, msg), log, cacheFile: join(stateDir, 'menu-cache.json'), sdk, plugin });
+const menus = new Menus({ clients: pages, reply: (c, msg) => publisher.reply(c, msg), log, cacheFile: join(stateDir, 'menu-cache.json'), sdk, plugin: () => plugin });
 // Claude-written titles and Now lines, after each turn and on open.
 const writer = new Writer({
   store, stateDir, log, sdk,
@@ -359,6 +363,7 @@ await daemon.ready({
   refuse: () => { router.stop(); quiet = true; }, // actions still running are acked first
   stop: () => {
     writer.stop();
+    bundleWatch?.stop();
     assessor?.stop();
     menus.stop();
     mcp.stop();
@@ -380,4 +385,5 @@ detached.start();
 leftovers.start();
 resources.start();
 assessor?.start(); // your CLAUDE.md, once per daemon
+bundleWatch?.start(ms('update-read-ms')); // a changed bundle, read every 10 s as the code is (a check's shorter reading too)
 scripted?.attach(sessions); // the scripted sessions' processes start

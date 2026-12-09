@@ -5,10 +5,10 @@
 // (appendFor). The plugin format is the SDK's; its quirks are in docs/Agent SDK.md, "Plugins and an
 // appended system prompt". A missing or unreadable bundle is null and one `harness.missing` line,
 // never a crash: sessions then run with no plugin, as dev.sh and the page checks do (the menu check
-// passes the test fixture).
+// passes the test fixture). BundleWatch reads the folder again when it changes under the daemon.
 import { readFileSync } from 'node:fs';
 import { APP } from './identity.ts';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
 import type { Log } from './log.ts';
@@ -96,6 +96,91 @@ export async function load(dir: string, log: Log): Promise<Bundle | null> {
   } catch (e) {
     log('harness.missing', { reason: e instanceof Missing ? e.message : 'unreadable' });
     return null;
+  }
+}
+
+// ---------- a changed bundle (FR-HAR-08) ----------
+
+// The daemon outlives the app, so a rebuilt app, a re-pinned bundle or an edited live checkout changes
+// the folder under a running daemon (2026-12-09: the rules card quoted a rule the rebuilt app no longer
+// had). The daemon reads the folder again in place, never through a handover: the bundle only enters a
+// process at its start and the assessment's call, so nothing that runs is touched, and a daemon whose
+// sessions are rarely all idle still gets it. Each reading stats the files a load reads (plugin.json,
+// global.md, the skills and agents folders: a rewrite, an added or removed entry or a swapped-in folder
+// changes one); a new stamp counts once two readings in a row agree (no load halfway through a copy).
+// A stamp whose load fails or reads the same bundle keeps the current one until the next change.
+const STAMPED = [MANIFEST, RULES, 'skills', join('build', 'agents')];
+async function stampOf(dir: string): Promise<string> {
+  const parts = await Promise.all(STAMPED.map(async (f) => {
+    try {
+      const st = await stat(join(dir, f));
+      return `${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`;
+    } catch {
+      return '-';
+    }
+  }));
+  return parts.join('|');
+}
+const sameBundle = (a: Bundle, b: Bundle): boolean => a.name === b.name && a.rulesHash === b.rulesHash
+  && a.skills.join('\0') === b.skills.join('\0') && JSON.stringify(a.agentFiles) === JSON.stringify(b.agentFiles);
+
+export const BUNDLE_READ_MS = 10_000;
+
+export class BundleWatch {
+  current: Bundle;
+  private log: Log;
+  private loaded: string; // the stamp `current` was read at
+  private last: string; // the previous reading's
+  private tried: string | null = null; // a stamp whose load failed or read the same bundle
+  private reading = false;
+  private timer: NodeJS.Timeout | null = null;
+  onChange: (b: Bundle, was: Bundle) => void = () => {};
+
+  private constructor(first: Bundle, stamp: string, log: Log) {
+    this.current = first;
+    this.loaded = this.last = stamp;
+    this.log = log;
+  }
+
+  // The first load, stamped before it reads; null as `load` gives it (no watch then: a bundle missing at
+  // daemon start stays missing until the next daemon).
+  static async open(dir: string, log: Log): Promise<BundleWatch | null> {
+    const stamp = await stampOf(dir);
+    const b = await load(dir, log);
+    return b && new BundleWatch(b, stamp, log);
+  }
+
+  // One reading; true when the bundle changed (`onChange` has run).
+  async read(): Promise<boolean> {
+    if (this.reading) return false;
+    this.reading = true;
+    try {
+      const stamp = await stampOf(this.current.dir);
+      const steady = stamp === this.last;
+      this.last = stamp;
+      if (!steady || stamp === this.loaded || stamp === this.tried) return false;
+      const b = await load(this.current.dir, this.log);
+      if (!b || sameBundle(b, this.current)) { this.tried = stamp; return false; }
+      const was = this.current;
+      this.current = b;
+      this.loaded = stamp;
+      this.tried = null;
+      this.log('harness.reloaded', { from: was.rulesHash.slice(0, 12), to: b.rulesHash.slice(0, 12) });
+      this.onChange(b, was);
+      return true;
+    } finally {
+      this.reading = false;
+    }
+  }
+
+  start(everyMs = BUNDLE_READ_MS): void {
+    this.timer ??= setInterval(() => void this.read(), everyMs);
+    this.timer.unref();
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
   }
 }
 

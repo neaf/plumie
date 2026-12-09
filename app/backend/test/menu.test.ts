@@ -69,7 +69,7 @@ test('menu: with the bundled harness the idle probe loads it, and every menu car
   const plugin = { path: '/b/harness', name: 'harness', skills: ['handoff', 'harness-common'], agents: [] };
   const rows = (...names: string[]) => names.map((name) => ({ name, description: '', argumentHint: '' })) as SlashCommand[];
   const q = idleFake(async () => rows('compact', 'harness:handoff'));
-  const m = new Menus({ reply: (c, m) => c.send(m), clients: () => new Set([a.c]), sdk: q.sdk, plugin });
+  const m = new Menus({ reply: (c, m) => c.send(m), clients: () => new Set([a.c]), sdk: q.sdk, plugin: () => plugin });
   await m.viewed(a.c, '~/x', dir, null);
   assert.deepEqual(q.calls[0].options.plugins, [{ type: 'local', path: '/b/harness' }]);
   assert.deepEqual(a.got.at(-1)?.aliases, { handoff: 'harness:handoff' });

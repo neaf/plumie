@@ -4,7 +4,8 @@
 //   holdsRules). `@` imports are not followed; a file over 64 KB is not read. A project's `CLAUDE.md`,
 //   `.claude/CLAUDE.md` and `AGENTS.md` are not compared (2026-12-01): a project's AGENTS.md wins by the
 //   bundled rule itself ("If the project has its own `AGENTS.md`, follow it over these defaults").
-// - When: at daemon start, and again at each process start of a session (it may have changed). A pair of
+// - When: at daemon start, when the bundle changes under the daemon (rulesChanged, 2026-12-09), and again
+//   at each process start of a session (it may have changed). A pair of
 //   hashes (the rules', the file's) already compared costs nothing; an unseen one queues one call. A failed
 //   call is not stored: it runs again at the next daemon start or file change.
 // - The call: one at a time, sdk.ts `oneShot` with `writerOptions` (no tools, no plugin, no rules, nothing
@@ -261,6 +262,23 @@ export class Assessor {
         : `In place of the rule "${d.ours}" and ${label}'s "${d.theirs}", follow: "${d.text}"`);
     }
     return out;
+  }
+
+  // The bundle changed under the daemon (bundle.ts BundleWatch, FR-HAR-08): the old rules' findings no
+  // longer show (`seen` matches the rules' hash), a call on the old rules is dropped, your CLAUDE.md is
+  // compared with the new ones, the folders' name clashes are read again and every page gets its frame.
+  // A decision whose `ours` is gone from the new rules leaves the append (decidedLines), as on any change.
+  rulesChanged(b: Bundle): void {
+    if (this.stopped) return;
+    this.o = { ...this.o, bundle: b };
+    this.failed.clear();
+    this.queue = [];
+    this.abort?.abort(); // its result is not stored (assess)
+    this.user = userSource(this.o.claudeDir, b);
+    for (const cwd of this.folders.keys()) this.folders.set(cwd, clashesOf(b, this.o.claudeDir, cwd, this.o.home));
+    if (this.user && !this.seen(this.user)) this.queue.push(this.user); // next() runs it, now or once the dropped call ends
+    this.next();
+    this.broadcastAll();
   }
 
   // Resolves once no call is queued or running (tests).

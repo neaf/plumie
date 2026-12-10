@@ -8,13 +8,13 @@
 // foreground Bash: backgroundTasks) takes the queue in, and the bands land, and the Bash stays a step whose shell
 // runs on in the background with its card, not struck through; a session Plumie doesn't drive has no Send now.
 // The short first band and the long second one keep their height and line breaks as Send now moves on to the second
-// and as both land (2026-12-10).
+// and as both land, and Send now's card covers no band's text (2026-12-10).
 // The interrupt route (2026-11-26, Claude only writing): the live line stays as a still record, struck through
 // and greyed, "set aside for your messages", the reply it cut short greyed above it, and the queued message lands
 // below it. Writes sendnow-asking-<theme>.png (the queue under its heading) and sendnow-aside-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, keyTable, spySent, writeScript, running, shot, clickOn, bandShape, shapeMoved } from './helpers.mjs';
+import { records, keyTable, spySent, writeScript, running, shot, clickOn, bandShape, shapeMoved, headPlace } from './helpers.mjs';
 
 const A = 'f0f0f0f0-0000-4000-8000-0000000000a1'; // driven: Plumie's process runs its turn, a foreground Bash
 const B = 'f0f0f0f0-0000-4000-8000-0000000000b2'; // not driven: its turn runs in another process
@@ -24,7 +24,7 @@ const LATER = 'Skip the notes, list the demo folders.';
 const LATEST = 'Then list the demo scripts too, each with the folder it lives in, what it builds or checks, how long it takes on a clean checkout, and whether anything else in the demo still calls it.';
 const { you, said, tool } = records('/tmp/plumie-sendnow');
 const FIRST = 'Also check the demo notes when you are done.';
-// long enough to wrap around the heading's end of the band
+// long enough to wrap at the band's full width
 const SECOND = 'And then rename the demo folder. Keep the old name as a link in the readme, move the fixtures with it, update every path in the tests and the scripts, and tell me which ones you changed so I can check them.';
 const DRAFT = 'Then open a draft PR for the demo.';
 
@@ -79,9 +79,10 @@ check('two queued bands show', await c.until(`document.querySelectorAll('${Q}').
 await c.until(`!document.querySelector('${HEAD}').getAnimations().length`);
 const s0 = await bandShape(c, SECOND_T);
 { const m = shapeMoved(f0, await bandShape(c, FIRST_T)); check('Send now moved on to the second: the first band keeps its height and its text its place (2026-12-10)', m.length === 0, m.join('; ')); }
-check('the second, long, wraps over three lines or more', s0?.lines >= 3, JSON.stringify(s0));
+check('the second, long, wraps', s0?.lines >= 2, JSON.stringify(s0));
 check('two queued: "Claude reads these next", still one Send now', (await head()) === 'Claude reads these next' && (await ev(`document.querySelectorAll('#log [data-send-now]').length`)) === 1, await head());
 check('the heading sits on the latest band, right above the box (decision 34)', await ev(`(h => !!h && h.parentElement.matches('.q-last') && h.nextElementSibling === [...document.querySelectorAll('${Q}')].pop())(document.querySelector('${HEAD}'))`));
+{ const p = await headPlace(c); check('Send now\'s card covers no band\'s text: under the latest band\'s end, above the box (2026-12-10)', !!p && p.under >= 0 && p.above >= 0 && !p.over.length, JSON.stringify(p)); }
 await shot(c, path.join(stateDir, `sendnow-asking-${theme}.png`));
 
 // a card waiting comes first: no Send now while it shows; its going brings it back

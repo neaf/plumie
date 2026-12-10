@@ -11,8 +11,9 @@
 // stay pinned to the panel's bottom, at most half of it, with a 1px line at the queue's top. The first lands
 // (its queued_command appended to the fixture file): it becomes the posted prompt above the live line, the two swap
 // places and nothing else moves; the second lands the same way: none waits. Each band, the short first and the long
-// second that wraps, keeps its height and its first and last lines' places as the heading leaves it for a newer band
-// and as it lands (2026-12-10). A third, then Esc: it disappears and its text is back in the box. A message
+// second that wraps over the band's full width, keeps its height and its first and last lines' places as the heading
+// leaves it for a newer band and as it lands; the heading, a small card under the latest band's end above the box,
+// covers no band's text (2026-12-10). A third, then Esc: it disappears and its text is back in the box. A message
 // sent while nothing runs isn't queued and shows at once at the log's end, no copy of it moving: sent at the end, the log
 // scrolls smoothly to the end (with reduced motion it jumps); sent while scrolled up, the log stays (2026-11-25). A queued message
 // with a pasted (made-up) image: its thumbnail opens the viewer; landed, the same size. Two more there: one click on
@@ -21,7 +22,7 @@
 // and scrolled-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, writeScript, running, png, boxButtons, clickOn, shot as shotTo, bandShape, shapeMoved } from './helpers.mjs';
+import { records, writeScript, running, png, boxButtons, clickOn, shot as shotTo, bandShape, shapeMoved, headPlace } from './helpers.mjs';
 
 const A = 'a9a9a9a9-0000-4000-8000-0000000000a1'; // driven, working
 const B = 'a9a9a9a9-0000-4000-8000-0000000000b2'; // driven, idle
@@ -30,7 +31,7 @@ const dirOf = (claude) => path.join(claude, 'projects', '-tmp-plumie-queued');
 const { rec, you, said, tool: toolUse } = records('/tmp/plumie-queued');
 const tool = (sid, uuid, s, id, command) => toolUse(sid, uuid, s, id, 'Bash', { command, description: 'Run the demo tests' });
 const FIRST = 'Also check the **demo** notes when you are done.';
-// long enough to wrap around the heading's end of the band, so a change in the text's width shows in its line breaks
+// long enough to wrap at the band's full width, so a change in the text's width shows in its line breaks
 const SECOND = 'And then rename the demo folder. Keep the old name as a link in the readme, move the fixtures with it, update every path in the tests and the scripts, and tell me which ones you changed so I can check them.';
 const THIRD = 'Then tidy the demo readme.';
 const DRAFT = 'Then open a draft PR for the demo.';
@@ -119,7 +120,7 @@ await c.cdp('Animation.setPlaybackRate', { playbackRate: 0.1 });
 const slide = await ev(`new Promise(res => { const inner = document.querySelector('#log .log-inner'), out = []; let still = 0;
   const f = () => { const h = inner.querySelector('.qpin .q-head'), b = [...inner.querySelectorAll('${Q}')];
     const x = { n: b.length, head: h ? h.getBoundingClientRect().top - inner.getBoundingClientRect().top : null, on: h ? b.indexOf(h.nextElementSibling) : -1,
-      last: b.length ? b[b.length - 1].getBoundingClientRect().top - inner.getBoundingClientRect().top : null }, p = out[out.length - 1];
+      last: b.length ? b[b.length - 1].getBoundingClientRect().bottom - inner.getBoundingClientRect().top : null }, p = out[out.length - 1];
     still = p && x.n === 2 && x.head !== null && p.head !== null && Math.abs(x.head - p.head) <= 0.1 && !h.getAnimations().length ? still + 1 : 0;
     out.push(x);
     if (out.length < 300 && (out.length < 20 || still < 10)) requestAnimationFrame(f); else res(out); };
@@ -130,12 +131,15 @@ check('two waiting bands show', await c.until(`document.querySelectorAll('${Q}')
 // the heading moves on to the newer band and the first keeps its height and its line breaks (the author, 2026-12-10)
 const f1 = await bandShape(c, FIRST_T), s0 = await bandShape(c, SECOND_T);
 { const m = shapeMoved(f0, f1); check('the heading moved on to the second: the first band keeps its height and its text its place', m.length === 0, m.join('; ')); }
-check('the second, long, wraps over three lines or more', s0?.lines >= 3, JSON.stringify(s0));
+check('the second, long, wraps', s0?.lines >= 2, JSON.stringify(s0));
+check('every band uses its full width: the long one\'s text runs to within 3ch of its right end', !!s0 && s0.w - s0.reach < 16 + 3 * 7.5, JSON.stringify(s0));
+await c.until(`!document.querySelector('#log .qpin .q-head').getAnimations().length`);
+{ const p = await headPlace(c); check('the heading with Send now sits under the latest band\'s end, above the box, over no band\'s text', !!p && Math.abs(p.under - 2.25) <= 0.5 && p.above >= 1 && !p.over.length, JSON.stringify(p)); }
 await keep('steady-before');
 { const two = slide.filter((x) => x.n === 2), first = two[0], end = two[two.length - 1], from = slide.find((x) => x.n === 1)?.head;
   const steps = two.map((x, i) => i ? x.head - two[i - 1].head : 0);
   check('the second came: the heading slid down to it, from the first band\'s place, never drawn at its new place first, always shown (decision 34)',
-    !!first && slide.every((x) => x.head !== null) && from != null && Math.abs(first.head - from) <= 1 && Math.abs(end.head - end.last) <= 0.5 && end.head - from > 10
+    !!first && slide.every((x) => x.head !== null) && from != null && Math.abs(first.head - from) <= 1 && Math.abs(end.head - end.last - 2.25) <= 0.5 && end.head - from > 10
       && two.some((x) => x.head > from + 1 && x.head < end.head - 1) && steps.every((d) => d >= -0.1),
     JSON.stringify(slide.map((x) => [x.n, x.head && +x.head.toFixed(1), x.on])).slice(0, 600)); }
 const o1 = await order();
@@ -153,10 +157,10 @@ check('no veil', await ev(`!document.querySelector('.qveil')`));
 // the queue's heading (P3.15): what Claude reads next, and Send now while Claude can take them now
 // on the latest band, right above the box (decision 34): `on` is the band it sits on, `heads` and `buttons` each band's
 const qhead = () => ev(`(() => { const h = document.querySelector('#log .qpin .q-head'), b = [...document.querySelectorAll('${Q}')]; return h && { on: b.indexOf(h.nextElementSibling), of: b.length,
-  top: +(h.getBoundingClientRect().top - h.nextElementSibling.getBoundingClientRect().top).toFixed(2), heads: b.map(e => e.parentElement.querySelectorAll(':scope > .q-head').length),
+  under: +(h.getBoundingClientRect().top - h.nextElementSibling.getBoundingClientRect().bottom).toFixed(2), heads: b.map(e => e.parentElement.querySelectorAll(':scope > .q-head').length),
   buttons: b.map(e => [...document.querySelectorAll('#log [data-send-now]')].filter(n => n.closest('.q-last') === e.parentElement && e.parentElement.matches('.q-last')).length),
   text: h.querySelector('span')?.textContent, now: h.querySelector('[data-send-now]')?.textContent || null }; })()`);
-{ const h = await qhead(); check('two waiting: "Claude reads these next" with Send now on the second band, at its top; the first has none', !!h && h.of === 2 && h.on === 1 && h.top === 0
+{ const h = await qhead(); check('two waiting: "Claude reads these next" with Send now on the second band, under its end; the first has none', !!h && h.of === 2 && h.on === 1 && Math.abs(h.under - 2.25) <= 0.5
   && JSON.stringify(h.buttons) === '[0,1]' && JSON.stringify(h.heads) === '[0,1]' && h.text === 'Claude reads these next' && h.now === 'Send now', JSON.stringify(h)); }
 check("the box's row while Claude's foreground Bash runs: Actions, Send to background, Stop, Send (the model is in the header's menu)", (await boxButtons(c)) === 'actions,bg,stop,send', await boxButtons(c));
 // where the step sits (R5.6, 2026-11-26): Claude's running foreground Bash is a step line in its place, above the live line and the queue, with no field

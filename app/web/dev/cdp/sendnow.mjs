@@ -1,17 +1,17 @@
-// Send now (R9.8, P3.5): the queued messages' heading sends them now, on a made-up fixture with the scripted SDK.
+// Send now (R9.8, P3.5): the queued messages' button sends them now, on a made-up fixture with the scripted SDK.
 // usage: node sendnow.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node sendnow.mjs <url> <state-dir> <claude-dir>
-// Checks: with nothing queued there is no heading and no Send now, and f just types; one queued: "Claude reads this
-// next" with Send now, two: "these next", on the latest band; a card waiting takes Send now away (it comes first) and its going brings
+// Checks: with nothing queued there is no Send now, and f just types; one queued or two: Send now alone, no
+// "Claude reads this/these next" words, on the latest band; a card waiting takes Send now away (it comes first) and its going brings
 // it back; typing keeps them queued and sends nothing, the bands at half strength; Send now doesn't take the focus
 // from the box; with a draft one click sends one `sendNow` with it and the box empties; the backend's route (a
 // foreground Bash: backgroundTasks) takes the queue in, and the bands land, and the Bash stays a step whose shell
 // runs on in the background with its card, not struck through; a session Plumie doesn't drive has no Send now.
 // The short first band and the long second one keep their height and line breaks as Send now moves on to the second
-// and as both land, and Send now's card covers no band's text (2026-12-10).
+// and as both land, and Send now, its middle on the latest band's bottom edge, covers no band's text (2026-12-10).
 // The interrupt route (2026-11-26, Claude only writing): the live line stays as a still record, struck through
 // and greyed, "set aside for your messages", the reply it cut short greyed above it, and the queued message lands
-// below it. Writes sendnow-asking-<theme>.png (the queue under its heading) and sendnow-aside-<theme>.png.
+// below it. Writes sendnow-asking-<theme>.png (the queue with Send now) and sendnow-aside-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
 import { records, keyTable, spySent, writeScript, running, shot, clickOn, bandShape, shapeMoved, headPlace } from './helpers.mjs';
@@ -55,23 +55,24 @@ const sentOf = await spySent(c);
 const K = keyTable(key);
 const sent = () => sentOf('sendNow');
 const Q = '#log .qpin .prompt.qc';
-const HEAD = '#log .qpin .q-head';
-const head = () => ev(`document.querySelector('${HEAD} > span')?.textContent ?? null`);
-const NOW = `${HEAD} [data-send-now]`;
+const HEAD = '#log .qpin .q-last > .q-now';
+// the old heading's words, if any are left in the log: none since 2026-12-10, Send now is a button alone
+const head = () => ev(`document.getElementById('log').textContent.match(/Claude reads th(is|ese) next/)?.[0] ?? null`);
+const NOW = `${HEAD}[data-send-now]`;
 const nowBtn = () => ev(`(b => b && getComputedStyle(b).display !== 'none' ? b.textContent : null)(document.querySelector('${NOW}'))`);
 const box = () => ev('document.getElementById("msg").value');
 const focused = () => ev('__plumie.focused()');
 const clear = () => ev(`(() => { const t = document.getElementById('msg'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
 const sendText = (t) => ev(`(() => { const ta = document.getElementById('msg'); ta.value = ${JSON.stringify(t)}; ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
 
-check('no keyboard modes; nothing queued: no heading, no Send now', (await ev('"mode" in document.body.dataset')) === false && (await ev(`document.querySelectorAll('${Q}').length`)) === 0 && (await head()) === null && (await nowBtn()) === null);
+check('no keyboard modes; nothing queued: no Send now', (await ev('"mode" in document.body.dataset')) === false && (await ev(`document.querySelectorAll('${Q}').length`)) === 0 && (await head()) === null && (await nowBtn()) === null);
 await ev('document.activeElement?.blur()');
 await K.f(); await K.f();
 check('f, f with nothing focused just types in the box and sends nothing', (await box()) === 'ff' && (await focused()) === 'msg' && (await sent()).length === 0, JSON.stringify([await box(), await focused()]));
 await clear();
 
 await sendText(FIRST);
-check('one queued: "Claude reads this next" with Send now', await c.until(`document.querySelectorAll('${Q}').length === 1`) && (await head()) === 'Claude reads this next' && (await nowBtn()) === 'Send now', JSON.stringify([await head(), await nowBtn()]));
+check('one queued: Send now alone, no "Claude reads this next" (2026-12-10)', await c.until(`document.querySelectorAll('${Q}').length === 1`) && (await head()) === null && (await nowBtn()) === 'Send now', JSON.stringify([await head(), await nowBtn()]));
 const FIRST_T = FIRST.slice(0, 30), SECOND_T = SECOND.slice(0, 40), f0 = await bandShape(c, FIRST_T);
 await sendText(SECOND);
 await ev('document.activeElement?.blur()');
@@ -80,15 +81,15 @@ await c.until(`!document.querySelector('${HEAD}').getAnimations().length`);
 const s0 = await bandShape(c, SECOND_T);
 { const m = shapeMoved(f0, await bandShape(c, FIRST_T)); check('Send now moved on to the second: the first band keeps its height and its text its place (2026-12-10)', m.length === 0, m.join('; ')); }
 check('the second, long, wraps', s0?.lines >= 2, JSON.stringify(s0));
-check('two queued: "Claude reads these next", still one Send now', (await head()) === 'Claude reads these next' && (await ev(`document.querySelectorAll('#log [data-send-now]').length`)) === 1, await head());
-check('the heading sits on the latest band, right above the box (decision 34)', await ev(`(h => !!h && h.parentElement.matches('.q-last') && h.nextElementSibling === [...document.querySelectorAll('${Q}')].pop())(document.querySelector('${HEAD}'))`));
-{ const p = await headPlace(c); check('Send now\'s card covers no band\'s text: under the latest band\'s end, above the box (2026-12-10)', !!p && p.under >= 0 && p.above >= 0 && !p.over.length, JSON.stringify(p)); }
+check('two queued: no "Claude reads these next", still one Send now', (await head()) === null && (await ev(`document.querySelectorAll('#log [data-send-now]').length`)) === 1, await head());
+check('Send now sits on the latest band, right above the box (decision 34)', await ev(`(h => !!h && h.parentElement.matches('.q-last') && h.nextElementSibling === [...document.querySelectorAll('${Q}')].pop())(document.querySelector('${HEAD}'))`));
+{ const p = await headPlace(c); check('Send now\'s middle is on the latest band\'s bottom edge at its right end, above the box, over no band\'s text (2026-12-10)', !!p && Math.abs(p.mid) <= 1 && Math.abs(p.inset - 16) <= 0.5 && p.above >= 0 && !p.over.length, JSON.stringify(p)); }
 await shot(c, path.join(stateDir, `sendnow-asking-${theme}.png`));
 
 // a card waiting comes first: no Send now while it shows; its going brings it back
 const req = { id: 'req-sn1', kind: 'permission', toolName: 'Bash', toolUseId: 'toolu_nbuild', since: Date.now(), input: { command: 'npm run build' }, cwd: '/tmp/plumie-sendnow' };
 await ev(`__plumie.inject({ t: 'pending', sid: '${A}', request: ${JSON.stringify(req)} })`);
-check('a card waiting: the heading stays, Send now goes', await c.until(`!document.querySelector('${NOW}')`) && (await head()) === 'Claude reads these next', JSON.stringify([await head(), await nowBtn()]));
+check('a card waiting: Send now goes, the bands stay', await c.until(`!document.querySelector('${NOW}')`) && (await ev(`document.querySelectorAll('${Q}').length`)) === 2 && (await head()) === null, JSON.stringify([await head(), await nowBtn()]));
 await ev(`__plumie.inject({ t: 'pending', sid: '${A}', cleared: 'req-sn1' })`);
 check('the card gone: Send now is back', await c.until(`!!document.querySelector('${NOW}')`), JSON.stringify([await head(), await nowBtn()]));
 
@@ -132,7 +133,7 @@ const s2 = await sent();
 check('interrupt route: Send now sends one sendNow, no draft', s2.length === 2 && s2[1].sid === C && !s2[1].draft, JSON.stringify(s2));
 check('interrupt route: the queued messages land as your prompts', await c.until(`(s => [${JSON.stringify(LATER)}, ${JSON.stringify(LATEST)}].every(t => s.items.some(i => i.k === 'you' && i.text === t)))(__plumie.cur()) && !document.querySelector('${Q}')`));
 { const m = [...shapeMoved(l0, await bandShape(c, LATER)), ...shapeMoved(m0, await bandShape(c, LATEST_T)).map(x => 'long ' + x)];
-  check('landed through Send now, the heading and the button gone: both bands keep their height and their line breaks (2026-12-10)', m.length === 0, m.join('; ')); }
+  check('landed through Send now, the button gone: both bands keep their height and their line breaks (2026-12-10)', m.length === 0, m.join('; ')); }
 check('interrupt route: the live line stays as a set-aside record', await c.until(`!!document.querySelector('#log .asideln')`));
 const aside = await ev(`(() => { const e = document.querySelector('#log .asideln'), st = e.querySelector('s'), all = [...document.querySelectorAll('#log > .log-inner > *')];
   const txt = all.findIndex(x => x.matches('.ln.claude.aside')), you = all.findIndex(x => x.textContent.includes(${JSON.stringify(LATER)}));

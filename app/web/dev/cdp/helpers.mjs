@@ -132,13 +132,14 @@ export const bandShape = (c, text) => c.ev(`(() => { const b = [...document.quer
   let lines = 0, edge = -Infinity; for (const x of [...rects].sort((p, q) => p.top - q.top)) if (x.top + x.height / 2 > edge) { lines++; edge = x.bottom; }
   return { w: r.width, h: r.height, lines, top: top - r.top, left: Math.min(...firstL.map(x => x.left)) - r.left,
     bottom: bottom - r.top, right: Math.max(...lastL.map(x => x.right)) - r.left, reach: Math.max(...rects.map(x => x.right)) - r.left }; })()`);
-// where the queue's heading with Send now sits against the bands and the box (P3.5, 2026-12-10): `under`, its top's
-// distance below the latest band's bottom; `above`, the box's top's distance below its bottom; `over`, the bands
-// whose text box (.md) it overlaps, by their first 30 characters. null when there is no heading.
-export const headPlace = (c) => c.ev(`(() => { const h = document.querySelector('#log .qpin .q-head'); if (!h) return null;
+// where the queue's Send now sits against the bands and the box (P3.5, 2026-12-10): `mid`, its vertical middle's
+// distance below the latest band's bottom edge; `inset`, its right edge's distance in from the band's right end;
+// `above`, the box's top's distance below its bottom; `over`, the bands whose text box (.md) it overlaps, by their
+// first 30 characters. null when there is no Send now.
+export const headPlace = (c) => c.ev(`(() => { const h = document.querySelector('#log .qpin .q-now'); if (!h) return null;
   const r = h.getBoundingClientRect(), band = h.nextElementSibling.getBoundingClientRect(), box = document.querySelector('.dock .composer').getBoundingClientRect();
   const over = [...document.querySelectorAll('#log .prompt .md')].filter(m => { const t = m.getBoundingClientRect(); return r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom; });
-  return { under: +(r.top - band.bottom).toFixed(2), above: +(box.top - r.bottom).toFixed(2), over: over.map(m => m.textContent.trim().slice(0, 30)) }; })()`);
+  return { mid: +((r.top + r.bottom) / 2 - band.bottom).toFixed(2), inset: +(band.right - r.right).toFixed(2), above: +(box.top - r.bottom).toFixed(2), over: over.map(m => m.textContent.trim().slice(0, 30)) }; })()`);
 // what differs between two band shapes by more than 0.5 px (or in line count), as "name: a -> b"; [] when they match
 export const shapeMoved = (a, b) => !a || !b ? [`no band: ${JSON.stringify([a, b])}`]
   : Object.keys(a).filter(k => Math.abs(a[k] - b[k]) > (k === 'lines' ? 0 : 0.5)).map(k => `${k}: ${+a[k].toFixed(2)} -> ${+b[k].toFixed(2)}`);

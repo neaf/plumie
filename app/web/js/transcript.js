@@ -510,24 +510,25 @@ const sentHTML = s => waitingOf(s).filter(q => q.queued === false).map(q => [`q:
    below the live line (what's working began before you sent them; the author, 2026-11-24), as the CLI shows
    queued input. The block ends the transcript and scrolls with it, not pinned (2026-11-25). A message Claude takes leaves the block and
    lands above the live line as your band, on Claude's side of it: the band and the line swap places, and nothing else
-   moves (2026-11-25). Its heading, "Claude reads this next", has the one Send now (P3.5) while Claude can take
-   them at once. It goes with the latest band, right above the box where you just typed (Plumie decision 34), in one
-   block with that band (.q-last) so it keeps under the band's end whatever the bands' heights, out of the layout. */
-const queueHead = s => `<div class="q-head"><span>Claude reads ${queuedOf(s).length === 1 ? "this" : "these"} next</span>${canSendNow(s) ? `<button class="btn" type="button" data-send-now title="Claude reads every waiting message now">Send now</button>` : ""}</div>`;
+   moves (2026-11-25). The one Send now (P3.5) shows while Claude can take them at once: a button alone, no words
+   (the author, 2026-12-10). It goes with the latest band, right above the box where you just typed (Plumie decision
+   34), in one block with that band (.q-last) so its middle stays on the band's bottom edge whatever the bands'
+   heights, out of the layout. */
+const queueHead = s => canSendNow(s) ? `<button class="btn q-now" type="button" data-send-now title="Send the waiting messages now; Claude reads them next">Send now</button>` : "";
 /* a queued slash command that changes the chat keeps its command line's look, with the still clock: it waits too */
 const queuedBand = m => m.setting
   ? `<div class="prompt setting qc" data-key="q:${esc(m.id)}"><span class="g">${ind("waiting")}</span><div class="md"><code>${esc(m.text || "")}</code></div></div>`
   : `<div class="prompt qc" data-key="q:${esc(m.id)}"><span class="g">${ind("waiting")}</span><div class="md">${youBody(m, null)}</div></div>`;
 const queuedHTML = s => { const q = queuedOf(s); return q.length ? [["queue", `<div class="qpin">${q.slice(0, -1).map(queuedBand).join("")}<div class="q-last">${queueHead(s)}${queuedBand(q[q.length - 1])}</div></div>`]] : []; };
-/* a message joining the queue takes the heading from the band before it: the heading slides down to the new band
+/* a message joining the queue takes Send now from the band before it: the button slides down to the new band
    (a layout tween, 2026-12-04) instead of jumping. Its place is read in the log's content, so the log's own scroll
    to its end doesn't count; the animation starts before the frame is drawn, so it never shows at its new place first. */
 const QHEAD_TW = 180;
-const qHeadAt = inner => { const h = inner?.querySelector(".qpin .q-head"); return h ? h.getBoundingClientRect().top - inner.getBoundingClientRect().top : null; };
+const qHeadAt = inner => { const h = inner?.querySelector(".qpin .q-now"); return h ? h.getBoundingClientRect().top - inner.getBoundingClientRect().top : null; };
 function tweenQueueHead(inner, was) {
   const now = qHeadAt(inner); if (was == null || now == null || Math.abs(now - was) < 0.5) return;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  inner.querySelector(".qpin .q-head").animate([{ transform: `translateY(${was - now}px)` }, { transform: "none" }], { duration: QHEAD_TW, easing: "ease-out" });
+  inner.querySelector(".qpin .q-now").animate([{ transform: `translateY(${was - now}px)` }, { transform: "none" }], { duration: QHEAD_TW, easing: "ease-out" });
 }
 /* the "working" line closes the transcript, like the CLI's spinner line. Inside a turn it can read
    compacting, rate limited or no updates instead, and say a message you sent is queued. When it names

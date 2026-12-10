@@ -13,7 +13,7 @@
 // places and nothing else moves; the second lands the same way: none waits. Each band, the short first and the long
 // second that wraps over the band's full width, keeps its height and its first and last lines' places as Send now
 // leaves it for a newer band and as it lands; Send now, its middle on the latest band's bottom edge at its right end,
-// covers no band's text (2026-12-10). A third, then Esc: it disappears and its text is back in the box. A message
+// covers no band's text (2026-12-10); each band's text, short or long, waiting or landed, sits in its band's middle. A third, then Esc: it disappears and its text is back in the box. A message
 // sent while nothing runs isn't queued and shows at once at the log's end, no copy of it moving: sent at the end, the log
 // scrolls smoothly to the end (with reduced motion it jumps); sent while scrolled up, the log stays (2026-11-25). A queued message
 // with a pasted (made-up) image: its thumbnail opens the viewer; landed, the same size. Two more there: one click on
@@ -22,7 +22,7 @@
 // and scrolled-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, writeScript, running, png, boxButtons, clickOn, shot as shotTo, bandShape, shapeMoved, headPlace } from './helpers.mjs';
+import { records, writeScript, running, png, boxButtons, clickOn, shot as shotTo, bandShape, shapeMoved, headPlace, offCentre } from './helpers.mjs';
 
 const A = 'a9a9a9a9-0000-4000-8000-0000000000a1'; // driven, working
 const B = 'a9a9a9a9-0000-4000-8000-0000000000b2'; // driven, idle
@@ -133,9 +133,11 @@ const f1 = await bandShape(c, FIRST_T), s0 = await bandShape(c, SECOND_T);
 { const m = shapeMoved(f0, f1); check('Send now moved on to the second: the first band keeps its height and its text its place', m.length === 0, m.join('; ')); }
 check('the second, long, wraps', s0?.lines >= 2, JSON.stringify(s0));
 check('every band uses its full width: the long one\'s text runs to within 3ch of its right end', !!s0 && s0.w - s0.reach < 16 + 3 * 7.5, JSON.stringify(s0));
+check('waiting, the short band\'s text and the long one\'s sit in their band\'s middle: as much space above as below (the author, 2026-12-10)', Math.abs(offCentre(f1)) <= 1 && Math.abs(offCentre(s0)) <= 1, JSON.stringify([offCentre(f1), offCentre(s0)]));
 await c.until(`!document.querySelector('#log .qpin .q-now').getAnimations().length`);
 { const p = await headPlace(c); check('Send now\'s middle is on the latest band\'s bottom edge, 16px in from its right end, above the box, over no band\'s text (2026-12-10)', !!p && Math.abs(p.mid) <= 1 && Math.abs(p.inset - 16) <= 0.5 && p.above >= 1 && !p.over.length, JSON.stringify(p)); }
 await keep('steady-before');
+await keep('centred-waiting');
 { const two = slide.filter((x) => x.n === 2), first = two[0], end = two[two.length - 1], from = slide.find((x) => x.n === 1)?.head;
   const steps = two.map((x, i) => i ? x.head - two[i - 1].head : 0);
   check('the second came: Send now slid down to it, from the first band\'s place, never drawn at its new place first, always shown (decision 34)',
@@ -245,7 +247,10 @@ check('the second landed: none waits', await c.until(`document.querySelectorAll(
 const m2 = swapped(before2, await tops(), SECOND);
 check('the last landed: it and the live line swapped places, nothing else moved', m2.length === 0, m2.join('; '));
 { const m = shapeMoved(s0, await bandShape(c, SECOND_T)); check('the long one landed, Send now gone: its band keeps its height and its line breaks', m.length === 0, m.join('; ')); }
+{ const a = offCentre(await bandShape(c, FIRST_T)), b = offCentre(await bandShape(c, SECOND_T));
+  check('delivered, the short band\'s text and the long one\'s sit in their band\'s middle (the author, 2026-12-10)', Math.abs(a) <= 1 && Math.abs(b) <= 1, JSON.stringify([a, b])); }
 await keep('steady-after');
+await keep('centred-delivered');
 check('both landed above the live line, in the order sent', JSON.stringify((await order()).slice(-3)) === JSON.stringify(['you:Also check the demo notes when you are done.', 'you:' + SECOND, 'live']), JSON.stringify(await order()));
 check('the queue is gone, the log runs down to the box\'s line', await ev(`!document.querySelector('.qpin') && Math.abs(document.getElementById('log').getBoundingClientRect().bottom - document.querySelector('.dock').getBoundingClientRect().top) <= 0.5`));
 check('the box says "Ask Claude…" again', (await placeholder()) === 'Ask Claude…', await placeholder());

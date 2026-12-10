@@ -8,13 +8,14 @@
 // foreground Bash: backgroundTasks) takes the queue in, and the bands land, and the Bash stays a step whose shell
 // runs on in the background with its card, not struck through; a session Plumie doesn't drive has no Send now.
 // The short first band and the long second one keep their height and line breaks as Send now moves on to the second
-// and as both land, and Send now, its middle on the latest band's bottom edge, covers no band's text (2026-12-10).
+// and as both land, and Send now, its middle on the latest band's bottom edge, covers no band's text (2026-12-10);
+// each band's text, short or long, waiting or landed, sits in its band's middle.
 // The interrupt route (2026-11-26, Claude only writing): the live line stays as a still record, struck through
 // and greyed, "set aside for your messages", the reply it cut short greyed above it, and the queued message lands
 // below it. Writes sendnow-asking-<theme>.png (the queue with Send now) and sendnow-aside-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, keyTable, spySent, writeScript, running, shot, clickOn, bandShape, shapeMoved, headPlace } from './helpers.mjs';
+import { records, keyTable, spySent, writeScript, running, shot, clickOn, bandShape, shapeMoved, headPlace, offCentre } from './helpers.mjs';
 
 const A = 'f0f0f0f0-0000-4000-8000-0000000000a1'; // driven: Plumie's process runs its turn, a foreground Bash
 const B = 'f0f0f0f0-0000-4000-8000-0000000000b2'; // not driven: its turn runs in another process
@@ -81,6 +82,7 @@ await c.until(`!document.querySelector('${HEAD}').getAnimations().length`);
 const s0 = await bandShape(c, SECOND_T);
 { const m = shapeMoved(f0, await bandShape(c, FIRST_T)); check('Send now moved on to the second: the first band keeps its height and its text its place (2026-12-10)', m.length === 0, m.join('; ')); }
 check('the second, long, wraps', s0?.lines >= 2, JSON.stringify(s0));
+check('waiting, the short band\'s text and the long one\'s sit in their band\'s middle (the author, 2026-12-10)', Math.abs(offCentre(f0)) <= 1 && Math.abs(offCentre(s0)) <= 1, JSON.stringify([offCentre(f0), offCentre(s0)]));
 check('two queued: no "Claude reads these next", still one Send now', (await head()) === null && (await ev(`document.querySelectorAll('#log [data-send-now]').length`)) === 1, await head());
 check('Send now sits on the latest band, right above the box (decision 34)', await ev(`(h => !!h && h.parentElement.matches('.q-last') && h.nextElementSibling === [...document.querySelectorAll('${Q}')].pop())(document.querySelector('${HEAD}'))`));
 { const p = await headPlace(c); check('Send now\'s middle is on the latest band\'s bottom edge at its right end, above the box, over no band\'s text (2026-12-10)', !!p && Math.abs(p.mid) <= 1 && Math.abs(p.inset - 16) <= 0.5 && p.above >= 0 && !p.over.length, JSON.stringify(p)); }
@@ -132,8 +134,9 @@ await clickOn(c, NOW);
 const s2 = await sent();
 check('interrupt route: Send now sends one sendNow, no draft', s2.length === 2 && s2[1].sid === C && !s2[1].draft, JSON.stringify(s2));
 check('interrupt route: the queued messages land as your prompts', await c.until(`(s => [${JSON.stringify(LATER)}, ${JSON.stringify(LATEST)}].every(t => s.items.some(i => i.k === 'you' && i.text === t)))(__plumie.cur()) && !document.querySelector('${Q}')`));
-{ const m = [...shapeMoved(l0, await bandShape(c, LATER)), ...shapeMoved(m0, await bandShape(c, LATEST_T)).map(x => 'long ' + x)];
-  check('landed through Send now, the button gone: both bands keep their height and their line breaks (2026-12-10)', m.length === 0, m.join('; ')); }
+{ const l1 = await bandShape(c, LATER), m1 = await bandShape(c, LATEST_T), m = [...shapeMoved(l0, l1), ...shapeMoved(m0, m1).map(x => 'long ' + x)];
+  check('landed through Send now, the button gone: both bands keep their height and their line breaks (2026-12-10)', m.length === 0, m.join('; '));
+  check('landed, the short band\'s text and the long one\'s sit in their band\'s middle (the author, 2026-12-10)', Math.abs(offCentre(l1)) <= 1 && Math.abs(offCentre(m1)) <= 1, JSON.stringify([offCentre(l1), offCentre(m1)])); }
 check('interrupt route: the live line stays as a set-aside record', await c.until(`!!document.querySelector('#log .asideln')`));
 const aside = await ev(`(() => { const e = document.querySelector('#log .asideln'), st = e.querySelector('s'), all = [...document.querySelectorAll('#log > .log-inner > *')];
   const txt = all.findIndex(x => x.matches('.ln.claude.aside')), you = all.findIndex(x => x.textContent.includes(${JSON.stringify(LATER)}));

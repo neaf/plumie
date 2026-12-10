@@ -123,15 +123,20 @@ export const outPanel = (c, sel) => c.ev(`(() => { const e = document.querySelec
 
 // The shape of your band whose text includes `text` (a waiting one or a posted one, the first in the log): its height,
 // its text's line count, the first line's top and left, the last line's bottom and right and the right end of its widest
-// line (reach), each from the band's top left, so a band that moved but kept its wrapping has the same shape. null when
+// line (reach), each from the band's top left, and the gaps above and below its text's line boxes, so a band that moved but kept its wrapping has the same shape. null when
 // no band holds it.
 export const bandShape = (c, text) => c.ev(`(() => { const b = [...document.querySelectorAll('#log .prompt')].find(p => p.querySelector('.md')?.textContent.includes(${JSON.stringify(text)}));
   if (!b) return null; const r = b.getBoundingClientRect(), rects = [], w = document.createTreeWalker(b.querySelector('.md'), NodeFilter.SHOW_TEXT);
   for (let n; (n = w.nextNode());) { if (!n.data.trim()) continue; const g = document.createRange(); g.selectNodeContents(n); rects.push(...[...g.getClientRects()].filter(x => x.width > 0)); }
   const top = Math.min(...rects.map(x => x.top)), bottom = Math.max(...rects.map(x => x.bottom)), firstL = rects.filter(x => x.top - top < 2), lastL = rects.filter(x => bottom - x.bottom < 2);
   let lines = 0, edge = -Infinity; for (const x of [...rects].sort((p, q) => p.top - q.top)) if (x.top + x.height / 2 > edge) { lines++; edge = x.bottom; }
-  return { w: r.width, h: r.height, lines, top: top - r.top, left: Math.min(...firstL.map(x => x.left)) - r.left,
+  const m = b.querySelector('.md').getBoundingClientRect();
+  return { w: r.width, h: r.height, lines, above: m.top - r.top, below: r.bottom - m.bottom, top: top - r.top, left: Math.min(...firstL.map(x => x.left)) - r.left,
     bottom: bottom - r.top, right: Math.max(...lastL.map(x => x.right)) - r.left, reach: Math.max(...rects.map(x => x.right)) - r.left }; })()`);
+// how far a band's text sits below its middle (a bandShape): the gap above its lines minus the gap below them, in px;
+// 0 is centred. Measured on the text's line boxes (.md), not its glyphs: the mono font's glyph boxes sit 1.4px high
+// in their line in every band, a constant of the font, not of the band
+export const offCentre = s => s ? +(s.above - s.below).toFixed(2) : NaN;
 // where the queue's Send now sits against the bands and the box (P3.5, 2026-12-10): `mid`, its vertical middle's
 // distance below the latest band's bottom edge; `inset`, its right edge's distance in from the band's right end;
 // `above`, the box's top's distance below its bottom; `over`, the bands whose text box (.md) it overlaps, by their

@@ -103,6 +103,8 @@ export const PAGE = {
   termSize: { sid: "str", bg: "str", cols: "num", rows: "num" },
   /* stop your `!` command, or Claude's background shell or monitor (stopTask, Esc, Esc in its shell view, R9.4), by its id */
   bangStop: { id: "str?", sid: "str", bg: "str" },
+  /* Send to background on your running `!` command (Plumie decision 56): it goes on, the box is free; bg: its run id */
+  bangBackground: { id: "str?", sid: "str", bg: "str" },
   stopTask: { id: "str?", sid: "str", bg: "str" },
   /* stop a detached process (detached.ts, x, x in its view, 2026-11-30): SIGTERM, SIGKILL after 3 s; bg: its run id */
   detachedStop: { id: "str?", sid: "str", bg: "str" },
@@ -119,7 +121,7 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024;
 
 /* the page's frames that are actions: the router acks each one that has an id */
-export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "wake", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "setMode", "reviewed", "fileRead", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "credsSave", "credsCancel", "bangStop", "stopTask", "detachedStop", "harness", "chooseFolder", "rename", "moveToGroup", "removeGroup"]);
+export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "wake", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "setMode", "reviewed", "fileRead", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "credsSave", "credsCancel", "bangStop", "bangBackground", "stopTask", "detachedStop", "harness", "chooseFolder", "rename", "moveToGroup", "removeGroup"]);
 
 /* backend to page */
 export const SERVER = {

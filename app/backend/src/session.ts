@@ -85,9 +85,12 @@ export type ShownBang = BangRun & { landed?: string };
 // The `!` runs of this session since the daemon started, newest last, as the background panel lists them
 // (R7.1, 2026-11-26): what ran, when and how it ended, without the output (bangOutput has it).
 // `waiting`, `quiet`, `cardAt`, `typed`: bang.ts BangRun's (it waits for input, it may, when its card shows,
-// you typed into it).
-export type BangMeta = { id: string; cmd: string; at: number; end: number | null; running: boolean; exit: number | null; interrupted: boolean; waiting: boolean; quiet: boolean; cardAt: number | null; typed: boolean; landed?: string };
+// you typed into it). `bg`: when you sent it to the background (Plumie decision 56); such a run is never the shown
+// one, so until its records land its row draws from `tail`, its last BANG_TAIL lines of stdout and of stderr.
+export type BangMeta = { id: string; cmd: string; at: number; end: number | null; running: boolean; exit: number | null; interrupted: boolean; waiting: boolean; quiet: boolean; cardAt: number | null; typed: boolean; bg: number | null; tail?: { out: string; err: string; cut: boolean }; landed?: string };
 const BANGS_KEPT = 10;
+const BANG_TAIL = 3;
+const lastLines = (t: string, n: number) => t.replace(/\n+$/, '').split('\n').slice(-n).join('\n');
 
 // The process side of a session (the header comment's states). status.ts SessionState is what the page shows.
 export type Phase = 'idle' | 'starting' | 'running' | 'ending' | 'yielded' | 'takingOver';
@@ -225,7 +228,8 @@ export class Session {
   private bashIds = new Set<string>(); // its Bash calls' tool use ids, until their result
   private interrupting = false; // an interrupt is on its way: held messages go back to the box
   private contextOnly = false; // the process took only bash mode's context: its init starts no turn
-  private bang: Bang | null = null; // the `!` command that runs or ran last: one at a time
+  private bang: Bang | null = null; // the `!` command that runs or ran last in the foreground: one at a time
+  private bgBangs = new Map<string, Bang>(); // the `!` commands you sent to the background that still run (decision 56)
   private wasSignedOut = false; // what onSignedOut last said
   private resumed = false; // the latest turn is Synopia's resume after a credential refresh (credentialsRefreshed)
   private ownEnd = 0; // when a process of ours last ended (0: none yet), for feedRunning
@@ -538,24 +542,31 @@ export class Session {
     if (this.terminalHolds) return { ok: false, error: `A terminal holds this session (pid ${this.terminal?.pid ?? '?'}). Run the command there.` };
     // one writer: a turn another process runs would get the command's context in the middle of it
     if (!this.proc && this.status.externalTurn) return { ok: false, error: 'Another Claude Code process is running this session\'s turn. Run the command once it ends.' };
-    if (this.bang?.run.running) return { ok: false, error: 'A shell command is still running in this session. Wait for it, or press Ctrl-C in its shell view.' };
+    if (this.bang?.run.running) return { ok: false, error: 'A shell command is still running in this session. Wait for it, send it to the background, or press Ctrl-C in its shell view.' };
     if (this.checkFolder() || !this.cwd) return { ok: false, error: `Folder ${this.d.tilde(this.cwd)} no longer exists` };
     const id = uuid && UUID.test(uuid) ? uuid : randomUUID();
     const bang = new Bang({
       id, cmd, cwd: this.cwd, now: this.d.now, terms: this.d.terms,
-      onUpdate: (run) => { if (this.bang === bang) this.setBang(run); },
+      onUpdate: (run) => {
+        if (this.bang === bang) this.setBang(run);
+        else if (this.bgBangs.get(run.id) === bang) this.d.publisher.changed(this.id); // its row and card (bangList)
+      },
       onDone: (run) => {
-        if (this.bang !== bang) return; // closed meanwhile
-        this.d.log('bang.done', { sid: this.id, exit: run.exit, interrupted: run.interrupted, cut: run.cut, chars: run.out.length + run.err.length, failed: Boolean(run.error) });
+        const fg = this.bang === bang;
+        if (!fg && !this.bgBangs.delete(run.id)) return; // closed meanwhile
+        this.d.log('bang.done', { sid: this.id, exit: run.exit, interrupted: run.interrupted, cut: run.cut, chars: run.out.length + run.err.length, failed: Boolean(run.error), bg: !fg });
         if (run.error) this.toast(run.error, this.bangBy); // it couldn't start
         else if (run.typed) this.noteBang(run);
-        else this.shareBang(run, bang.cap);
-        this.setBang(run);
+        else this.shareBang(run, bang.cap); // in the background too: the same rule (decision 56)
+        if (fg) this.setBang(run);
+        else this.d.publisher.changed(this.id);
       },
     });
     this.bang = bang;
     this.bangBy = by;
-    this.bangs = [...this.bangs, bang.run].slice(-BANGS_KEPT);
+    // the last BANGS_KEPT, and every one still running in the background (its card and Stop stay)
+    const all = [...this.bangs, bang.run], from = all.length - BANGS_KEPT;
+    this.bangs = all.filter((r, i) => i >= from || r.running);
     this.d.log('bang.start', { sid: this.id });
     this.setBang(bang.run);
     return { ok: true, sid: this.id };
@@ -564,9 +575,26 @@ export class Session {
   // Stop your running `!` command (R5.13): SIGTERM to its group, SIGKILL 3 s later. What you type goes to its
   // terminal instead (terms.ts), Ctrl-C too.
   stopBang(id: string): SendResult {
-    if (!this.bang?.run.running || this.bang.run.id !== id) return { ok: false, error: 'That shell command isn\'t running.' };
-    this.d.log('bang.stop', { sid: this.id });
-    this.bang.kill();
+    const bang = this.bang?.run.id === id ? this.bang : this.bgBangs.get(id);
+    if (!bang?.run.running) return { ok: false, error: 'That shell command isn\'t running.' };
+    this.d.log('bang.stop', { sid: this.id, bg: bang !== this.bang });
+    bang.kill();
+    return { ok: true, sid: this.id };
+  }
+
+  // Send to background (Plumie decision 56, 2026-12-10, the author: "I need to be able to send it to bg."): the
+  // running `!` command leaves the session's one foreground slot, so the box can run the next one, and goes on as
+  // one of the chat's background commands: the same process (its pid), terminal and output, its card and Stop.
+  // Nothing is signalled or restarted. Its end follows the rule of any `!` command (onDone).
+  backgroundBang(id: string): SendResult {
+    const bang = this.bang;
+    if (!bang?.run.running || bang.run.id !== id) return { ok: false, error: 'That shell command isn\'t running in the foreground.' };
+    this.bang = null;
+    this.shownBang = null; // its row draws from the panel's list now (bangList's `tail`)
+    this.bgBangs.set(id, bang);
+    bang.toBackground();
+    this.d.log('bang.background', { sid: this.id });
+    this.d.publisher.changed(this.id);
     return { ok: true, sid: this.id };
   }
 
@@ -574,7 +602,8 @@ export class Session {
   private bangList(): BangMeta[] {
     return this.bangs.map((r) => {
       const landed = this.shownBang?.id === r.id ? this.shownBang.landed : (r as ShownBang).landed;
-      return { id: r.id, cmd: r.cmd, at: r.at, end: r.end, running: r.running, exit: r.exit, interrupted: r.interrupted, waiting: r.waiting, quiet: r.quiet, cardAt: r.cardAt, typed: r.typed, ...(landed ? { landed } : {}) };
+      const tail = r.bg !== null && !landed ? { tail: { out: lastLines(r.out, BANG_TAIL), err: lastLines(r.err, BANG_TAIL), cut: r.cut } } : {};
+      return { id: r.id, cmd: r.cmd, at: r.at, end: r.end, running: r.running, exit: r.exit, interrupted: r.interrupted, waiting: r.waiting, quiet: r.quiet, cardAt: r.cardAt, typed: r.typed, bg: r.bg, ...tail, ...(landed ? { landed } : {}) };
     });
   }
 
@@ -1556,6 +1585,8 @@ export class Session {
     this.notes = [];
     this.bang?.kill();
     this.bang = null;
+    for (const b of this.bgBangs.values()) b.kill(); // its background `!` commands are its background work
+    this.bgBangs.clear();
     this.cards.close();
     if (proc) {
       this.closeProc(proc);
@@ -1571,6 +1602,7 @@ export class Session {
     if (this.outboxTimer) clearTimeout(this.outboxTimer);
     if (this.streamTimer) clearTimeout(this.streamTimer);
     this.bang?.kill();
+    for (const b of this.bgBangs.values()) b.kill();
     const proc = this.proc;
     this.proc = null;
     this.state = 'idle';

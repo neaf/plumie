@@ -24,7 +24,9 @@
 // (the row, its card, the sidebar: the still shell mark, no red; 2026-12-01), opens in the shell view where a click on the box's ! band and an empty Enter end it, and moves to
 // Past with its !; typed into, it is yours (R5.13, 2026-12-01): its end starts no turn (no reply, never busy), its
 // record is the one line for Claude, and its row is quiet ("Ended after Ns", no output), while `echo hi`, never
-// typed into, still wakes Claude (above). Writes bang-*.png (and, with PLUMIE_SHOTS, row, waiting, view and panel shots there).
+// typed into, still wakes Claude (above). Send to background (decision 56) on a running command: the box's row has
+// it, a click frees the box, the command runs on with its row "Running in the background", its card and the
+// background line, the next `!` command runs, and its card's Stop stops it. Writes bang-*.png (and, with PLUMIE_SHOTS, row, waiting, view and panel shots there).
 import fs from 'node:fs';
 import path from 'node:path';
 import { records, writeScript, terminal, outPanel, clickOn, boxButtons, shot as shotTo, CLOCK } from './helpers.mjs';
@@ -231,7 +233,7 @@ await sleep(400);
 check('Esc, Esc in the main view leaves your command running', await ev(`!!__plumie.cur().bang?.running && __plumie.cur().bang.id === '${sleepId}'`));
 await ev(`document.querySelector('#log .bang.running .bang-res').click()`);
 check('the row opens its shell view: a terminal that takes keys, the ! band in the box\'s place', await c.until(`__plumie.view() === '${sleepId}' && __plumie.term()?.writable === true && !!document.querySelector('.dock [data-term-mode]')`, 3000));
-check('its row under the band has Stop, titled for the command', (await boxButtons(c)) === 'stop' && (await ev(`document.querySelector('.dock [data-box="stop"]').title`)) === 'Stop this command', JSON.stringify(await ev('__plumie.buttons()')));
+check('its row under the band has Send to background and Stop, titled for the command', (await boxButtons(c)) === 'bg,stop' && (await ev(`document.querySelector('.dock [data-box="stop"]').title`)) === 'Stop this command', JSON.stringify(await ev('__plumie.buttons()')));
 await ev(`document.activeElement.blur()`);
 await ev('__plumie.spy()');
 await esc();
@@ -489,6 +491,41 @@ check('the mid-turn ! stays in place, once, nothing left at the end', o.before &
   check('the run ends, and the Stop goes with it', await ended(rid) && await c.until(`!document.querySelector('.dock [data-box="stop"]:not([hidden])')`, 3000), JSON.stringify(await ev('__plumie.buttons()')));
   await back();
   check('its row reads "Stopped by you after Ns"', await c.until(`/^Stopped by you after \\d+s$/.test([...document.querySelectorAll('#log .bang')].find(x => x.querySelector('.bang-cmd .cmd').textContent === 'echo started; sleep 31')?.querySelector('.res.rst')?.textContent || '')`, 6000), await ev(`[...document.querySelectorAll('#log .bang')].pop().textContent`));
+
+  // Send to background (Plumie decision 56, 2026-12-10, the author: "I need to be able to send it to bg."): the box's
+  // row has it while your command runs; a click frees the box, the command goes on as a background command (its row
+  // where it ran, its card in the panel, the background line), the next `!` command runs, and its card's Stop stops it
+  await idle();
+  const SERVE = `echo "ready: demo"; while :; do sleep 0.2; done`;
+  await ev(`(() => { const ta = document.getElementById('msg'); ta.value = ''; ta.dispatchEvent(new Event('input')); ta.focus(); })()`);
+  if ((await box()).bash) await key('Backspace', { code: 'Backspace', vk: 8 });
+  await key('!', { code: 'Digit1', shift: true, vk: 49 });
+  await type(SERVE);
+  await enter();
+  await c.until(`!!__plumie.cur().bang?.running && __plumie.cur().bang.cmd === ${JSON.stringify(SERVE)}`, 5000);
+  const sid = await ev(`__plumie.cur().bang.id`);
+  check('your running command: "Send to background" on the box\'s row', await c.until(`__plumie.buttons().some(b => b.k === 'bg' && b.label === 'Send to background')`, 2000), await boxButtons(c));
+  await ev('__plumie.spy()');
+  await clickOn(c, '.dock .c-row [data-box="bg"]');
+  check('a click sends bangBackground for it, and nothing else', await c.until(`__plumie.sent('bangBackground').length === 1 && __plumie.sent('bangBackground')[0].bg === '${sid}'`, 2000) && (await ev(`__plumie.sent('background', 'bangStop').length`)) === 0, JSON.stringify(await ev(`__plumie.sent()`)));
+  check('the box is free: no foreground command, the button goes', await c.until(`!__plumie.cur().bang && !__plumie.buttons().some(b => b.k === 'bg')`, 3000), JSON.stringify([await boxButtons(c), await ev(`__plumie.cur().bang`)]));
+  check('it runs on in the background: its row reads "Running in the background", its last line in view', await c.until(`(() => { const b = document.querySelector('#log .bang[data-bang="${sid}"]'); return !!b && /^Running in the background, \\d+s/.test(b.querySelector('.res.rst')?.textContent || '') && /ready: demo/.test(b.querySelector('.step-out .out')?.textContent || ''); })()`, 3000),
+    await ev(`document.querySelector('#log .bang[data-bang="${sid}"]')?.textContent || 'no row'`));
+  check('a background command of the chat: its card in the panel, "1 command running" on the background line', await c.until(`!!document.querySelector('.rail .now [data-bg="${sid}"]') && /1 command running/.test(document.getElementById('bgline')?.textContent || '')`, 5000),
+    JSON.stringify([await ev(`document.getElementById('bgline')?.textContent || ''`), await ev(`document.querySelector('.rail')?.textContent || ''`)]));
+  await ev(`(() => { const ta = document.getElementById('msg'); ta.value = ''; ta.dispatchEvent(new Event('input')); ta.focus(); })()`);
+  if ((await box()).bash) await key('Backspace', { code: 'Backspace', vk: 8 });
+  await key('!', { code: 'Digit1', shift: true, vk: 49 });
+  await type('echo next one');
+  await enter();
+  check('the next ! command runs, with no toast, while the first goes on', await c.until(`__plumie.sent('bang').length === 1 && (__plumie.cur().bangs || []).some(r => r.cmd === 'echo next one' && !r.running)`, 5000)
+    && await ev(`(__plumie.cur().bangs || []).some(r => r.id === '${sid}' && r.running)`), JSON.stringify(await ev(`__plumie.cur().bangs`)));
+  await idle();
+  await ev('__plumie.spy()');
+  await ev(`document.querySelector('.rail .now [data-stop-bg="${sid}"]').click()`);
+  check('its card\'s Stop stops it (bangStop): the same process ends, "Stopped by you"', await c.until(`__plumie.sent('bangStop').length === 1 && __plumie.sent('bangStop')[0].bg === '${sid}'`, 2000) && await ended(sid)
+    && await c.until(`/^Stopped by you after \\d+s$/.test(document.querySelector('#log .bang[data-bang="${sid}"] .res.rst')?.textContent || '')`, 6000), await ev(`document.querySelector('#log .bang[data-bang="${sid}"]')?.textContent || 'no row'`));
+  await idle();
 }
 
 // a session Plumie doesn't drive: no bash mode

@@ -55,7 +55,7 @@ function stateOf(r) {
   const t = dur(r), at = t ? `, ${t}` : "", after = t ? ` after ${t}` : "";
   if (r.end === "ended") return ["done", `Ended${after}`, ""]; /* a command you typed into: yours, quiet (R5.13, 2026-12-01) */
   if (r.running && r.waiting) return r.byYou ? ["s_shell", `Waiting for input${at}`, "input"] : ["pause", `Waits for input${at}`, "waits"];
-  if (r.running) return ["k_shell", `Running${at}`, "", r.quiet ? "· may wait for input" : ""];
+  if (r.running) return ["k_shell", `Running${r.bg ? " in the background" : ""}${at}`, "", r.quiet ? "· may wait for input" : ""];
   if (r.end === "stopped") return ["stopped", `Stopped${r.byYou ? " by you" : ""}${after}`, ""];
   if (r.end === "failed") return ["failed", r.exit ? `Exit code ${esc(r.exit)}${after}` : `Failed${after}`, "failed"];
   return ["done", `Finished${at}${r.lines && r.lines > r.shown ? `, ${(+r.lines).toLocaleString("en-US")} lines` : ""}`, ""];
@@ -89,7 +89,7 @@ export function ownRun(cmd, run, sh) {
   const out = typed ? "" : sh?.out ?? run?.out ?? "", err = typed ? "" : sh?.err ?? run?.err ?? "";
   const { out: tail, err: etail, shown } = tailOf(out, err);
   const exit = sh?.exit ?? run?.exit ?? null, stopped = Boolean(run?.interrupted || sh?.interrupted);
-  const r = { tool: "", kind: "shell", desc: "", cmd, tail, err: etail, shown, running, waiting: running && Boolean(run?.waiting), quiet: running && Boolean(run?.quiet),
+  const r = { tool: "", kind: "shell", desc: "", cmd, tail, err: etail, shown, running, bg: running && run?.bg != null, waiting: running && Boolean(run?.waiting), quiet: running && Boolean(run?.quiet),
     start: run?.at ?? null, ms: run && run.end ? run.end - run.at : null, took: sh?.typed || "",
     end: running ? null : stopped ? "stopped" : typed ? "ended" : exit !== null && +exit !== 0 ? "failed" : "done",
     exit: exit !== null && +exit !== 0 ? String(exit) : "", byYou: true, lines: lines(out).length + lines(err).length, extra: [] };

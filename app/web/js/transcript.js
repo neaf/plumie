@@ -409,13 +409,15 @@ export function itemsHTML(items, sessionBusy, s) {
        so its row is that turn's start; one a running turn took in from its queue (or that runs during a turn)
        is `mid`, as a queued message is: the turn goes on through it */
     if (it.k === "bang") {
-      const b = it.live && s?.bang;
-      if (b) { // the run Plumie shows until its records land (placeBangs put it where it started)
-        const mid = !!sessionBusy && !!turnStart && !turnMs;
-        prompt(null, it.ts, it.id, bangHTML(b.id, b.cmd, { out: b.out, err: b.err, cut: b.cut, exit: b.exit }, b, !!ownOf(s, b.id), it.ts), mid);
+      /* the run Plumie shows until its records land (placeBangs put it where it started); one you sent to the
+         background (decision 56) draws from the panel's list, its last lines in `tail` */
+      const b = it.live && (it.bgRun || s?.bang);
+      if (b) {
+        const mid = !!sessionBusy && !!turnStart && !turnMs, t = it.bgRun ? b.tail || { out: "", err: "", cut: false } : b;
+        prompt(null, it.ts, it.id, bangHTML(b.id, b.cmd, { out: t.out, err: t.err, cut: t.cut, exit: b.exit }, b, !!ownOf(s, b.id), it.ts), mid);
         lastTs = it.ts; continue;
       }
-      if (!it.sh && bangLiveOf(s)?.id === it.id) continue; // its output isn't in yet: the live run shows it
+      if (!it.sh && (bangLiveOf(s)?.id === it.id || bgLiveOf(s).some(r => r.id === it.id))) continue; // its output isn't in yet: the live run shows it
       const mid = !!it.queued && !!turnStart && !turnMs;
       prompt(null, it.ts, it.id, bangHTML(it.id, it.cmd || "", it.sh, null, !!ownOf(s, it.id), it.ts), mid);
       turnMs = it.workedMs || (mid ? turnMs : null); lastTs = it.ts; continue;
@@ -488,6 +490,7 @@ function placeBangs(items, s) {
   const startOf = new Map(runs.map(r => [r.landed || r.id, r.at]));
   const moved = items.filter(i => i.k === "bang" && i.sh && startOf.has(i.id) && i.id !== live?.id).map(i => [i, startOf.get(i.id)]);
   if (live) moved.push([{ id: live.id, k: "bang", ts: new Date(live.at).toISOString(), cmd: live.cmd, live: true }, live.at]);
+  for (const r of bgLiveOf(s)) moved.push([{ id: r.id, k: "bang", ts: new Date(r.at).toISOString(), cmd: r.cmd, live: true, bgRun: r }, r.at]);
   if (!moved.length) return items;
   const list = items.filter(i => !moved.some(([m]) => m === i));
   for (const [m, at] of moved.sort((p, q) => p[1] - q[1])) {
@@ -498,6 +501,8 @@ function placeBangs(items, s) {
 }
 /* the command that runs or just ran, until its records are in the transcript */
 const bangLiveOf = s => { const b = s.bang; return b && !s.items.some(i => i.id === (b.landed || b.id) && i.k === "bang" && i.sh) ? b : null; };
+/* the commands you sent to the background (decision 56) whose records aren't in yet: they keep their row where they ran */
+const bgLiveOf = s => (s.bangs || []).filter(r => r.bg != null && r.id !== s.bang?.id && !s.items.some(i => i.id === (r.landed || r.id) && i.k === "bang" && i.sh));
 const notAnswered = ts => `<div class="ln"><span class="g dim"${markAt(ts)}>○</span><div class="dim">Not answered (Plumie quit)</div></div>`;
 /* messages sent while a card waits: held behind it, sent once you answer */
 export const heldHTML = s => (s.held || []).map((t, i) => [`held:${i}:${t.length}`, `<div class="prompt"><span class="g">❯</span><div class="md">${md(t)}<p class="dim">Queued until you answer the card above</p></div></div>`]);

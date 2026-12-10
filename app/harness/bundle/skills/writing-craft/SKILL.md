@@ -39,7 +39,7 @@ Pick the form from the task the reader performs.
 
 Order is narrative. Each part sets up the next. If case 3 only makes sense after case 2, number them and say what changed since the previous one. Do not present items in parallel when the reader will go through them one after another: one list of parallel cases, each for a different user, becomes one progression where each step says what changed.
 
-Put the precondition, the warning and the expected result before or beside the action they apply to. Never in a closing section the reader reaches after the damage.
+Put a condition before its action: "If the test fails, run X", not "Run X if the test fails". Put the precondition and the warning before the step they apply to, and the expected result beside it. Never in a closing section the reader reaches after the damage.
 
 ## 3. Words
 
@@ -48,10 +48,20 @@ Put the precondition, the warning and the expected result before or beside the a
 - Use the reader's vocabulary. For an engineering reader that is the real model, table and method name ("the `order_line` table"), not a plain paraphrase ("the order items list"). For a business reader it is the product name, the screen label or the role's own term. Never internal ids or template labels.
 - Plan items and task names are imperative verbs: "Remove the export job and its table", not "The export job and its table go". A state sentence does not tell the reader what to do.
 - A lookup order is a sentence: "It matches `source_id` first, then `name`, then `id`." An arrow chain leaves out the condition.
-- One term per concept, held constant from first use to last. A synonym for variety reads as a second concept.
+- One term per concept, held constant from first use to last: the project's own term, as the code has it. Use no synonyms. A synonym for variety reads as a second concept.
 - Concrete nouns and verbs. "The Reports tab lists 3 clients" beats "the view reflects the assignment". Cut "should", "may", "simply", "robust", "seamlessly", "ensure", "leverage" unless they carry a real meaning.
 - Hedge only with the specific unknown. "Not yet checked in production" is a fact. "Might possibly" is noise. Mark what is verified and what is assumed.
 - Resolve values before the reader needs them. A placeholder such as `<client id>` in a step the reader performs live forces them off the page. Put the value in, or the one lookup they need, in an earlier step.
+
+### Plain English (STE)
+
+2026-12-10, on trial. These rules come from ASD-STE100 Simplified Technical English. They apply to the prose of every text a person reads: replies, pages, reports, storyboards, decision tools, QA pages, PR descriptions, tickets, commit messages, and notes and plans for people. They do not apply to code, commands, identifiers, paths or quoted output. Condition before action and numbered steps are in section 2; one term per concept is above.
+
+- Keep a sentence to 20 words or fewer in an instruction, and to 25 in a description. Put one idea in each sentence.
+- Use the active voice and the present tense. Write instructions in the imperative: "Run the checks", not "The checks should be run".
+- Use no idioms, metaphors or phrasal verbs: "learn", not "find out"; "configure", not "set up". Technical terms are fine.
+- Write full sentences. Do not drop articles or verbs to save words. A fixed format that a skill sets, such as a one-line verdict or a checklist, overrides this rule.
+- Do not stack more than three nouns in a row. "The export job retry limit" becomes "the retry limit of the export job".
 
 ## 4. Facts
 

@@ -13,6 +13,7 @@ import { esc, live, took, hhmm, cronWords } from "./format.js";
 import { ind, kind, KG, kindKey, kindCount, kindTitle, bgMarkKey, sessionMark } from "./marks.js";
 import { lineTweens, graceScan, inGrace } from "./tween.js";
 import { rowState } from "./row-state.js";
+import { reportReplies } from "./report-replies.js";
 
 export const bgOf = bgAll; // Claude's shells and monitors and foreground Bash steps, your `!` runs (state.js); the steps get no card
 export { bgState };
@@ -84,12 +85,18 @@ const stopHTML = (s, x) => x.bg && x.running && canStop(s, x.bg) ? `<button clas
    shows the row's still mark and no word, only the queued count if there is one; an empty chat reads New chat */
 const mainMark = s => rowState(s).mark ? ind(rowState(s).mark) : sessionMark(s);
 const mainWord = s => [rowState(s).word || (isEmptyChat(s) ? "New chat" : ""), s.state.detail?.queued ? `${s.state.detail.queued} queued` : ""].filter(Boolean).join(", ");
+/* a "Reports to read" card's second line after "helper finished 14:32" (P3.20, decision 55): where Claude is with the
+   report, the turning mark while it reads; nothing when the report isn't among the items on the page */
+const claudeOn = r => !r ? "" : `, <span class="rw">${r.state === "reading" ? `${ind("work")}Claude is reading it`
+  : r.state === "replied" ? `Claude replied ${hhmm(r.ts)}` : "Claude didn't reply"}</span>`;
 /* A: the subagent shown, B: the shell or monitor shown (R7.2: each opens in the pane, no card expands) */
 export function railHTML(s, A, B = null) { // exported for the escape test
   if (!hasBackground(s)) return "";
   scanGrace();
   const { tree: now, past } = itemsOf(s);
   const nameOfAgent = id => (a => a ? agentName(a) : "a helper")(agentsOf(s).find(a => a.id === id));
+  /* the cards follow Claude's reply to each report (report-replies.js), from the main conversation's items on the page */
+  const replies = past.some(x => bgMarkKey(x) === "review") ? reportReplies(s.items, s.state.light === "green") : null;
   const attrs = x => x.agent ? `data-agent="${esc(x.agent.id)}" aria-current="${!!(A && A.id === x.agent.id)}"` : `data-bg="${esc(x.key)}" aria-current="${!!(B && B.toolUseId === x.key)}"`;
   return `<aside class="rail panel" aria-label="Background work" data-sid="${esc(s.id)}">
     <div class="now">
@@ -97,8 +104,8 @@ export function railHTML(s, A, B = null) { // exported for the escape test
       ${(function kids(xs) { return xs.length ? `<div class="kids">${xs.map(x => { if (x.cron) return cronHTML(x); const ks = x.kids, stop = stopHTML(s, x); return `<div class="kid${ks.length ? " parent" : ""}" data-line="${esc(x.key)}"><i class="tg"></i><button class="card kc-${kindKey(x)}${x.running ? "" : " ended"}${x.waiting ? " waiting" : ""}${x.waits ? " waits" : ""}${x.input ? " input" : ""}${stop ? " has-stop" : ""}" ${attrs(x)}>${x.waits ? ind("pause") : x.waiting || x.input ? ind("s_" + kindKey(x)) : x.running ? ind(bgMarkKey(x)) : `<span class="pm">${ind(bgMarkKey(x))}${ind("s_" + kindKey(x))}</span>`}<span class="n">${whoHTML(x.who)}${esc(x.name)}</span><span class="m"><span class="kw">${esc(kindWord(x))}</span>, ${x.waits ? "waits for input" : x.input ? "waiting for input" : `started ${x.who === "you" ? "by you " : ""}${hhmm(x.start)}`}${x.waiting ? ", waiting on its background work" : ""}${x.agent && x.agent.noReport ? ", ended without a report" : ""}</span><span class="d">${x.running ? live(x.start, x.ms) : took(x.ms)}</span></button>${stop}${kids(ks)}</div>`; }).join("")}</div>` : ""; })(now)}
     </div>
     ${(rv => rv.length ? `<div class="review"><h3>Reports to read <span class="cnt">${rv.length}</span></h3>
-      ${rv.map(x => `<div class="rv"><button class="rv-open" ${attrs(x)}>${ind("review")}<span class="n">${esc(x.name.replace(/^for review:\s*/i, ""))}</span><span class="m">${kind(kindKey(x))} finished ${hhmm(x.end)}</span></button>
-        <button class="btn quiet rv-done" data-reviewed="${esc(x.agent.id)}">Got it</button></div>`).join("")}</div>` : "")(past.filter(x => bgMarkKey(x) === "review"))}
+      ${rv.map(x => (r => `<div class="rv"${r?.state === "replied" ? ` data-reply="${esc(r.id)}"` : ""}><button class="rv-open" ${attrs(x)}>${ind("review")}<span class="n">${esc(x.name.replace(/^for review:\s*/i, ""))}</span><span class="m">${kind(kindKey(x))} finished ${hhmm(x.end)}${claudeOn(r)}</span></button>
+        <button class="btn quiet rv-done" data-reviewed="${esc(x.agent.id)}">Got it</button></div>`)(replies?.of.get(`report:${x.agent.id}`))).join("")}</div>` : "")(past.filter(x => bgMarkKey(x) === "review"))}
     <div class="past" id="past">
       ${past.length ? `<h3>Past <span class="cnt">${past.length}</span></h3>` : ""}
       ${pastShown(past.filter(x => bgMarkKey(x) !== "review"), A, B).map(x => `<button class="pr ${x.failed ? "failed" : ""}" ${attrs(x)} title="${esc(capWord(x))}"><span class="pm">${ind(bgMarkKey(x))}${ind("s_" + kindKey(x))}</span><span class="n">${whoHTML(x.who)}${esc(x.name)}${x.st === "timed out" ? ` <span class="k">timed out</span>` : x.detached ? ` <span class="k">left running, ${x.st === "killed" ? "stopped" : "ended"}</span>` : x.failed ? ` <span class="k">failed</span>` : x.bg && x.bg.leftover ? ` <span class="k">left over</span>` : x.agent && x.agent.noReport ? ` <span class="k">ended without a report</span>` : ""}${x.bg && x.bg.agentId ? ` <span class="in">in ${esc(nameOfAgent(x.bg.agentId))}</span>` : ""}</span><span class="d">${took(x.ms)}</span></button>`).join("")}

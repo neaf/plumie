@@ -149,3 +149,14 @@ test("Files changed leaves out files with no net change: a command that undid an
     { id: "c", k: "claude", ts: "2026-11-27T10:00:03.000Z", text: "Undone." }];
   assert.ok(!itemsHTML(items, false, s).some(([k]) => k.startsWith("files:")), "no Files changed block for a turn with no net change");
 });
+
+test("P3.20: Claude's reply to two reports says whose, each name going to its report", () => {
+  const two = { ...s, agents: [{ id: "a1", description: "For review: Settings mock-up" }, { id: "a2", description: "Release notes" }] };
+  const items = [
+    { id: "report:a1", k: "report", ts: "2026-12-10T14:32:00.000Z", agent: "a1", text: "Done." },
+    { id: "report:a2", k: "report", ts: "2026-12-10T14:33:00.000Z", agent: "a2", text: "Done." },
+    { id: "c1", k: "claude", ts: "2026-12-10T14:35:00.000Z", text: "Both are ready.\nOpen the mock-up first.\nThen the notes." },
+  ];
+  const reply = itemsHTML(items, false, two).find(([k]) => k === "c1")[1];
+  assert.match(reply, /<div class="about">On the reports from <button class="alink" data-to-report="report:a1">Settings mock-up<\/button> and <button class="alink" data-to-report="report:a2">Release notes<\/button><\/div>/);
+});

@@ -16,6 +16,7 @@
 #   app/web/dev/cdp/run.sh states  session states of status.ts (R8.2) on the states fixture, with shots
 #   app/web/dev/cdp/run.sh earlier loading earlier items, on a long transcript generated into the temp state: nothing loads at the top by itself, its Show N earlier button keeps the place
 #   app/web/dev/cdp/run.sh peers   messages between sessions (2026-12-09): an incoming one reads "Message from <name>" on its card where a prompt goes, no envelope or paragraph for Claude, not a helper's report, the name a link to a chat Plumie has; a SendMessage step reads "Sent a message to <name>" and expands to its text; a helper's report unchanged, its text clean, with shots
+#   app/web/dev/cdp/run.sh replies  Claude's reply to a helper's report (P3.20): the "Reports to read" card's "Claude replied", "Claude didn't reply" and "Claude is reading it" with the turning mark, its click on the reply or the report, two cards sharing one reply, a short line not counting, "On the report(s) from" over each reply with each name going to its folded report, with light and dark shots
 #   app/web/dev/cdp/run.sh csp     the page under its CSP, the H1 payload, an injected handler blocked
 #   app/web/dev/cdp/run.sh files   files changed with a Bash command's edits (R5.9), with a shot
 #   app/web/dev/cdp/run.sh made    the files Claude made under each reply (Plumie P5.2 to P5.7) on a generated chat with real files, with --dry-run: the lines (a link, new or +N −M, the loupe), the name opening by kind, a changed file's preview and Details, "and N more files (click to expand)", a gone file and one put back, with shots
@@ -65,7 +66,7 @@ set -uo pipefail
 # never a Plumie session's mark on a check's processes: run from inside one, they'd show as its detached runs
 unset PLUMIE_SESSION
 here="$(cd "$(dirname "$0")" && pwd)"
-SUITES=(dnd gap grouporder keys menu modes states earlier peers csp files made steps preview tween images rail motion extcard asks restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools wake sendnow mcp creds find harness schedule detached resources memory words flicker)
+SUITES=(dnd gap grouporder keys menu modes states earlier peers replies csp files made steps preview tween images rail motion extcard asks restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools wake sendnow mcp creds find harness schedule detached resources memory words flicker)
 times=0; [ "${1:-}" = --times ] && { times=1; shift; }
 name="${1:-}"
 # several suite names: those through the pool below, as `all` runs every suite (check.sh --changed)
@@ -73,7 +74,7 @@ pool=(); if [ "$name" = all ]; then pool=("${SUITES[@]}"); elif [ "$name" != cha
 
 # the suites that read colours, sizes or positions (computed styles, boxes, what shows), and dark: what a change to the
 # page's CSS, fonts or images can break. A suite that starts asserting a colour or a layout goes here
-STYLE=(asks background bang copy csp dark earlier files flicker gap grouporder harness images keys mcp memory modes motion preview queued rail resources restore scroll sendnow states steps tables titles tween words)
+STYLE=(asks background bang copy csp dark earlier files flicker gap grouporder harness images keys mcp memory modes replies motion preview queued rail resources restore scroll sendnow states steps tables titles tween words)
 # changedSuites <base>: the suites for the files changed against <base> (committed, staged, unstaged and new), mapped
 # simply and on the safe side: a suite's own file, that suite; the page's CSS, fonts and images, STYLE; the page's
 # modules, index.html, the harness (cdp.mjs, helpers.mjs, these scripts), the backend's code or fixtures, every suite;
@@ -256,7 +257,7 @@ limit="${PLUMIE_CDP_LIMIT:-$(limitOf "$name")}"
 ( exec 3>&2 2>/dev/null; sleep "$limit" && { echo "FAIL timeout: $name ran past ${limit}s" >&3; kill -TERM $$; } ) & dog=$!
 
 if [ "$name" = viewswitch ]; then fix="$state/claude"; node "$here/earlier.mjs" make "$fix" || exit 1; fi
-if [ "$name" = earlier ] || [ "$name" = images ] || [ "$name" = background ] || [ "$name" = close ] || [ "$name" = titles ] || [ "$name" = queued ] || [ "$name" = bang ] || [ "$name" = chats ] || [ "$name" = scroll ] || [ "$name" = stream ] || [ "$name" = agenttools ] || [ "$name" = wake ] || [ "$name" = asks ] || [ "$name" = sendnow ] || [ "$name" = mcp ] || [ "$name" = creds ] || [ "$name" = find ] || [ "$name" = harness ] || [ "$name" = schedule ] || [ "$name" = detached ] || [ "$name" = memory ] || [ "$name" = flicker ] || [ "$name" = peers ]; then fix="$state/claude"; node "$here/$name.mjs" make "$fix" || exit 1; fi
+if [ "$name" = earlier ] || [ "$name" = images ] || [ "$name" = background ] || [ "$name" = close ] || [ "$name" = titles ] || [ "$name" = queued ] || [ "$name" = bang ] || [ "$name" = chats ] || [ "$name" = scroll ] || [ "$name" = stream ] || [ "$name" = agenttools ] || [ "$name" = wake ] || [ "$name" = asks ] || [ "$name" = sendnow ] || [ "$name" = mcp ] || [ "$name" = creds ] || [ "$name" = find ] || [ "$name" = harness ] || [ "$name" = schedule ] || [ "$name" = detached ] || [ "$name" = memory ] || [ "$name" = flicker ] || [ "$name" = peers ] || [ "$name" = replies ]; then fix="$state/claude"; node "$here/$name.mjs" make "$fix" || exit 1; fi
 dry=(); if [ "$name" = preview ] || [ "$name" = made ]; then fix="$state/claude"; dry=(--dry-run); node "$here/$name.mjs" make "$fix" || exit 1; fi
 # the menu check runs with the invented harness plugin (FR-HAR-03): its skill's row, and a typed bare name sent as it
 [ "$name" = menu ] && dry=(--harness "$(cd "$here/../../../backend/test/fixtures/harness" && pwd)")
@@ -288,7 +289,7 @@ runCheck "$here/$name.mjs" "$(cat "$state/url")" "$state" "$fix"; code=$?
 case $name in
   menu) echo "picker shot: $state/menu-picker.png" ;; earlier) echo "link shot: $state/earlier-link.png" ;;
   states) echo "shots: $state/states-*.png" ;; files) echo "shot: $state/files-changed.png" ;; steps) echo "shots: $state/steps*.png" ;;
-  gap|grouporder|extcard|asks|preview|made|images|rail|background|dark|close|titles|queued|bang|chats|tables|copy|scroll|agenttools|sendnow|mcp|creds|find|harness|schedule|detached|resources|peers) echo "shots: $state/$name-*.png" ;;
+  gap|grouporder|extcard|asks|preview|made|images|rail|background|dark|close|titles|queued|bang|chats|tables|copy|replies|scroll|agenttools|sendnow|mcp|creds|find|harness|schedule|detached|resources|peers) echo "shots: $state/$name-*.png" ;;
 esac
 if [ "$name" = dnd ]; then stop; start; runCheck "$here/dnd.mjs" "$(cat "$state/url")" "$state" after-restart || code=1; fi
 # the detached check's second phase, always: the job left running is found again after the restart, and it kills what it started

@@ -28,6 +28,7 @@ import { headHTML, keepFields, onHeadChange, closeChat } from "./chat-head.js";
 import { fitTables, watchTables } from "./table-fit.js";
 import { connLines, signedOutHTML } from "./trouble.js"; // plain errors (P1.3, P7.2): lines in the log
 import { mcpOf } from "./mcp-panel.js";
+import { reportReplies } from "./report-replies.js";
 
 /* ---------- conversation, rendered like the CLI ---------- */
 
@@ -341,6 +342,12 @@ function waveHTML(tools, s) {
 }
 
 
+/* the quiet line over Claude's reply to one or more helpers' reports (P3.20, decision 55): "On the report from
+   <helper>", "On the reports from <a> and <b>"; each name goes to its report, which stays folded where it landed */
+function aboutHTML(reports, s) {
+  const names = reports.map(r => (a => `<button class="alink" data-to-report="${esc(r.id)}">${esc(a ? agentName(a) : "a helper")}</button>`)(s && agentById(s, r.agent)));
+  return `<div class="about">On the report${names.length > 1 ? "s" : ""} from ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}</div>`;
+}
 /* The log as keyed blocks: [key, html], one root element each. Keys come from item ids, so renderLog
    can keep the blocks that didn't change and replace the ones that did. */
 export function itemsHTML(items, sessionBusy, s) {
@@ -377,6 +384,7 @@ export function itemsHTML(items, sessionBusy, s) {
   const card = (it, html) => { prompt(null, it.ts, `ans:${it.id}`, html); lastTs = it.ts; };
   const nextTs = i => { for (let j = i + 1; j < items.length; j++) if (items[j].ts && items[j].k !== "title") return items[j].ts; return null; };
   const planText = new Map(items.filter(x => x.k === "claude" && x.id.startsWith("plan:")).map(x => [x.id.slice(5), x.text]));
+  const replies = reportReplies(items, sessionBusy); // Claude's reply to each helper's report (P3.20)
   const plansOnCard = new Set(items.filter(x => x.k === "tool" && x.name === "ExitPlanMode" && !inDock(x.id) && (answeredLocal(x.id) || (planText.has(x.id) && (x.state !== "running" || !sessionBusy)))).map(x => `plan:${x.id}`));
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
@@ -423,7 +431,7 @@ export function itemsHTML(items, sessionBusy, s) {
     if (it.k === "waitnote") { const a = s && agentById(s, it.agent); out.push([it.id, `<div class="done retitle waitnote">${a ? esc(agentName(a)) : "A helper"} is waiting on its own background work${it.n > 1 ? `, ${it.n} times, last at ${hhmm(it.last)}` : ""}</div>`]); continue; }
     /* f, f set the turn aside for your messages (R9.8, 2026-11-26): its live line, as it was, still and struck through */
     if (it.k === "aside") { out.push([it.id, asideHTML(it, s, items)]); continue; }
-    if (it.k === "claude") out.push([it.id, `<div class="ln claude${it.aside ? " aside" : ""}"><span class="g"${markAt(it.ts)}>●</span><div class="md">${md(it.text, REPLY)}</div></div>`]);
+    if (it.k === "claude") out.push([it.id, `<div class="ln claude${it.aside ? " aside" : ""}"><span class="g"${markAt(it.ts)}>●</span>${(rs => rs ? `<div>${aboutHTML(rs, s)}<div class="md">${md(it.text, REPLY)}</div></div>` : `<div class="md">${md(it.text, REPLY)}</div>`)(replies.reports.get(it.id))}</div>`]);
     else if (it.k === "report") {
       const a = s && agentById(s, it.agent);
       out.push([it.id, `<div class="ln agent"><span class="g"${markAt(it.ts)}>${a ? ind(a.review ? "review" : a.fork ? "s_fork" : "s_sub") : "●"}</span><details class="fold"><summary><span class="name">Report from ${a ? esc(agentName(a)) : "a helper"}</span>${a ? ` <span class="dim">${took(agentMs(a))}</span>` : ""} <span class="hint">(click to read)</span></summary><div class="body md quote">${md(it.text, REPLY)}</div>${a ? `<p><button class="alink" data-agent="${esc(a.id)}">Show its steps</button></p>` : ""}</details></div>`]);
@@ -855,7 +863,9 @@ conv.addEventListener("click", e => {
   const cp = e.target.closest("[data-copy]");
   if (cp) { e.stopPropagation(); copyCode(cp); return; }
   const rv =e.target.closest(".rail .rv"); // a "To review" card: anywhere on it but "Mark reviewed" goes to the report
-  if (rv && !e.target.closest("[data-reviewed]")) { e.preventDefault(); e.stopPropagation(); const id = rv.querySelector(".rv-open").dataset.agent; plainClick(e, rv, () => toReport(id)); return; }
+  if (rv && !e.target.closest("[data-reviewed]")) { e.preventDefault(); e.stopPropagation(); const id = rv.querySelector(".rv-open").dataset.agent, reply = rv.dataset.reply; plainClick(e, rv, () => reply ? toBlock(reply, () => toReport(id)) : toReport(id)); return; }
+  const about = e.target.closest("[data-to-report]"); // a helper's name over Claude's reply: its report
+  if (about) { e.preventDefault(); e.stopPropagation(); const key = about.dataset.toReport; plainClick(e, about, () => toBlock(key)); return; }
   /* the header's Find and Close chat, the waiting messages' Send now, a run's Stop on its card in the panel */
   const btn = e.target.closest("[data-find], [data-close-chat], [data-send-now], [data-stop-bg]");
   if (btn) {
@@ -880,15 +890,19 @@ conv.addEventListener("click", e => {
   else if (t.dataset.bg) { if (e.target.closest("a[href]")) return; const id = t.dataset.bg; plainClick(e, t, () => { selectView(id); renderConv(); }); } // a shell or monitor opens in the pane, as a subagent does (R7.2)
   else if (t.dataset.unattach) unattach(+t.dataset.unattach); // with its [Image #N] tag (composer.js)
 });
-/* A "To review" card (R7.1): Main conversation, scrolled so that subagent's "Report from" block is near the top,
-   briefly marked; its own transcript when this session's transcript has no report from it. Nothing is marked
-   reviewed. */
+/* A "Reports to read" card (R7.1, P3.20): Main conversation, scrolled so that Claude's reply to the report is near
+   the top, briefly marked; with no reply yet, that subagent's "Report from" block; its own transcript when this
+   session's transcript has no report from it. Nothing is marked reviewed. */
 function toReport(id) {
-  const s = cur(); if (!s || !id) return;
+  if (id) toBlock(`report:${id}`, () => { selectView(id); renderConv(); });
+}
+/* Main conversation, scrolled to one block (earlier pages loaded) and briefly marked; `none` when it has no such block */
+function toBlock(key, none = null) {
+  const s = cur(); if (!s || !key) return;
   if (view) { selectView(null); renderConv(); }
-  ui.jumpTo(`${s.id}|`, `report:${id}`, found => {
-    if (found) markJump(`report:${id}`);
-    else if (cur()?.id === s.id) { selectView(id); renderConv(); }
+  ui.jumpTo(`${s.id}|`, key, found => {
+    if (found) markJump(key);
+    else if (none && cur()?.id === s.id) none();
   });
 }
 /* the block a jump landed on: the selection tint with the 1px blue ring of b, b, held, then faded (css .jump-mark) */

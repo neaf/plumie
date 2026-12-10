@@ -124,6 +124,8 @@ kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line)
    hover the tip says when the row appeared (mark-time.js) */
 .ln > .g, .log .prompt > .g { -webkit-user-select: none; user-select: none; cursor: default; }
 .ln.claude > .g { color: var(--ink); }
+/* the quiet line over Claude's reply to a helper's report (P3.20): the transcript's grey, each helper's name a link */
+.ln.claude .about { color: var(--ink-3); margin: 0 0 2px; }
 .ln.tool > .g, .ln.agent > .g { color: var(--dot-green); }
 .ln.tool.failed > .g { color: var(--red); }
 .ln.tool.stopped > .g, .ln.tool.denied > .g { color: var(--ink-3); }
@@ -676,6 +678,8 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .rv-open .n { font-weight: 700; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rv-open .m { font-size: 10px; color: var(--ink-2); }
 .rv-open .m .kind { margin-right: 4px; }
+.rv-open .m .rw { white-space: nowrap; }
+.rv-open .m .rw .ind { font-size: 9px; vertical-align: -1px; margin-right: 4px; }
 .rv-done { font-size: 10.5px; margin-right: 4px; }
 /* the whole card goes to its report (transcript.js toReport): it shades on hover like the panel's other rows */
 .rv { cursor: pointer; }

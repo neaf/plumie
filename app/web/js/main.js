@@ -87,7 +87,7 @@ function onMessage(m) {
       // the shell view of Claude's foreground Bash (R7.2, 2026-11-26): its step's own item comes while the view is on
       if (!isViewed(m.sid, m.agent)) { if (m.sid === state.current && !m.agent && state.view && m.upsert.some(i => i.id === state.view)) render("log", "header", "rail"); break; }
       ui.resetIn(m); // the log a view switch held back renders now, once
-      if (m.prepend) { transcript.renderLogKeepingPlace(); ui.items(m); break; } // earlier items: the card and header don't change
+      if (m.prepend) { transcript.renderLogKeepingPlace(); render("rail"); ui.items(m); break; } // earlier items: the card and header don't change; a report among them gives its card its reply (P3.20)
       render("log", "card", "header", "rail"); // the header drops its Now line while a new session is empty; a Bash step's card is in the panel (R7.1)
       syncActs(); // the marked steps ended or went to the background
       ui.items(m); // a restored scroll waits for these

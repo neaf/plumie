@@ -1,0 +1,441 @@
+<!-- Design history, not the spec: docs/plumie-requirements.md wins where they differ. All content in it is invented. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plumie: after a helper reports, show Claude's reply</title>
+<script>
+  /* ?theme=light|dark wins (for headless screenshots), then the button, then the system */
+  (function () {
+    const p = new URLSearchParams(location.search).get("theme");
+    document.documentElement.dataset.theme = p || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  })();
+</script>
+<style>
+  /* the app's bundled fonts, by a relative path; nothing loads from the network */
+  @font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 400; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Regular.woff2") format("woff2"); }
+  @font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 500; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Medium.woff2") format("woff2"); }
+  @font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 700; font-display: block; src: url("../../app/web/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Bold.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono NL"; font-weight: 400; font-display: block; src: url("../../app/web/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Regular.ttf") format("truetype"); }
+  @font-face { font-family: "JetBrains Mono NL"; font-weight: 700; font-display: block; src: url("../../app/web/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Bold.ttf") format("truetype"); }
+
+  /* ---------- tokens, copied from app/web/css (app.css, dark.css) and the other Plumie storyboards ---------- */
+  :root {
+    --mark-period: 2s;
+    --canvas: #EDEFF2; --panel: #FFFFFF; --sub: #F5F7FA; --line: #D3DAE3; --line-2: #E5E9EF; --band: #EFF3F8;
+    --ink: #1F2328; --ink-2: #4B535C; --ink-3: #6E7781; --faint: #8C959F;
+    --red: #CF222E; --amber: #9A6700; --green: #1A7F37; --link: #0550AE;
+    --dot-green: #2DA44E;
+    --sel: #DDF4FF; --blue-line: #54AEFF;
+    --rv-bg: #F1F8FF; --rv-line: #B6E3FF;
+    --frame: #462F40; --frame-ink: #F3ECF1; --frame-ink-2: #CDBDC8;
+    --card-depth: 0 2px 16px rgba(6, 12, 20, .30), 0 16px 32px -18px rgba(6, 12, 20, .70);
+    --raise: #F8FAFC; --hi: rgba(255, 255, 255, .9); --lo: rgba(16, 28, 44, .10);
+    --bevel: inset 0 1px 0 var(--hi), inset 0 -1px 0 var(--lo);
+    --grain: url("../../app/web/img/grain.png") 0 0 / 128px 128px;
+    --guide: #AFB8C1;
+    --kc: #57606A; --kb: #EAEEF2;
+    --sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+    --mono: "JetBrains Mono NL", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --frame: #20171E; --frame-ink: #F1EAEF; --frame-ink-2: #CFC0CA;
+    --canvas: #282126; --panel: #312A2F; --sub: #382F36; --line: #5D515A; --line-2: #473D45; --band: #3E333B;
+    --ink: #F0EAEE; --ink-2: #D2CBD0; --ink-3: #B3AAB1; --faint: #A79DA4;
+    --red: #FF7B72; --amber: #E3B341; --green: #56D364; --link: #6CB6FF;
+    --dot-green: #3FB950;
+    --sel: #1F3B5C; --blue-line: #4493F8;
+    --rv-bg: #22344A; --rv-line: #2F5A88;
+    --card-depth: inset 0 1px 0 rgba(255, 255, 255, .05), 0 2px 16px rgba(0, 0, 0, .65), 0 16px 32px -18px rgba(0, 0, 0, .85);
+    --raise: #3A3137; --hi: rgba(255, 255, 255, .07); --lo: rgba(0, 0, 0, .32);
+    --guide: #6B5E67;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--canvas); color: var(--ink); font: 400 14.5px/1.5 var(--sans); }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  code { font-family: var(--mono); font-size: .88em; font-variant-ligatures: none; }
+  a { color: var(--link); }
+
+  /* ---------- the page ---------- */
+  .wrap { max-width: 1480px; margin: 0 auto; padding: 0 40px 56px; }
+  .top { padding: 38px 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; }
+  .top h1 { font-size: 31px; line-height: 1.15; margin: 0 0 10px; letter-spacing: -.01em; max-width: 26ch; }
+  .top .q { margin: 0; color: var(--ink-2); max-width: 74ch; }
+  .top .q i { color: var(--ink); }
+  .top .decided { margin: 12px 0 0; max-width: 74ch; padding: 8px 12px; border: 1px solid var(--green); border-radius: 6px; color: var(--ink-2); }
+  .top .decided b { color: var(--green); font-weight: 700; }
+  .theme { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 12.5px; cursor: pointer; box-shadow: var(--bevel); }
+  h2 { font-size: 22px; line-height: 1.25; margin: 72px 0 6px; }
+  h3 { font-size: 16px; margin: 0 0 6px; }
+  .lede { margin: 0 0 18px; color: var(--ink-2); max-width: 78ch; }
+
+  /* the answer, first: what to build, what it changes, what is open */
+  .answer { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 40px; margin: 30px 0 0; padding: 22px 0 0; border-top: 1px solid var(--line); }
+  .answer p { margin: 0 0 8px; color: var(--ink-2); font-size: 14px; max-width: 60ch; }
+  .answer .verdict { font-size: 17px; line-height: 1.4; color: var(--ink); font-weight: 500; }
+  .answer ul { margin: 0; padding-left: 1.1em; }
+  .answer li { margin: 0 0 7px; color: var(--ink-2); font-size: 14px; }
+  .answer li b { color: var(--ink); font-weight: 500; }
+  .id { font-family: var(--mono); font-size: 11.5px; color: var(--ink); white-space: nowrap; }
+
+  /* the measured shapes: one bar, big numbers beside it */
+  .shapes { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 48px; align-items: start; margin: 8px 0 0; }
+  .bar { display: flex; height: 34px; border-radius: 5px; overflow: hidden; border: 1px solid var(--line); }
+  .bar > span { display: block; height: 100%; }
+  .bar > span + span { border-left: 1px solid var(--panel); }
+  .seg1 { background: var(--ink-3); } .seg2 { background: var(--link); } .seg3 { background: var(--blue-line); opacity: .75; } .seg4 { background: var(--line); } .seg5 { background: var(--red); }
+  .legend { display: grid; grid-template-columns: 12px 4ch minmax(0, 1fr); gap: 6px 10px; margin: 14px 0 0; font-size: 13.5px; align-items: baseline; }
+  .legend i { width: 12px; height: 12px; border-radius: 2px; display: block; transform: translateY(1px); }
+  .legend .pc { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .legend .tx { color: var(--ink-2); }
+  .legend .tx b { color: var(--ink); font-weight: 500; }
+  .figs { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 16px; align-items: baseline; margin: 0; }
+  .figs dt { font-size: 26px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .figs dd { margin: 0; color: var(--ink-2); font-size: 13.5px; }
+  .note { font-size: 12.5px; color: var(--ink-3); margin: 14px 0 0; max-width: 80ch; }
+
+  /* a state: what the user does and sees on the left, the product on the right */
+  .states { list-style: none; margin: 0; padding: 0; counter-reset: st; display: grid; gap: 34px; }
+  .states > li { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 28px; align-items: start; counter-increment: st; }
+  .states.num .do::before { content: counter(st); display: inline-block; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--panel); font-size: 12px; font-weight: 700; line-height: 22px; text-align: center; margin-right: 9px; }
+  .do { font-weight: 700; margin: 2px 0 6px; font-size: 15px; }
+  .see { color: var(--ink-2); font-size: 13.5px; margin: 0 0 6px; }
+  .see b { color: var(--ink); font-weight: 500; }
+  .tag { display: inline-block; font-size: 12.5px; font-weight: 500; margin: 0 0 4px; }
+  .tag.rec { color: var(--green); }
+  .tag.no { color: var(--ink-3); }
+  li.is-rec .crop { outline: 2px solid var(--green); outline-offset: 4px; }
+  .pain { color: var(--red); }
+
+  .changes { margin: 10px 0 0; padding: 0; list-style: none; max-width: 110ch; }
+  .changes li { padding: 10px 0 11px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 18px; }
+  .changes .ids { font-family: var(--mono); font-size: 12px; padding-top: 2px; }
+  .changes .ids .new { color: var(--green); font-family: var(--sans); font-size: 12px; font-weight: 500; }
+  .changes span { color: var(--ink-2); font-size: 14px; }
+  .changes b { color: var(--ink); font-weight: 500; }
+  .qs { margin: 10px 0 0; padding: 0 0 0 1.3em; max-width: 100ch; }
+  .qs li { margin: 0 0 12px; color: var(--ink-2); }
+  .qs li b { color: var(--ink); font-weight: 500; display: block; }
+  .rej { margin: 10px 0 0; padding: 0; list-style: none; max-width: 100ch; }
+  .rej li { margin: 0 0 8px; color: var(--ink-2); }
+  .rej b { color: var(--ink); font-weight: 500; }
+  footer { margin: 64px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12.5px; }
+  @media (max-width: 1100px) { .answer, .shapes { grid-template-columns: minmax(0, 1fr); } .states > li { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ---------- the product: the plum frame with grain, the conversation card and the background panel ---------- */
+  .crop { background: var(--grain), var(--frame); image-rendering: pixelated; border-radius: 10px; padding: 10px; font: 400 13px/1.5 var(--sans); color: var(--ink); }
+  .crop > * { image-rendering: auto; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 10px; }
+  .panel { background: var(--panel); border-radius: 10px; box-shadow: var(--card-depth); min-width: 0; overflow: hidden; }
+  .thread { display: flex; flex-direction: column; }
+  .c-head { border-bottom: 1px solid var(--line-2); padding: 11px 14.5px; }
+  .c-title { font-size: 17px; font-weight: 700; margin: 0; line-height: 1.25; }
+  .c-now { color: var(--ink-2); margin: 0; font-size: 13px; }
+  .log { position: relative; overflow: hidden; padding: 11px 16px 0; font-family: var(--mono); font-size: 12px; line-height: 1.45; font-variant-ligatures: none; }
+  .log.cut { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px); mask-image: linear-gradient(to bottom, transparent 0, #000 22px); }
+  .log.below { -webkit-mask-image: linear-gradient(to top, transparent 0, #000 40px); mask-image: linear-gradient(to top, transparent 0, #000 40px); }
+  .composer { border-top: 1px solid var(--line-2); padding: 9px 12px 9px 16px; display: grid; grid-template-columns: 2ch minmax(0, 1fr); font-family: var(--mono); font-size: 12px; line-height: 1.45; }
+  .composer .g { color: var(--link); }
+  .composer .ph { color: var(--faint); min-height: 2.9em; }
+
+  .ln { display: grid; grid-template-columns: 2ch minmax(0, 1fr); margin: 0 0 11px; }
+  .ln > .g { position: relative; user-select: none; }
+  .ln > .g > .ind { position: absolute; font-size: 10px; left: calc(.5ch - 5px); top: calc(.725em - 5px); }
+  .ln.claude > .g { color: var(--ink); }
+  .ln.tool > .g, .ln.agent > .g { color: var(--dot-green); }
+  .ln .name { font-weight: 700; color: var(--ink); }
+  .ln .dim { color: var(--ink-3); }
+  .ln .hint { color: var(--faint); }
+  .ln.doneln { color: var(--ink-3); }
+  .md p { margin: 0 0 .85em; } .md p:last-child { margin: 0; }
+  .md ul { margin: 0 0 .85em; padding-left: 2ch; list-style: none; } .md ul:last-child { margin-bottom: 0; }
+  .md ul > li::before { content: "- "; margin-left: -2ch; }
+  .md code { color: var(--link); font-size: 1em; }
+  .md b { font-weight: 700; }
+  .quote { border-left: 1px solid var(--line); padding-left: 1.5ch; margin-top: 5.5px; }
+  .alink { color: var(--link); cursor: pointer; }
+  .jump { background: var(--sel); box-shadow: 0 0 0 3px var(--sel), 0 0 0 4px var(--blue-line); border-radius: 2px; }
+  /* new in the recommended option: a quiet line over Claude's reply that says which report it answers */
+  .about { color: var(--ink-3); margin: 0 0 2px; }
+  /* option b: one block for the reply and the report under it */
+  .onblock .hd { color: var(--ink-2); font-weight: 700; margin: 0 0 3px; }
+  .onblock .more { margin-top: 7px; color: var(--link); }
+  .onblock .more::before { content: ""; display: inline-block; border-style: solid; border-width: 4px 0 4px 6px; border-color: transparent transparent transparent currentColor; margin-right: 1ch; }
+
+  /* the background panel (rail.js, app.css .rail) */
+  .rail { display: flex; flex-direction: column; font-family: var(--sans); }
+  .rail h3 { font-size: 13.5px; margin: 0; padding: 0 12.5px 5.5px; display: flex; align-items: center; gap: 7px; }
+  .rail h3::after { content: ""; flex: 1; height: 1px; background: var(--line-2); order: 1; }
+  .rail h3 .cnt { order: 2; font-weight: 400; color: var(--ink-3); font-size: 11px; }
+  .now { border-bottom: 1px solid var(--line-2); padding: 7px 0; }
+  .main-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 9px; align-items: center; margin: 0 7px; padding: 7px 9px; border-radius: 5.5px; border: 1px solid var(--line); }
+  .main-row > .ind { grid-row: 1 / 3; }
+  .main-row b { font-size: 12px; line-height: 1.3; }
+  .main-row .m { grid-column: 2; font-size: 11px; line-height: 1.3; color: var(--ink-3); }
+  .main-row .w { grid-row: 1 / 3; grid-column: 3; font-size: 11px; color: var(--ink-3); }
+  .review { border-bottom: 1px solid var(--line-2); padding: 8px 0; }
+  .review h3 { color: var(--link); }
+  .rv { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin: 0 7px 5px; border: 1px solid var(--rv-line); background: var(--rv-bg); border-radius: 5px; }
+  .rv.hover { background: var(--sel); }
+  .rv-open { display: grid; grid-template-columns: 13px minmax(0, 1fr); column-gap: 7px; padding: 6px 8px; min-width: 0; }
+  .rv-open > .ind { grid-row: 1 / 3; align-self: center; }
+  .rv-open .n { font-weight: 700; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rv-open .m { font-size: 10px; color: var(--ink-2); display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .rv-open .m .ind { font-size: 9px; }
+  .rv .btn { margin-right: 4px; }
+  /* option c: the reply's first lines on the card */
+  .rv-say { grid-column: 1 / -1; margin: 0 8px 7px 28px; font-size: 11px; line-height: 1.4; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .rv-acts { grid-column: 1 / -1; display: flex; gap: 4px; margin: 0 4px 6px 22px; }
+  .past { padding: 9px 0 14px; }
+  .past h3 { color: var(--faint); }
+  .pr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 9px; padding: 2.5px 12.5px; font-size: 11.5px; line-height: 1.4; color: var(--ink-3); }
+  .pr .n { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pr .d { color: var(--faint); font-variant-numeric: tabular-nums; }
+  .pr .pm { display: inline-flex; gap: 4px; align-items: center; } .pr .pm .ind { font-size: 9px; }
+
+  .btn { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 10.5px; font-weight: 500; font-family: var(--sans); line-height: 1.45; box-shadow: var(--bevel); white-space: nowrap; color: var(--ink); }
+  .btn.quiet { border-color: transparent; background: none; box-shadow: none; color: var(--link); }
+  .kind { display: inline-flex; align-items: center; gap: 3px; font: 500 10px/14px var(--sans); padding: 0 5px 0 3px; border-radius: 4px; color: #1A7F37; background: #DAFBE1; white-space: nowrap; }
+  :root[data-theme="dark"] .kind { color: #ADBAC7; background: #474045; }
+  .kind .ind { font-size: 10px; }
+
+  /* ---------- marks (marks.js): running ones turn, linear and endless ---------- */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ind { display: inline-grid; place-items: center; width: 1em; height: 1em; position: relative; flex: none; vertical-align: middle; line-height: 0; font-size: 11px; --arc-bg: #C6E9D0; }
+  :root[data-theme="dark"] .ind { --arc-bg: #1F4D2C; }
+  .ind > * { grid-area: 1 / 1; }
+  .ind .arc { width: 1em; height: 1em; border-radius: 50%; border: .17em solid var(--arc-bg); border-top-color: var(--green); border-right-color: var(--green); animation: spin var(--mark-period) linear infinite; }
+  .ind .sq { width: .66em; height: .66em; border-radius: .1em; background: var(--ink-3); }
+  .ind .badge { width: .9em; height: .9em; border-radius: 50%; background: var(--link); }
+  .ind .badge-chk { width: .22em; height: .42em; border: solid #fff; border-width: 0 .13em .13em 0; transform: translateY(-.06em) rotate(45deg); }
+  :root[data-theme="dark"] .ind .badge-chk { border-color: #1C2128; }
+  .ind svg { width: 1em; height: 1em; display: block; overflow: visible; }
+  @media (prefers-reduced-motion: reduce) { .ind * { animation: none !important; } .ind .arc { border-color: var(--green); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div>
+    <h1>When a helper reports, take the user to Claude's reply</h1>
+    <p class="q">The author, 2026-12-10: <i>"When a report comes back, the card links to the report line, which you have to expand… but I find I don't need to read that. It's a report for an agent, which then comments on the report, and this is what I need to read."</i></p>
+    <p class="decided"><b>Decided 2026-12-10: option A</b>, with the recommended answer to each open question (the author: <i>"if you feel we can connect a reply to a report, go with all recommendations."</i>). A message of yours between the report and Claude's message means the report has no reply. Built as P3.20 and decision 55 of <code>docs/plumie-requirements.md</code>, which wins where this page differs.</p>
+  </div>
+  <button class="theme" type="button" id="theme">Dark</button>
+</header>
+
+<section class="answer" aria-label="The answer">
+  <div>
+    <h3>Build this</h3>
+    <p class="verdict">The "Reports to read" card goes to Claude's reply about the report. The report stays a folded line above it, where it landed.</p>
+    <p>Why: it changes where one click lands and one line of words, and keeps the chat in the order things happened. 42% of the time Claude runs steps between the report and its reply, so the reply can't be moved up next to the report without reordering the chat.</p>
+  </div>
+  <div>
+    <h3>What changes</h3>
+    <ul>
+      <li><b>The card's click</b> lands on Claude's reply, not on the report.</li>
+      <li><b>The card's second line</b> says where Claude is: "Claude is reading it", "Claude replied 14:35".</li>
+      <li><b>Claude's reply</b> gets a quiet line over it: "On the report from Settings page mock-up". The helper's name jumps to the report.</li>
+      <li><b>Nothing goes:</b> the report line, "Got it" and "Show its steps" stay as they are.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>For you to decide</h3>
+    <ul>
+      <li><b>Which message is "the reply".</b> Proposal: Claude's first message after the report longer than two lines, else the one it ends its turn with.</li>
+      <li><b>Two reports, one reply:</b> two cards to the same place, or one card for both?</li>
+      <li><b>The line over the reply</b> on every report, or only on the "For review" ones that have a card?</li>
+    </ul>
+  </div>
+</section>
+
+<section id="shapes">
+  <h2>What happens after a report, measured</h2>
+  <p class="lede">From 878 helper reports in 59 local chats. Only sizes and order were counted; nothing on this page comes from them. The reply is usually shorter than the report and often not right under it.</p>
+  <div class="shapes">
+    <div>
+      <div class="bar" role="img" aria-label="What Claude does right after a report">
+        <span class="seg1" style="width:33.1%"></span><span class="seg2" style="width:42.3%"></span><span class="seg3" style="width:15.5%"></span><span class="seg4" style="width:8.8%"></span><span class="seg5" style="width:.3%"></span>
+      </div>
+      <div class="legend">
+        <i class="seg1"></i><span class="pc">33%</span><span class="tx"><b>Replies at once</b> and stops: the reply sits right under the report.</span>
+        <i class="seg2"></i><span class="pc">42%</span><span class="tx"><b>Runs steps, then replies:</b> 1 to 5 steps (2 typically) sit between the report and the reply.</span>
+        <i class="seg3"></i><span class="pc">16%</span><span class="tx"><b>Says one or two lines and goes on working:</b> the real reply, if any, comes later.</span>
+        <i class="seg4"></i><span class="pc">9%</span><span class="tx"><b>Replies, then goes on working.</b></span>
+        <i class="seg5"></i><span class="pc">0.3%</span><span class="tx"><b>Says nothing</b> before your next message (3 reports).</span>
+      </div>
+    </div>
+    <dl class="figs">
+      <dt>14</dt><dd>lines in a typical report (a quarter run past 22, the longest 172), about 1,950 characters.</dd>
+      <dt>10</dt><dd>lines in Claude's reply after it, about 980 characters: half the report.</dd>
+      <dt>9%</dt><dd>of reports come within a minute of the one before; 26% within five minutes.</dd>
+      <dt>5</dt><dd>of 878 times a second report arrived before Claude had written anything, so one reply covered both.</dd>
+    </dl>
+  </div>
+</section>
+
+<section id="today">
+  <h2>Today: the card lands on the report</h2>
+  <p class="lede">The behaviour of the current code (2026-12-10). A helper started as "For review: Settings page mock-up" finishes; Claude checks its screenshots, then replies.</p>
+  <ol class="states num" id="today-states"></ol>
+</section>
+
+<section id="options">
+  <h2>Three ways to get the user to the reply</h2>
+  <p class="lede">The same chat, the same moment: the user has just clicked the card.</p>
+  <ol class="states" id="option-states"></ol>
+</section>
+
+<section id="cases">
+  <h2>The recommended design, case by case</h2>
+  <p class="lede">What the card says and where its click lands, from the moment the report arrives.</p>
+  <ol class="states num" id="case-states"></ol>
+</section>
+
+<section id="changes">
+  <h2>Requirement changes</h2>
+  <ul class="changes">
+    <li><span class="ids">FR-BG-03, R7.1</span><span>A "Reports to read" card <b>jumps to Claude's reply about the report</b>, near the top and briefly marked, in place of the report. Until there is a reply it jumps to the report, as now. Goes: "jumps to its subagent's report".</span></li>
+    <li><span class="ids">FR-BG-03 <span class="new">new line</span></span><span>The card's second line follows Claude: "helper finished 14:32, Claude is reading it" with the turning mark while Claude works on it; "helper finished 14:32, Claude replied 14:35" once it has replied; "helper finished 14:32, Claude didn't reply" when Claude's turn ended with nothing for it.</span></li>
+    <li><span class="ids">R5.8, P3.9, P3.19</span><span>Claude's reply to a report has a quiet line over it, in the transcript's grey: <b>"On the report from &lt;helper's name&gt;"</b>, or "On the reports from A and B" for one reply to two. The name jumps to the "Report from" line. The report line itself is unchanged: folded, "(click to read)".</span></li>
+    <li><span class="ids">R5.8 <span class="new">new rule</span></span><span><b>The reply</b> to a report is Claude's first message after it that is longer than two lines, or, if none comes, the message Claude ends that turn with. A second report that arrives before Claude writes anything shares that reply.</span></li>
+    <li><span class="ids">FR-REV-01</span><span>Unchanged: the card stays until "Got it"; opening it doesn't count as read.</span></li>
+  </ul>
+</section>
+
+<section id="questions">
+  <h2>Open questions for you</h2>
+  <ol class="qs">
+    <li><b>Is "first message longer than two lines" the reply you want?</b>It skips "Report's in, merging now." (16% of reports). Proposal: yes; if it picks wrong in use, the jump still lands near the report, a few lines off.</li>
+    <li><b>Two reports, one reply: two cards or one?</b>Rare (5 of 878). Proposal: keep two cards, both landing on the same reply, so "Got it" stays per report.</li>
+    <li><b>The "On the report from" line: on every reply after a report, or only on the "For review" ones?</b>Proposal: on every one. Most reports have no card, and the line helps you skip the report while scrolling.</li>  </ol>
+</section>
+
+<section id="rejected">
+  <h2>Considered and not drawn</h2>
+  <ul class="rej">
+    <li><b>Hide the report line entirely.</b> Loses the record of what the helper said; you sometimes need it when Claude's reply is wrong.</li>
+    <li><b>Ask Claude to write a short user-facing summary in each report.</b> Claude already writes that summary: it is the reply.</li>
+    <li><b>Drop the card and mark the reply in the chat.</b> A deliverable waiting for you would be found only by scrolling.</li>
+  </ul>
+</section>
+
+<footer>All names, files, times and text on this page are invented; only the counts come from local chats. Made 2026-12-10. Design history: <code>docs/plumie-requirements.md</code> wins where they differ.</footer>
+</div>
+
+<script>
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+/* marks (marks.js) */
+const M = {
+  arc: '<span class="ind"><i class="arc"></i></span>',
+  sq: '<span class="ind"><i class="sq"></i></span>',
+  review: '<span class="ind"><i class="badge"></i><i class="badge-chk"></i></span>',
+  sub: '<span class="ind"><svg viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="4.4" stroke="#7CC48F" stroke-width="1.6"/><circle cx="6" cy="1.6" r="1.8" fill="#1A7F37"/></svg></span>',
+};
+const KIND = `<span class="kind">${M.sub}helper</span>`;
+
+/* ---------- invented content ---------- */
+const H1 = "Settings page mock-up", H2 = "Release notes draft", H3 = "Fix the flaky upload test";
+const REPORT = `<p>Settings page mock-up: done, as briefed.</p><ul>
+<li>Wrote <code>prototype/settings-storyboard.html</code>, one file, offline, 41 KB.</li>
+<li>States drawn: no account, one account, eight accounts, signed out.</li>
+<li>Options for the account switcher: a list (recommended) and a menu; the menu loses at eight accounts.</li>
+<li>Rendered with <code>shoot.py</code>, light and dark: 8 shots in <code>/tmp/shots-4f2a/</code>.</li>
+<li>Checked every frame against <code>prototype/app.html</code> tokens; no new colours.</li>
+<li>Copy follows the writing rules; labels match the app's.</li>
+<li>Fonts load by relative path; no network request in the page.</li>
+<li>Page height set for the screenshots: 6,240 px.</li>
+<li>Not done: the keyboard path. The brief left it open.</li>
+<li>Open for the author: does "Sign out" sit on each account, or once at the foot?</li>
+<li>Files touched: the storyboard only. No commit, as briefed.</li></ul>
+<p>Next for you: check the shots, then hand it over.</p>`;
+const REPLY = `<p>The settings mock-up is ready for you.</p>
+<p>Open it: double-click <code>prototype/settings-storyboard.html</code>. Look first at the recommendation at the top, a plain list of accounts, then at the eight-account state, the one that strains.</p>
+<p>One choice is yours: does Sign out sit on each account, or once at the foot? I'd put it once at the foot.</p>
+<p>It doesn't cover the keyboard path yet; say if you want it.</p>`;
+const REPLY2 = `<p>Both are ready. The settings mock-up: double-click <code>prototype/settings-storyboard.html</code> and start with the account list at the top.</p>
+<p>The release notes: <code>docs/release-notes.md</code>, nine items, the two breaking changes first. Check the wording of the upload limit.</p>`;
+
+/* ---------- log lines ---------- */
+const L = {
+  claude: (html, cls = "") => `<div class="ln claude ${cls}"><span class="g">●</span><div class="md">${html}</div></div>`,
+  reply: (html, about, cls = "") => `<div class="ln claude ${cls}"><span class="g">●</span><div>${about ? `<div class="about">${about}</div>` : ""}<div class="md">${html}</div></div></div>`,
+  steps: (t, hint = "(click to expand)") => `<div class="ln tool"><span class="g">●</span><div><span class="name">${t}</span> <span class="hint">${hint}</span></div></div>`,
+  running: t => `<div class="ln tool"><span class="g">${M.arc}</span><div><span class="name">${t}</span> <span style="color:var(--green)">running</span></div></div>`,
+  report: (name, took, open = false, cls = "") => `<div class="ln agent ${cls}"><span class="g">${M.review}</span><div><span class="name">Report from ${esc(name)}</span> <span class="dim">${took}</span>${open ? `<div class="md quote">${REPORT}</div><p style="margin:6px 0 0"><span class="alink">Show its steps</span></p>` : ` <span class="hint">(click to read)</span>`}</div></div>`,
+  done: t => `<div class="ln doneln"><span class="g">${M.sq}</span><div>${t}</div></div>`,
+};
+const about = names => `On the report${names.length > 1 ? "s" : ""} from ${names.map(n => `<span class="alink">${esc(n)}</span>`).join(" and ")}`;
+
+/* ---------- the panel ---------- */
+const card = (name, meta, { hover = false, extra = "" } = {}) => `<div class="rv${hover ? " hover" : ""}"><div class="rv-open">${M.review}<span class="n">${esc(name)}</span><span class="m">${KIND} ${meta}</span></div>${extra ? "" : `<span class="btn quiet">Got it</span>`}${extra}</div>`;
+const rail = ({ cards = [], main = "Nothing running in the background", mainMark = M.sq, word = "", past = [] }) => `<aside class="panel rail">
+  <div class="now"><div class="main-row">${mainMark}<b>Main chat</b><span class="m">${main}</span><span class="w">${word}</span></div></div>
+  ${cards.length ? `<div class="review"><h3>Reports to read <span class="cnt">${cards.length}</span></h3>${cards.join("")}</div>` : ""}
+  <div class="past"><h3>Past <span class="cnt">${past.length + cards.length}</span></h3>${past.map(([n, d]) => `<div class="pr"><span class="pm">${M.sq}${M.sub}</span><span class="n">${esc(n)}</span><span class="d">${d}</span></div>`).join("")}</div>
+</aside>`;
+const PAST = [["Find where uploads time out", "4m"], ["Read the old settings code", "2m"]];
+
+/* ---------- a frame ---------- */
+const frame = (lines, railHTML, { h = 400, cut = false, below = false, now = "Now: settings mock-up ready for review" } = {}) => `<div class="crop"><div class="split">
+  <div class="panel thread"><header class="c-head"><h2 class="c-title">Account settings</h2><p class="c-now">${now}</p></header>
+    <div class="log${cut ? " cut" : ""}${below ? " below" : ""}" style="max-height:${h}px">${lines.join("")}</div>
+    <div class="composer"><span class="g">❯</span><span class="ph">Ask Claude…</span></div></div>
+  ${railHTML}</div></div>`;
+const state = (doHTML, seeHTML, frameHTML, cls = "") => `<li class="${cls}"><div><p class="do">${doHTML}</p>${seeHTML}</div>${frameHTML}</li>`;
+
+const BEFORE = [L.claude("<p>I've started a helper on the settings mock-up; I'll tell you when it's ready.</p>"), L.done("Worked for 14s, done 14:20")];
+const STEPS = L.steps("Ran a command, read 2 files");
+const meta = w => `finished 14:32${w ? `, ${w}` : ""}`;
+
+/* today */
+document.getElementById("today-states").innerHTML = [
+  state("A helper finishes", `<p class="see">The report lands in the chat as one folded line, <b>"Report from Settings page mock-up 12m (click to read)"</b>. The panel gets a card under <b>"Reports to read"</b>. Claude starts on the report.</p>`,
+    frame([...BEFORE, L.report(H1, "12m"), L.running("Running a command")], rail({ cards: [card(H1, meta())], main: "", mainMark: M.arc, word: "Running a command", past: PAST }), { h: 220, now: "Now: checking the settings mock-up" })),
+  state("Claude replies under it", `<p class="see">Claude checked the screenshots (one steps line), then wrote its reply for the user. The reply is the part the user needs; it sits two lines under the report here, further when Claude ran more steps.</p>`,
+    frame([...BEFORE, L.report(H1, "12m"), STEPS, L.reply(REPLY), L.done("Worked for 3m 4s, done 14:35")], rail({ cards: [card(H1, meta())], past: PAST }), { h: 390, cut: true })),
+  state("Later, the user clicks the card", `<p class="see">The chat scrolls the <b>report line</b> near the top and marks it. The line invites a click, "(click to read)", and the card's heading says "Reports to read".</p>`,
+    frame([L.report(H1, "12m", false, "jump"), STEPS, L.reply(REPLY), L.done("Worked for 3m 4s, done 14:35")], rail({ cards: [card(H1, meta(), { hover: true })], past: PAST }), { h: 330 })),
+  state("The user reads the report", `<p class="see">Opened, the report is 14 lines written for Claude: file sizes, shot folders, "as briefed". It pushes the steps line and the reply below the fold. <span class="pain">The user scrolls down past it to find what Claude made of it.</span></p>`,
+    frame([L.report(H1, "12m", true), STEPS, L.reply(REPLY)], rail({ cards: [card(H1, meta())], past: PAST }), { h: 330, below: true })),
+].join("");
+
+/* options */
+const optC = card(H1, meta("Claude replied 14:35"), { extra: `<div class="rv-say">The settings mock-up is ready for you. Open it: double-click prototype/settings-storyboard.html. Look first at the recommendation at the top, a plain list of accounts, then at the eight-account state…</div><div class="rv-acts"><span class="btn">Show in chat</span><span class="btn quiet">Got it</span></div>` });
+document.getElementById("option-states").innerHTML = [
+  state(`<span class="tag rec">Recommended</span><br>A. The card goes to Claude's reply`, `<p class="see">The click lands on the reply, marked. A quiet line over it, <b>"On the report from Settings page mock-up"</b>, says what it answers; the name jumps up to the report. The report stays folded where it landed.</p><p class="see">Wins: one click to what the user reads, the chat keeps its order, and the steps between stay visible.</p>`,
+    frame([L.report(H1, "12m"), STEPS, L.reply(REPLY, about([H1]), "jump"), L.done("Worked for 3m 4s, done 14:35")], rail({ cards: [card(H1, meta("Claude replied 14:35"), { hover: true })], past: PAST }), { h: 330 }), "is-rec"),
+  state(`<span class="tag no">Not recommended</span><br>B. The report folds into Claude's reply`, `<p class="see">One block, <b>"Claude, on Settings page mock-up's report"</b>: the reply, then <b>"Read the helper's report"</b> under it. The report line is gone from where it arrived.</p><p class="see">Loses: in 42% of cases the steps line sits between report and reply; here it now reads as if Claude ran it before the report came. A reply to two reports can't fold under both.</p>`,
+    frame([STEPS, `<div class="ln claude onblock jump"><span class="g">●</span><div><div class="hd">Claude, on ${esc(H1)}'s report</div><div class="md">${REPLY}</div><div class="more">Read the helper's report <span class="dim">14 lines</span></div></div></div>`, L.done("Worked for 3m 4s, done 14:35")], rail({ cards: [card(H1, meta("Claude replied 14:35"), { hover: true })], past: PAST }), { h: 330, cut: true })),
+  state(`<span class="tag no">Not recommended</span><br>C. The card shows the reply's first lines`, `<p class="see">The card holds the start of the reply and <b>"Show in chat"</b>. Often the user needn't jump.</p><p class="see">Loses: a typical reply is 10 lines, about 980 characters, some 20 lines at the panel's 320 px; three lines rarely reach the choice the user must make. It is a second place to read the same reply, and the panel grows with each waiting report.</p>`,
+    frame([L.report(H1, "12m"), STEPS, L.reply(REPLY), L.done("Worked for 3m 4s, done 14:35")], rail({ cards: [optC], past: PAST }), { h: 330, cut: true })),
+].join("");
+
+/* cases for A */
+document.getElementById("case-states").innerHTML = [
+  state("Claude is still reading the report", `<p class="see">The card says <b>"Claude is reading it"</b> with the turning mark. A click goes to the report, the only thing there yet. This is how 42% of reports start: Claude runs a couple of steps first.</p>`,
+    frame([...BEFORE, L.report(H1, "12m"), L.running("Running a command")], rail({ cards: [card(H1, `${meta()}, ${M.arc} Claude is reading it`)], main: "", mainMark: M.arc, word: "Running a command", past: PAST }), { h: 200, now: "Now: checking the settings mock-up" })),
+  state("Claude has replied", `<p class="see">The card says <b>"Claude replied 14:35"</b>; a click lands on the reply, as drawn in option A. "Got it" clears the card.</p>`,
+    frame([L.report(H1, "12m"), STEPS, L.reply(REPLY, about([H1]), "jump")], rail({ cards: [card(H1, meta("Claude replied 14:35"))], past: PAST }), { h: 280 })),
+  state("One reply covers two reports", `<p class="see">A second helper reported before Claude wrote anything. Two cards, both landing on the same reply, which reads <b>"On the reports from Settings page mock-up and Release notes draft"</b>.</p>`,
+    frame([L.report(H1, "12m"), L.report(H2, "9m"), STEPS, L.reply(REPLY2, about([H1, H2]), "jump")], rail({ cards: [card(H1, meta("Claude replied 14:36")), card(H2, "finished 14:33, Claude replied 14:36")], past: PAST }), { h: 250 })),
+  state("Claude goes straight on working", `<p class="see">Claude wrote one line, "The fix holds; merging it and running the full suite.", and carried on. One or two lines don't count as the reply, so the card keeps <b>"Claude is reading it"</b> and goes to the report until Claude's real reply comes, or the message it ends the turn with.</p>`,
+    frame([L.report(H3, "21m"), L.claude("<p>The fix holds; merging it and running the full suite.</p>"), L.steps("Ran 2 commands"), L.running("Running a command")], rail({ cards: [card(H3, `finished 14:32, ${M.arc} Claude is reading it`)], main: "", mainMark: M.arc, word: "Running a command", past: PAST }), { h: 200, now: "Now: merging the upload fix" })),
+  state("Claude says nothing about it", `<p class="see">Claude's turn ended with no message after the report (3 of 878). The card says <b>"Claude didn't reply"</b> and goes to the report, as today.</p>`,
+    frame([L.report(H1, "12m"), L.steps("Read 1 file"), L.done("Worked for 18s, done 14:33")], rail({ cards: [card(H1, meta("Claude didn't reply"))], past: PAST }), { h: 150 })),
+].join("");
+
+/* the switch and the screenshot height */
+const tb = document.getElementById("theme");
+const setLabel = () => tb.textContent = document.documentElement.dataset.theme === "dark" ? "Light" : "Dark";
+tb.onclick = () => { document.documentElement.dataset.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; setLabel(); };
+setLabel();
+document.fonts.ready.then(() => { document.documentElement.dataset.h = document.documentElement.scrollHeight; });
+</script>
+</body>
+</html>

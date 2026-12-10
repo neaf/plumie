@@ -121,6 +121,20 @@ export const outPanel = (c, sel) => c.ev(`(() => { const e = document.querySelec
   const want = { display: 'block', bg: v('--sub'), border: '1px 1px 1px 1px solid ' + v('--line-2'), radius: '5.5px', pad: '3.5px 9px' };
   return { ok: JSON.stringify(got) === JSON.stringify(want), got, want }; })()`);
 
+// The shape of your band whose text includes `text` (a waiting one or a posted one, the first in the log): its height,
+// its text's line count, the first line's top and left and the last line's bottom and right, each from the band's top
+// left, so a band that moved but kept its wrapping has the same shape. null when no band holds it.
+export const bandShape = (c, text) => c.ev(`(() => { const b = [...document.querySelectorAll('#log .prompt')].find(p => p.querySelector('.md')?.textContent.includes(${JSON.stringify(text)}));
+  if (!b) return null; const r = b.getBoundingClientRect(), rects = [], w = document.createTreeWalker(b.querySelector('.md'), NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) { if (!n.data.trim()) continue; const g = document.createRange(); g.selectNodeContents(n); rects.push(...[...g.getClientRects()].filter(x => x.width > 0)); }
+  const top = Math.min(...rects.map(x => x.top)), bottom = Math.max(...rects.map(x => x.bottom)), firstL = rects.filter(x => x.top - top < 2), lastL = rects.filter(x => bottom - x.bottom < 2);
+  let lines = 0, edge = -Infinity; for (const x of [...rects].sort((p, q) => p.top - q.top)) if (x.top + x.height / 2 > edge) { lines++; edge = x.bottom; }
+  return { w: r.width, h: r.height, lines, top: top - r.top, left: Math.min(...firstL.map(x => x.left)) - r.left,
+    bottom: bottom - r.top, right: Math.max(...lastL.map(x => x.right)) - r.left }; })()`);
+// what differs between two band shapes by more than 0.5 px (or in line count), as "name: a -> b"; [] when they match
+export const shapeMoved = (a, b) => !a || !b ? [`no band: ${JSON.stringify([a, b])}`]
+  : Object.keys(a).filter(k => Math.abs(a[k] - b[k]) > (k === 'lines' ? 0 : 0.5)).map(k => `${k}: ${+a[k].toFixed(2)} -> ${+b[k].toFixed(2)}`);
+
 // A PNG of the page, or of `clip` ({ x, y, width, height }, scale 1 unless given), written to `file`.
 export async function shot(c, file, clip) {
   const r = await c.cdp('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { scale: 1, ...clip } } : {}) });

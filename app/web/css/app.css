@@ -189,10 +189,12 @@ details.step > summary::-webkit-details-marker { display: none; }
 .qpin > .prompt:first-child, .qpin > .q-last:first-child > .prompt { margin-top: 0; }
 /* its heading with Send now (P3.5) takes no height: it sits over the latest band's right end, right above the box
    (Plumie decision 34), which keeps clear of it, so when the last message lands and the heading goes with it nothing
-   else moves. The band's margins collapse through .q-last, so its top is the band's */
+   else moves. The band's margins collapse through .q-last, so its top is the band's. Every band of yours keeps that
+   right end clear, waiting or not, so the text wraps the same when the heading moves to a newer band or the message
+   lands, and the band keeps its height (the author, 2026-12-10) */
 .qpin > .q-last { position: relative; }
 .q-last > .q-head { position: absolute; top: 0; right: 0; z-index: 1; padding: 0; }
-.q-last > .prompt { padding-right: 30ch; }
+.log .prompt:not(.bang-cmd) { padding-right: 30ch; }
 /* "New since 2:14 PM" (R5.12d, prototype/unread-storyboard.html C): a 1px line in the gap above the first item you
    hadn't seen; it takes no space. In a shell's or monitor's output, a zero-height block between two lines. */
 .log-inner > .new-at { position: relative; }

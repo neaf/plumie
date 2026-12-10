@@ -7,21 +7,25 @@
 // from the box; with a draft one click sends one `sendNow` with it and the box empties; the backend's route (a
 // foreground Bash: backgroundTasks) takes the queue in, and the bands land, and the Bash stays a step whose shell
 // runs on in the background with its card, not struck through; a session Plumie doesn't drive has no Send now.
+// The short first band and the long second one keep their height and line breaks as Send now moves on to the second
+// and as both land (2026-12-10).
 // The interrupt route (2026-11-26, Claude only writing): the live line stays as a still record, struck through
 // and greyed, "set aside for your messages", the reply it cut short greyed above it, and the queued message lands
 // below it. Writes sendnow-asking-<theme>.png (the queue under its heading) and sendnow-aside-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, keyTable, spySent, writeScript, running, shot, clickOn } from './helpers.mjs';
+import { records, keyTable, spySent, writeScript, running, shot, clickOn, bandShape, shapeMoved } from './helpers.mjs';
 
 const A = 'f0f0f0f0-0000-4000-8000-0000000000a1'; // driven: Plumie's process runs its turn, a foreground Bash
 const B = 'f0f0f0f0-0000-4000-8000-0000000000b2'; // not driven: its turn runs in another process
 const C = 'f0f0f0f0-0000-4000-8000-0000000000c3'; // driven: Claude only writes a reply (the interrupt route)
 const CUT = 'The notes cover the build, and the demo';
 const LATER = 'Skip the notes, list the demo folders.';
+const LATEST = 'Then list the demo scripts too, each with the folder it lives in, what it builds or checks, how long it takes on a clean checkout, and whether anything else in the demo still calls it.';
 const { you, said, tool } = records('/tmp/plumie-sendnow');
 const FIRST = 'Also check the demo notes when you are done.';
-const SECOND = 'And then rename the demo folder.';
+// long enough to wrap around the heading's end of the band
+const SECOND = 'And then rename the demo folder. Keep the old name as a link in the readme, move the fixtures with it, update every path in the tests and the scripts, and tell me which ones you changed so I can check them.';
 const DRAFT = 'Then open a draft PR for the demo.';
 
 if (process.argv[2] === 'make') {
@@ -68,9 +72,14 @@ await clear();
 
 await sendText(FIRST);
 check('one queued: "Claude reads this next" with Send now', await c.until(`document.querySelectorAll('${Q}').length === 1`) && (await head()) === 'Claude reads this next' && (await nowBtn()) === 'Send now', JSON.stringify([await head(), await nowBtn()]));
+const FIRST_T = FIRST.slice(0, 30), SECOND_T = SECOND.slice(0, 40), f0 = await bandShape(c, FIRST_T);
 await sendText(SECOND);
 await ev('document.activeElement?.blur()');
 check('two queued bands show', await c.until(`document.querySelectorAll('${Q}').length === 2`), String(await ev(`document.querySelectorAll('${Q}').length`)));
+await c.until(`!document.querySelector('${HEAD}').getAnimations().length`);
+const s0 = await bandShape(c, SECOND_T);
+{ const m = shapeMoved(f0, await bandShape(c, FIRST_T)); check('Send now moved on to the second: the first band keeps its height and its text its place (2026-12-10)', m.length === 0, m.join('; ')); }
+check('the second, long, wraps over three lines or more', s0?.lines >= 3, JSON.stringify(s0));
 check('two queued: "Claude reads these next", still one Send now', (await head()) === 'Claude reads these next' && (await ev(`document.querySelectorAll('#log [data-send-now]').length`)) === 1, await head());
 check('the heading sits on the latest band, right above the box (decision 34)', await ev(`(h => !!h && h.parentElement.matches('.q-last') && h.nextElementSibling === [...document.querySelectorAll('${Q}')].pop())(document.querySelector('${HEAD}'))`));
 await shot(c, path.join(stateDir, `sendnow-asking-${theme}.png`));
@@ -98,8 +107,7 @@ check('Send now: one sendNow with the draft', s1.length === 1 && s1[0].sid === A
 check('Send now: the box empties and keeps the focus, nothing asked', (await box()) === '' && (await focused()) === 'msg' && !(await ev('!!document.querySelector(".composer.asking")')), JSON.stringify([await box(), await focused()]));
 const acked = await c.until(`__plumie.received('ack').some(a => a.id === ${JSON.stringify(s1[0]?.id ?? '')} && a.ok === true)`);
 check('the backend did it: acked, no toast', acked && (await ev(`__plumie.received('toast').length`)) === 0, JSON.stringify(await ev(`__plumie.received('ack', 'toast')`)));
-check('the queued messages land as your prompts', await c.until(`(s => [${JSON.stringify(FIRST)}, ${JSON.stringify(SECOND)}].every(t => s.items.some(i => i.k === 'you' && i.text === t)))(__plumie.cur())`));
-check('their bands leave the queue; the draft waits as a queued band', await c.until(`(b => b.length === 1 && b[0].textContent.trim() === ${JSON.stringify(DRAFT)})([...document.querySelectorAll('${Q}')])`),
+check('the queued messages land as your prompts', await c.until(`(s => [${JSON.stringify(FIRST)}, ${JSON.stringify(SECOND)}].every(t => s.items.some(i => i.k === 'you' && i.text === t)))(__plumie.cur())`));check('their bands leave the queue; the draft waits as a queued band', await c.until(`(b => b.length === 1 && b[0].textContent.trim() === ${JSON.stringify(DRAFT)})([...document.querySelectorAll('${Q}')])`),
   JSON.stringify(await ev(`[...document.querySelectorAll('${Q}')].map(e => e.textContent.trim())`)));
 
 // the background route: the Bash stays a step, its shell runs on in the background with its card, not struck through,
@@ -113,12 +121,17 @@ check('background route: no set-aside line, nothing struck through', (await ev(`
 await ev(`document.querySelector('.row[data-id="${C}"]').click()`); await ev('document.activeElement?.blur()');
 await c.until(`__plumie.current() === '${C}' && !!__plumie.mounted() && __plumie.cur().state.driven === true && __plumie.cur().state.status === 'busy' && !!document.querySelector('#log .liveln.rule')`);
 await c.until(`(document.querySelector('#log')?.textContent || '').includes(${JSON.stringify(CUT)})`);
-await sendText(LATER); await ev('document.activeElement?.blur()');
-await c.until(`document.querySelectorAll('${Q}').length === 1 && !!document.querySelector('${NOW}')`);
+await sendText(LATER); await c.until(`document.querySelectorAll('${Q}').length === 1`);
+await sendText(LATEST); await ev('document.activeElement?.blur()');
+await c.until(`document.querySelectorAll('${Q}').length === 2 && !!document.querySelector('${NOW}') && !document.querySelector('${HEAD}').getAnimations().length`);
+const LATEST_T = LATEST.slice(0, 40), l0 = await bandShape(c, LATER), m0 = await bandShape(c, LATEST_T);
+check('interrupt route: the long one wraps', m0?.lines >= 2, JSON.stringify(m0));
 await clickOn(c, NOW);
 const s2 = await sent();
 check('interrupt route: Send now sends one sendNow, no draft', s2.length === 2 && s2[1].sid === C && !s2[1].draft, JSON.stringify(s2));
-check('interrupt route: the queued message lands as your prompt', await c.until(`__plumie.cur().items.some(i => i.k === 'you' && i.text === ${JSON.stringify(LATER)})`));
+check('interrupt route: the queued messages land as your prompts', await c.until(`(s => [${JSON.stringify(LATER)}, ${JSON.stringify(LATEST)}].every(t => s.items.some(i => i.k === 'you' && i.text === t)))(__plumie.cur()) && !document.querySelector('${Q}')`));
+{ const m = [...shapeMoved(l0, await bandShape(c, LATER)), ...shapeMoved(m0, await bandShape(c, LATEST_T)).map(x => 'long ' + x)];
+  check('landed through Send now, the heading and the button gone: both bands keep their height and their line breaks (2026-12-10)', m.length === 0, m.join('; ')); }
 check('interrupt route: the live line stays as a set-aside record', await c.until(`!!document.querySelector('#log .asideln')`));
 const aside = await ev(`(() => { const e = document.querySelector('#log .asideln'), st = e.querySelector('s'), all = [...document.querySelectorAll('#log > .log-inner > *')];
   const txt = all.findIndex(x => x.matches('.ln.claude.aside')), you = all.findIndex(x => x.textContent.includes(${JSON.stringify(LATER)}));

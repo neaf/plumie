@@ -10,7 +10,9 @@
 // counts them, its row has Send to background and Stop. Scrolled up, the queue and the box
 // stay pinned to the panel's bottom, at most half of it, with a 1px line at the queue's top. The first lands
 // (its queued_command appended to the fixture file): it becomes the posted prompt above the live line, the two swap
-// places and nothing else moves; the second lands the same way: none waits. A third, then Esc: it disappears and its text is back in the box. A message
+// places and nothing else moves; the second lands the same way: none waits. Each band, the short first and the long
+// second that wraps, keeps its height and its first and last lines' places as the heading leaves it for a newer band
+// and as it lands (2026-12-10). A third, then Esc: it disappears and its text is back in the box. A message
 // sent while nothing runs isn't queued and shows at once at the log's end, no copy of it moving: sent at the end, the log
 // scrolls smoothly to the end (with reduced motion it jumps); sent while scrolled up, the log stays (2026-11-25). A queued message
 // with a pasted (made-up) image: its thumbnail opens the viewer; landed, the same size. Two more there: one click on
@@ -19,7 +21,7 @@
 // and scrolled-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, writeScript, running, png, boxButtons, clickOn, shot as shotTo } from './helpers.mjs';
+import { records, writeScript, running, png, boxButtons, clickOn, shot as shotTo, bandShape, shapeMoved } from './helpers.mjs';
 
 const A = 'a9a9a9a9-0000-4000-8000-0000000000a1'; // driven, working
 const B = 'a9a9a9a9-0000-4000-8000-0000000000b2'; // driven, idle
@@ -28,12 +30,15 @@ const dirOf = (claude) => path.join(claude, 'projects', '-tmp-plumie-queued');
 const { rec, you, said, tool: toolUse } = records('/tmp/plumie-queued');
 const tool = (sid, uuid, s, id, command) => toolUse(sid, uuid, s, id, 'Bash', { command, description: 'Run the demo tests' });
 const FIRST = 'Also check the **demo** notes when you are done.';
-const SECOND = 'And then rename the demo folder.';
+// long enough to wrap around the heading's end of the band, so a change in the text's width shows in its line breaks
+const SECOND = 'And then rename the demo folder. Keep the old name as a link in the readme, move the fixtures with it, update every path in the tests and the scripts, and tell me which ones you changed so I can check them.';
 const THIRD = 'Then tidy the demo readme.';
 const DRAFT = 'Then open a draft PR for the demo.';
 const PIC = 'Make the header look like this: [Image #1]';
 const PNG = png(240, 160).toString('base64');
 const LONG = Array.from({ length: 12 }, (_, i) => `mcp__demo__portal_list_servers_${i}`).join(',');
+// a band's text as it shows, to find its band waiting or posted
+const FIRST_T = 'Also check the demo notes', SECOND_T = SECOND.slice(0, 40);
 const FILL = 14; // Claude's notes before the step, so A's log scrolls
 
 if (process.argv[2] === 'make') {
@@ -106,6 +111,7 @@ check('a posted band\'s left edge is 2.5px, whole: it starts at the log\'s edge,
 
 await sendText(FIRST);
 check('one waiting band shows', await c.until(`document.querySelectorAll('${Q}').length === 1 && !!document.querySelector('#log .q-head [data-send-now]')`), String(await queuedRows()));
+const f0 = await bandShape(c, FIRST_T);
 // the second, frame by frame: where the heading is drawn in the log's content, and how many bands wait; until it has
 // kept still for 10 frames after the second came (at least 20 frames, at most 300). The timeline runs at 0.1 meanwhile,
 // as in tween.mjs: a loaded machine drew the whole slide between two frames (549.9 then 585.3, 2026-12-04)
@@ -121,6 +127,11 @@ const slide = await ev(`new Promise(res => { const inner = document.querySelecto
   f(); })`);
 await c.cdp('Animation.setPlaybackRate', { playbackRate: 1 });
 check('two waiting bands show', await c.until(`document.querySelectorAll('${Q}').length === 2`), String(await queuedRows()));
+// the heading moves on to the newer band and the first keeps its height and its line breaks (the author, 2026-12-10)
+const f1 = await bandShape(c, FIRST_T), s0 = await bandShape(c, SECOND_T);
+{ const m = shapeMoved(f0, f1); check('the heading moved on to the second: the first band keeps its height and its text its place', m.length === 0, m.join('; ')); }
+check('the second, long, wraps over three lines or more', s0?.lines >= 3, JSON.stringify(s0));
+await keep('steady-before');
 { const two = slide.filter((x) => x.n === 2), first = two[0], end = two[two.length - 1], from = slide.find((x) => x.n === 1)?.head;
   const steps = two.map((x, i) => i ? x.head - two[i - 1].head : 0);
   check('the second came: the heading slid down to it, from the first band\'s place, never drawn at its new place first, always shown (decision 34)',
@@ -129,7 +140,7 @@ check('two waiting bands show', await c.until(`document.querySelectorAll('${Q}')
     JSON.stringify(slide.map((x) => [x.n, x.head && +x.head.toFixed(1), x.on])).slice(0, 600)); }
 const o1 = await order();
 check('in the order sent, below the live line',
-  JSON.stringify(o1.slice(-3)) === JSON.stringify(['live', 'q:Also check the demo notes when you are done.', 'q:And then rename the demo folder.']), JSON.stringify(o1));
+  JSON.stringify(o1.slice(-3)) === JSON.stringify(['live', 'q:Also check the demo notes when you are done.', 'q:' + SECOND]), JSON.stringify(o1));
 // the posted band with a still clock in place of ❯, and lighter text
 const look = (sel) => `(() => { const e = document.querySelector('${sel}'), st = getComputedStyle(e), md = getComputedStyle(e.querySelector('.md'));
   return { cls: e.className, bg: st.backgroundColor, edge: [st.borderLeftStyle, st.borderLeftColor, st.borderLeftWidth].join(' '), pad: [st.paddingTop, st.paddingBottom, st.paddingLeft].join(' '), ink: md.color, op: st.opacity,
@@ -207,10 +218,12 @@ fs.appendFileSync(file, rec(A, { type: 'attachment', uuid: 'q-land1', timestamp:
 check('the first landed: one waiting band left', await c.until(`document.querySelectorAll('${Q}').length === 1 && __plumie.cur().items.some(i => i.id === 'q-land1')`, 8000), String(await queuedRows()));
 const o2 = await order();
 check('it became the posted prompt, once, above the live line, the second still waiting below it',
-  JSON.stringify(o2.slice(-3)) === JSON.stringify(['you:Also check the demo notes when you are done.', 'live', 'q:And then rename the demo folder.'])
+  JSON.stringify(o2.slice(-3)) === JSON.stringify(['you:Also check the demo notes when you are done.', 'live', 'q:' + SECOND])
   && o2.filter((x) => x.includes('Also check')).length === 1, JSON.stringify(o2));
 const m1 = swapped(before, await tops(), 'Also check the demo notes when you are done.');
 check('it landed: the band and the live line swapped places, nothing else moved (the log, the queue, the box)', m1.length === 0, m1.join('; '));
+{ const m = [...shapeMoved(f0, await bandShape(c, FIRST_T)), ...shapeMoved(s0, await bandShape(c, SECOND_T)).map(x => 'second ' + x)];
+  check('it landed without its heading: its band keeps its height and its text its place, the second\'s too', m.length === 0, m.join('; ')); }
 check('the box says one waits', (await placeholder()) === "1 waiting for Claude's next step", await placeholder());
 { const h = await qhead(); check('the heading says "Claude reads this next" for one, on it', !!h && h.of === 1 && h.on === 0 && h.text === 'Claude reads this next' && h.now === 'Send now', JSON.stringify(h)); }
 // never both at once, never neither: watch every change from here while the backend drops it
@@ -224,9 +237,11 @@ await shot('queued-landed.png');
 const before2 = await tops();
 fs.appendFileSync(file, rec(A, { type: 'attachment', uuid: 'q-land2', timestamp: new Date().toISOString(), attachment: { type: 'queued_command', prompt: SECOND, commandMode: 'prompt' } }));
 check('the second landed: none waits', await c.until(`document.querySelectorAll('${Q}').length === 0 && __plumie.cur().items.some(i => i.id === 'q-land2')`, 8000), String(await queuedRows()));
-const m2 = swapped(before2, await tops(), 'And then rename the demo folder.');
+const m2 = swapped(before2, await tops(), SECOND);
 check('the last landed: it and the live line swapped places, nothing else moved', m2.length === 0, m2.join('; '));
-check('both landed above the live line, in the order sent', JSON.stringify((await order()).slice(-3)) === JSON.stringify(['you:Also check the demo notes when you are done.', 'you:And then rename the demo folder.', 'live']), JSON.stringify(await order()));
+{ const m = shapeMoved(s0, await bandShape(c, SECOND_T)); check('the long one landed, the heading gone: its band keeps its height and its line breaks', m.length === 0, m.join('; ')); }
+await keep('steady-after');
+check('both landed above the live line, in the order sent', JSON.stringify((await order()).slice(-3)) === JSON.stringify(['you:Also check the demo notes when you are done.', 'you:' + SECOND, 'live']), JSON.stringify(await order()));
 check('the queue is gone, the log runs down to the box\'s line', await ev(`!document.querySelector('.qpin') && Math.abs(document.getElementById('log').getBoundingClientRect().bottom - document.querySelector('.dock').getBoundingClientRect().top) <= 0.5`));
 check('the box says "Ask Claude…" again', (await placeholder()) === 'Ask Claude…', await placeholder());
 
@@ -237,7 +252,7 @@ await ev('document.activeElement.blur()');
 await key('Escape', { code: 'Escape', vk: 27 });
 check('interrupted: no waiting band left', await c.until(`document.querySelectorAll('${Q}').length === 0`), String(await queuedRows()));
 check('its text is back in the message box', await c.until(`document.getElementById('msg').value === ${JSON.stringify(THIRD)}`), await ev(`document.getElementById('msg').value`));
-check('the landed prompts stay', (await order()).filter((x) => x === 'you:Also check the demo notes when you are done.' || x === 'you:And then rename the demo folder.').length === 2);
+check('the landed prompts stay', (await order()).filter((x) => x === 'you:Also check the demo notes when you are done.' || x === 'you:' + SECOND).length === 2);
 await typeDraft(''); await ev('document.activeElement.blur()');
 
 // nothing runs: a message isn't queued, but shows at once as the new turn's prompt, moving up from the box

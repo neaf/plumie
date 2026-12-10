@@ -167,12 +167,11 @@ details.step > summary::-webkit-details-marker { display: none; }
 .oneln { display: flex; min-width: 0; overflow: hidden; white-space: nowrap; }
 .oneln > span { flex: none; white-space: pre; }
 .oneln > .oneln-t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* the band runs from the panel's inner edge (-16px, the log's padding), so its 2.5px edge shows whole. Its 9px
-   bottom padding keeps its last line clear of Send now's upper half (9px, below), on every band of yours, waiting
-   or taken, so a band's height never changes when Send now comes, leaves or the band lands (the author, 2026-12-10);
-   its top padding is the same, so the text sits in the band's middle (the author, 2026-12-10: "The text is not
-   centered in my message boxes.") */
-.prompt { display: grid; grid-template-columns: 2ch minmax(0, 1fr); background: var(--band); border-left: 2.5px solid var(--link); margin: 3.5px -16px 11px; padding: 9px 16px 9px 13.5px; }
+/* the band runs from the panel's inner edge (-16px, the log's padding), so its 2.5px edge shows whole. The same
+   small padding above and below, so the text sits in the band's middle (the author, 2026-12-10: "The text is not
+   centered in my message boxes."); Send now may cover a little of a waiting band's last line ("I'm fine with a bit
+   of overlap on queued message"), and the band's height never changes when it comes, leaves or the band lands */
+.prompt { display: grid; grid-template-columns: 2ch minmax(0, 1fr); background: var(--band); border-left: 2.5px solid var(--link); margin: 3.5px -16px 11px; padding: 3.5px 16px 3.5px 13.5px; }
 .prompt > .g { color: var(--link); }
 /* a setting change (/model, /rename…): violet edge and gear, not your message's blue (R5.5, 2026-12-02) */
 .prompt.setting { border-left-color: var(--setting); background: var(--setting-band); }
@@ -194,8 +193,8 @@ details.step > summary::-webkit-details-marker { display: none; }
 .qpin { display: flow-root; margin: -7.5px -16px 0; padding: 7.5px 16px 12.5px; position: relative; }
 .qpin > .prompt:first-child, .qpin > .q-last:first-child > .prompt { margin-top: 0; }
 /* Send now (P3.5) takes no part in the layout (the author, 2026-12-10): a pill button alone, its middle on the latest
-   band's bottom edge, half on the band and half in the gap above the box (Plumie decision 34). The band's 9px bottom
-   padding keeps its text clear of the upper half, and every band uses its full width, so adding, moving or removing
+   band's bottom edge, half on the band and half in the gap above the box (Plumie decision 34). It may cover a little
+   of the band's last line (the author, 2026-12-10), and every band uses its full width, so adding, moving or removing
    the button never changes a band's height or line breaks. The band's margins collapse through .q-last, so its box
    is the band's. Its right edge is the band's text's (16px in) */
 .qpin > .q-last { position: relative; }

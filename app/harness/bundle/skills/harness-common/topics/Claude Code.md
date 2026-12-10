@@ -73,7 +73,7 @@ Docs read on 2026-12-09: [Manage sessions](https://code.claude.com/docs/en/sessi
 | Subagent transcripts are `~/.claude/projects/<project>/<session-id>/subagents/agent-<agentId>.jsonl`, beside `agent-<agentId>.meta.json`. The parent receives the agent id when the subagent starts or completes. | Subagents doc |
 | The entry format inside a transcript is internal and changes between versions. | Sessions doc |
 | `claude --resume <id>` (`-r`), run in the session's folder, reopens a session from its transcript. | Sessions doc |
-| `~/.claude/sessions/<pid>.json` describes a running Claude Code process; among its keys are `pid`, `sessionId`, `name`, `cwd` and `status`. Beside it sit `<pid>.<hash>.key` files, which are never read. | Observed 2026-12-09, CLI 2.1.330, keys only; `unverified` in vendor docs. Used by the oracle skill to tell an open session from a closed one |
+| `~/.claude/sessions/<pid>.json` describes a running Claude Code process; among its keys are `pid`, `sessionId`, `name`, `cwd` and `status`. Beside it sit `<pid>.<hash>.key` files, which are never read. | Observed 2026-12-09, CLI 2.1.330, keys only; `unverified` in vendor docs. Used by the oracle skill to tell an open session from a closed one, and read by `claude_code.live_sessions` (only `pid`, `sessionId`, `cwd`) so `run_state.py` never moves a run folder a live session uses. That `CLAUDE_CONFIG_DIR` moves `sessions/` with the rest is assumed, `unverified` |
 | A cross-session message reaches a session only while its process runs; `ListAgents` lists the sessions that `SendMessage` can reach by name. | The user, 2026-12-09, `unverified` in vendor docs |
 
 ### Quirk: titles and dates live inside the internal format

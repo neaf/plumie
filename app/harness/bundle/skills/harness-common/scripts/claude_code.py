@@ -1,5 +1,5 @@
-"""Claude Code adapter: install paths, agent rendering, the plugins the global rules depend on, and the
-session transcripts the ai-notes session log points at.
+"""Claude Code adapter: install paths, agent rendering, the plugins the global rules depend on, the
+session transcripts the ai-notes session log points at, and the pid files of running sessions.
 
 Facts: skills/harness-common/topics/Claude Code.md.
 """
@@ -32,6 +32,33 @@ def config_dir(home, env=None):
 def transcripts(config):
     """Every session transcript, `<config>/projects/<project>/<session-id>.jsonl`, as {session id: path}."""
     return {p.stem: p for p in sorted((Path(config) / "projects").glob("*/*.jsonl"))}
+
+
+def live_sessions(config):
+    """Running Claude Code processes from `<config>/sessions/<pid>.json`, as [{'pid', 'id', 'cwd'}].
+
+    A file counts when its `pid` is a process that runs (`kill -0`). The `.key` files beside them are never
+    opened (Claude Code.md "Transcripts and session ids").
+    """
+    found = []
+    for path in sorted((Path(config) / "sessions").glob("*.json")):
+        if not path.stem.isdigit():
+            continue
+        try:
+            entry = json.loads(path.read_text())
+            pid = int(entry.get("pid", path.stem))
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+        try:
+            os.kill(pid, 0)
+        except (ProcessLookupError, OverflowError):
+            continue
+        except PermissionError:
+            pass
+        sid, cwd = entry.get("sessionId"), entry.get("cwd")
+        found.append({"pid": pid, "id": sid if isinstance(sid, str) else None,
+                      "cwd": cwd if isinstance(cwd, str) else None})
+    return found
 
 
 def subagent_transcripts(session_path):

@@ -17,7 +17,8 @@ Notes per area of work. They are the shared memory between sessions and subagent
 ## Location and git
 
 - `<repo root>/.ai-notes/`, one subdirectory per area: `.ai-notes/<area-slug>/`.
-- Private by default. When you create `.ai-notes/`, follow [state.md](../harness-common/references/state.md) "Private state": it says when to exclude the folder and when the project commits it.
+- Private by default. When you create `.ai-notes/` or an area in it, follow [state.md](../harness-common/references/state.md) "Private state": it says when to exclude the folder, when the project commits it, and how one area stays out of notes the project commits.
+- The one root for run state: the skills keep their work folders here as areas too, an attack plan in `.ai-notes/<slug>/` and a rearchitecture in `.ai-notes/rearch/` (state.md "Where run state lives"). Such an area's entry point is the skill's `STATE.md` instead of `README.md`; wherever this skill says the area README, read that file. It keeps a `sessions.md` like any area.
 
 ## Files
 

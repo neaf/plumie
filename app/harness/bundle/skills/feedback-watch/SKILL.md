@@ -83,7 +83,7 @@ watch.py local --cmd "pytest -q" --cmd "ruff check ." --path src --path tests
 - `--timeout MINUTES` (default 0, no limit): stop with `TIMEOUT`.
 - `--once`: run once and exit.
 
-Change detection compares each file's modification time and size. It skips `.git`, `.ai-notes`, `.attack-plan`, `.rearch`, dependency folders (`node_modules`, `.venv`, `venv`, `Pods`), caches (`__pycache__`, `.tox`, `.mypy_cache`, `.pytest_cache`, `.gradle`, `.next`, `.dart_tool`, `DerivedData`, `.idea`) and build output (`build`, `dist`, `target`, `coverage`). Symlinked folders are not followed. The file scan for the next run is taken after the commands finish, so files the commands write do not trigger another run; an edit made while the commands run is missed until the next edit.
+Change detection compares each file's modification time and size. It skips `.git`, `.ai-notes` (and the old run-state folders `.attack-plan` and `.rearch`, until they move under it), dependency folders (`node_modules`, `.venv`, `venv`, `Pods`), caches (`__pycache__`, `.tox`, `.mypy_cache`, `.pytest_cache`, `.gradle`, `.next`, `.dart_tool`, `DerivedData`, `.idea`) and build output (`build`, `dist`, `target`, `coverage`). Symlinked folders are not followed. The file scan for the next run is taken after the commands finish, so files the commands write do not trigger another run; an edit made while the commands run is missed until the next edit.
 
 ### What a line means
 

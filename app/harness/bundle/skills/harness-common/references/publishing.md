@@ -16,7 +16,7 @@ The calling skill says which copy wins:
 
 | Skill | Source of truth | Published copy |
 |---|---|---|
-| attack-plan-create | the markdown drafts in `.attack-plan/<slug>/draft/`, which agents build from | pages for the reviewers. Reviewer edits flow back into the drafts. |
+| attack-plan-create | the markdown drafts in `.ai-notes/<slug>/draft/`, which agents build from | pages for the reviewers. Reviewer edits flow back into the drafts. |
 | qa-session | the published page | the page itself, read by the team. The notes keep decisions and sources, never a second copy. |
 
 ## Choose the place

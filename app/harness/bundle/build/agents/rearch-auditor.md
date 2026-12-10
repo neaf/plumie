@@ -1,6 +1,6 @@
 ---
 name: rearch-auditor
-description: "Audits one aspect of a project for the rearchitect skill: reads every assigned file, writes findings to .rearch/audit/."
+description: "Audits one aspect of a project for the rearchitect skill: reads every assigned file, writes findings to .ai-notes/rearch/audit/."
 tools: Read, Grep, Glob, Bash, Write
 ---
 

@@ -1,10 +1,11 @@
-# .rearch/ file formats
+# .ai-notes/rearch/ file formats
 
-All files are Markdown, written for agents, except the review page the user reads at the Stage 4 gate (SKILL.md "Documents"). They are private by default and committed on the `rearch/<date>` branch only when the project commits `.rearch/` ([harness-common state.md](../../harness-common/references/state.md) "Private state"). They meet the resume-file minimum in [harness-common state.md](../../harness-common/references/state.md).
+All files are Markdown, written for agents, except the review page the user reads at the Stage 4 gate (SKILL.md "Documents"). They are private by default and committed on the `rearch/<date>` branch only when the project commits `.ai-notes/` and keeps no exclude line for `.ai-notes/rearch/` ([harness-common state.md](../../harness-common/references/state.md) "Private state"). They meet the resume-file minimum in [harness-common state.md](../../harness-common/references/state.md); a run started in the old place moves here as its "Moving old run state" says.
 
 ```
-.rearch/
-  STATE.md           current stage, phase, progress, decisions, next prompt
+.ai-notes/rearch/
+  STATE.md           the entry point: current stage, phase, progress, decisions, next prompt
+  sessions.md        the area's session log (ai-notes skill, "Session log")
   baseline.md        commands, results, manual checks, models for this run
   inventory.md       every file -> kind, lines, aspects
   audit/<aspect>.md  one report per aspect, plus seams.md and final-<module>.md
@@ -40,7 +41,7 @@ Phase: 3 of 9 (storage layer), in flight
 
 ## Next prompt
 ```
-Use the rearchitect skill. Continue from .rearch/STATE.md.
+Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
 Next: Phase 3 (storage layer).
 ```
 ````
@@ -54,7 +55,7 @@ Sections:
 
 - Build, Tests, Lint: one table each, `| Check | Command | Result |`. Commands run from the repo root and leave no untracked files.
 - Manual checks: the count the user chose. `none` for zero, else `M1..Mn`, one line each with what to look for.
-- `Models for this run`: the table from [harness-common state.md](../../harness-common/references/state.md) "Models for this run". The first backticked value in the Model cell is the exact value the tool takes, so `opencode.py apply-tiers --state .rearch/baseline.md` can read it. An Agents column is allowed:
+- `Models for this run`: the table from [harness-common state.md](../../harness-common/references/state.md) "Models for this run". The first backticked value in the Model cell is the exact value the tool takes, so `opencode.py apply-tiers --state .ai-notes/rearch/baseline.md` can read it. An Agents column is allowed:
 
 ```markdown
 ## Models for this run

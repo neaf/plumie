@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "harness-common" / 
 # The check and thread rules are shared with pr-overview, so they live in the adapter (topics/GitHub.md).
 from github import Gh, GhError, checks, latest_checks, normalize_login, open_threads  # noqa: E402,F401
 
+# `.attack-plan` and `.rearch`: run state in the old layout, until run_state.py moves it under `.ai-notes`.
 SKIP_DIRS = {
     ".git", ".ai-notes", ".attack-plan", ".rearch", ".venv", "venv", "node_modules", "__pycache__", ".tox",
     ".mypy_cache", ".pytest_cache", ".gradle", ".idea", ".next", ".dart_tool", "build", "dist", "target",

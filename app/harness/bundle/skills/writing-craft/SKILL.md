@@ -13,7 +13,7 @@ The working methods come from traditions where words and layout were engineered 
 
 ## Scope
 
-These rules cover text a human reads and acts on. Agent-to-agent text is exempt: subagent briefs, a subagent's report to its orchestrator, audit reports, and run state files (`.rearch/`, `.attack-plan/`, `.ai-notes/` state sections). That text follows the brief's own rules and the style line in [preamble.md](../harness-common/references/preamble.md), and may use ids such as F1 or D1. When an agent writes text a human will read, such as a page, a PR description or ticket text, these rules apply to that text, whoever drafts it.
+These rules cover text a human reads and acts on. Agent-to-agent text is exempt: subagent briefs, a subagent's report to its orchestrator, audit reports, and run state files (the files under `.ai-notes/` that agents resume from, such as an area's state section or a skill's `STATE.md`). That text follows the brief's own rules and the style line in [preamble.md](../harness-common/references/preamble.md), and may use ids such as F1 or D1. When an agent writes text a human will read, such as a page, a PR description or ticket text, these rules apply to that text, whoever drafts it.
 
 ## 1. Before writing
 

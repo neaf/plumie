@@ -20,7 +20,7 @@ The author sets the pace. When they ask to go faster, skip a review, or draft th
 
 ## Start of every session
 
-1. The work folder is `.attack-plan/<slug>/` in the target repository (`<slug>` is the project name in kebab case). It is private by default: when you create it, follow [state.md](../harness-common/references/state.md) "Private state". Read `references/state.md` for the files it holds.
+1. The work folder is the ai-notes area `.ai-notes/<slug>/` in the target repository (`<slug>` is the project name in kebab case), with `STATE.md` as its entry point ([state.md](../harness-common/references/state.md) "Where run state lives"). First run `/usr/bin/python3 -I <skill>/../harness-common/scripts/run_state.py attack-plan <slug>` from the repo root: the folder it prints is the work folder, and it moves a plan from the old place before 2026-12-10 unless a live session uses it (state.md "Moving old run state"). Say a `moved` or `kept` line in one line. The folder is private by default: when you create it, follow [state.md](../harness-common/references/state.md) "Private state". Add this session's line to its `sessions.md` (the [ai-notes](../ai-notes/SKILL.md) skill, "Session log"). Read `references/state.md` for the files it holds.
 2. `STATE.md` exists: run `/usr/bin/python3 -I <skill>/scripts/gate.py verify <work folder>` and `… gate.py status <work folder>`, then resume at STATE's "Next" line. Before the first spawn, check its `Models for this run` table (Spawns, below). When a section changed after its approval or turned stale, tell the author in one line and offer to review it. Run Stage 8 first when the last session is more than a day old.
 3. No work folder: start at Stage 0.
 4. Before each stage, tell the author in 3 to 6 lines what runs: the sections, the subagents, the sources, the files written.
@@ -171,7 +171,7 @@ Run from the target repository root with `/usr/bin/python3 -I`. Both need the `h
 Stop when the author asks, when a tool keeps failing, when no one can answer the current section, or when the context is past about 70%. Update STATE, then print:
 
 ```
-Use the attack-plan-create skill. Continue from .attack-plan/<slug>/STATE.md.
+Use the attack-plan-create skill. Continue from .ai-notes/<slug>/STATE.md.
 Next: <stage, section id, loop step>.
 ```
 

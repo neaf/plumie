@@ -1,8 +1,9 @@
 # Work folder formats
 
 ```
-.attack-plan/<slug>/
-  STATE.md                 stage, inputs, constraints, scope, SHA, page URLs, models, next step
+.ai-notes/<slug>/
+  STATE.md                 the entry point: stage, inputs, constraints, scope, SHA, page URLs, models, next step
+  sessions.md              the area's session log (ai-notes skill, "Session log")
   gates.json               one gate per section, written only by scripts/gate.py
   ledger.md                facts, gaps, contradictions, questions and answers
   sources/<family>.md      one digest per source family
@@ -18,7 +19,7 @@
   audit/cold-read.md       the Cold reader's answers
 ```
 
-Shared rules for the resume file and private state: [harness-common state.md](../../harness-common/references/state.md).
+Shared rules for the resume file, the place under `.ai-notes/`, the move of an older plan and private state: [harness-common state.md](../../harness-common/references/state.md).
 
 ## STATE.md
 

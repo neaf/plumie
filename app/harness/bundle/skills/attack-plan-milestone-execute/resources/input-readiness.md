@@ -26,7 +26,7 @@ These do not stop the run. Add them to the audit of Step 3:
 
 ## How to grade
 
-1. **Plan written with `attack-plan-create`** (its work folder `.attack-plan/<slug>/` holds `gates.json`): run `/usr/bin/python3 -I <create>/scripts/gate.py verify <work folder>` and `… gate.py status <work folder>`.
+1. **Plan written with `attack-plan-create`** (its work folder, the folder `run_state.py attack-plan <slug>` prints, holds `gates.json`): run `/usr/bin/python3 -I <create>/scripts/gate.py verify <work folder>` and `… gate.py status <work folder>`.
    - Items 1, 2 and 4 pass when every gate of the `intake` to `milestones` stages, plus this milestone's `tasks-m<n>`, is `approved`, and `verify` prints `OK`. Other milestones' `tasks-m<k>` gates do not count.
    - A gate still `drafting` or `grilled`, `stale`, or `CHANGED SINCE APPROVAL` is a blocking gap: the author finishes or re-approves it in `attack-plan-create`.
    - A gate `not reviewed` (the author skipped its review) is not blocking. Record it in the notes `README.md` as an accepted gap.

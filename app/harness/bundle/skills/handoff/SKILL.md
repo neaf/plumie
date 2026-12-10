@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Hands the current work off to a new session, invoked as `/handoff [notes]`. Writes the handoff file through the ai-notes skill and, where the host can start a session (Synopia), starts it; otherwise prints the prompt that starts it. `/handoff --share [notes]` hands it to another person on another machine instead, for state git does not carry (`.ai-notes/`, `.attack-plan/` kept in `.git/info/exclude`): a handoff written for them, its notes and run state zipped into `~/Downloads` after a secret scan, and the start prompt for the zip. Use when the user types `/handoff`, asks to hand the work off or to continue in a new session, or to hand it to a colleague.
+description: Hands the current work off to a new session, invoked as `/handoff [notes]`. Writes the handoff file through the ai-notes skill and, where the host can start a session (Synopia), starts it; otherwise prints the prompt that starts it. `/handoff --share [notes]` hands it to another person on another machine instead, for state git does not carry (`.ai-notes/` areas kept in `.git/info/exclude`): a handoff written for them, its notes and run state zipped into `~/Downloads` after a secret scan, and the start prompt for the zip. Use when the user types `/handoff`, asks to hand the work off or to continue in a new session, or to hand it to a colleague.
 ---
 
 # Handoff
@@ -23,7 +23,7 @@ When the notes start with `--share`, the next session belongs to another person 
    - A "Setup" section: the tools the work runs (`gh`, a host such as Claude Code), agent-harness as an option only when the work uses its skills (`git clone https://github.com/neaf/agent-harness`, then run its `install.py`, or load the checkout as the `harness` plugin), and each access needed outside the repo by name (a shared document or workspace, the ticket project, a dashboard, a review app), so the colleague can ask for it. Name things, never paste credentials.
    - The user's notes word for word, as usual.
 2. Do ai-notes step 2. Skip step 3: no session starts here.
-3. List the run-state folders the area or the handoff needs ([state.md](../harness-common/references/state.md)). The script finds `.attack-plan/<run>/` and `.rearch/` when a file of the area names them. Pass any other folder or file with `--include`.
+3. List the run-state folders the area or the handoff needs ([state.md](../harness-common/references/state.md)). The script finds every other area a file of the area names (an attack plan's `.ai-notes/<slug>/`, `.ai-notes/rearch/`), and the old-layout folders of a run not moved yet ([state.md](../harness-common/references/state.md) "Moving old run state"). Pass any other folder or file with `--include`.
 4. Run, from the repo root:
 
    ```sh

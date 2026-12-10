@@ -4,8 +4,9 @@
 Usage: share.py --area AREA --handoff FILE [--include PATH]... [--repo DIR] [--date YYYY-MM-DD]
                 [--out-dir DIR] [--accept-findings] [--prompt]
 
-Collects `.ai-notes/<area>/`, every run-state folder its files name (`.attack-plan/<run>/`, `.rearch/`)
-and each --include path, all relative to the repo root. Scans them for things that look like secrets
+Collects `.ai-notes/<area>/`, every other area its files name (an attack plan's `.ai-notes/<slug>/`,
+`.ai-notes/rearch/`), the run-state folders of the old layout they name until those are moved
+(`.attack-plan/<run>/`, `.rearch/`), and each --include path, all relative to the repo root. Scans them for things that look like secrets
 first: on a finding it prints one line per finding (file, line, kind, never the value) and a STOPPED
 line, writes nothing and exits 1. --accept-findings writes anyway, once the user has confirmed the list.
 Otherwise it writes `<out-dir>/<repo>-<area>-handoff-<date>.zip` (out-dir defaults to ~/Downloads) with
@@ -22,7 +23,8 @@ import git  # noqa: E402
 README = "HANDOFF-README.md"
 NOTES = ".ai-notes"
 # Run-state roots (harness-common/references/state.md): per-run folders, or one folder for the whole run.
-PER_RUN = (".attack-plan",)
+# `.attack-plan` and `.rearch` are the old layout, read until run_state.py moves them under `.ai-notes`.
+PER_RUN = (NOTES, ".attack-plan")
 WHOLE = (".rearch",)
 REFERENCE = re.compile(r"(?<![\w./-])(" + "|".join(re.escape(r) for r in PER_RUN + WHOLE)
                        + r")(?:/([A-Za-z0-9][A-Za-z0-9._-]*))?")
@@ -96,7 +98,8 @@ def files_under(root, rel):
 
 
 def referenced(root, files):
-    """Run-state folders the files name that exist in the repo: `.attack-plan/<run>/`, `.rearch/`."""
+    """Run-state folders the files name that exist in the repo: `.ai-notes/<area>/`, and until moved
+    `.attack-plan/<run>/` and `.rearch/`."""
     folders = set()
     for rel in files:
         for match in REFERENCE.finditer(read_text(root / rel)):

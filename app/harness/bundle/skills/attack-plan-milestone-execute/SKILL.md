@@ -50,7 +50,7 @@ This skill builds a plan that exists. It does not write one: the `attack-plan-cr
 ### Step 1 — Gather the inputs, then load the milestone
 
 1. Sort what the user passed into these inputs, and ask in one question for each required one that is missing. Never guess a link or a milestone.
-   - **Attack plan** (required): its link or path. With an `attack-plan-create` work folder (`.attack-plan/<slug>/`), its drafts are the plan.
+   - **Attack plan** (required): its link or path. With an `attack-plan-create` work folder (the area `.ai-notes/<slug>/`), its drafts are the plan. Find it with `/usr/bin/python3 -I <skill>/../harness-common/scripts/run_state.py attack-plan <slug>` from the repo root, which moves a plan from its old place (before 2026-12-10) unless a live session uses it ([state.md](../harness-common/references/state.md) "Moving old run state"); say a `moved` or `kept` line in one line.
    - **Milestone** (required): its label in the attack plan (`M2`) or its tracker milestone.
    - **Additional notes** (optional): decisions, constraints or context not written in the documents, such as "the PM wants X" or "do not touch Y". Ask once whether there are any. Record them in the notes `README.md` and treat them like the author's answers.
    - **Tracker tickets:** found from the attack plan or the milestone, not asked. A ticket wins over its task block when they disagree.

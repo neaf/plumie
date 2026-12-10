@@ -256,6 +256,7 @@ export class Router {
       termSize: (_client, m) => { this.o.terms?.resize(m.bg as string, Math.floor(m.cols as number), Math.floor(m.rows as number)); },
       // your `!` command; Claude's background shell or monitor (Esc, Esc in its shell view, R9.4)
       bangStop: (_client, m) => this.act(m.sid, (s) => s.stopBang(m.bg as string)),
+      bangBackground: (_client, m) => this.act(m.sid, (s) => s.backgroundBang(m.bg as string)), // Send to background (decision 56)
       stopTask: (_client, m) => this.act(m.sid, (s) => s.stopTask(m.bg as string)),
       detachedStop: (_client, m) => this.act(m.sid, (s) => this.o.detached?.stopRun(s.id, m.bg as string) ?? { ok: false, error: 'That process isn\'t running any more.' }),
       answer: (_client, m) => this.act(m.sid, (s) => s.answer(m.requestId as string, (m.answer ?? {}) as CardAnswer)),

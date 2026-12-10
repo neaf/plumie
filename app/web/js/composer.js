@@ -276,8 +276,19 @@ export function stopClaude() {
 }
 /* Stop in the shell view of a run that can be stopped */
 function stopShown() { const s = cur(), b = s && stoppable(s); if (b) stopRun(s, b); }
-/* Send to background: backgroundTasks() on the session's process; the backend says so only when nothing moved */
-function toBackground() { const s = cur(); if (bgSteps(s).length) act({ t: "background", sid: s.id }); }
+/* your `!` command that ties up the box (the backend's foreground `bang`), shown here: the main conversation, or its
+   own shell view. Send to background frees the box for the next one (Plumie decision 56) */
+const ownFg = s => { const b = s?.bang; return b?.running && b.bg == null && (!view || view === b.id) ? b : null; };
+/* Send to background: Claude's foreground steps (backgroundTasks() on the session's process; the backend says so
+   only when nothing moved), and your `!` command that ties up the box, the same click for both */
+function toBackground() {
+  const s = cur(); if (!s) return;
+  const own = ownFg(s);
+  if (own) act({ t: "bangBackground", sid: s.id, bg: own.id }, { done: (ok, error) => { if (!ok && error) toast(error); } });
+  if (bgSteps(s).length) act({ t: "background", sid: s.id });
+}
+const bgTitle = s => ownFg(s) ? (bgSteps(s).length ? "Your command and Claude's go on in the background, and the box is free" : "Your command goes on in the background, and the box is free for the next one")
+  : "Claude's running command goes on in the background, and Claude goes on";
 /* Send now, on the waiting messages' heading (transcript.js) */
 export function sendNowNow() { const s = cur(); if (canSendNow(s)) sendNow(s); }
 /* Esc (keys.js): the Actions list, then a take-back from the terminal, then bash mode; true when one of them closed */
@@ -304,8 +315,9 @@ export function syncActs() {
   let row = box.querySelector(":scope > .c-row");
   if (!row) { box.insertAdjacentHTML("beforeend", ta ? ROW : VROW); row = box.querySelector(":scope > .c-row"); }
   const show = (k, on) => { const b = row.querySelector(`[data-box="${k}"]`); if (b) b.hidden = !on; return b; };
+  const bg = show("bg", bgSteps(s).length > 0 || Boolean(ownFg(s)));
+  if (bg) bg.title = bgTitle(s);
   if (ta) {
-    show("bg", bgSteps(s).length > 0);
     show("stop", canInterrupt(s));
     const send = show("send", true), noFolder = needsFolder(s);
     send.disabled = !(draftIn(ta) || (ta.dataset.bash && ta.value.trim()));
@@ -315,7 +327,6 @@ export function syncActs() {
     send.title = noFolder ? NO_FOLDER : "Send (Enter)";
     const a = show("actions", true); a.disabled = Boolean(ta.dataset.bash); a.setAttribute("aria-expanded", String(Boolean(menu?.mode() === "cmd")));  } else {
     const b = s && stoppable(s), step = Boolean(shownBg()?.step) && canInterrupt(s);
-    show("bg", bgSteps(s).length > 0);
     const stop = show("stop", Boolean(b || step));
     stop.title = b ? "Stop this command" : "Stop Claude (Esc)";
   }
@@ -552,7 +563,7 @@ function mountBash(s, ta) {
 /* Enter in bash mode: one command at a time per session */
 function runBang(s, ta) {
   const cmd = ta.value; if (!cmd.trim()) return;
-  if (cur()?.bang?.running) { toast("A shell command is still running in this session. Wait for it, or stop it in its shell view."); return; }
+  if (cur()?.bang?.running) { toast("A shell command is still running in this session. Wait for it, send it to the background, or stop it in its shell view."); return; }
   const done = ok => { if (!ok) giveBack(s.id, ["!" + cmd]); };
   if (!act({ t: "bang", sid: s.id, command: cmd, uuid: newUuid() }, { done, refused: "Plumie is reconnecting. Your command is still in the box." })) return;
   ta.value = ""; ta.style.height = "auto"; setBash(ta, false);

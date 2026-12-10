@@ -463,7 +463,7 @@ test('delivery: the command and its output go as one client_composed message tha
     ['<bash-input>echo hi; echo err >&2; exit 3</bash-input>\n<bash-stdout>hi\n</bash-stdout><bash-stderr>err\nExit code 3</bash-stderr>', undefined, true, null],
   ]);
   assert.equal(inputs[0].uuid, ID, 'the record carries the run id, so it lands in place');
-  assert.deepEqual({ ...last()?.bang, at: 0, end: 0 }, { id: ID, cmd: 'echo hi; echo err >&2; exit 3', out: 'hi\n', err: 'err\n', cut: false, running: false, exit: 3, interrupted: false, at: 0, end: 0, waiting: false, quiet: false, waitedAt: null, cardAt: null, typed: false });
+  assert.deepEqual({ ...last()?.bang, at: 0, end: 0 }, { id: ID, cmd: 'echo hi; echo err >&2; exit 3', out: 'hi\n', err: 'err\n', cut: false, running: false, exit: 3, interrupted: false, at: 0, end: 0, waiting: false, quiet: false, waitedAt: null, cardAt: null, typed: false, bg: null });
   // Claude's turn runs: the session works, with nothing queued, and no message band of its own.
   emit(q.calls[0], { type: 'system', subtype: 'init', session_id: SID });
   await until(() => last()?.state.status === 'busy');
@@ -530,6 +530,45 @@ test('delivery: one command at a time, Esc, Esc in its shell view ends it (not i
   assert.match(String(inputs[0].message.content), /<bash-stderr>Interrupted by the user, exit code 143<\/bash-stderr>$/);
   assert.deepEqual(splitBash(String(inputs[0].message.content))?.runs[0].out, { out: '', err: '', cut: false, exit: 143, interrupted: true });
   assert.equal(sessions.get(SID)!.runBang('  ').ok, false);
+  sessions.stop();
+});
+
+// ---------- Send to background (Plumie decision 56, 2026-12-10) ----------
+test('background: a running command sent to the background keeps its pid and output, the next one starts, and its end still goes to Claude', async () => {
+  const { sessions, SID, cwd, inputs, last } = setup();
+  const s = sessions.get(SID)!;
+  const bangs = () => (last() as unknown as { bangs: { id: string; running: boolean; bg: number | null; tail?: { out: string } }[] }).bangs;
+  assert.equal(s.runBang('echo "pid $$"; while [ ! -f stop ]; do echo tick; sleep 0.05; done; echo done', ID).ok, true);
+  await until(() => /pid \d+/.test(last()?.bang?.out ?? ''));
+  const pid = Number(/pid (\d+)/.exec(last()!.bang!.out)![1]);
+  assert.equal(s.backgroundBang('another id').ok, false, 'only the running foreground command');
+  assert.equal(s.backgroundBang(ID).ok, true);
+  assert.equal(last()?.bang, null, 'the box is free: no foreground run');
+  assert.ok(bangs().some((b) => b.id === ID && b.running && typeof b.bg === 'number'), 'it runs on, in the background');
+  assert.equal(s.backgroundBang(ID).ok, false, 'once');
+  process.kill(pid, 0); // the same process, never restarted
+  await until(() => bangs().find((b) => b.id === ID)?.tail?.out === 'tick\ntick\ntick', 5000); // its row's last lines
+  const output = () => (s as unknown as { bangOutput(id: string): { out: string } | null }).bangOutput(ID)?.out ?? '';
+  const before = output().length;
+  await until(() => output().length > before); // its output keeps coming
+  assert.equal(output().split('\n')[0], `pid ${pid}`);
+  // the next `!` command runs in the foreground while it goes on
+  const ID3 = '0e0e0e0e-1111-4222-8333-444444444444';
+  assert.equal(s.runBang('echo next', ID3).ok, true);
+  await until(() => last()?.bang?.id === ID3 && last()?.bang?.running === false);
+  assert.ok(bangs().some((b) => b.id === ID && b.running), 'the background one still runs');
+  // its end follows the rule of any `!` command: with its output to Claude
+  fs.writeFileSync(path.join(cwd, 'stop'), '');
+  await until(() => inputs.some((m) => String(m.message.content).startsWith('<bash-input>echo "pid $$"')));
+  const m = inputs.find((x) => String(x.message.content).startsWith('<bash-input>echo "pid $$"'))!;
+  assert.equal(m.uuid, ID);
+  assert.match(String(m.message.content), /<bash-stdout>pid \d+\ntick[\s\S]*done\n<\/bash-stdout>/);
+  assert.ok(bangs().some((b) => b.id === ID && !b.running));
+  // Stop still stops one in the background
+  assert.equal(s.runBang('sleep 30', ID2).ok, true);
+  assert.equal(s.backgroundBang(ID2).ok, true);
+  assert.equal(s.stopBang(ID2).ok, true);
+  await until(() => bangs().some((b) => b.id === ID2 && !b.running));
   sessions.stop();
 });
 

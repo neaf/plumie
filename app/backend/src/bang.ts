@@ -33,10 +33,12 @@ export const BANG_TICK_MS = 100; // the page gets the output at most this often 
 // output for a while without such a line, so it may wait (a hint only); `waitedAt`: when it first waited.
 // `cardAt`: when its panel card shows (runs.ts), null for none. `typed`: a key of yours reached it while it
 // ran (terms.ts Term.typedInto), set at its end: it is yours, and its end wakes no one (R5.13, 2026-12-01).
+// `bg`: when you sent it to the background (ms), null while it ties up the box (Plumie decision 56, 2026-12-10):
+// the same process goes on, only the session's one foreground slot is free (session.ts backgroundBang).
 export type BangRun = {
   id: string; cmd: string; out: string; err: string; cut: boolean;
   running: boolean; exit: number | null; interrupted: boolean; at: number; end: number | null;
-  waiting: boolean; quiet: boolean; waitedAt: number | null; cardAt: number | null; typed: boolean;
+  waiting: boolean; quiet: boolean; waitedAt: number | null; cardAt: number | null; typed: boolean; bg: number | null;
   error?: string; // it couldn't start, or couldn't go to Claude
 };
 
@@ -72,7 +74,7 @@ export class Bang {
   constructor(opts: BangOptions) {
     this.opts = opts;
     const at = this.now();
-    this.run = { id: opts.id, cmd: opts.cmd, out: '', err: '', cut: false, running: true, exit: null, interrupted: false, at, end: null, waiting: false, quiet: false, waitedAt: null, cardAt: cardAt(at, null), typed: false };
+    this.run = { id: opts.id, cmd: opts.cmd, out: '', err: '', cut: false, running: true, exit: null, interrupted: false, at, end: null, waiting: false, quiet: false, waitedAt: null, cardAt: cardAt(at, null), typed: false, bg: null };
     const env = { ...(opts.env ?? process.env), TERM: 'xterm-256color', PAGER: 'cat', GIT_PAGER: 'cat' };
     const shell = opts.shell || env.SHELL || '/bin/zsh';
     this.term = opts.terms?.open(opts.id, { write: (d) => this.pty?.write(d), resize: (c, r) => this.pty?.resize(c, r) }) ?? null;
@@ -104,6 +106,20 @@ export class Bang {
     if (this.finished || !this.pty) return;
     this.run.interrupted = true;
     this.pty.stop(this.opts.killAfterMs ?? KILL_AFTER_MS);
+  }
+
+  // Sent to the background (Plumie decision 56): a state change only. Its process, terminal and output go on as
+  // they were; nothing is restarted or signalled. False once it ended, or when it is there already.
+  toBackground(): boolean {
+    if (this.finished || this.run.bg !== null) return false;
+    this.run.bg = this.now();
+    this.opts.onUpdate(this.run);
+    return true;
+  }
+
+  // Its process group (the inner shell's pid), once the pty reported it.
+  get pid(): number | null {
+    return this.pty?.group() ?? null;
   }
 
   // The cap the output is cut at, in characters (code points).

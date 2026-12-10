@@ -81,10 +81,11 @@ const viewable = (s, id) => !!id && !!(agentById(s, id) || bgById(s, id));
 /* how long a subagent ran, or runs (to the ticker's time) */
 export const agentMs = a => a.start ? (a.finished ? new Date(a.end) : nowish) - new Date(a.start) : 0;
 
-/* a new chat no message went to yet (Plumie P1.1, P2.1): it has no sidebar row (decision 30), and "New chat" shows it
-   instead of making a second one */
-/* a new chat with no folder chosen yet (Plumie decision 45): no `cwd`, nor `newFolder` (its own new folder, made with
-   its first message); it sends nothing until one is picked */
+/* a new chat with no folder chosen yet (Plumie decisions 45, 57): no `cwd`, nor `newFolder` (its own new folder, made
+   with its first message); it has no sidebar row, takes no typing until one is picked, and "New chat" shows it instead
+   of making a second one */
+/* a new chat no message went to yet (Plumie P1.1, P2.1): "New chat" for its title, Close chat at once (decision 47);
+   with its folder picked it has its row (decision 57) */
 export const needsFolder = s => !!s && s.id.startsWith("new-") && !s.cwd && !s.newFolder;
 export const isEmptyChat = s =>!!s && s.id.startsWith("new-") && !s.total && !s.items.length && !(s.outbox || []).length && s.state.light !== "green";
 /* a folder's name, the last part of its path: the page never shows a path (Plumie, "The words Plumie uses") */

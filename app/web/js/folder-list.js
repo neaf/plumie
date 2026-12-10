@@ -1,16 +1,15 @@
 /* Where a chat works (Plumie P2.2, P2.3, P2.6, P7.8), in place above the message box: this module alone fills the
-   dock's own part (`#dock-own`, transcript.js), between the conversation and the box, so the box stays free to type
-   in. A new chat starts with no folder (decision 47): while it has none the list is always shown (renderDockOwn
-   opens it on every render), with no Cancel, and Esc or a press outside don't close it; Close chat is the only way
-   out without a pick. Send (or Enter) with a draft then sends nothing: the draft waits (`fl.held`), the focus stays
-   in the box, the list gets one line, "Pick a folder, and your message goes with it.", and the pick sends it
-   (`onPickSend`, composer.js). Nothing is preselected, and only a click, or Enter or Space on a row the user moved
-   to, picks (2026-12-09). The list: the folders you added, the one used last first, each with "Remove from list" (a
+   dock's own part (`#dock-own`, transcript.js), between the conversation and the box, never over the box. A new
+   chat starts with no folder (decisions 47, 57): while it has none the list is always shown (renderDockOwn opens it
+   on every render), with no Cancel, and Esc or a press outside don't close it; Close chat is the only way out
+   without a pick. Until the pick the box takes no typing (composer.js) and the focus is the list's own (`#fl-card`,
+   focusList), so ↓ and ↑ go to its rows; the pick gives the box the focus. Nothing is preselected, and only a
+   click, or Enter or Space on a row the user moved to, picks (2026-12-09). The list: the folders you added, the one used last first, each with "Remove from list" (a
    missing one dimmed, read "Moved or deleted", with only Remove, and can't be picked), then "Add a folder…", which
    opens the Mac folder picker (folder-pick.js), "Cancel" once a folder is picked, and last, across a 1px line,
    "Make a new folder for this chat". After a pick "Works in" names the folder with "Change", which, or "Continue in
    another folder" on a chat whose folder was moved or deleted, opens the list again. A pick closes it; so do
-   Cancel, Esc (keys.js) and a press outside it once a folder is picked. ↑ on the box's first line goes to the
+   Cancel, Esc (keys.js) and a press outside it once a folder is picked. Then ↑ on the box's first line goes to the
    list's top (or the picked row), ↑ and ↓ move in it, ↓ from its last row goes back to the box. No path is ever shown: a folder is
    its name, and "in <the folder it sits in>" when two share a name.
    This module owns the list of added folders (kept by the backend as the page's ui state, `ui.folders`, ui-state.js)
@@ -27,16 +26,15 @@ import { pickFolder } from "./folder-pick.js";
    shell from the PLUMIE_CHATS_DIR environment variable, the page checks for their state folder, cdp.mjs) */
 export const chatsDir = () => (typeof window.PLUMIE_CHATS_DIR === "string" && window.PLUMIE_CHATS_DIR) || "~/Plumie";
 
-/* `held`: the chats whose Send waits for a pick (in memory: after a reload the draft stays in the box, unsent) */
-export const fl = { sid: null, mode: null, added: [], gone: new Map(), error: "", busy: false, held: new Set(), changed: () => {} };
+export const fl = { sid: null, mode: null, added: [], gone: new Map(), error: "", busy: false, changed: () => {} };
 export const folderListShown = () => !!fl.sid && fl.sid === cur()?.id;
 /* a new chat with no folder: its list can't be closed, only Close chat ends it (decision 47) */
 const mustPick = s => needsFolder(s) && !s.gone;
 /* the list a button opened, which a reload brings back (ui-state.js); a chat with no folder shows its own anyway */
 export const folderListOpened = () => folderListShown() && !mustPick(cur());
-let pickSend = () => {};
-/* composer.js: sends the box's draft, once the chat it waited in has its folder */
-export function onPickSend(fn) { pickSend = fn; }
+let picked = () => {};
+/* composer.js: the box takes the focus once the chat has its folder */
+export function onPicked(fn) { picked = fn; }
 const NEW = "Make a new folder for this chat";
 const MAX = 100; // ui-state.ts FOLDERS_MAX
 
@@ -61,24 +59,20 @@ export function askFolder(s) {
   if (!folderListShown()) showFolderList({ sid: s.id, mode: "choose" });
   return true;
 }
-/* Send or Enter in a chat with no folder yet: the draft waits for the pick and the list's head gets its line, once
-   per press; the focus stays in the box, so no key can pick a row unasked (decision 47, 2026-12-09); false when it
-   has a folder and can send */
-export function holdSend(s) {
-  if (!askFolder(s)) return false;
-  fl.held.add(s.id);
-  renderDockOwn();
-  const ta = document.getElementById("msg");
-  if (ta && document.activeElement !== ta) ta.focus({ preventScroll: true });
-  return true;
-}
 /* the list's stops the arrows move through, top to bottom: the folders, Add a folder…, the new folder last (Tab
    reaches the other buttons too) */
 const stops = () => [...document.querySelectorAll("#fl-card .fo-pick:not(:disabled), #fl-card [data-fl-add]:not(:disabled)")];
-/* ↑ from the box's first line (composer.js): the picked row, else the top one (the folder used last, or Add a
-   folder…), never the new folder's row first */
+/* A chat with no folder (composer.js focusBox): the focus goes to the list itself, no row of it, so nothing is
+   picked or marked until ↓, ↑ or Tab moves to a row (decision 57); a focus already in the list stays. Else ↑ from
+   the box's first line: the picked row, else the top one (the folder used last, or Add a folder…), never the new
+   folder's row first */
 export function focusList() {
   if (!folderListShown()) return false;
+  const card = document.getElementById("fl-card");
+  if (mustPick(cur())) {
+    if (card && !card.contains(document.activeElement)) card.focus({ preventScroll: true });
+    return !!card;
+  }
   const all = stops(), on = document.querySelector("#fl-card .fo.on .fo-pick");
   const b = on || all[0];
   if (!b) return false;
@@ -123,10 +117,8 @@ function listHTML(s) {
   const html = list.map((r, i) => `<div class="fo${samePath(r.path, on) ? " on" : ""}${r.gone ? " gone" : ""}" role="listitem">
       <button class="fo-pick" type="button" data-fl-pick="${i}"${r.gone ? " disabled" : ""}><span class="radio" aria-hidden="true"></span><span class="n">${rowName(r)}</span></button>
       <button class="btn sm quiet" type="button" data-fl-remove="${i}">Remove from list</button></div>`).join("");
-  /* a Send that waits for the pick says so, once, in the list's head (decision 47) */
-  const held = fl.mode === "choose" && fl.held.has(s.id);
-  return `<div class="fl-card" id="fl-card" role="group" aria-label="${title}">
-    <div class="fl-h"><b>${title}</b>${held ? `<span class="fl-say" role="status">Pick a folder, and your message goes with it.</span>` : ""}</div>
+  return `<div class="fl-card" id="fl-card" role="group" aria-label="${title}" tabindex="-1">
+    <div class="fl-h"><b>${title}</b></div>
     <div class="fl-b">${list.length ? `<div class="fo-list" role="list">${html}</div>` : ""}
     ${fl.error ? `<p class="fl-err" role="alert">${esc(fl.error)}</p>` : ""}
     <div class="acts"><button class="btn sm" type="button" data-fl-add${fl.busy ? " disabled" : ""}>Add a folder…</button>${mustPick(s) ? "" : `<button class="btn sm quiet" type="button" data-fl-cancel>Cancel</button>`}</div>
@@ -148,11 +140,18 @@ export function renderDockOwn() {
   if (fl.sid && fl.mode === "continue" && !s.gone) { fl.sid = null; fl.mode = null; } // continued: the box is back
   if (fl.sid && fl.mode === "choose" && !isEmptyChat(s)) { fl.sid = null; fl.mode = null; } // its first message went
   if (!fl.sid && mustPick(s)) { Object.assign(fl, { sid: s.id, mode: "choose", error: "", busy: false, gone: new Map() }); checkAll(); } // no folder yet: always the list (decision 47)
-  /* the folder came for a chat whose Send waited: the draft goes now (composer.js), after this render */
-  for (const id of fl.held) if (!needsFolder(store.sessions.get(id))) { fl.held.delete(id); if (s?.id === id) queueMicrotask(() => { if (cur()?.id === id) pickSend(); }); }
   const html = (s && fl.sid ? listHTML(s) : "") + (s && isEmptyChat(s) && !s.gone ? worksHTML(s) : "");
-  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+  if (el.dataset.html === html) return;
+  /* a focus in the list stays on the same stop when it is drawn again (a folder's check, Add a folder…'s wait) */
+  const a = document.activeElement, at = a && el.contains(a) ? focusKey(a) : null;
+  el.innerHTML = html; el.dataset.html = html;
+  const back = at && el.querySelector(at);
+  if (back && !back.disabled) back.focus({ preventScroll: true });
+  else if (at && folderListShown()) focusList(); // its stop went (Add a folder… while busy): the list keeps the focus
 }
+const focusKey = a => a.id === "fl-card" ? "#fl-card" : a.dataset.flPick !== undefined ? `[data-fl-pick="${a.dataset.flPick}"]`
+  : a.dataset.flRemove !== undefined ? `[data-fl-remove="${a.dataset.flRemove}"]` : a.hasAttribute("data-fl-add") ? "[data-fl-add]"
+  : a.hasAttribute("data-fl-cancel") ? "[data-fl-cancel]" : a.hasAttribute("data-fl-change") ? "[data-fl-change]" : "#fl-card";
 
 /* ---------- acting ---------- */
 /* a folder of the list (path), or a new folder of its own (null); the folder picked goes to the top, the list being
@@ -161,11 +160,12 @@ function pick(path) {
   const s = cur(); if (!s || fl.sid !== s.id) return;
   if (path && fl.added[0] !== path && fl.added.includes(path)) { fl.added = [path, ...fl.added.filter(p => p !== path)]; fl.changed(); }
   const where = path ? { cwd: path } : { cwd: chatsDir(), newFolder: true };
-  const msg = fl.mode === "continue" ? { t: "continueSession", sid: s.id, ...where } : { t: "chooseFolder", sid: s.id, ...where };
+  /* a chat with no message yet, its folder gone after a restart, chooses again: it has nothing to continue */
+  const msg = fl.mode === "continue" && !isEmptyChat(s) ? { t: "continueSession", sid: s.id, ...where } : { t: "chooseFolder", sid: s.id, ...where };
   fl.busy = true; renderDockOwn();
   const sent = act(msg, { done: (ok, error) => {
     fl.busy = false;
-    if (ok) hideFolderList(); else { fl.error = error || "That didn't work. Try again."; renderDockOwn(); }
+    if (ok) { hideFolderList(); if (cur()?.id === s.id) picked(); } else { fl.error = error || "That didn't work. Try again."; renderDockOwn(); }
   } });
   if (!sent) { fl.busy = false; renderDockOwn(); }
 }
@@ -215,12 +215,15 @@ document.addEventListener("pointerdown", e => {
   if (!folderListShown() || fl.mode !== "choose" || fl.busy || e.target.closest?.("#fl-card, [data-fl-change]")) return;
   hideFolderList();
 });
-/* ↑ and ↓ move through the list's rows; ↓ from the last one goes back to the box */
+/* ↑ and ↓ move through the list's rows; from the list itself (a chat with no folder), ↓ goes to the top row and ↑
+   to the last; ↓ from the last row goes back to the box once there is a folder, and stays there before */
 document.getElementById("conv").addEventListener("keydown", e => {
   if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.metaKey || e.altKey || e.ctrlKey || e.shiftKey || !e.target.closest?.("#fl-card")) return;
-  const all = stops(), i = all.indexOf(e.target); if (i < 0) return;
+  const all = stops(), down = e.key === "ArrowDown";
+  if (e.target.id === "fl-card") { e.preventDefault(); all[down ? 0 : all.length - 1]?.focus(); return; }
+  const i = all.indexOf(e.target); if (i < 0) return;
   e.preventDefault();
-  const to = all[i + (e.key === "ArrowDown" ? 1 : -1)];
+  const to = all[i + (down ? 1 : -1)];
   if (to) to.focus();
-  else if (e.key === "ArrowDown") document.getElementById("msg")?.focus();
+  else if (down && !mustPick(cur())) document.getElementById("msg")?.focus();
 });

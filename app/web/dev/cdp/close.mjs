@@ -7,7 +7,8 @@
 // nothing), a click elsewhere, the focus moving away, a session switch and 4 s without a second press put it back with
 // nothing sent; ⌘W confirms the same, and a click or a second ⌘W closes; x, x only types; the row goes, and Open chat
 // brings it back in its place in its group; a scheduled task alone confirms with "Cancels 1 scheduled task."; an idle
-// session closes at once, and one another process drives is removed at once. Writes close-confirm.png, and with
+// session closes at once, and one another process drives is removed at once; a new chat closes at once by ⌘W before
+// its folder's pick and after (its row then goes), and leaves nothing in the backend's state (decision 57). Writes close-confirm.png, and with
 // PLUMIE_SHOTS the header in both states as close-<state>-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -182,5 +183,23 @@ await cmdW();
 const s4 = await closes();
 check('a second ⌘W closes it', s4.length === 4 && s4[3].sid === D, JSON.stringify(s4));
 check('nothing stopped Claude along the way', (await interrupts()).length === 0);
+
+// a new chat (decisions 47, 57): ⌘W closes it at once, before its folder's pick and after, and nothing of it stays
+const stateHas = (id) => fs.readFileSync(path.join(stateDir, 'state.json'), 'utf8').includes(id);
+const fresh1 = async () => { await key('n', { meta: true, code: 'KeyN', vk: 78 }); await c.until(`__plumie.cur()?.id.startsWith('new-') && __plumie.folderList().shown`); return ev('__plumie.current()'); };
+const N1 = await fresh1();
+await cmdW();
+const s5 = await closes();
+check('a new chat with no folder: ⌘W closes it at once, no Confirm?', s5.length === 5 && s5[4].sid === N1 && (await ev('__plumie.prompt()')) === null && await c.until(`!__plumie.data().some(s => s.id === '${N1}')`), JSON.stringify(s5));
+const N2 = await fresh1();
+await clickOn(c, '#fl-card [data-fl-pick="new"]');
+check('its folder picked: it has its row', await c.until(`__plumie.cur().newFolder === true && !!document.querySelector('.row[data-id="${N2}"]')`));
+await sleep(1200); // the store writes at most once a second
+check('the backend keeps it in its state', stateHas(N2));
+await cmdW();
+const s6 = await closes();
+check('then ⌘W closes it at once, no Confirm?, its row goes', s6.length === 6 && s6[5].sid === N2 && (await ev('__plumie.prompt()')) === null && await c.until(`!document.querySelector('.row[data-id="${N2}"]')`), JSON.stringify(s6));
+await sleep(1200);
+check('nothing of either stays: not in the backend\'s state, no folder made', !stateHas(N1) && !stateHas(N2) && !fs.existsSync(path.join(stateDir, 'Plumie')));
 await sleep(50);
 c.print(); c.close();

@@ -127,6 +127,12 @@ export class Sessions {
       if (e.closedAt !== null || this.live.has(e.id)) continue;
       this.add(e.id, e.cwd, false, restored(this.store.state.status[e.id]));
     }
+    // the new sessions given a folder before their first message: open again as they were (Plumie decision 57)
+    for (const d of this.store.state.drafts) {
+      if (this.live.has(d.id)) continue;
+      const s = this.add(d.id, d.cwd, true, null);
+      s.newFolderIn = d.cwd ? '' : d.newFolderIn;
+    }
     pruneUiTo(this.store, (sid) => this.live.has(sid));
     this.layout.sync();
     // the peer chats that ran when the last backend handed over start again, with no message (Plumie decision 54)
@@ -249,17 +255,36 @@ export class Sessions {
   }
 
   // A new session before its first message: the folder it will work in, which must be there, or with `newFolder`
-  // the folder its own new folder will be made in.
+  // the folder its own new folder will be made in. From then on it is kept (state.json `drafts`): open again after a
+  // restart, until its first message or its close (Plumie decision 57).
   async chooseFolder(sid: string, folder: string, newFolder = false): Promise<SendResult> {
     const s = this.get(sid);
     if (!s) return gone;
+    let res: SendResult;
     if (newFolder) {
       const abs = this.folders.expand(folder);
-      return abs ? s.chooseFolder(abs, true) : { ok: false, error: 'Type a folder that starts with ~ or /.' };
+      res = abs ? s.chooseFolder(abs, true) : { ok: false, error: 'Type a folder that starts with ~ or /.' };
+    } else {
+      const r = await this.folders.ready(folder, false);
+      if ('error' in r) return { ok: false, error: r.error };
+      res = this.get(sid) === s ? s.chooseFolder(r.abs) : gone;
     }
-    const r = await this.folders.ready(folder, false);
-    if ('error' in r) return { ok: false, error: r.error };
-    return this.get(sid) === s ? s.chooseFolder(r.abs) : gone;
+    if (res.ok) this.keepDraft(s);
+    return res;
+  }
+
+  // A placeholder with its folder, in state.json `drafts` (store.ts DraftEntry); `dropDraft` takes it out.
+  private keepDraft(s: Session): void {
+    const st = this.store.state, had = st.drafts.find((d) => d.id === s.id);
+    const e = { id: s.id, cwd: s.cwd, newFolderIn: s.cwd ? '' : s.newFolderIn, openedAt: had?.openedAt ?? this.now() };
+    st.drafts = [...st.drafts.filter((d) => d.id !== s.id), e];
+    this.store.changed();
+  }
+  private dropDraft(id: string): void {
+    const st = this.store.state;
+    if (!st.drafts.some((d) => d.id === id)) return;
+    st.drafts = st.drafts.filter((d) => d.id !== id);
+    this.store.changed();
   }
 
   rename(sid: string, title: string): Promise<SendResult> {
@@ -385,6 +410,7 @@ export class Sessions {
     const running = s.close();
     this.live.delete(id);
     if (s.placeholder && id in this.store.state.written) { delete this.store.state.written[id]; this.store.changed(); }
+    if (s.placeholder) this.dropDraft(id); // a chat given a folder and no message: nothing of it stays
     if (id in this.store.state.peers) { delete this.store.state.peers[id]; this.store.changed(); } // closed: no longer a peer chat
     const e = this.store.state.open.find((x) => x.id === id);
     if (e) {
@@ -526,6 +552,7 @@ export class Sessions {
     this.live.set(newId, s);
     if (s.placeholder) {
       s.placeholder = false;
+      st.drafts = st.drafts.filter((d) => d.id !== old);
       st.open.push({ id: newId, cwd: s.cwd, openedAt: this.now(), closedAt: null });
       if (s.choice) st.models[newId] = s.choice;
       s.choice = null;

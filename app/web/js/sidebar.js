@@ -3,7 +3,7 @@
    actions: `moveSession`, `newGroup`, `ownGroup` and `moveGroup` from a drop (dnd.js, an extra), `renameGroup`,
    `moveGroup` and `removeGroup` from a group's Edit, `moveToGroup` from the header's "Move to group…" (chat-head.js).
    Nothing here changes the layout itself, so a refused or unsent intent leaves the sidebar as the backend has it. */
-import { store, data, current, select, isEmptyChat } from "./state.js";
+import { store, data, current, select, isEmptyChat, needsFolder } from "./state.js";
 import { esc } from "./format.js";
 import { act } from "./connection.js";
 import { ind, bgMarkKey, kindKey, kindTitle } from "./marks.js";
@@ -16,13 +16,13 @@ import { hidePastChats } from "./past-chats.js";
 /* the chats in sidebar order (⌘⇧[ ], keys.js; the chat after a closed one, main.js) */
 export let KEYS = [];
 
-/* one chat row (exported for the escape test), as Synopia's (R4.2): a chat with no message yet has no row (P8.1,
-   2026-12-04, the author: "we were supposed to restore Synopia layout"); a gone folder says so in the chat (P7.8) */
+/* one chat row (exported for the escape test), as Synopia's (R4.2): a new chat has its row from its folder's pick,
+   titled "New chat" until its first message (P8.1, decision 57); a gone folder says so in the chat (P7.8) */
 export function rowHTML(s) {
   const st = rowState(s);
   return `<button class="row" data-id="${esc(s.id)}" data-state="${st.tone}" aria-current="${s.id === current}">
     <span class="r-main">
-      <span class="r-title">${esc(s.title)}</span>
+      <span class="r-title">${esc(isEmptyChat(s) ? "New chat" : s.title)}</span>
       ${st.word ? `<span class="r-state">${st.text}</span>` : ""}
       ${s.now ? `<span class="r-now" data-line="now">${esc(s.now)}</span>` : ""}
       ${subLines(s)}
@@ -93,8 +93,8 @@ function editHTML(g, i, n) {
 export function renderSide() {
   scanGrace();
   const l = layout(), byId = id => store.sessions.get(id);
-  /* the rows: open chats, but not one with no message yet (it gets its row with its first message, as Synopia's) */
-  const shown = ids => ids.filter(id => store.sessions.has(id) && !isEmptyChat(store.sessions.get(id)));
+  /* the rows: open chats, but not a new one with no folder yet (it gets its row with its folder's pick, decision 57) */
+  const shown = ids => ids.filter(id => store.sessions.has(id) && !needsFolder(store.sessions.get(id)));
   const placed = new Set([...l.groups.flatMap(g => g.ids), ...l.others]);
   const groups = l.groups.map(g => ({ ...g, ids: shown(g.ids) })).filter(g => g.ids.length);
   /* a chat the backend's layout doesn't hold yet (its `layout` frame is on the way) shows last here */

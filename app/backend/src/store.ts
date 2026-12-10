@@ -12,6 +12,11 @@ import { cleanLayout } from './layout.ts';
 import type { Layout } from './layout.ts';
 
 export type OpenEntry = { id: string; cwd: string; openedAt: number; closedAt: number | null };
+// A new session given its folder before its first message (sessions.ts chooseFolder), kept under its placeholder id
+// (`new-…`) so it is open again after a restart (Plumie decision 57). `cwd`: the folder it works in, or '' with
+// `newFolderIn`, the folder its own new folder is made in. It leaves the list with its first message (its real id
+// goes into `open`) or its close.
+export type DraftEntry = { id: string; cwd: string; newFolderIn: string; openedAt: number };
 // `model`: the model of new sessions when set (else the CLI's default).
 // A `newSessionCwd` an older state.json has is dropped: New session asks for the folder (R3.3).
 // `assessModel`: the model of the rules assessment (assess.ts, plan open question 7).
@@ -49,6 +54,7 @@ const newest = <T>(rec: Record<string, T>, max: number): Record<string, T> => Ob
 export type State = {
   version: 1;
   open: OpenEntry[];
+  drafts: DraftEntry[];
   layout: Layout;
   reviewed: string[];
   models: Record<string, { model: string; effort?: string | null }>;
@@ -83,6 +89,7 @@ export function defaultState(): State {
   return {
     version: 1,
     open: [],
+    drafts: [],
     layout: { groups: [], others: [] },
     reviewed: [],
     models: {},
@@ -162,6 +169,11 @@ export function normalize(raw: unknown): State {
       openedAt: typeof e.openedAt === 'number' ? e.openedAt : 0,
       closedAt: typeof e.closedAt === 'number' ? e.closedAt : null,
     }));
+  }
+  if (Array.isArray(raw.drafts)) {
+    s.drafts = raw.drafts.filter((e): e is DraftEntry => isObj(e) && typeof e.id === 'string' && e.id.startsWith('new-')
+      && typeof e.cwd === 'string' && typeof e.newFolderIn === 'string' && Boolean(e.cwd || e.newFolderIn))
+      .map((e) => ({ id: e.id, cwd: e.cwd, newFolderIn: e.newFolderIn, openedAt: isNum(e.openedAt) ? e.openedAt : 0 }));
   }
   s.layout = cleanLayout(raw.layout);
   if (isStrArr(raw.reviewed)) s.reviewed = raw.reviewed.slice(-REVIEWED_MAX);

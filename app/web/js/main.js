@@ -63,7 +63,7 @@ function onMessage(m) {
       const had = store.sessions.has(m.id) || store.sessions.has(m.replaces);
       if (m.replaces) renamed(m.replaces, m.id);
       state.applySession(m);
-      if (!had && want.new && m.id.startsWith("new-")) { want.new = false; state.select(m.id); askFolder(state.cur()); renderAll(); focusBox(); break; } // a new session: its folder list open, its box has the focus
+      if (!had && want.new && m.id.startsWith("new-")) { want.new = false; state.select(m.id); askFolder(state.cur()); renderAll(); focusBox(); break; } // a new session: its folder list open with the focus (focusBox, decision 57)
       if (want.open === m.id) { want.open = null; state.select(m.id); renderAll(); break; } // opened from the Open list
       if (!state.current) state.pickCurrent();
       syncActs(); syncTakeover(); syncGone(); // the box's buttons follow the turn

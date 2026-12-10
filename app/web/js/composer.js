@@ -2,7 +2,7 @@
    bash mode, the box's row of buttons, and the terminal-held line. mountComposer runs once per
    session view (transcript.js renderConv), so data never resets what you type. */
 import { cur, current, view, mounted, queuedOf, requestsOf, folderName, isEmptyChat, needsFolder } from "./state.js";
-import { holdSend, focusList, onPickSend } from "./folder-list.js";
+import { focusList, onPicked } from "./folder-list.js";
 import { act } from "./connection.js";
 import { esc } from "./format.js";
 import { menuOf, openModelList, modelName } from "./model-list.js";
@@ -297,15 +297,17 @@ export function escapeBox() {
   if (takeoverWait && takeoverWait.sid === current) { cancelTakeBack(); return true; }
   return leaveBash(true);
 }
-/* typing goes to the box (keys.js): false when this view has none to type in */
+/* typing goes to the box (keys.js): false when this view has none to type in. A chat with no folder yet takes no
+   typing: the focus goes to its folder list instead (decision 57) */
 export function focusBox() {
   const ta = document.getElementById("msg");
   if (!ta || cur()?.gone) return false;
+  if (needsFolder(cur())) { focusList(); return false; }
   if (document.activeElement !== ta) ta.focus({ preventScroll: true });
   return true;
 }
 
-const NO_FOLDER = "Pick a folder, and your message goes with it";
+const NO_FOLDER = "Select a folder for this chat first";
 /* the row, drawn once per box; each frame shows or hides its buttons from the state */
 const ROW = `<div class="c-row"><button class="btn" type="button" data-box="actions" aria-haspopup="listbox" title="This chat's actions and your Claude's (or type / first in the box)">Actions</button><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden title="Stop Claude (Esc)">Stop</button><button class="btn primary" type="button" data-box="send" disabled title="Send (Enter)">Send</button></div>`;
 const VROW = `<div class="c-row"><span class="grow"></span><button class="btn" type="button" data-box="bg" hidden title="Claude's running command goes on in the background, and Claude goes on">Send to background</button><button class="btn" type="button" data-box="stop" hidden>Stop</button></div>`;
@@ -320,12 +322,10 @@ export function syncActs() {
   if (ta) {
     show("stop", canInterrupt(s));
     const send = show("send", true), noFolder = needsFolder(s);
-    send.disabled = !(draftIn(ta) || (ta.dataset.bash && ta.value.trim()));
-    /* with no folder it looks not ready, yet a press holds the draft for the pick (decision 47, 2026-12-09) */
-    if (noFolder) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
+    send.disabled = noFolder || !(draftIn(ta) || (ta.dataset.bash && ta.value.trim())); // no folder: nothing to send yet (decision 57)
     send.textContent = ta.dataset.bash ? "Run" : "Send";
     send.title = noFolder ? NO_FOLDER : "Send (Enter)";
-    const a = show("actions", true); a.disabled = Boolean(ta.dataset.bash); a.setAttribute("aria-expanded", String(Boolean(menu?.mode() === "cmd")));  } else {
+    const a = show("actions", true); a.disabled = Boolean(ta.dataset.bash) || noFolder; a.setAttribute("aria-expanded", String(Boolean(menu?.mode() === "cmd")));  } else {
     const b = s && stoppable(s), step = Boolean(shownBg()?.step) && canInterrupt(s);
     const stop = show("stop", Boolean(b || step));
     stop.title = b ? "Stop this command" : "Stop Claude (Esc)";
@@ -395,7 +395,8 @@ function clearBox(ta) {
 }
 /* s.id follows the session when its id changes (a new session's real id), so the message reaches it */
 function sendMsg(s, ta) {
-  if (ta.dataset.bash) { if (ta.value.trim() && !holdSend(s)) runBang(s, ta); return; }
+  if (needsFolder(s)) return; // no folder yet: the box takes nothing (decision 57)
+  if (ta.dataset.bash) { if (ta.value.trim()) runBang(s, ta); return; }
   const going = attachments.filter(a => tagged(a, ta.value)); // an image whose tag was deleted stays behind
   const v = ta.value;
   if (!v.trim() && !going.length) return;
@@ -404,7 +405,6 @@ function sendMsg(s, ta) {
   if (rn && !going.length) { act({ t: "rename", sid: s.id, title: rn[1] }, { done: ok => { if (ok && ta.value === v) { clearBox(ta); ui.changed(); } } }); return; }
   const own = OWN.find(o => v.trim() === `/${o.name}`);
   if (own && !going.length) { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); runOwn(own.name); return; } // Plumie's panel or card, not a message (R5.15, R5.17)
-  if (holdSend(s)) return; // no folder yet: the draft waits in the box and goes with the pick (decision 47)
   const sending = unaliased(v); // before the R5.16 check: the alias names a row the session runs
   const only = terminalOnly(sending);
   if (only) { toast(BUTTONED.has(only) ? "Use the Connections button in the chat's header" : `/${only} works only in a terminal`); return; } // the box keeps it (R5.16)
@@ -449,8 +449,8 @@ function sendNow(s) {
   clearBox(ta);
 }
 
-/* the pick a held Send waited for (folder-list.js): the box's draft goes as Send would send it */
-onPickSend(() => { const ta = document.getElementById("msg"), s = cur(); if (ta && s) sendMsg(s, ta); });
+/* the folder picked (folder-list.js): the box takes the focus */
+onPicked(() => { paintBash(cur()); focusBox(); });
 export function mountComposer(s) {
   const ta = document.getElementById("msg");
   menu = null;
@@ -532,8 +532,12 @@ export function paintBash(s) {
   if (on) g.title = BASH_BACK; else g.removeAttribute("title");
   ta.setAttribute("aria-label", on ? "Command" : "Message");
   /* while messages wait for the turn (R5.5) the empty box says how many; the queue above the box shows which */
-  const waiting = queuedOf(s).length;
-  ta.placeholder = on ? `Run a shell command in ${folderName(s.cwd)} · ${BASH_BACK}` : waiting ? `${waiting} waiting for Claude's next step` : "Ask Claude…";
+  const waiting = queuedOf(s).length, noFolder = needsFolder(s);
+  /* a chat with no folder yet: the box is inactive until the pick, which gives it the focus (decision 57) */
+  const was = ta.disabled, a = document.activeElement;
+  ta.disabled = noFolder; box.classList.toggle("nofolder", noFolder);
+  if (was && !noFolder && (!a || a === document.body || !a.isConnected)) ta.focus({ preventScroll: true });
+  ta.placeholder = noFolder ? "Select a folder to start" : on ?`Run a shell command in ${folderName(s.cwd)} · ${BASH_BACK}` : waiting ? `${waiting} waiting for Claude's next step` : "Ask Claude…";
   syncActs();
 }
 const BASH_BACK = "Backspace or Esc to go back to Claude";

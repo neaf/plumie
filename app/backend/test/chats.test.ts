@@ -97,6 +97,37 @@ test('sessions: chooseFolder before the first message: a folder that is there, o
   assert.equal(sessions.get(sid)!.newFolderIn, path.join(home, 'Chats'));
 });
 
+test('sessions: a new session is kept from its folder\'s pick (drafts): open again after a restart, gone with its close', async () => {
+  const { sessions, store, root, home } = setup();
+  store.state.layout = { groups: [], others: [] };
+  const book = path.join(home, 'Book club');
+  fs.mkdirSync(book);
+  const a = await sessions.newSessionIn('', false, { first: true }), b = await sessions.newSessionIn('', false, { first: true });
+  const A = a.ok ? a.sid : '', B = b.ok ? b.sid : '';
+  assert.deepEqual(store.state.drafts, [], 'no folder yet: nothing kept');
+  assert.deepEqual(await sessions.chooseFolder(A, '~/Book club'), { ok: true, sid: A });
+  assert.deepEqual(await sessions.chooseFolder(B, '~/Chats', true), { ok: true, sid: B });
+  assert.deepEqual(store.state.drafts.map((d) => [d.id, d.cwd, d.newFolderIn]), [[A, book, ''], [B, '', path.join(home, 'Chats')]]);
+  assert.deepEqual(store.state.open, [], 'not an open session with an id');
+  store.flush();
+  // a restart on the same state folder: both open again, as they were, in their places
+  const again = openStore(path.join(root, 'state'), { minIntervalMs: 0 });
+  const transcripts = new Transcripts({ claudeDir: path.join(root, 'claude'), home, pollMs: 0, watch: false });
+  let next: Sessions | null = null;
+  const publisher = new Publisher({ transcripts, clients: () => new Set(), home, recheckMs: 0, layout: () => next?.layout.get() });
+  next = new Sessions({ store: again, transcripts, publisher, sdk: fakeQuery({ sessions: [] }).sdk, home, now: () => AT });
+  next.start();
+  assert.equal(next.get(A)?.placeholder, true);
+  assert.equal(next.get(A)?.cwd, book);
+  assert.equal(next.get(B)?.newFolderIn, path.join(home, 'Chats'));
+  assert.equal(publisher.meta(B)?.newFolder, true);
+  assert.deepEqual(next.layout.get().others, [B, A]);
+  // Close chat: nothing of it stays
+  assert.ok(next.close(A).ok);
+  assert.deepEqual(again.state.drafts.map((d) => d.id), [B]);
+  assert.ok(!next.layout.get().others.includes(A));
+});
+
 test('sessions: rename before the first message waits for the process; after, it goes through renameSession', async () => {
   const { sessions, q, store, renames } = setup();
   const r = await sessions.newSessionIn('~/Chats', false, { newFolder: true });

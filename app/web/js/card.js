@@ -9,7 +9,7 @@
 import { view, cur, mounted, agentById, bgById, requestsOf } from "./state.js";
 import { copyWhatHappened, HINT } from "./diag-copy.js";
 import { act } from "./connection.js";
-import { esc, age, still, hhmm } from "./format.js";
+import { esc, age, still, hhmm, markAt } from "./format.js";
 import { md, parseAnswers, parseNotes } from "./md.js";
 import { ind } from "./marks.js";
 import * as ui from "./ui-state.js";
@@ -54,6 +54,8 @@ function stepKind(r) {
   const name = plainName(t);
   return { k: "other", wants: `do a step called “${name}”`, short: `do a step called “${name}”` };
 }
+/* the helper a request came from, for the line its answer leaves in the main conversation; "" for Claude's own */
+const helperOf = (s, r) => { const A = r?.agentId && s && agentById(s, r.agentId); return A ? `the helper “${A.description}”` : r?.agentId ? "a helper" : ""; };
 /* who asks: Claude, or the helper the request came from */
 const whoOf = (s, r) => { const A = r.agentId && s && agentById(s, r.agentId); return A ? `The helper “${A.description}”` : r.agentId ? "A helper" : "Claude"; };
 /* what "Allow for this chat" remembers, from the CLI's suggestions (shown under Details) */
@@ -152,7 +154,7 @@ function answersText(st, a, answer) {
   return a.qs.map((q, qi) => `${q.header || q.q}: ${answerOf(st, qi)}${(st.notes[qi] || "").trim() ? ` (note: ${st.notes[qi].trim()})` : ""}`).join(". ") + ".";
 }
 function send(s, a, answer) {
-  const key = askKey(s, a), st = stOf(s, a);
+  const key = askKey(s, a), st = stOf(s, a), at = Date.now(); // the answer's time: the click, before Claude's next records
   const fail = (state, why) => { sends.set(key, { state, why, at: Date.now(), ask: a, st, sid: s.id, answer }); lastCard = null; renderCard(); };
   sends.set(key, { state: "sending", ask: a, st, sid: s.id, answer });
   const sent = act({ t: "answer", sid: s.id, requestId: a.id, answer }, {
@@ -161,7 +163,7 @@ function send(s, a, answer) {
       if (ok) {
         /* the card stays (decision 50): the log draws it answered where the answer lands, in the same frame the dock lets it go */
         const tid = a.request?.toolUseId;
-        if (tid) answeredHere.set(tid, { sid: s.id, d: doneOfLocal(s, a, st, answer), at: Date.now() });
+        if (tid) answeredHere.set(tid, { sid: s.id, d: doneOfLocal(s, a, st, answer), at });
         sends.delete(key); if (qstate[key] === st) delete qstate[key];
         const was = document.querySelector("#conv .dock-inner > .qa-card.ask")?.getBoundingClientRect() || null;
         answeredHook(s.id, tid, was); renderCard(); return;
@@ -277,17 +279,24 @@ export function onAnswered(fn) { answeredHook = fn; } // transcript.js: the log 
 export const answeredLocal = tid => answeredHere.get(tid)?.d || null;
 /* an answer on its way: its card stays on the dock until the answer is in, even when the records come first */
 export const inDock = tid => [...sends.values()].some(v => v.ask.request?.toolUseId === tid);
-/* the items with each answer sent from this page whose ask has no item yet (its records haven't come): a `done`
-   item at the end, where the answer lands */
+/* the items with each answer sent from this page whose ask has no item yet (its records haven't come, or never come
+   here: a helper's step is in the helper's own transcript): a `done` item at the answer's time, before the first item
+   after it, so the conversation's next turns come under it and it never sticks to the log's end (2026-12-11) */
 export function withAnswered(items, sid) {
   const add = [...answeredHere].filter(([tid, v]) => v.sid === sid && !items.some(x => x.id === tid));
-  return add.length ? [...items, ...add.map(([tid, v]) => ({ id: tid, k: "done", ts: new Date(v.at).toISOString(), d: v.d }))] : items;
+  if (!add.length) return items;
+  const out = [...items];
+  for (const [tid, v] of add) {
+    const i = out.findIndex(x => x.ts && Date.parse(x.ts) > v.at);
+    out.splice(i < 0 ? out.length : i, 0, { id: tid, k: "done", ts: new Date(v.at).toISOString(), d: v.d });
+  }
+  return out;
 }
 const unanswered = rs => rs.filter(r => !answeredHere.has(r.toolUseId)); // a request answered here, until its clearing comes
 const PERM_WORD = { once: "Allowed once", session: "Allowed for this chat", deny: "Not allowed" };
 function doneOfLocal(s, a, st, answer) {
   const at = Date.now(), c = answer?.choice;
-  if (a.kind === "permission") return { kind: "permission", lead: `${whoOf(s, a.request)} wants to ${a.perm.wants}.`, reason: a.perm.reason, cmd: a.cmd, text: c === "deny" ? answer.text || "" : "", end: { ok: c !== "deny", word: PERM_WORD[c] || "Answered" } };
+  if (a.kind === "permission") return { kind: "permission", helper: helperOf(s, a.request), lead: `${whoOf(s, a.request)} wants to ${a.perm.wants}.`, reason: a.perm.reason, cmd: a.cmd, text: c === "deny" ? answer.text || "" : "", end: { ok: c !== "deny", word: PERM_WORD[c] || "Answered" } };
   if (a.kind === "plan") return { kind: "plan", plan: a.plan || "", text: c === "changes" ? answer.text || "" : "", end: { ok: c === "approve", word: c === "approve" ? "Approved" : "Changes asked", at } };
   return { qs: a.qs, picks: a.qs.map((q, i) => [...(st.picks[i] || [])]), own: a.qs.map((q, i) => st.other[i] ? (st.own[i] || "").trim() : ""),
     notes: a.qs.map((q, i) => (st.notes[i] || "").trim()), qi: st.qi, end: { ok: true, word: "Answered", at } };
@@ -364,6 +373,13 @@ function donePermBody(d) {
 }
 /* the head's two parts, as the Needs you head has them (the same line box): "Claude asked" and what */
 const doneWhat = d => d.kind === "permission" ? ["Claude asked", "for permission"] : d.kind === "plan" ? ["Claude wrote", "a plan"] : ["Claude asked", nQs(d.qs.length)];
+/* A helper's permission answered from this page (2026-12-11): its step is in the helper's own transcript, so the main
+   conversation keeps a quiet line at the answer's time ("Allowed once for the helper “…”: why"), not the card, which
+   the helper's own view draws before that step from its records */
+export function doneLineHTML(d, ts) {
+  const why = (d.reason || d.cmd || "").replace(/\.\s*$/, ""), not = d.text ? ` Your reason: ${d.text}` : "";
+  return `<div class="ln ansln"><span class="g"${markAt(ts)}>${ind(d.end.ok ? "done" : "stopped")}</span><div class="dim">${esc(`${d.end.word} for ${d.helper}${why ? `: ${why}` : ""}.${not}`)}</div></div>`;
+}
 /* `item`: the plan's own item id, so Find finds the plan's text on the card */
 export function doneHTML(d, item = "") {
   const [who, what] = doneWhat(d);

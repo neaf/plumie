@@ -17,7 +17,7 @@ import { thumbsHTML } from "./images.js";
 import { previewClick } from "./preview.js";
 import { plainClick } from "./plain-click.js";
 import { filesBlockHTML, onFilesRedraw } from "./made-files.js";
-import { renderCard, resetCard, withPending, extAsk, withAnswered, answeredLocal, inDock, onAnswered, doneHTML, doneOfAsk, doneOfPlan, doneOfStep, wireDone } from "./card.js";
+import { renderCard, resetCard, withPending, extAsk, withAnswered, answeredLocal, inDock, onAnswered, doneHTML, doneLineHTML, doneOfAsk, doneOfPlan, doneOfStep, wireDone } from "./card.js";
 import { mountComposer, paintBash, unattach, takeSent, canSendNow, sendNowNow, syncActs } from "./composer.js";
 import { openFind } from "./find.js";
 import { canStop, stopRun } from "./runs.js";
@@ -389,6 +389,7 @@ export function itemsHTML(items, sessionBusy, s) {
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (it.folded) continue; // a reply folded into its "waiting" line
+    if (it.k === "done" && it.d.helper) { flush(); out.push([`hp:${it.id}`, doneLineHTML(it.d, it.ts)]); continue; } // a helper's permission: a quiet line in Claude's turn, at the answer's time
     if (it.k === "done") { card(it, doneHTML(it.d, it.d.kind === "plan" ? `plan:${it.id}` : "")); continue; } // sent from here, its records not in yet
     if (it.k === "claude" && (plansOnCard.has(it.id) || (it.id.startsWith("plan:") && inDock(it.id.slice(5))))) continue; // on its card, at its step
     if (it.k === "tool" && plansOnCard.has(`plan:${it.id}`)) { card(it, doneHTML(answeredLocal(it.id) || doneOfPlan(it, planText.get(it.id), { quit: !sessionBusy, at: nextTs(i) }), `plan:${it.id}`)); continue; }

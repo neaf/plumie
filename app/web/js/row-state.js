@@ -1,7 +1,7 @@
 /* A chat's status in Plumie's words, with Synopia's marks and details (R4.2, R8.2, Plumie P8.2, decision 30), from the
    backend's state (status.ts sessionState), which stays the one derivation: this only names it, for the sidebar's
    row (sidebar.js) and the background panel's chat line (rail.js). The mark is the backend's (marks.js sessionMark):
-   the turning arc while Claude thinks, the moving `>_` while the turn waits on a command, the lines pressed together while it
+   the turning arc while Claude thinks, the moving `>_` while the turn waits on a command, the shrinking rings while it
    tidies up, the dashes turning backwards while it tries again, the frozen arc with no sign of progress, the two red
    bars when it needs you, the still ring while it waits on what runs in the background, the squares once stopped or
    failed. The words are Synopia's where they are plain ("Running a command, 2m 14s", "Thinking, 2 queued"), and the

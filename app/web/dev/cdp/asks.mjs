@@ -13,6 +13,8 @@
 //      "Put answer in the message box" and "Close"
 //   6. the card stays once answered (decision 50): the same box in the log in the render the dock lets it go, picks,
 //      own words and notes read-only, "Answered" and its time; permissions and plans the same; a reload draws it again
+//   7. a helper's permission (2026-12-11): after Allow once the dock is empty and the main conversation keeps a quiet
+//      line at the answer's time, which stays there, never at the log's end, as Claude's next turns come
 // None of the never-shown words (session, tool, Bash, subagent, process) shows on a card. Shots: asks-<n>.png.
 // usage: node asks.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node asks.mjs <url> <state-dir> <claude-dir>
@@ -26,6 +28,7 @@ const P = 'a5a5a5a5-0000-4000-8000-0000000000b2'; // permissions
 const L = 'a5a5a5a5-0000-4000-8000-0000000000c3'; // a long plan
 const W = 'a5a5a5a5-0000-4000-8000-0000000000d4'; // asks when a message comes, while you look at B
 const B = 'a5a5a5a5-0000-4000-8000-0000000000e5'; // idle
+const H = 'a5a5a5a5-0000-4000-8000-0000000000f6', HA = 'aaaa0f61'; // a helper asks for permission while Claude goes on
 const ago = (s) => new Date(Date.now() - 10 * 60_000 + s * 1000).toISOString();
 const running = { message: { type: 'system', subtype: 'session_state_changed', state: 'running' } };
 const RESULT = [{ message: { type: 'result', subtype: 'success', is_error: false, result: '', num_turns: 1 } }, { message: { type: 'system', subtype: 'session_state_changed', state: 'idle' } }];
@@ -50,8 +53,19 @@ if (process.argv[2] === 'make') {
   const claude = process.argv[3];
   const dir = path.join(claude, 'projects', CWD.replace(/[^A-Za-z0-9]/g, '-'));
   fs.mkdirSync(dir, { recursive: true });
-  const { you, said } = records(CWD, ago);
+  const { rec, you, said, tool } = records(CWD, ago);
   const chat = (sid, n, ask, reply) => fs.writeFileSync(path.join(dir, `${sid}.jsonl`), you(sid, `${n}-u1`, 0, ask) + said(sid, `${n}-a1`, 5, reply));
+  // a helper in the background whose next step, a command, waits for permission (its records in its own transcript)
+  fs.writeFileSync(path.join(dir, `${H}.jsonl`), you(H, 'h-u1', 0, 'Lay out the booklet, with a helper for the photos.')
+    + tool(H, 'h-a1', 2, 'toolu_hag', 'Agent', { description: 'Shrink the photos', subagent_type: 'general-purpose', prompt: 'made-up', run_in_background: true })
+    + rec(H, { type: 'user', uuid: 'h-r1', timestamp: ago(3), toolUseResult: { isAsync: true, status: 'async_launched', agentId: HA }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_hag', content: 'Async agent launched successfully.' }] } })
+    + said(H, 'h-a2', 5, 'The helper is shrinking the photos. I am laying out the recipes meanwhile.'));
+  const sub = path.join(dir, H, 'subagents');
+  fs.mkdirSync(sub, { recursive: true });
+  fs.writeFileSync(path.join(sub, `agent-${HA}.jsonl`), rec(H, { type: 'user', uuid: 'hh-u1', timestamp: ago(4), isSidechain: true, agentId: HA, message: { role: 'user', content: 'Shrink the photos.' } })
+    + rec(H, { type: 'assistant', uuid: 'hh-a1', timestamp: ago(6), isSidechain: true, agentId: HA, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_h1', name: 'Bash', input: BASH.input }] } }));
+  fs.writeFileSync(path.join(sub, `agent-${HA}.meta.json`), JSON.stringify({ agentType: 'general-purpose', description: 'Shrink the photos', toolUseId: 'toolu_hag', spawnDepth: 1 }));
+  const says = (text) => ({ append: [{ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] } }] });
   chat(Q, 'q', 'Make a printable booklet from the recipes in recipes.docx.', 'I found 18 recipes. Before I lay out the booklet, three choices are yours.');
   chat(P, 'p', 'Put the photos into the booklet.', 'The booklet file is 86 MB because the photos are full size.');
   chat(L, 'l', 'Plan the booklet before you start.', 'Here is how I would build it.');
@@ -73,11 +87,13 @@ if (process.argv[2] === 'make') {
         { ask: { id: 'l-2', toolUseId: 'toolu_l2', tool: 'ExitPlanMode', input: { plan: '## Recipe booklet\n\n1. Copy the recipes.\n2. Save the PDF.' } } }, ...RESULT] },
       [W]: { start: true, state: { status: 'idle', ago: 60_000 }, onSend: [running, { ask: { id: 'w-1', toolUseId: 'toolu_w1', tool: 'AskUserQuestion', input: { questions: [QUESTIONS.questions[0]] } } }, ...RESULT] },
       [B]: { start: true, state: { status: 'idle', ago: 300_000 } },
+      [H]: { start: true, steps: [running, { ask: { id: 'h-1', toolUseId: 'toolu_h1', agentId: HA, ...BASH } }, says('The starters are laid out.'), ...RESULT],
+        onSend: [running, says('Another page is laid out.'), ...RESULT] },
     },
   }));
   const written = (title) => ({ title, now: '', at: Date.now(), history: [] });
   fs.writeFileSync(path.join(path.dirname(claude), 'state.json'), JSON.stringify({ version: 1, written: {
-    [Q]: written('Recipe booklet'), [P]: written('Booklet photos'), [L]: written('Booklet plan'), [W]: written('Bike club newsletter'), [B]: written('Receipts by month') } }));
+    [Q]: written('Recipe booklet'), [P]: written('Booklet photos'), [L]: written('Booklet plan'), [W]: written('Bike club newsletter'), [B]: written('Receipts by month'), [H]: written('Booklet with a helper') } }));
   process.exit(0);
 }
 
@@ -342,5 +358,28 @@ const sent = await cardHTML();
 await c.load(`${url}#${Q.slice(0, 8)}`, `__plumie.current() === '${Q}' && !!__plumie.mounted() && !!document.querySelector('#log .ans-card')`);
 check('a reload draws the same card, from the records', (await cardHTML()) === sent && /^Answered \d{1,2}:\d{2}/.test(await text('#log .ans-card .nd-foot')), `${sent}\n${await cardHTML()}`);
 await review('3-reloaded');
+
+// ---------- 7. a helper's permission: answered, it keeps its place in the main conversation (2026-12-11) ----------
+await pick(H);
+const HLEAD = 'The helper “Shrink the photos” wants to run a command in this chat\'s folder.';
+check('a helper asks: its own sentence', await until(`document.querySelector('.qa-card .lead')?.textContent === ${JSON.stringify(HLEAD)}`, 8000), await text('.qa-card .lead'));
+const n7 = (await answers()).length;
+await clickOn(c, '#qa-once');
+check('a helper\'s Allow once: sent, the dock empty', await until(`__plumie.sent('answer').length === ${n7 + 1}`) && JSON.stringify(await lastAnswer()) === '{"choice":"once"}' && await until(`!document.querySelector('.dock .qa-card')`), JSON.stringify(await lastAnswer()));
+const HLINE = 'Allowed once for the helper “Shrink the photos”: Make smaller copies of the 24 photos so the booklet file stays under 20 MB.';
+// where the line is: its place among the log's blocks, the block of the first words Claude wrote after the answer, the last block
+const place = () => ev(`(() => { const bs = [...document.querySelectorAll('#log .log-inner > *')], i = bs.findIndex(b => b.matches('.ansln'));
+  return { line: i, text: bs[i]?.textContent.replace(/\\s+/g, ' ').trim() ?? '', next: bs.findIndex(b => /The starters are laid out/.test(b.textContent)), last: bs.length - 1,
+    pages: bs.filter(b => /Another page is laid out/.test(b.textContent)).length, cards: document.querySelectorAll('#log .ans-card').length, card: bs.findIndex(b => b.matches('.ans-card')) }; })()`);
+check('the answer stays as a quiet line, not a card', await until(`!!document.querySelector('#log .ansln')`) && (await place()).text === HLINE && (await place()).cards === 0, JSON.stringify(await place()));
+check('Claude\'s next words come under it', await until(`/The starters are laid out/.test(document.getElementById('log').textContent)`, 8000) && (await place()).line < (await place()).next, JSON.stringify(await place()));
+for (const k of [1, 2]) {
+  await until(`__plumie.cur()?.state.status === 'idle'`, 8000);
+  await serverSend(url, { t: 'send', sid: H, text: `Lay out page ${k + 1}.` });
+  await until(`[...document.querySelectorAll('#log .log-inner > *')].filter(b => /Another page is laid out/.test(b.textContent)).length === ${k}`, 8000);
+}
+const p7 = await place();
+check('two more turns: the line kept its place, not at the log\'s end', p7.pages === 2 && p7.line >= 0 && p7.line < p7.next && p7.line < p7.last - 2 && p7.text === HLINE && !(await ev(`!!document.querySelector('.qa-card')`)), JSON.stringify(p7));
+await shot();
 c.print();
 c.close();

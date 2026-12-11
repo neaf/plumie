@@ -10,9 +10,8 @@
 @font-face { font-family: "JetBrains Mono NL"; font-weight: 400; font-display: block; src: url("../fonts/jetbrains-mono-nl/JetBrainsMonoNL-Regular.ttf") format("truetype"); }
 @font-face { font-family: "JetBrains Mono NL"; font-weight: 700; font-display: block; src: url("../fonts/jetbrains-mono-nl/JetBrainsMonoNL-Bold.ttf") format("truetype"); }
 :root {
-  /* one speed for every moving mark (R8.1); a monitor only watches, so its sweep is slower, and tidying up presses
-     its lines slowly */
-  --mark-period: 2s; --mark-watch: 3s; --mark-press: 3s;
+  /* one speed for every moving mark (R8.1); a monitor only watches, so its sweep is slower */
+  --mark-period: 2s; --mark-watch: 3s;
   --canvas: #EDEFF2; --side: #E1E4E8; --panel: #FFFFFF; --sub: #F6F8FA; --line: #D0D7DE; --line-2: #E4E8EC;
   --ink: #1F2328; --ink-2: #4B535C; --ink-3: #6E7781; --faint: #8C959F;
   --red: #CF222E; --amber: #9A6700; --green: #1A7F37; --link: #0550AE;
@@ -626,40 +625,16 @@ body:not(.drop-gaps) .g-gap { display: none; }
 /* ---------- marks (marks.js): a 1em box, every part in em so the 64px view is the 12px mark enlarged ---------- */
 @keyframes spinback { to { transform: rotate(-360deg); } }
 @keyframes see { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.42); } }
+@keyframes shrink { from { transform: scale(1); } to { transform: scale(.06); } }
 
 .ind { display: inline-grid; place-items: center; width: 1em; height: 1em; position: relative; flex: none; vertical-align: middle; line-height: 0; }
 .ind > * { grid-area: 1 / 1; }
 .ind svg { width: 1em; height: 1em; display: block; overflow: visible; }
 
-/* no updates: a frozen arc; rate limited: dashes turning back */
+/* no updates: a frozen arc; compacting: rings shrinking; rate limited: dashes turning back */
 .ind .arc.frozen { width: 1em; height: 1em; border-radius: 50%; border: .17em solid var(--line-2); border-top-color: var(--ink-3); border-right-color: var(--ink-3); transform: rotate(-20deg); }
-/* tidying up a long chat (marks.js `compact`, 2026-12-11): a line drawn at the box's centre (y 6 of the 12-unit view
-   box, so 1 unit is .0833em) comes in at nothing at the edge (y 1.3), and slows as it nears the still bar, flatter
-   and flatter, till it is pressed to nothing on the bar's edge (y 5). Two lines per side half a turn apart, so the
-   gap between them shrinks as they go down. Its keyframes are y(u) = 1.3 + 3.7(1 - (1 - u)^2), piecewise linear.
-   Still (reduced motion), each line rests where the turn puts it at its delay */
-@keyframes press {
-  0%   { transform: translateY(-.3917em) scaleY(0); }
-  12%  { transform: translateY(-.3221em) scaleY(1); }
-  25%  { transform: translateY(-.2568em) scaleY(.95); }
-  50%  { transform: translateY(-.1604em) scaleY(.7); }
-  75%  { transform: translateY(-.1026em) scaleY(.4); }
-  100% { transform: translateY(-.0833em) scaleY(0); }
-}
-@keyframes press-up {
-  0%   { transform: translateY(.3917em) scaleY(0); }
-  12%  { transform: translateY(.3221em) scaleY(1); }
-  25%  { transform: translateY(.2568em) scaleY(.95); }
-  50%  { transform: translateY(.1604em) scaleY(.7); }
-  75%  { transform: translateY(.1026em) scaleY(.4); }
-  100% { transform: translateY(.0833em) scaleY(0); }
-}
-.ind .press { transform-origin: 50% 50%; animation: press var(--mark-press) linear infinite; }
-.ind .press.up { animation-name: press-up; }
-.ind .press:nth-child(2) { transform: translateY(-.2568em) scaleY(.95); animation-delay: calc(var(--mark-press) * -.25); }
-.ind .press:nth-child(3) { transform: translateY(-.1026em) scaleY(.4); animation-delay: calc(var(--mark-press) * -.75); }
-.ind .press:nth-child(4) { transform: translateY(.2568em) scaleY(.95); animation-delay: calc(var(--mark-press) * -.25); }
-.ind .press:nth-child(5) { transform: translateY(.1026em) scaleY(.4); animation-delay: calc(var(--mark-press) * -.75); }
+.ind .cr { width: 1em; height: 1em; border-radius: 50%; border: .13em solid var(--green); animation: shrink var(--mark-period) linear infinite; }
+.ind .cr:nth-child(2) { animation-delay: -.6s; } .ind .cr:nth-child(3) { animation-delay: -1.2s; }
 .ind .rl { animation: spinback var(--mark-period) linear infinite; }
 .ind .rl circle { stroke: var(--amber); }
 

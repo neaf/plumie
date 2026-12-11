@@ -60,24 +60,6 @@ check('every animation is infinite', anims.every((a) => a.iterations === null ||
 check('no animation alternates', anims.every((a) => !/alternate/.test(a.direction)), bad((a) => /alternate/.test(a.direction)));
 check('animations move shapes only (transform, offsets, positions)', anims.every((a) => a.props.every((p) => /^(transform|strokeDashoffset|backgroundPosition|backgroundPositionX|backgroundPositionY)$/.test(p))), bad((a) => a.props.some((p) => !/^(transform|strokeDashoffset|backgroundPosition)/.test(p))));
 check('CSS animations are on running things (marks)', anims.every((a) => a.inMark), bad((a) => !a.inMark));
-// tidying up (2026-12-11, "slowly compacting blocks"): its pressed lines, frame by frame at 60 fps over one whole loop
-// and past its end, at 64 px: no line moves or grows more than 1 px from one frame to the next, except where it
-// starts again, which it does only at under 1 px tall on both frames (it ends and starts at no height); a line
-// restarts at least once per side, and the whole mark stays in its box
-const loop = await ev(`(() => { const m = document.querySelector('#mt [data-set="light"] [data-k="compact"]').lastElementChild, box = m.getBoundingClientRect();
-  const parts = [...m.querySelectorAll('svg.press')], an = parts.map(p => p.getAnimations()[0]), P = an[0] && an[0].effect.getTiming().duration;
-  if (!P || an.some(a => !a)) return { err: 'no animation', n: parts.length };
-  an.forEach(a => a.pause()); const frames = [];
-  for (let t = 0; t <= P + 200; t += 1000 / 60) { an.forEach(a => { a.currentTime = t; });
-    frames.push(parts.map(p => { const r = p.querySelector('rect').getBoundingClientRect(); return { y: r.top + r.height / 2 - box.top, h: r.height, top: r.top - box.top, bot: r.bottom - box.top }; })); }
-  an.forEach(a => a.play());
-  let worst = 0, restarts = 0, out = 0;
-  for (let i = 1; i < frames.length; i++) frames[i].forEach((f, j) => { const g = frames[i - 1][j], d = Math.max(Math.abs(f.y - g.y), Math.abs(f.h - g.h));
-    if (d > 1) { if (f.h < 1 && g.h < 1) restarts++; else worst = Math.max(worst, d); }
-    if (f.top < -.5 || f.bot > box.height + .5) out++; });
-  return { P, frames: frames.length, worst: +worst.toFixed(2), restarts, out }; })()`);
-check('tidying up: its lines move smoothly across the loop\'s end (no jump over 1 px a frame at 64 px), restart only at no height, and stay in the box',
-  !!loop && !loop.err && loop.P >= 2000 && loop.P <= 3000 && loop.worst <= 1 && loop.restarts >= 4 && loop.out === 0, JSON.stringify(loop));
 
 // painted size of every mark at 64 px, in each set, before and after reduced motion; and the squares
 const paint = `(() => { const out = {};
@@ -101,13 +83,6 @@ check('reduced motion: no mark collapses to nothing', blank === 0, String(blank)
 const shot = await c.cdp('Page.captureScreenshot', { format: 'png' });
 writeFileSync(stateDir + '/motion-reduced.png', Buffer.from(shot.result.data, 'base64'));
 
-// every part of a mark is laid out inside its 1em box (its untransformed layout box; a turn may sweep a corner out):
-// the tidying-up rings were `<i class="cr">`, a class the Connections list's row also styles, and its padding and border
-// drew them as an oval wider than the box (2026-12-11)
-const outside = await ev(`[...document.querySelectorAll('#mt [data-set] [data-k] .ind')].flatMap(el => { const s = el.offsetWidth;
-  return [...el.children].filter(p => { const r = p.getBoundingClientRect(), w = p.offsetWidth ?? r.width, h = p.offsetHeight ?? r.height; return w > s + .5 || h > s + .5; })
-    .map(p => el.closest('[data-set]').dataset.set + ' ' + el.closest('[data-k]').dataset.k + ' ' + el.style.fontSize + ' ' + p.tagName + '.' + (p.getAttribute('class') || '')); })`);
-check('every part of every mark lies in its 1em box, in each colour set', outside.length === 0, outside.slice(0, 4).join(', '));
 const squares = await ev(`[...document.querySelectorAll('#mt [data-k="stopped"] rect, #mt [data-k="failed"] rect, #mt [data-k="timeout"] rect')].map(r => { const b = r.getBoundingClientRect(); return Math.abs(b.width - b.height) < .05 ? '' : r.closest('.ind').style.fontSize + ' ' + b.width.toFixed(2) + 'x' + b.height.toFixed(2); }).filter(Boolean)`);
 check('squares stay square at 9 to 64 px', squares.length === 0, squares.slice(0, 4).join(', '));
 await ev(`document.getElementById('mt').remove()`);
@@ -165,15 +140,11 @@ const onRule = await ev(`(() => { const l = document.querySelector('#log .liveln
   const an = l.querySelector('.g .ind').getAnimations({ subtree: true }); return { rule: b.height === '1px' && b.position === 'absolute', n: an.length, running: an.every(a => a.playState === 'running' && a.effect.getTiming().iterations === Infinity && a.effect.getComputedTiming().easing === 'linear') }; })()`);
 check('the Working line\'s mark on its rule keeps moving (linear, infinite)', !!onRule && onRule.rule && onRule.n > 0 && onRule.running, JSON.stringify(onRule));
 await reduce(true);
-// a copy of the live line with tidying up's mark (the states suite has the real one), checked as the others
-await ev(`(() => { const l = document.querySelector('#log .liveln.rule'), k = l.cloneNode(true); k.classList.add('mt-compact'); k.removeAttribute('data-fg');
-  k.querySelector('.g').innerHTML = __plumie.mark('compact'); k.querySelector('.g').nextElementSibling.textContent = 'Tidying up a long chat'; l.after(k); })()`);
-const NEED = [/queued clock/, /claude ●/, /tool running ●/, /agent one svg/, /wave row/, /liveln rule svg/, /ln agent ind/, /mt-compact svg/];
+const NEED = [/queued clock/, /claude ●/, /tool running ●/, /agent one svg/, /wave row/, /liveln rule svg/, /ln agent ind/];
 await centred('1x', NEED);
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
 await sleep(200);
 await centred('2x', NEED);
-await ev(`document.querySelectorAll('#log .mt-compact').forEach(e => e.remove())`);
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
 // the still mark of a finished turn, on an idle session
 await ev(`document.querySelector('#groups .row[data-id^="11111111"]').click()`);

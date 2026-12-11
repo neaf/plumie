@@ -16,7 +16,13 @@ export const MARKS = {
   work: ['', WORK],
   /* a message of yours that waits in the queue (R5.5): a still clock in your blue, in place of `❯`; it waits, it doesn't run */
   waiting: ['', SVG + '<circle cx="6" cy="6" r="4.8" stroke="var(--mk-0550AE)" stroke-width="1.4"/><path d="M6 3.3V6l1.9 1.3" stroke="var(--mk-0550AE)" stroke-width="1.4"/></svg>'],
-  compact: ['', '<i class="cr"></i><i class="cr"></i><i class="cr"></i>'],
+  /* tidying up a long chat (2026-12-11, "something like slowly compacting blocks"): lines of text, of uneven lengths
+     and set left as text is (so not a menu's three equal bars), pressed into a still bar in the middle, two from
+     above and two from below. Each moving line is a box of its own, drawn at the
+     centre and moved by CSS (app.css "press"); it comes in at nothing at the edge and is pressed to nothing into the
+     bar, so the loop restarts with no jump. The old rings were `<i class="cr">`, a class the Connections list's row also uses */
+  compact: ['', SVG + '<rect x="1.6" y="5" width="8.8" height="2" rx=".6" fill="var(--mk-1A7F37)"/></svg>'
+    + [["press", 7.4], ["press", 5.2], ["press up", 6.2], ["press up", 8]].map(([c, w]) => MOVE(c) + `<rect x="1.6" y="5.2" width="${w}" height="1.6" rx=".5" fill="var(--mk-1A7F37)"/></svg>`).join("")],
   pause: ['v-seesaw', '<span class="bars"><i></i><i></i></span>'],
   creds: ['', '<i class="lock"><i class="sh"></i><i class="bd"></i></i>'],
   stale: ['', '<i class="arc frozen"></i>'],

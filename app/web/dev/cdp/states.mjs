@@ -20,7 +20,7 @@ const want = [
   // does, never the queue (R8.2, 2026-12-02)
   // the live line in Plumie's words (the word table, P3.17, P7.4, P7.5)
   ['a1a1', 'green', /^Thinking$/, /^Thinking, 1 queued$/, 'class="k rot"', 'Thinking Claude reads your message at its next step'],
-  ['b2b2', 'green', /^Compacting$/, /^Tidying up a long chat$/, 'class="cr"', /^Tidying up a long chat$/],
+  ['b2b2', 'green', /^Compacting$/, /^Tidying up a long chat$/, 'class="k press"', /^Tidying up a long chat$/],
   ['c3c3', 'amber', /^Retrying, attempt 3 of 10$/, /^Trying again \(3 of 10\) in \d+s$/, 'class="rl"', /^Trying again \(3 of 10\) in \d+s · Rate limited \(HTTP 429\)$/],
   ['d4d4', 'red', /^Needs you, sign-in expired$/, /^Signed out, \d+ min$/, 'class="bars"', null],
   // its last sign of progress 16 min before the backend's start (the script's `ago`), so the minutes grow with the time

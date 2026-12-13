@@ -275,7 +275,13 @@ export class Router {
       wake: (_client, m) => sessions.wake(m.sid as string),
       newSession: (_client, m) => sessions.newSessionIn(m.cwd as string, m.create === true, { newFolder: m.newFolder === true, first: m.first === true }),
       continueSession: (_client, m) => sessions.continueSession(m.sid as string, m.cwd as string, m.create === true, m.newFolder === true),
-      chooseFolder: (_client, m) => sessions.chooseFolder(m.sid as string, m.cwd as string, m.newFolder === true),
+      // the folder's menu (skills, commands) goes to the page that chose it: the chat was read under '' until now
+      chooseFolder: async (client, m) => {
+        const res = await sessions.chooseFolder(m.sid as string, m.cwd as string, m.newFolder === true);
+        const sid = m.sid as string, folder = publisher.meta(sid)?.cwd, s = sessions.get(sid);
+        if (res.ok && folder && s?.cwd) void menus.viewed(client, folder, s.cwd, s.menuSource());
+        return res;
+      },
       rename: (_client, m) => sessions.rename(m.sid as string, m.title as string),
       openSession: (_client, m) => sessions.openSession(m.sid as string)
         .catch((): SendResult => ({ ok: false, error: `${APP.name} couldn't read the list of past sessions.` })),

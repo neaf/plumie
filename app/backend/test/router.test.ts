@@ -211,3 +211,23 @@ test('router: stop acks an action still running at once, and refuses every later
   r.router.handle(r.page, { t: 'view', sid: 'S' });
   assert.deepEqual(r.acks(), [{ t: 'ack', id: 'm1', ok: false, error: STOPPING }, { t: 'ack', id: 'c1', ok: false, error: STOPPING }], 'acked once, and the later one refused');
 });
+
+test('chooseFolder: the page that picks a folder for a new chat gets that folder\'s menu', async () => {
+  const p = await connectPage(d.info);
+  try {
+    p.send({ t: 'newSession', id: 'n1', cwd: '', first: true });
+    assert.equal((await p.next('ack', (m) => m.id === 'n1')).ok, true);
+    const known = new Set((p.hello.sessions as { id: string }[]).map((x) => x.id));
+    const q = await connectPage(d.info); // the new chat is in the next hello, with no folder
+    await q.close();
+    const sid = (q.hello.sessions as { id: string; cwd?: string }[]).find((x) => !known.has(x.id))?.id as string;
+    assert.ok(sid, 'a new chat with no folder');
+    const dir = tmp('menu-after-folder');
+    p.send({ t: 'chooseFolder', id: 'c1', sid, cwd: dir });
+    assert.equal((await p.next('ack', (m) => m.id === 'c1')).ok, true);
+    const menu = await p.next('menu', (m) => m.cwd === dir);
+    assert.ok(Array.isArray(menu.commands) && Array.isArray(menu.models), 'commands and models for the chosen folder');
+  } finally {
+    await p.close();
+  }
+});

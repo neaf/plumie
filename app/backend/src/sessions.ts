@@ -55,6 +55,7 @@ export type SessionsOptions = {
   now?: () => number;
   timer?: Timer; // the status's stale timer, on the same clock as `now` (the scripted SDK moves both)
   idleMs?: number;
+  defaultMode?: string | null; // a new chat's start mode (session.ts SessionDeps); identity.ts's without it
   // Which idle end applies to a session now (resources.ts), and one of its Bash calls started or ended (detached.ts).
   idleClass?: (sid: string) => IdleClass;
   onBash?: (sid: string) => void;
@@ -509,7 +510,7 @@ export class Sessions {
   private add(id: string, cwd: string, placeholder: boolean, init: StatusEntry | null): Session {
     const s = new Session(id, cwd, placeholder, init, {
       store: this.store, transcripts: this.transcripts, publisher: this.publisher, log: this.log, sdk: this.opts.sdk ?? realSdk, terminals: this.opts.terminals ?? null,
-      now: this.now, timer: this.opts.timer, idleMs: this.opts.idleMs ?? IDLE_MS, idleClass: this.opts.idleClass, onBash: this.opts.onBash, tilde: (p) => this.tilde(p),
+      now: this.now, timer: this.opts.timer, idleMs: this.opts.idleMs ?? IDLE_MS, defaultMode: this.opts.defaultMode, idleClass: this.opts.idleClass, onBash: this.opts.onBash, tilde: (p) => this.tilde(p),
       isDir: (p) => Boolean(this.opts.pretendFolder?.(p)) || isDir(p),
       newFolder: (parent) => this.folders.makeDated(parent, this.now()),
       onTurnEnded: this.opts.onTurnEnded, onWaiting: this.opts.onWaiting, onCommands: this.opts.onCommands,

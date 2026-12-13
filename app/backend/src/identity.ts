@@ -24,6 +24,8 @@ export type Identity = {
   envBegin: string;
   mcpServer: string;
   tempPrefix: string;
+  // The permission mode a new chat starts in where its folder's settings allow it; null: the user's own setting applies.
+  defaultMode: string | null;
 };
 
 export const DEFAULT_APP = 'Synopia';
@@ -40,6 +42,7 @@ export function identityOf(name: string): Identity {
     envBegin: `__${env}ENV_BEGIN__`,
     mcpServer: id,
     tempPrefix: `${id}-`,
+    defaultMode: name === 'Plumie' ? 'auto' : null,
   };
 }
 

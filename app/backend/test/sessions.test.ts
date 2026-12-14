@@ -1,3 +1,4 @@
+import { identityOf } from '../src/identity.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -25,7 +26,7 @@ const RESULT = { type: 'result', subtype: 'success', is_error: false, terminal_r
 const REAL = '11111111-2222-4333-8444-555555555555';
 const RESET = '66666666-7777-4888-8999-aaaaaaaaaaaa';
 
-function setup(dir?: string, past: SDKSessionInfo[] = [], extra: { idleMs?: number; onWaiting?: (sid: string) => void; now?: () => number; folders?: Folders; terminals?: TerminalSource } = {}) {
+function setup(dir?: string, past: SDKSessionInfo[] = [], extra: { idleMs?: number; onWaiting?: (sid: string) => void; now?: () => number; folders?: Folders; terminals?: TerminalSource; defaultMode?: string | null } = {}) {
   const root = dir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
   const claudeDir = path.join(root, 'claude');
   const stateDir = path.join(root, 'state');
@@ -1052,6 +1053,26 @@ test('mode: a running process gets setPermissionMode; the meta follows it and it
   assert.equal(t.q.calls[0].controls.length, 1);
   assert.equal((await t.sessions.get(REAL)!.setMode('bogus')).ok, false);
   assert.equal(t.q.calls.length, 1, 'no new process');
+});
+
+test('mode: Plumie\'s identity starts a new chat in auto, shown at once; Synopia\'s leaves it to your settings', async () => {
+  const p = setup(undefined, [], { defaultMode: identityOf('Plumie').defaultMode });
+  const id = p.sessions.newSession();
+  assert.equal(modeOf(p, id).mode, 'auto', 'shown before the first message');
+  p.sessions.get(id)!.send('hello');
+  await tick();
+  assert.equal(p.q.calls[0].options.permissionMode, 'auto');
+  const s = setup();
+  const sid = s.sessions.newSession();
+  s.sessions.get(sid)!.send('hello');
+  await tick();
+  assert.equal(s.q.calls[0].options.permissionMode, undefined);
+  const c = setup(undefined, [], { defaultMode: 'plan' });
+  const cid = c.sessions.newSession();
+  await c.sessions.get(cid)!.setMode('acceptEdits');
+  c.sessions.get(cid)!.send('hello');
+  await tick();
+  assert.equal(c.q.calls[0].options.permissionMode, 'acceptEdits', 'your choice beats the default');
 });
 
 test('mode: with no process the choice is stored, shown, and passed at the next start; the last mode carries over', async () => {

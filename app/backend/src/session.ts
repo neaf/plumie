@@ -168,6 +168,7 @@ export type SessionDeps = {
   now: () => number;
   timer?: Timer;
   idleMs: number;
+  defaultMode?: string | null; // a new chat's start mode, in place of the identity's (tests)
   // Which idle end applies to it now (resources.ts through sessions.ts); 'view' without it.
   idleClass?: (sid: string) => IdleClass;
   // One of its Bash calls started or ended (the SDK's tool_use and tool_result): detached.ts scans soon.
@@ -1155,7 +1156,15 @@ export class Session {
   // The mode the chat shows: its process's, else the one its next start takes, else its transcript's last, else
   // the one its folder's settings start in.
   private shownMode(): string | null {
-    return this.modeNow ?? this.modeNext ?? this.d.transcripts.facts(this.id)?.permissionMode ?? this.modeSettings?.usual ?? null;
+    return this.modeNow ?? this.modeNext ?? this.d.transcripts.facts(this.id)?.permissionMode ?? this.defaultMode() ?? this.modeSettings?.usual ?? null;
+  }
+
+  // A new chat's mode (the identity's: Plumie 'auto', decision 58): none where its folder's settings don't allow it,
+  // so the settings' own default shows and applies, as for any mode they don't allow.
+  private defaultMode(): string | null {
+    const m = this.d.defaultMode !== undefined ? this.d.defaultMode : APP.defaultMode;
+    const s = this.modeSettings ?? NO_MODE_SETTINGS;
+    return m && MODES.includes(m) && (m !== 'auto' || s.auto) && (m !== 'bypassPermissions' || s.bypass) ? m : null;
   }
 
   // The modes Change mode… offers: Ask each time, Accept edits and Plan first; Auto unless your settings turn it
@@ -1189,10 +1198,10 @@ export class Session {
   }
 
   // The start's mode: the one you chose while no process ran, else the transcript's last (a plan session stays in
-  // plan mode). One the settings don't allow (now) isn't passed: your own setting applies.
+  // plan mode), else the app's default for a new chat. One the settings don't allow (now) isn't passed: your own setting applies.
   private startMode(transcript: string | null): Pick<StartOptions, 'mode' | 'allowBypass'> {
     const s = this.modeSettings ?? NO_MODE_SETTINGS;
-    const mode = this.modeNext ?? transcript;
+    const mode = this.modeNext ?? transcript ?? this.defaultMode();
     const ok = mode && MODES.includes(mode) && (mode !== 'auto' || s.auto) && (mode !== 'bypassPermissions' || s.bypass);
     return { ...(ok ? { mode } : {}), ...(s.bypass ? { allowBypass: true } : {}) };
   }

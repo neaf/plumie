@@ -82,6 +82,21 @@ test('turns: an interrupted turn says so to the writer; a turned-down tool does 
   assert.equal(transcripts.turns('nope'), undefined);
 });
 
+test('turns: a chat opened with a skill command (message tag first) gives the writer a turn', () => {
+  const id = 'aaaaaaaa-0000-4000-8000-0000000000ac';
+  const rec = (uuid: string, s: number, content: unknown, more: object = {}) => line({ type: 'user', uuid, timestamp: `2026-11-20T10:00:0${s}.000Z`, ...more, message: { role: 'user', content } });
+  const reply = line({ type: 'assistant', uuid: 'a3', timestamp: '2026-11-20T10:00:03.000Z', message: { id: 'm3', role: 'assistant', content: [{ type: 'text', text: 'On it.' }] } });
+  const dir = tempSession(id,
+    rec('c1', 1, '<command-message>tidy</command-message>\n<command-name>/tidy</command-name>\n<command-args>the notes</command-args>')
+    + rec('k2', 2, [{ type: 'text', text: 'The skill body.' }], { isMeta: true })
+    + reply
+    + rec('r4', 4, 'Another Claude session sent a message:\n<agent-message from="a1">The report follows:\ndone</agent-message>', { isMeta: true }));
+  const { transcripts } = reading(dir);
+  transcripts.open(id);
+  assert.deepEqual(transcripts.turns(id), [{ you: '/tidy the notes', claude: 'On it.' }]);
+  assert.equal(transcripts.get(id)?.items.find((i) => i.k === 'you')?.text, '/tidy the notes', 'the sidebar\'s first-prompt fallback reads it too');
+});
+
 test('subagents: read from the folder scan; a finished, quiet one only now and then (L6)', () => {
   const { transcripts } = reading(CLAUDE);
   transcripts.open(AGENTS);

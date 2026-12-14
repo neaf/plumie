@@ -79,6 +79,7 @@ Source: `.ai-notes/app/README.md` at tag `rearch-base` "Facts (branch facts)" St
 | Text starts with | Meaning |
 |---|---|
 | `<command-name>` then `<command-args>` | a slash command you typed |
+| `<command-message>` then `<command-name>` and `<command-args>` | a skill's slash command (shape scan, 2026-12-14, an SDK-driven chat opened with one); read as the command, else the chat has no first prompt and no title. Code: `claude-jsonl.ts` `bodyOf`. Test: `transcripts.test.ts` "a chat opened with a skill command" |
 | `<task-notification>` | a background task or subagent ended (see Background work) |
 | `Another Claude session sent a message` (an `isMeta` record holding `<agent-message from="<aid>">`, report after `The report follows:`) | a subagent's report |
 | `Another Claude session sent a message:` with `<cross-session-message from="uds:…" from-name="…">` (`turnOrigin: 'peer'`) | a message from another Claude session (see Messages between sessions) |

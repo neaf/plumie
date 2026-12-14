@@ -74,6 +74,8 @@ test('a permission request nobody answered: toolDenialUnanswered, or the error t
 
 test('user text prefixes', () => {
   assert.deepEqual(bodyOf('<command-name>/review</command-name>\n<command-args>the changelog</command-args>'), { kind: 'command', text: '/review the changelog' });
+  assert.deepEqual(bodyOf('<command-message>tidy</command-message>\n<command-name>/tidy</command-name>\n<command-args>the notes</command-args>'), { kind: 'command', text: '/tidy the notes' }, 'a skill command, message first');
+  assert.deepEqual(bodyOf('<command-message>tidy</command-message>'), { kind: 'system' }, 'no command name: not a command');
   assert.deepEqual(bodyOf('<task-notification><tool-use-id>t1</tool-use-id></task-notification>'), { kind: 'notification' });
   assert.deepEqual(bodyOf('<system-reminder>x</system-reminder>'), { kind: 'system' });
   assert.deepEqual(bodyOf('<local-command-stdout>x</local-command-stdout>'), { kind: 'system' });

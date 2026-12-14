@@ -120,13 +120,30 @@ test('fewer calls (2026-11-30): a session\'s next call waits for its spacing, ot
   assert.equal(q.calls.length, 2, 's2 went; s1 waits for its spacing');
   await advance(t, 120);
   assert.equal(q.calls.length, 3, 's1 went once its spacing was over');
-  w.setPaused(true);
+  w.setPressure({ pressed: true, forced: true });
   w.turnEnded('s3');
   await advance(t, 60);
-  assert.equal(q.calls.length, 3, 'under pressure nothing starts');
-  w.setPaused(false);
+  assert.equal(q.calls.length, 3, 'under hard pressure nothing starts');
+  w.setPressure({ pressed: false, forced: false });
   await advance(t, 30);
   assert.equal(q.calls.length, 4, 'it goes when the pressure ends');
+  w.stop();
+  store.close();
+});
+
+test('the kernel\'s warning alone (2026-12-14): a new chat is still named after its first turn', async (t) => {
+  fakeClock(t);
+  const dir = tmp('synopia-writer-');
+  const store = openStore(dir);
+  const q = writerFake(good);
+  const { src, changed } = source(turns3);
+  const w = new Writer({ store, source: src, stateDir: dir, sdk: q.sdk, debounceMs: 5, spacingMs: 150 });
+  w.setPressure({ pressed: true, forced: false });
+  w.turnEnded('n1');
+  await advance(t, 40);
+  assert.equal(q.calls.length, 1, 'the call goes under the warning');
+  assert.equal(store.state.written.n1?.title, 'Fix the login test');
+  assert.deepEqual(changed, ['n1']);
   w.stop();
   store.close();
 });

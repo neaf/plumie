@@ -17,7 +17,7 @@ import type { OneShot, Sdk } from './sdk.ts';
 export const DEBOUNCE_MS = 20_000;
 // Fewer calls (2026-11-30, the resource plan, option A): each one starts a whole CLI process, so one runs at a time
 // across sessions, a session's next starts no sooner than SPACING_MS after its last began, and none starts while
-// memory is under pressure (`setPaused`); what waits goes once it may.
+// memory is under hard pressure (`setPressure`); what waits goes once it may.
 export const SPACING_MS = 2 * 60_000;
 export const TURNS = 3;
 export const MAX_PROMPT_TEXT = 12_000;
@@ -152,7 +152,7 @@ export class Writer {
   private running: string | null = null;
   private again = new Set<string>(); // a turn ended while its call ran
   private stopped = false;
-  private paused = false; // memory pressure (resources.ts): no call starts
+  private paused = false; // hard memory pressure (resources.ts `forced`): no call starts
   private last = new Map<string, number>(); // when each session's last call began
   private later: NodeJS.Timeout | null = null; // the next call that waits for its spacing
   private abort: AbortController | null = null; // the running call's, aborted at quit
@@ -198,8 +198,12 @@ export class Writer {
     this.abort?.abort(); // the call's CLI child ends with the backend
   }
 
-  // Memory is under pressure, or no longer: while it is, the calls wait in the queue (a running one finishes).
-  setPaused(on: boolean): void {
+  // Memory pressure changed (resources.ts). The calls wait in the queue only under the hard level (`forced`: the
+  // kernel's critical level, or the sessions above half the Mac's memory); a running one finishes. The kernel's
+  // warning alone doesn't hold them (2026-12-14): it lasted 2 to 6 hours a day, the longest over 2 hours, and every
+  // chat opened meanwhile went without a title (the same line as the idle end's, Plumie decision 54).
+  setPressure(p: { pressed: boolean; forced: boolean }): void {
+    const on = p.forced;
     if (on === this.paused) return;
     this.paused = on;
     this.log('writer.paused', { on });

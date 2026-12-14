@@ -281,8 +281,9 @@ const resources = new Resources({
   resolve: (sid) => sessions.resolve(sid),
   changed: (sid) => publisher.changed(sid),
   broadcast: (frame) => publisher.broadcast(frame),
-  onPressure: (on) => { writer.setPaused(on); sessions.idleChanged(); },
-  onForced: () => sessions.idleChanged(), // a peer chat's idle end applies only now (session.ts armIdle)
+  onPressure: () => { writer.setPressure(resources); sessions.idleChanged(); },
+  // a peer chat's idle end applies only now (session.ts armIdle), and the writer waits only now
+  onForced: () => { writer.setPressure(resources); sessions.idleChanged(); },
   onView: () => sessions.idleChanged(),
 });
 

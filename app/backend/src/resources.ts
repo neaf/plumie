@@ -15,8 +15,8 @@
 //   (macos.ts setBackground), per pid, a new one too. At the shell's serious or critical thermal state while
 //   Synopia isn't the front app, the session viewed last goes to the background as well: nobody looks at it,
 //   and the fan says the Mac is hot.
-// Under pressure the idle end shortens (session.ts idleTime) and the writer waits (writer.ts setPaused); main.ts
-// wires both to `onPressure` and `onView`. Logs changes only.
+// Under pressure the idle end shortens (session.ts idleTime); under `forced` the writer waits (writer.ts
+// setPressure); main.ts wires them to `onPressure`, `onForced` and `onView`. Logs changes only.
 import os from 'node:os';
 import path from 'node:path';
 import { footprints, procRows, sameStart, setBackground } from './macos.ts';

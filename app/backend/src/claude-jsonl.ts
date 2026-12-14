@@ -347,7 +347,8 @@ function bodyOf(d: JsonRecord, text: string, images: number, onlyResults: boolea
   if (d.isMeta && !text.startsWith(REPORT_PREFIX)) return { kind: 'meta' };
   if (text.startsWith('<task-notification>')) return { kind: 'notification' };
   if (text.startsWith(REPORT_PREFIX) || text.startsWith('<agent-message')) return { kind: 'report', ...reportOf(text) };
-  if (text.startsWith('<command-name>')) {
+  // A skill's command comes with `<command-message>` first (docs/Claude Code transcripts.md, "User records").
+  if (text.startsWith('<command-name>') || (text.startsWith('<command-message>') && text.includes('<command-name>'))) {
     const m = /<command-name>([^<]+)/.exec(text);
     const args = /<command-args>([^<]*)/.exec(text);
     return { kind: 'command', text: `${m ? m[1] : ''} ${args ? args[1] : ''}`.trim() };

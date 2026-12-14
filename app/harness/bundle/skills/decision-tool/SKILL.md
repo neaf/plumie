@@ -80,7 +80,7 @@ The export is the author's record of the choices. The source notes stay the reco
 - **No filler options.** Each option is a real alternative from the sources, with its consequence. Trivial items are confirmed together, not padded with generic choices.
 - **Numbers come from the source, not from the page.** Every number on screen is produced by the data script from the sources, with its date and source in the caption. Never type a figure into the page by hand. Running the script again gives the same output and keeps the answers.
 - **Plain words.** Context, option text and consequences follow [writing-craft](../writing-craft/SKILL.md): the reader is the author, who may be new to the code.
-- **Standalone questions.** Each decision and option is read on its own: it names its subject in plain words, never "the flag" or "the switch" that only earlier text defines (writing-craft, no shorthand references).
+- **Standalone questions.** Each decision and option is read on its own: it names its subject in plain words, never "the flag" or "the switch" that only earlier text defines, and a "the" that opens it is checked against a reader who lands there first (writing-craft, "Every block a reader may land on stands on its own").
 - **Screens never block.** A screen that fails is recorded with its reason in the tool folder; its decision shows the caption and "Screenshot not available".
 - **Stable ids.** A shared question and an item keep their ids from the source. The browser storage key changes only when the stored answers are migrated.
 

@@ -63,13 +63,15 @@ Every section goes through these steps, in order. The stages below list the sect
 Ask in this order, one question at a time, each with its default:
 
 1. **The need:** the product doc, the issue, the thread. With none, ask "What do you want to change, and for whom?".
-2. **Hard constraints, before any design:** what must not change (shared frameworks, code owned by others, data model rules, API style), deadlines, release windows. A constraint found after the design forces a rewrite. Default: "no change to shared framework code, no schema change without a reason".
+2. **Invariants:** only what the author says must hold whatever the design, such as a contract with a customer, a legal rule or a fixed release date. Write each one as the author says it. Default: none. Do not ask for review, ownership or release limits here: they are frictions, and the frictions pass lists them after the design (Stage 5).
 3. **Inputs on hand:** design exports (full image paths), earlier attack plans or explorations, pull requests open or merged for this project, reference pull requests of a similar feature, other work in flight on the same code.
 4. **Audience:** who reviews the product solution and who reviews the technical one, by name or role.
 5. **Where the published pages go:** a folder (default `docs/attack-plans/<slug>/`), or a document tool when the author asks for one. Their format follows the global rule; publishing follows [publishing.md](../harness-common/references/publishing.md) (Stage 7).
 6. **Pace:** section by section (recommended), or draft ahead and review afterwards. Follow any change of mind later.
 
-Write `STATE.md`. Run the loop on its Hard constraints section (`--file STATE.md --heading "Hard constraints"`): the challenge step asks the author, once more, what else must not change.
+Write `STATE.md`. Run the loop on its Invariants section (`--file STATE.md --heading "Invariants"`): the challenge step checks that each line is an invariant the author stated, not a friction.
+
+A run from before 2026-12-11 has a "Hard constraints" section instead. Keep that heading and its gate. Read its lines as invariants, except the old default ("no change to shared framework code, no schema change without a reason") and each line that names a review, an owner or a release step: those go to the frictions pass. Tell the author this in one line.
 
 ## Stage 1 — Read the sources (stage `sources`, section `scope`)
 
@@ -113,10 +115,12 @@ Product feedback that arrives later goes through Stage 8: a changed product rule
 
 Sections, in this order. Each goes through the loop:
 
-1. `overview`: launch `attack-plan-designer` with the approved product solution, the code digests and the constraints. It proposes 3 to 7 steps in `draft/design-proposal.md` and the ruled-out alternatives in `draft/alternatives.md`. Draft only the overview from it. `alternatives.md` stays in the work folder: reviewers and the author read it there, and it is never published.
+1. `overview`: launch `attack-plan-designer` with the approved product solution, the code digests and the invariants. It proposes 3 to 7 steps in `draft/design-proposal.md` and the ruled-out alternatives in `draft/alternatives.md`. Draft only the overview from it. `alternatives.md` stays in the work folder: reviewers and the author read it there, and it is never published.
 2. One section per step (`step-<n>`), in `draft/technical-solution.md`.
 3. `data-and-rollout`: schema, migrations, flag, rollout order, kill switch.
 4. `verification`: the test matrix, fixtures, persona QA, monitoring.
+
+**Design first.** The technical sections aim for the best solution to the approved product. Frictions do not shape them yet: when a step needs another team's review, a change to a shared framework or the schema, or a careful release, write that need in the step. The frictions pass weighs it (Stage 5).
 
 The challenge step runs `attack-plan-critic` Breakers in one batch, one per lens that applies to the section (`references/briefs.md`). Every change to access rules gets an explicit "does this open access to anyone?" answer with evidence. A decided trade-off is written as a fact in the section, never as a question.
 
@@ -124,10 +128,15 @@ The challenge step runs `attack-plan-critic` Breakers in one batch, one per lens
 
 Read `references/executable-plan.md` first.
 
-1. `milestones`: map the technical steps onto the approved delivery slices, one line per milestone with its goal, the order and the dependencies. Add an M0 only for shared preparation that two or more slices need and users do not see. When the design needs a slice reordered, split or merged, that is a product change: reopen `delivery` and run its loop with the author. Adding M0, or tasks inside a slice, reopens nothing.
-2. One section per milestone (`tasks-m<n>`): its task detail in the technical solution (`M<n> task detail`) and its task table in the attack plan (`M<n> tasks`). Open it with both pairs (`references/state.md`, "Section ids"). Before the challenge step, run `check_draft.py --tasks <work folder>/draft/technical-solution.md --milestone <n>` and fix every `FAIL`.
+1. `frictions`, the frictions pass (`--file draft/technical-solution.md --heading "Frictions"`). Launch `attack-plan-reader` with the Friction finder brief on the approved technical sections. It lists each real friction with its cost: the reviews of owning teams and fellowships (permissions, module boundaries, sharding, security), the release process, changes to a shared framework or the schema, and the work of other teams in flight on the same code. Then decide each friction with the author, one at a time (four or more go through a decision tool):
+   - **Accept it:** it becomes part of the plan, for example a reviewer on a task, a pull request of its own or a release step.
+   - **Change the design:** reopen the technical section it touches (`gate.py reopen`) and run its loop again. Every later section turns stale.
 
-Split the tasks so each pull request can be reviewed alone by the team that owns its code (`references/executable-plan.md`, "Split for review in isolation"). The challenge step for a milestone runs, in one batch, `attack-plan-reader` with the Plan walker brief and one `attack-plan-critic` Outside reviewer per owning team the milestone touches.
+   Write the result as the table in `references/document-template.md` ("Frictions"). A friction whose cost no one can settle now is a risk (Stage 6).
+2. `milestones`: map the technical steps onto the approved delivery slices, one line per milestone with its goal, the order and the dependencies. Add an M0 only for shared preparation that two or more slices need and users do not see. When the design needs a slice reordered, split or merged, that is a product change: reopen `delivery` and run its loop with the author. Adding M0, or tasks inside a slice, reopens nothing.
+3. One section per milestone (`tasks-m<n>`): its release units and task detail in the technical solution (`M<n> task detail`) and its task table in the attack plan (`M<n> tasks`). Open it with both pairs (`references/state.md`, "Section ids"). Before the challenge step, run `check_draft.py --tasks <work folder>/draft/technical-solution.md --milestone <n>` and fix every `FAIL`.
+
+Group the work of each milestone into release units (`references/executable-plan.md`, "Release units"). One QA session of about one hour covers one unit, and the unit ships as one release. Inside a unit, small stacked pull requests stay the way to build and review: each stack holds one idea, and mechanical work is folded into one task instead of one pull request per small change. Split the tasks so each pull request can be reviewed alone by the team that owns its code ("Split for review in isolation"). The challenge step for a milestone runs, in one batch, `attack-plan-reader` with the Plan walker brief and one `attack-plan-critic` Outside reviewer per owning team the milestone touches.
 
 ## Stage 6 — Audit (stage `audit`, section `audit`)
 
@@ -146,7 +155,7 @@ Publish the full set by [publishing.md](../harness-common/references/publishing.
 - Each page carries its draft's content in full: the scope callout set apart at the top, each milestone's task table under its own `M<n> tasks` heading, the links between the three pages. The task blocks stay readable as text, so a reviewer can quote them.
 - A document tool, when the author asked for one: the attack plan is the parent page, the technical solution and evidence pages its children. Task-table rows take the milestone's color.
 
-Then offer the next steps, without doing either unasked: creating the tracker tickets, one per task with its task block and `blocked-by` relations (Linear, Jira or GitHub Issues, when its tools are connected), and building a milestone with the `attack-plan-milestone-execute` skill.
+Then offer the next steps, without doing either unasked: creating the tracker tickets, one per task with its task block and `blocked-by` relations (Linear, Jira or GitHub Issues, when its tools are connected), and building a milestone, one release unit at a time, with the `attack-plan-milestone-execute` skill.
 
 ## Stage 8 — Refresh
 

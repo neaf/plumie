@@ -16,12 +16,14 @@ Drop a question when a source, the code, a digest or this conversation already a
 Every question carries the option you recommend and the safe default. They are often the same. The safe default is the option that:
 
 1. opens access to no one who does not have it today;
-2. changes no shared framework and no code owned by another team;
+2. breaks no invariant the author stated;
 3. is easy to undo (a flag, a config, no data migration);
 4. keeps the smallest scope that still delivers the need;
 5. matches what the reference feature or the existing code already does.
 
 When the options rank differently on these, say which point decides.
+
+A friction (a review by another team, a change to a shared framework or the schema, a release step) is not a reason to prefer an option in a design question. Name it in the option, and let the frictions pass weigh it after the design (SKILL.md, Stage 5). In the frictions pass, each question puts the cost of the friction next to the cost of the design change that removes it, and recommends the lower one.
 
 ## The format
 

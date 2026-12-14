@@ -63,6 +63,13 @@ Put a condition before its action: "If the test fails, run X", not "Run X if the
 - Write full sentences. Do not drop articles or verbs to save words. A fixed format that a skill sets, such as a one-line verdict or a checklist, overrides this rule.
 - Do not stack more than three nouns in a row. "The export job retry limit" becomes "the retry limit of the export job".
 
+### No shorthand references
+
+Write for the real audience, who know the project's general context: its main terms, flags and main services. Do not explain those. But shorthand only the writer knows (a thing named for the first time, a term coined during the work) leaves the reader to guess: name it plainly by what it does, unless the same paragraph just introduced it. In text people read, never use code names (classes, methods, jobs, files, flag identifiers, table names): use the words the team uses. A brief for a subagent that writes such text gives these names, so the subagent can follow the rule.
+
+- Not "Add the shared due-date helper" (coined shorthand) and not "Add `DueDates::ForAccount` replacing `Supplier#parent_due_date`" (code names), but "Add one method that finds a customer's closing date through PCFs".
+- Use the name the team uses, not a paraphrase: "FCCs" and "PCFs", not "the old link table" and "the new link table".
+
 ## 4. Facts
 
 - Verify every statement about the product, code or data before writing it, controls, paths and labels included. A wrong instruction costs more than a missing one: a check for a button that does not exist wastes a session and erodes trust in the rest.

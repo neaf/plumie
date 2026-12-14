@@ -7,7 +7,17 @@ The plan is executable when an AI, given one task and the pinned code, opens a p
 - M1 onward are the delivery slices the author approved in the product solution: same order, same content. Changing them reopens the `delivery` section.
 - A foundation milestone (M0) holds the shared plumbing two or more slices need: the flag, shared helpers, the guard that keeps every later endpoint closed by default. It ships nothing users see.
 - When the slice order is still open with product, recommend the most complex slice first, so its unknowns show early.
-- Each milestone ends with a QA step on a review app (named personas, the checks they run) and a release step.
+- A milestone holds one or more release units. Each unit ends with its QA session on a review app (named personas, the checks they run) and its release step.
+
+## Release units
+
+The QA session sizes the release, not the task. A release unit is the work one QA session covers and one release ships. Pull requests are released by unit, never one by one.
+
+- **One QA session of about one hour.** One feature area, 3 to 5 personas, 8 or 9 scenarios, 30 to 40 checks. Setup (deploy, seed, sign-in checks) is done before the hour, not in it. Work that needs more becomes two units.
+- **Plan the safety scenarios first.** The feature switch off and the roles that must see no change come first in the session, so a session that runs late skips none of them.
+- **Stacks build, the unit ships.** Inside a unit, small stacked pull requests stay the way to build and review. The agent validates each one alone, and review-bot feedback is handled on each one. For the release, the unit's stacks are merged into one integration branch, its backend and frontend stacks together, and that branch ships as one release after its QA session.
+- **One idea per stack.** A stack is one idea a reviewer can name: a helper and its usages, or the N occurrences of one pattern. Never group different ideas because they touch the same page. One QA session can cover a few stacks when each one is coherent.
+- **Fold mechanical work.** Removals, renames and the same switch repeated across files are one task and one pull request, not one per small change. The task says so, so the reviewer can skim the repeats.
 
 ## Split for review in isolation
 
@@ -19,9 +29,11 @@ Each pull request must be reviewable by someone who never read the plan: a revie
 - **Small enough to read in one sitting.** When a task touches many files for one mechanical change, say so, so the reviewer can skim the repeats.
 - **Readable in order.** Stacked pull requests read bottom-up, each one building on what the one below states.
 
+A pull request is safe alone so that a reviewer can judge it alone. It still ships with its release unit, after the unit's QA session.
+
 ## Tasks
 
-One task is one pull request. Its block in the technical solution, under the milestone's task-detail heading, holds these parts:
+One task is one pull request, inside one stack of one release unit. Mechanical work is folded into one task ("Release units"). Its block in the technical solution, under the milestone's task-detail heading, holds these parts:
 
 - **Title** with the milestone prefix in planned merge order: `[<project code> M<n>-<k>] <what it does>`, a short project code used on every pull request. The pull requests are opened in that order, so the host's list, newest first, shows each milestone as one unbroken sequence.
 - **Base:** the default branch, or the task it is stacked on. Stacks stay short, and an unstacked task is preferred when it can merge alone.
@@ -93,5 +105,5 @@ Write these once, in the technical solution:
 - **Colliding work:** the open pull requests of others that touch the same files, and the decision on merge order or coordination.
 - **Environment:** the commands an implementer runs after switching branches (code generation, test database migrations), the lint and type-check commands, and fixed-date rules for tests (no current date near a year boundary, no random flags).
 - **Seeds and QA data:** how a review app gets the personas and the data each QA check needs, idempotent on a second run.
-- **Merge policy:** bottom-up for stacks. Branches follow the default branch by merging it into the bottom of each stack, then up; never rebase or force-push.
+- **Merge policy:** bottom-up for stacks, and one release per unit: the unit's stacks merge into its integration branch, which ships after the QA session. Branches follow the default branch by merging it into the bottom of each stack, then up; never rebase or force-push.
 - **Human-only gates:** the steps an agent stops at and hands to a person: re-running CI, replying to or resolving review threads a person started, triaging security alerts, merging, enabling the flag for real customers. Threads a review bot started are the agent's: it fixes or replies, then resolves them.

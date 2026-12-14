@@ -27,7 +27,7 @@ Read first, in this order:
    - Code under test, at commit <sha>: <absolute paths or areas, read with git show <sha>:<path> or from a checkout at that commit>
    - Seed: <absolute path of the seed file>, with its tests, and its expected output <absolute path, or "derive from the seed code">
    - Environment: <URL>, build <commit or pull request>, feature switch <UI label and where to see it>
-   - Personas and order: <list, or "derive the order from the spec, most powerful first">
+   - Personas and order: <list, or "derive the order from the spec: the switch off and the roles that must see no change first, then the most powerful persona">
    - Decisions already made by the user: <work>/decisions.md
 
 Write:
@@ -38,6 +38,7 @@ Rules:
 - Every expected result comes from the code under test and the seed, checked in the source before you write it. Never from memory, from a previous page, or from what seems plausible.
 - Every on-screen word is the exact string that scenario's persona sees: resolve it from the component that renders it for that persona, through its translation key, in that persona's UI language. Never paraphrase. The same screen can differ by persona; write each persona's version.
 - Prose is US English. Labels stay in the persona's UI language.
+- Size the page for one session of about one hour, as SKILL.md "Sizing" says. When the spec needs more, report it; do not drop the safety scenarios.
 - Everything else follows SKILL.md "Page".
 
 Before you finish, run: /usr/bin/python3 -I <skill>/scripts/check_page.py <absolute page path> -v

@@ -24,9 +24,13 @@ The page is derived from sources, never from the conversation. Each input is nee
 2. **Code under test:** the branch or pull request, read at a recorded commit, with the permission and display code the checks depend on. Required.
 3. **Seed:** the script or task that creates users, roles and data, and its printed output. Required: without it no check can be verified.
 4. **Environment:** URL, deployed build, feature switch (its UI label and how to set it), how each seeded user signs in. Required.
-5. **Personas and order.** Default: the most powerful persona first, then the new role, its edge cases, the roles that must see no change, and the feature switch off.
+5. **Personas and order.** Default: the feature switch off and the roles that must see no change first, so a late session skips neither; then the most powerful persona, the new role and its edge cases.
 6. **Open product decisions.** Each scenario whose result depends on one says so in its Context line. Default: none.
 7. **Where the page goes** (optional): a folder, by default `docs/qa/<slug>/` in the feature's repository. The format follows the global rule. See "Publishing" below.
+
+## Sizing
+
+One page covers one release unit, the work that ships as one release ([Release units](../attack-plan-create/references/executable-plan.md) in attack-plan-create). The session lasts about one hour: one feature area, 3 to 5 personas, 8 or 9 scenarios, 30 to 40 checks. The setup is done before the hour. When the spec needs more, tell the user and propose to split the unit; do not cut the safety scenarios (the switch off, the roles that must see no change) to make it fit.
 
 ## Modes
 
@@ -86,7 +90,7 @@ There is no template. Each page is designed for its milestone with the `frontend
 Whatever the form, the page reaches these goals:
 
 - **Setup for the lead developer,** kept out of the driver's way (folded, or apart from the scenarios): the environment and its build, the feature switch, the seed command and the values it printed, the seeded users and how they sign in. Built from `references/setup-checklist.md`; each item states the result of a check already run.
-- **Scenarios one person drives** while the others watch, one persona at a time. Default order: the most powerful persona, then the new role, its edge cases, the roles that must see no change, then the feature switch off. Each scenario carries all the context its driver needs: the persona and the seeded user's email, where to start (a real URL or screen), the context, then one action per step. Each step that shows something has its expected results beside it.
+- **Scenarios one person drives** while the others watch, one persona at a time. Default order: the feature switch off and the roles that must see no change, then the most powerful persona, the new role and its edge cases. Each scenario carries all the context its driver needs: the persona and the seeded user's email, where to start (a real URL or screen), the context, then one action per step. Each step that shows something has its expected results beside it.
 - **Context before the first step:** the data the results depend on, the difference from the previous scenario, and any surprise with its reason (an environment gap, production behaviour kept on purpose, real data next to seeded data). A result that depends on an open product decision says so here: what the environment does now, and that it may change.
 - **Expected results the driver can tick.** One fact the driver can see per result, under the step that shows it; two facts become two results. Each is derived from the code and the seed and verified before it is written. An unverified one is labeled `unverified` with the check that would settle it, never written as a plain result.
 - **A place for findings,** empty when the page is built: no table, no placeholder text. The team adds one entry per finding during the session.

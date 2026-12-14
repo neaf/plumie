@@ -1,11 +1,11 @@
 ---
 name: attack-plan-milestone-execute
-description: Executes one milestone of an attack plan as stacked draft PRs, one fresh subagent per PR: checks the input is ready, audits it against the code, follows CI and reviews until every PR is green and every bot review thread is resolved, QA on a review app. Use when a planned attack plan milestone is ready to build.
+description: Executes one milestone of an attack plan as stacked draft PRs, one fresh subagent per PR: checks the input is ready, audits it against the code, follows CI and reviews until every PR is green and every bot review thread is resolved, then one integration branch, one QA session and one release per release unit. Use when a planned attack plan milestone is ready to build.
 ---
 
 # Attack plan milestone execute
 
-Turns one milestone of an already specified attack plan (the plan, the milestone's task blocks, its tracker tickets) into a set of small stacked draft PRs. This session is the orchestrator: it plans, briefs one fresh subagent per PR, checks their work and keeps the state on disk. It writes little code itself.
+Turns one milestone of an already specified attack plan (the plan, the milestone's task blocks, its tracker tickets) into a set of small stacked draft PRs, built and released one release unit at a time: each unit's stacks are built PR by PR, merged into one integration branch, walked through in one QA session and shipped as one release (create's [Release units](../attack-plan-create/references/executable-plan.md)). This session is the orchestrator: it plans, briefs one fresh subagent per PR, checks their work and keeps the state on disk. It writes little code itself.
 
 The run is done when every PR of every stack of the milestone has green CI, and every review thread a bot started is addressed and resolved: fixed, or answered with a reply this session posts. Threads a person started are never replied to or resolved; they are listed for the user, with the fix or the reply text (Step 11).
 
@@ -74,24 +74,25 @@ Do this in plan mode when your tool has one.
 
 ### Step 4 — Split into PRs and stacks
 
-1. One PR per task block when possible, each small enough to review in one sitting. A task too big for one PR gets several; a PR never mixes two milestones.
-2. Order the PRs by dependency (each block's "Depends on" and "Base"). Group dependent PRs into stacks by layer (for example one backend stack, one frontend stack) and leave independent PRs unstacked. Avoid both one flat list of PRs that depend on each other and one long stack mixing independent work.
-3. Give every PR title the block's prefix with the planned merge order, for example `[BIL M1-3]` for the third PR of milestone 1, and one project label on every PR. Keep the numbers when PRs move: they are the merge order.
-4. Make the creation order match the numbers. GitHub lists PRs newest first, so PRs opened in number order read as one unbroken sequence (`M1-9` down to `M1-1`). An older PR the milestone reuses sorts apart from the rest: give it the lowest number the dependencies allow, or open a fresh PR for it when the reader's order matters more than its review history. Share the set as the search `is:pr label:<label> sort:created-asc`, which lists the oldest first, in merge order.
-5. Write a task list per PR: files, specs to add or update, the surprises it absorbs, what it must leave to the next PR.
-6. Put each surprise in the document that owns it before coding: code facts in the task block, order and rollout in the attack plan, task order and blocked-by relations in the tracker tickets. Tickets, documents and code must agree before the first PR opens.
-7. Present the plan and get the user's approval.
+1. Take the release units of the milestone from its task detail. A plan without them gets them here, by the rules of create's [Release units](../attack-plan-create/references/executable-plan.md): one unit per QA session of about one hour (one feature area, 3 to 5 personas, 8 or 9 scenarios, 30 to 40 checks). Build and release one unit at a time, in plan order.
+2. One PR per task block when possible, each small enough to review in one sitting. A task too big for one PR gets several; a PR never mixes two milestones or two release units. Mechanical work (removals, renames, the same switch repeated) is one PR, never one per small change: fold such blocks together and say so in the notes.
+3. Order the PRs by dependency (each block's "Depends on" and "Base"). Group dependent PRs into stacks, one idea per stack: a helper and its usages, or the N occurrences of one pattern, never different ideas because they touch the same page. Leave independent PRs unstacked. Avoid both one flat list of PRs that depend on each other and one long stack mixing independent work.
+4. Give every PR title the block's prefix with the planned merge order, for example `[BIL M1-3]` for the third PR of milestone 1, and one project label on every PR. Keep the numbers when PRs move: they are the merge order.
+5. Make the creation order match the numbers. GitHub lists PRs newest first, so PRs opened in number order read as one unbroken sequence (`M1-9` down to `M1-1`). An older PR the milestone reuses sorts apart from the rest: give it the lowest number the dependencies allow, or open a fresh PR for it when the reader's order matters more than its review history. Share the set as the search `is:pr label:<label> sort:created-asc`, which lists the oldest first, in merge order.
+6. Write a task list per PR: files, specs to add or update, the surprises it absorbs, what it must leave to the next PR.
+7. Put each surprise in the document that owns it before coding: code facts in the task block, order and rollout in the attack plan, task order and blocked-by relations in the tracker tickets. Tickets, documents and code must agree before the first PR opens.
+8. Present the plan, unit by unit with its stacks and PRs, and get the user's approval.
 
 ### Step 5 — Set up the notes area
 
 Create `.ai-notes/<area>/` following the `ai-notes` skill:
 
-- `README.md`: its "State (start here)" section holds the PR table (prefix, PR number, ticket, branch, base, status), pending items with who owns each (user or agent), the `Models for this run` table and the `Next:` line.
+- `README.md`: its "State (start here)" section holds the PR table (release unit, prefix, PR number, ticket, branch, base, status), each unit's integration branch, release PR and QA page, pending items with who owns each (user or agent), the `Models for this run` table and the `Next:` line.
 - `subagent-rules.md`: the shared rules every PR subagent reads. Start from `resources/subagent-rules-template.md`, fill in the project and the absolute path of the writing-craft `SKILL.md`, and keep its "Learned" section growing.
 
 ### Step 6 — Build the PRs, one fresh subagent per PR
 
-1. Work through the PRs in merge order, opening each PR in its number order (Step 4). Run them one at a time in the main checkout. Run several at once only when each has its own worktree.
+1. Work through the PRs of the current release unit in merge order, opening each PR in its number order (Step 4). Run them one at a time in the main checkout. Run several at once only when each has its own worktree.
 2. Launch a fresh subagent per PR (Spawns: `default`), not one that inherits this conversation. Its brief is self-contained: the absolute path of `subagent-rules.md`, its task block, the block's "Context for an outside reviewer" text as the opening of the PR description, the ticket id, the branch name (the tracker's branch name, or one that follows the repository's convention), the base branch, the title with its prefix, the stack link command with the full chain so far (when `gh stack` is installed), what earlier PRs reported that matters to it, and the report cap of 200 words.
 3. The subagent stops once its draft PR is open and linked in the stack. It does not wait for CI.
 4. When it reports, check its main claims before the next PR: `gh pr view <n> --json baseRefName,title,labels,isDraft,body` (the body opens with the context text) and `gh pr diff <n> --name-only` (only the expected files, nothing from a lower PR). Record the PR in the notes table. Add any new lesson to the "Learned" section of `subagent-rules.md`, so the next subagent gets it.
@@ -113,19 +114,22 @@ Create `.ai-notes/<area>/` following the `ai-notes` skill:
 3. When the bottom PR merges, retarget the next one to the default branch, as the repository's guide on nested branches says.
 4. Never rebase, amend after a push or force-push. Integrate with merges.
 
-### Step 9 — QA on a review app (when the milestone needs it before merge)
+### Step 9 — QA and release, one release unit at a time
 
-1. Build an integration branch with every stack top and every unstacked PR, without touching the working tree:
+A unit ships as one release: its backend and frontend stacks together, after one QA session. Each PR of the unit is still built, validated and reviewed alone (Steps 6 to 8); its review-bot threads are handled on that PR. Start a unit's QA once every PR of the unit has green CI and no open bot thread.
+
+1. Build the unit's integration branch with every stack top and every unstacked PR of the unit, without touching the working tree:
 
    ```
    /usr/bin/python3 -I <skill>/scripts/build_integration_branch.py --target <qa branch> --heads <branch1>,<branch2> --message "<prefix> QA" --push
    ```
 
    The first run starts from the default branch. Later runs merge only the new heads on top of the existing branch, so the push stays a plain fast-forward, and a run with nothing new pushes nothing (`unchanged`). On `conflict` it stops and pushes nothing: resolve the conflict in the source PRs, not here. On `failed`, read the `error`: it names the git command and the cause.
-2. Open it as a draft PR titled with the prefix and "QA, do not merge", and deploy its review app the way the repository does.
+2. Open it as the unit's draft release PR, titled with the prefix, the unit and "release, merge after QA", and deploy its review app the way the repository does.
 3. Seed QA data in a maintenance change in its own PR. It creates only new records and can run twice.
-4. Run the `qa-session` skill in this session, not in a subagent, to build the QA page. Its inputs: the plan and the milestone's task blocks (their QA parts) as the spec, the integration branch at its pushed commit as the code, the seed PR and its output, and the review app as the environment.
-5. Review comments on the integration PR are fixed in the source PRs (Step 7), then the integration branch is rebuilt with the same command.
+4. Run the `qa-session` skill in this session, not in a subagent, to build one QA page for the unit, sized for one session of about one hour (qa-session "Sizing"). Its inputs: the plan and the unit's task blocks (their QA parts) as the spec, the integration branch at its pushed commit as the code, the seed PR and its output, and the review app as the environment.
+5. Review comments on the release PR, and findings of the QA session, are fixed in the source PRs (Step 7), then the integration branch is rebuilt with the same command.
+6. After the session, the user merges the release PR: the unit ships as one release. This skill never merges. Record the release in the notes, then start the next unit at Step 6.
 
 ### Step 10 — Persist the state
 
@@ -145,6 +149,7 @@ The milestone is ready for human review when:
 - `gh pr checks <n>` is green on every PR of every stack;
 - `review_threads.py list --pr <every PR>` shows no `bot` line;
 - every `human` line is in the notes pending items, with its fix commit or its reply text;
+- each release unit has its integration branch built from the current stack tops, its draft release PR and its QA page;
 - the notes `README.md` says what the user must do next.
 
 If one is not true, say which and why, instead of reporting the milestone as done.

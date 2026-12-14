@@ -10,7 +10,7 @@ Start every brief with the context line, then the role's brief. Replace the `<鈥
 
 ## Reader (`attack-plan-reader`, one per source family)
 
-> Source family: `<family>`. Sources: `<links or paths>`. Hard constraints: `<constraints>`. Write `<work>/sources/<family>.md`: (1) facts, one per line, `PRODUCT | DESIGN | CODE | DECISION | CONSTRAINT 路 fact 路 source 路 date`; (2) rules and states, for designs one line per callout and per screen state; (3) decisions already taken, with who and where; (4) contradictions with both sources; (5) questions this family could not answer, with who owns each; (6) new links worth reading. Reply in at most 200 words: counts per section and the three facts most likely to change the plan.
+> Source family: `<family>`. Sources: `<links or paths>`. Invariants: `<invariants, or none>`. Write `<work>/sources/<family>.md`: (1) facts, one per line, `PRODUCT | DESIGN | CODE | DECISION | CONSTRAINT 路 fact 路 source 路 date`; (2) rules and states, for designs one line per callout and per screen state; (3) decisions already taken, with who and where; (4) contradictions with both sources; (5) questions this family could not answer, with who owns each; (6) new links worth reading. Reply in at most 200 words: counts per section and the three facts most likely to change the plan.
 
 Family names: `product`, `design-<n>`, `plans`, `prs`, `code-<area>`, `chat`. The briefs below read them by these prefixes.
 
@@ -22,7 +22,7 @@ For pull requests, add: "For each PR, give its state, base, what it ships, and w
 
 > Section under review: "`<heading>`" in `<work>/<draft file>`. Approved sections you may rely on: `<headings>`. Read the section, `<work>/ledger.md` and the digests it draws on. Find what is wrong or missing in this section: a claim no source supports, a gap a reader would hit, a contradiction with an approved section or a source, a decision stated as settled that nobody settled, an assumption with no check. For each finding: blocking or minor, the line, the evidence, and the question that would settle it. Output: your reply, no file. Reply in at most 300 words.
 
-Use the Product challenger for product sections, the Breakers for technical sections, the Plan walker and the Outside reviewers for milestone sections, and this brief for the rest (intake, scope, audit, publish).
+Use the Product challenger for product sections, the Breakers for technical sections, the Plan walker and the Outside reviewers for milestone sections, and this brief for the rest (intake, scope, frictions, audit, publish).
 
 ## Product challenger (`attack-plan-critic`, a fresh one every round)
 
@@ -34,7 +34,7 @@ Use the Product challenger for product sections, the Breakers for technical sect
 
 ## Designer (`attack-plan-designer`)
 
-> Read the approved product solution in `<work>/draft/attack-plan.md`, `<work>/ledger.md` and `<work>/sources/code-*.md`. Hard constraints: `<constraints>`. Reference PRs: `<numbers>`. Write `<work>/draft/design-proposal.md` and `<work>/draft/alternatives.md`. Reply in at most 300 words.
+> Read the approved product solution in `<work>/draft/attack-plan.md`, `<work>/ledger.md` and `<work>/sources/code-*.md`. Invariants: `<invariants, or none>`. Reference PRs: `<numbers>`. Aim for the best solution to the approved product. Do not bend it around reviews, ownership, release or changes to shared code and the schema: name each such need in its step, for the frictions pass. Write `<work>/draft/design-proposal.md` and `<work>/draft/alternatives.md`. Reply in at most 300 words.
 
 ## Breaker (`attack-plan-critic`, one per lens, a fresh one every round)
 
@@ -42,7 +42,7 @@ Use the Product challenger for product sections, the Breakers for technical sect
 
 Lenses:
 
-- **Constraints:** each hard constraint in STATE against each step. Does any step need a change the constraints forbid?
+- **Invariants:** each invariant in STATE (the "Invariants" section, or "Hard constraints" in a run from before 2026-12-11) against each step. Does any step break one? A review, an owner, a release step or a change to shared code is not an invariant: do not flag it here, the frictions pass weighs it.
 - **Access and security:** does any change open access to someone who does not have it today? Follow every new grant, scope, rule or flag to every path it reaches: exports, calendars, other pages that share the model, API clients, background jobs. Is the flag-off path closed? Is a missing branch closed by default?
 - **Data and sharding:** where each read and write runs, cross-database queries, shard context in jobs and tasks, nil parents, data already written in the old shape.
 - **Edge cases:** per endpoint and per screen, the nil, empty, hidden, confidential, out-of-scope and many-items cases. Which one returns 500, leaks, or shows nothing?
@@ -54,9 +54,13 @@ Lenses:
 
 Add a lens when the project has a risk area not listed (performance on a hot path, a third-party API, a migration on a large table).
 
+## Friction finder (`attack-plan-reader`)
+
+> Read the approved technical sections in `<work>/draft/technical-solution.md`, `<work>/ledger.md` and `<work>/sources/prs.md`, and the code at the pinned commit. List every real friction the design meets on its way to production: each owning team that must review (`CODEOWNERS` or history), each fellowship review it triggers (permissions, module boundaries, sharding, security), the release process (flags, migrations, deploy order, release windows), each change to a shared framework or the schema, and the work of other teams in flight on the same code (open pull requests, announced projects). For each: the step it comes from, who or what it involves, its cost (a review round, a wait, an extra pull request, a coordination), the evidence, and the smallest design change that would remove it, or "none". Do not judge whether to accept it. Write `<work>/audit/frictions.md`, one line per friction. Reply in at most 200 words: the count and the three most costly frictions.
+
 ## Plan walker (`attack-plan-reader`)
 
-> Read the task blocks of milestone `<n>` in `<work>/draft/technical-solution.md`. Walk the tasks in merge order as the implementer, on the code at the pinned commit. For each task, list where you would have to guess (a file, a name, a rule's extent, a test case, a base branch), where CI would go red after the merge, and where a flag-off or missing-branch path would stay open. Write `<work>/audit/plan-walk.md`, one line per finding with the task title. Reply in at most 200 words: the finding count per task and the three that block.
+> Read the task blocks of milestone `<n>` in `<work>/draft/technical-solution.md`. Walk the tasks in merge order as the implementer, on the code at the pinned commit. For each task, list where you would have to guess (a file, a name, a rule's extent, a test case, a base branch), where CI would go red after the merge, and where a flag-off or missing-branch path would stay open. Then check the release units against "Release units" in `<skill>/references/executable-plan.md`: a unit too big for one QA session of about one hour, a stack that mixes ideas, mechanical work split into one pull request per small change. Write `<work>/audit/plan-walk.md`, one line per finding with the task title. Reply in at most 200 words: the finding count per task and the three that block.
 
 ## Outside reviewer (`attack-plan-critic`, one per owning team the milestone touches)
 

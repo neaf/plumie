@@ -2,7 +2,7 @@
 
 ```
 .ai-notes/<slug>/
-  STATE.md                 the entry point: stage, inputs, constraints, scope, SHA, page URLs, models, next step
+  STATE.md                 the entry point: stage, inputs, invariants, scope, SHA, page URLs, models, next step
   sessions.md              the area's session log (ai-notes skill, "Session log")
   gates.json               one gate per section, written only by scripts/gate.py
   ledger.md                facts, gaps, contradictions, questions and answers
@@ -14,6 +14,7 @@
   draft/alternatives.md    ruled-out designs with why; internal, never published
   audit/claims.md          numbered claims, audit/claims-<topic>.md verdicts
   audit/scope.md           scope items, audit/scope-verdicts.md
+  audit/frictions.md       the Friction finder's list, input to the frictions section
   audit/plan-walk.md       the Plan walker's findings
   audit/outside-<team>.md  each Outside reviewer's findings
   audit/cold-read.md       the Cold reader's answers
@@ -37,8 +38,10 @@ Pages: attack plan <url>, technical solution <url>, evidence <url>
 - Earlier attack plans or explorations: <urls>
 - PRs of this project: <numbers>; reference PRs: <numbers>
 
-## Hard constraints
-- <constraint>, from <who>, <date>
+## Invariants
+- <what must hold whatever the design>, from <who>, <date>
+
+Only what the author stated; "None" by default. Frictions (reviews, owners, release, shared code, schema) are not invariants: they go to the `frictions` section of the technical solution. A STATE.md from before 2026-12-11 has `## Hard constraints` here instead: keep that heading, because its `intake` gate hashes it (SKILL.md, Stage 0).
 
 ## Scope
 <five lines: who, what changes for them, what is in, what is out, what it depends on>
@@ -60,7 +63,7 @@ Gate status lives in `gates.json`, not in STATE: run `/usr/bin/python3 -I <skill
 
 ## Section ids
 
-`intake`, `scope`, then `glossary`, `product-rules`, `page-<name>`, `out-of-scope`, `delivery`, `open-questions`, then `ready-for-review`, then `overview`, `step-<n>`, `data-and-rollout`, `verification`, then `milestones`, `tasks-m<n>`, then `audit`, `publish`. Each `--heading` is the section's heading text as written in the draft, without the `#` marks. A section that lives in two places gets one `--file`, `--heading` pair per place: `tasks-m<n>` takes `--file draft/technical-solution.md --heading "M<n> task detail" --file draft/attack-plan.md --heading "M<n> tasks"`.
+`intake`, `scope`, then `glossary`, `product-rules`, `page-<name>`, `out-of-scope`, `delivery`, `open-questions`, then `ready-for-review`, then `overview`, `step-<n>`, `data-and-rollout`, `verification`, then `frictions`, `milestones`, `tasks-m<n>`, then `audit`, `publish`. Each `--heading` is the section's heading text as written in the draft, without the `#` marks. A section that lives in two places gets one `--file`, `--heading` pair per place: `tasks-m<n>` takes `--file draft/technical-solution.md --heading "M<n> task detail" --file draft/attack-plan.md --heading "M<n> tasks"`.
 
 ## ledger.md
 

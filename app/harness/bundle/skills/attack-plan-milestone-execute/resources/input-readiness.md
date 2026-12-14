@@ -9,7 +9,7 @@ This skill gets its results from its input. A milestone with an approved product
 Any of these stops the run:
 
 1. **No product solution.** Nothing says who gets what: the rules per role, what each screen shows, what is out of scope. A ticket title is not a product solution.
-2. **No technical solution for this milestone.** Nothing says which parts of the code change, in which order, what must not change (shared frameworks, code of other teams, generated files), and how it is released (flag, who it targets).
+2. **No technical solution for this milestone.** Nothing says which parts of the code change, in which order, what must hold (the author's invariants, and the frictions the plan accepted: reviews by other teams, shared code, generated files), and how it is released (flag, who it targets).
 3. **Task blocks that cannot become PRs.** Each task of the milestone has a block in the technical solution, in the shape of create's [task block schema](../../attack-plan-create/references/executable-plan.md) ("Task block schema"). A block is ready when an implementer could open its PR without asking the author.
 4. **Open questions that block this milestone,** with no answer and no assumed default written down.
 5. **Unmerged prerequisites** (an earlier milestone, shared plumbing) with no plan for stacking on them.
@@ -21,6 +21,7 @@ These do not stop the run. Add them to the audit of Step 3:
 - the reason behind each choice a reviewer will challenge, when the block's "Reviewer-facing rationale" misses one;
 - open PRs of other developers on the same files;
 - QA personas and the data a review app needs;
+- release units missing from the task detail, or a unit too big for one QA session: Step 4 sets them;
 - the commands to run after switching branches;
 - a tracker ticket that disagrees with its task block: the ticket wins, and the block is updated (Step 4).
 

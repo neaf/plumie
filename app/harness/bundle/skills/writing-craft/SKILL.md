@@ -69,6 +69,8 @@ Write for the real audience, who know the project's general context: its main te
 
 - Not "Add the shared due-date helper" (coined shorthand) and not "Add `DueDates::ForAccount` replacing `Supplier#parent_due_date`" (code names), but "Add one method that finds a customer's closing date through PCFs".
 - Use the name the team uses, not a paraphrase: "FCCs" and "PCFs", not "the old link table" and "the new link table".
+- Every block a reader may jump to on its own (a question, an option, a milestone, a risk, a table row, a heading) names what it is about in a few plain words. Never "the flag", "the switch" or "the service" that only earlier text defines. Not "Does the read flag stay on internal and demo firms?" but "Does the switch that makes a firm's screens read PCFs stay on internal and demo firms only?". This holds for decision tools and question lists too.
+- "The" opening a document, a section, a heading, a question or any block that stands on its own is a red flag. Check each one: would a person who lands there from a link know which thing "the" points to? If not, name the thing and say what it is. Not "Stock counts arrive by a push" and "Is the push of the stock counts…?", but "The warehouse service will send its stock counts to the orders page itself, instead of the orders page computing them. Do users see a change?".
 
 ## 4. Facts
 
@@ -115,4 +117,4 @@ Cut these from a page the reader uses to approve or reject. If a reader needs on
 
 ## 8. Final cold read
 
-Before a document page is handed over, a fresh subagent reads it cold, with only the page, its message from section 1 and the cut list in section 7. It returns the sentences it would cut and why. Apply the cuts that hold. Do not give it your draft notes or your reasons, or it defends the draft instead of reading it.
+Before a document page is handed over, a fresh subagent reads it cold, with only the page, its message from section 1 and the cut list in section 7. It returns the sentences it would cut and why, and every block whose opening "the" it can't resolve from that block alone. Apply the cuts that hold. Do not give it your draft notes or your reasons, or it defends the draft instead of reading it.

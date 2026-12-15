@@ -115,8 +115,11 @@ export const held = url => [...drafts.values()].some(d => d.atts.some(a => a.url
 /* Asks the server for a view's items. `from`: the oldest item this view had loaded, so the reply is one
    reset with all of it. */
 export function requestView(sid, agent) {
+  const bg = agent && bgById(store.sessions.get(sid), agent);
+  /* left at its end: the last items hold where you were, and the earlier pages it had stay behind (the window, below) */
+  if (!bg && uiS[sid]?.scroll[agent || ""]?.bottom && from(sid, agent)) { delete uiS[sid].earlier[agent || ""]; changed(); }
   const f = from(sid, agent);
-  if (agent && bgById(store.sessions.get(sid), agent)) { send({ t: "view", sid, agent: null, bg: agent, ...(f ? { from: f } : {}) }); return; } // a shell's or monitor's output (R7.2)
+  if (bg) { send({ t: "view", sid, agent: null, bg: agent, ...(f ? { from: f } : {}) }); return; } // a shell's or monitor's output (R7.2)
   send({ t: "view", sid, agent: agent || null, ...(f ? { from: f } : {}) });
 }
 /* the view on screen asked the server for its items: its scroll waits for them, and its log for their reset */
@@ -139,7 +142,23 @@ export function resetIn(m) { if (m.reset && restoring && restoring.key === mount
 
 /* ---------- the log: the anchor, the earlier items, open diffs and folds (main.js, transcript.js) ---------- */
 const NOT_ANCHOR = /^(earlier|day:|live|stream|held:|queue)/;
-const blocks = log => [...log.querySelector(".log-inner").children].filter(c => !NOT_ANCHOR.test(c.dataset.key || ""));
+/* The item blocks, read once until the log's blocks change: a scroll reads them three times (the anchor, what is on
+   screen, what you saw), and on a long chat with its earlier pages loaded each read of 2,600 blocks was 4 ms
+   (2026-12-15). The observer's records are taken at each read, so a block a render added in this task counts. */
+let blockList = null, blockWatch = null;
+const blocks = log => {
+  const inner = log.querySelector(".log-inner");
+  blockWatch ||= new MutationObserver(() => { blockList = null; });
+  if (blockWatch.takeRecords().length || blockList?.inner !== inner) blockList = null;
+  if (!blockList) {
+    blockWatch.disconnect(); blockWatch.observe(inner, { childList: true });
+    const list = [...inner.children].filter(c => !NOT_ANCHOR.test(c.dataset.key || ""));
+    blockList = { inner, list, at: new Map(list.map((c, i) => [c.dataset.key, i])) };
+  }
+  return blockList.list;
+};
+/* a block's index among them, -1 for none */
+const blockAt = (log, key) => (blocks(log), blockList.at.get(key) ?? -1);
 export const atEnd = log => log.scrollHeight - log.scrollTop - log.clientHeight < 40;
 /* Where the log is: the first block on screen and the pixels into it; at the end (within 40 px of it) the
    last block on screen instead, with `bottom`, so coming back lands where the end was then, with what came
@@ -168,7 +187,30 @@ export function note(log, key = mounted) {
   const was = u.scroll[v], { bottom, id, off, ...kept } = was || {};
   const next = { ...anchor(log), ...kept };
   if (JSON.stringify(next) !== JSON.stringify(was)) { u.scroll[v] = next; changed(); }
-  if (key === mounted) watchSeen();
+  if (key === mounted) { watchSeen(); trimLater(log); }
+}
+
+/* ---------- the window: a long chat keeps its end on the page, not all of it (2026-12-15) ---------- */
+/* Earlier pages (Show earlier, Find, a report's link) stay on the page while you read them. Back at the end for
+   TRIM_MS with more than TRIM_OVER items loaded, the view asks for its last items again (`view` with no `from`: the
+   backend's last 160), so the log holds that window, and so does a reload or a visit later. On a chat of 2,600
+   items every page loaded made 82,000 nodes: 84 ms of work a key, a second a redraw. Find and the links load the
+   pages again when they need them (jumpTo). */
+const TRIM_OVER = 320, TRIM_MS = 1500;
+let trimTimer = null;
+function trimLater(log) {
+  clearTimeout(trimTimer); trimTimer = null;
+  const key = mounted, s = cur();
+  if (!s || restoring || jump || !atEnd(log) || (view && bgById(s, view))) return;
+  const A = view && agentById(s, view);
+  if (((A || s).items || []).length <= TRIM_OVER) return;
+  trimTimer = setTimeout(() => {
+    trimTimer = null;
+    const l = document.getElementById("log");
+    if (mounted !== key || restoring || jump || !l || !atEnd(l) || document.visibilityState !== "visible") return;
+    delete sess(s.id).earlier[viewKey()]; changed();
+    requestView(s.id, view);
+  }, TRIM_MS);
 }
 
 /* ---------- what you saw, and the line above what you hadn't (R5.12d) ---------- */
@@ -179,7 +221,7 @@ const SEEN_MS = 1000;
 const recOf = (key = mounted) => key ? uiS[key.slice(0, key.indexOf("|"))]?.scroll[key.slice(key.indexOf("|") + 1)] : undefined;
 const split = v => { const m = /^(.*)@(\d+)$/.exec(v); return m ? { key: m[1], at: +m[2] } : { key: v, at: null }; };
 /* where a value sits in the log: [block, offset]; null when its block isn't on the page */
-const rank = (all, v) => { const p = split(v), i = all.findIndex(c => c.dataset.key === p.key); return i < 0 ? null : [i, p.at ?? -1]; };
+const rank = (log, v) => { const p = split(v), i = blockAt(log, p.key); return i < 0 ? null : [i, p.at ?? -1]; };
 const later = (a, b) => a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]);
 const runOf = () => { const s = cur(), b = s && view && bgById(s, view); return b ? { sid: s.id, bg: b.toolUseId } : null; };
 const outSpan = el => el.querySelector(".step-out .out:not(.err)");
@@ -221,18 +263,18 @@ export function watchSeen() {
   const log = document.getElementById("log"), key = mounted;
   if (!log || !key || (restoring && restoring.key === key) || document.visibilityState !== "visible" || !document.hasFocus()) { since.clear(); return; }
   if (sinceKey !== key) { since.clear(); sinceKey = key; }
-  const now = performance.now(), on = new Set(onScreen(log)), all = blocks(log);
+  const now = performance.now(), on = new Set(onScreen(log));
   for (const v of [...since.keys()]) if (!on.has(v)) since.delete(v);
   let best = null, wait = Infinity;
   for (const v of on) {
     if (!since.has(v)) since.set(v, now);
     const left = since.get(v) + SEEN_MS - now;
     if (left > 0) { wait = Math.min(wait, left); continue; }
-    const r = rank(all, v); if (r && (!best || later(r, best[1]))) best = [v, r];
+    const r = rank(log, v); if (r && (!best || later(r, best[1]))) best = [v, r];
   }
   if (best) {
     const u = sess(key.slice(0, key.indexOf("|"))), k = key.slice(key.indexOf("|") + 1), was = u.scroll[k];
-    const old = was?.seen && rank(all, was.seen);
+    const old = was?.seen && rank(log, was.seen);
     if (!old || later(best[1], old)) { u.scroll[k] = { ...(was || anchor(log)), seen: best[0], seenAt: Date.now() }; changed(); }
   }
   if (wait < Infinity) seenTimer = setTimeout(watchSeen, wait + 30);
@@ -253,7 +295,7 @@ function timeOf(k) {
 /* the first thing after `seen`: the next block, or the rest of a run's output (its time: when you saw the part before) */
 function firstUnseen(log, rec) {
   if (!rec?.seen) return null;
-  const all = blocks(log), p = split(rec.seen), i = all.findIndex(c => c.dataset.key === p.key); if (i < 0) return null;
+  const all = blocks(log), p = split(rec.seen), i = blockAt(log, p.key); if (i < 0) return null;
   const at = rec.seenAt || Date.now();
   /* what you wrote is seen: your messages and `!` commands never start what's new (2026-11-27) */
   let last = i; all.forEach((c, j) => { if (j > last && /^(you|bang):/.test(c.dataset.key || "")) last = j; });
@@ -277,7 +319,7 @@ export function drawNew(log = document.getElementById("log")) {
   if (!log) return;
   const n = !(restoring && restoring.key === mounted) && recOf()?.newAt, label = n ? `New <i>since ${esc(hhmm(n.at))}</i>` : "";
   const p = n ? split(n.id) : null, run = p && p.at !== null && runOf();
-  const el = p && blocks(log).find(c => c.dataset.key === p.key), has = log.querySelectorAll(".new-at, .nl-at");
+  const el = p && blocks(log)[blockAt(log, p.key)], has =log.querySelectorAll(".new-at, .nl-at");
   const mine = !el ? null : run ? el.querySelector(".nl-at") : el.classList.contains("new-at") ? el : null;
   if (mine && has.length === 1 && mine.dataset.at === n.id && mine.querySelector(".nlab")?.innerHTML === label) return;
   for (const x of has) {
@@ -301,14 +343,14 @@ export function drawNew(log = document.getElementById("log")) {
 }
 function scrollTo(a) {
   const log = document.getElementById("log"); if (!log) return;
-  const el = a && a.id && blocks(log).find(c => c.dataset.key === a.id);
+  const el = a && a.id && blocks(log)[blockAt(log, a.id)];
   if (!el) { log.scrollTop = log.scrollHeight; return; } // no anchor, or it is gone (a rewritten file): the bottom
   log.scrollTop += el.getBoundingClientRect().top - log.getBoundingClientRect().top + a.off;
   if (a.bottom && atEnd(log)) log.scrollTop = log.scrollHeight; // nothing came since: pinned to the end again
   log.dispatchEvent(new Event("scroll")); // noted even when the position didn't change
 }
 /* a jump's target is a block's key, or {has(), land()} for something inside one (find.js: a match) */
-const hasBlock = (key) => { if (typeof key !== "string") return key.has(); const log = document.getElementById("log"); return !!log && blocks(log).some(c => c.dataset.key === key); };
+const hasBlock = (key) => { if (typeof key !== "string") return key.has(); const log = document.getElementById("log"); return !!log && blockAt(log, key) >= 0; };
 /* items for the viewed conversation, rendered: finish a restore, or note the earlier items loaded */
 export function items(m) {
   const s = cur(); if (!s || !mounted) return;
@@ -356,7 +398,7 @@ export function jumpTo(key, block, done) {
 function toBlock(key) {
   const log = document.getElementById("log");
   if (typeof key !== "string") key.land(); // it scrolls itself
-  else log.scrollTop += blocks(log).find(c => c.dataset.key === key).getBoundingClientRect().top - log.getBoundingClientRect().top - JUMP_GAP;
+  else log.scrollTop += blocks(log)[blockAt(log, key)].getBoundingClientRect().top - log.getBoundingClientRect().top - JUMP_GAP;
   log.dispatchEvent(new Event("scroll")); // noted as a scroll of yours: the anchor, what you saw
   const s = cur(), A = view && agentById(s, view), list = (A || s).items || [];
   if (list.length && (A || s).total > list.length) { sess(s.id).earlier[viewKey()] = list[0].id; changed(); } // a reload asks for the pages it loaded

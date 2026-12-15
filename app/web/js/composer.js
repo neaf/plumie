@@ -316,19 +316,24 @@ export function syncActs() {
   const s = cur(), ta = document.getElementById("msg");
   let row = box.querySelector(":scope > .c-row");
   if (!row) { box.insertAdjacentHTML("beforeend", ta ? ROW : VROW); row = box.querySelector(":scope > .c-row"); }
-  const show = (k, on) => { const b = row.querySelector(`[data-box="${k}"]`); if (b) b.hidden = !on; return b; };
+  /* this runs on each key: only what changed is written, as any write to the dock restyles the panel around it
+     (its `:has()` rules) and lays it out (2026-12-15) */
+  const set = (el, k, v) => { if (el && el[k] !== v) el[k] = v; return el; };
+  const show = (k, on) => set(row.querySelector(`[data-box="${k}"]`), "hidden", !on);
   const bg = show("bg", bgSteps(s).length > 0 || Boolean(ownFg(s)));
-  if (bg) bg.title = bgTitle(s);
+  set(bg, "title", bgTitle(s));
   if (ta) {
     show("stop", canInterrupt(s));
     const send = show("send", true), noFolder = needsFolder(s);
-    send.disabled = noFolder || !(draftIn(ta) || (ta.dataset.bash && ta.value.trim())); // no folder: nothing to send yet (decision 57)
-    send.textContent = ta.dataset.bash ? "Run" : "Send";
-    send.title = noFolder ? NO_FOLDER : "Send (Enter)";
-    const a = show("actions", true); a.disabled = Boolean(ta.dataset.bash) || noFolder; a.setAttribute("aria-expanded", String(Boolean(menu?.mode() === "cmd")));  } else {
+    set(send, "disabled", noFolder || !(draftIn(ta) || Boolean(ta.dataset.bash && ta.value.trim()))); // no folder: nothing to send yet (decision 57)
+    set(send, "textContent", ta.dataset.bash ? "Run" : "Send");
+    set(send, "title", noFolder ? NO_FOLDER : "Send (Enter)");
+    const a = show("actions", true); set(a, "disabled", Boolean(ta.dataset.bash) || noFolder);
+    const open = String(Boolean(menu?.mode() === "cmd")); if (a.getAttribute("aria-expanded") !== open) a.setAttribute("aria-expanded", open);
+  } else {
     const b = s && stoppable(s), step = Boolean(shownBg()?.step) && canInterrupt(s);
     const stop = show("stop", Boolean(b || step));
-    stop.title = b ? "Stop this command" : "Stop Claude (Esc)";
+    set(stop, "title", b ? "Stop this command" : "Stop Claude (Esc)");
   }
   box.classList.toggle("has-acts", Boolean(row.querySelector("button:not([hidden])")));
 }

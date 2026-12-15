@@ -513,6 +513,9 @@ button.thumb:focus-visible { outline: 2px solid var(--link); outline-offset: 1px
 /* background work panel, like a play queue turned upside down:
    past work fades into the top edge, what runs now sits at the bottom, the main conversation anchors it */
 .rail { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+/* its box is the grid's (the 320px column, the row): sized and laid out on its own, so a key in the box or a line
+   in the log never lays out its lists again (2026-12-15, a chat of 140 helpers: 7.8 ms a key, 1.6 ms with it) */
+@media (min-width: 991px) { .rail { contain: strict; } }
 .past { flex: 1; min-height: 0; overflow-y: auto; padding: 9px 0 36px; display: flex; flex-direction: column;
   -webkit-mask-image: linear-gradient(to top, transparent 0, #000 57.5px); mask-image: linear-gradient(to top, transparent 0, #000 57.5px); }
 .rail h3 { font-size: 13.5px; margin: 0; padding: 0 12.5px 5.5px; display: flex; align-items: baseline; gap: 7px; }

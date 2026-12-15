@@ -114,6 +114,7 @@ export async function connect(port = +process.env.PLUMIE_CHROME_PORT, limit = (+
   // the returned stop() resolves, and the renderer main thread's tasks in it (`RunTask`): {total, longest, tasks},
   // in ms. A task's duration is CPU work plus the time the thread was kept off the CPU, so it is measured with one
   // suite running, never under run.sh all
+  const KINDS = ['FunctionCall', 'EvaluateScript', 'UpdateLayoutTree', 'Layout', 'PrePaint', 'Paint', 'Layerize', 'ParseHTML', 'MajorGC', 'MinorGC'];
   const trace = async () => {
     await cdp('Emulation.setCPUThrottlingRate', { rate: 1 });
     const events = [];
@@ -137,7 +138,10 @@ export async function connect(port = +process.env.PLUMIE_CHROME_PORT, limit = (+
         .sort((a, b) => b.dur - a.dur).slice(0, 3).map((e) => `${e.name} ${Math.round(e.dur / 1000)}`);
       const all = events.filter((e) => e.ph === 'X' && e.ts > 0).map((e) => e.ts); // the trace's length, for a reading
       const span = all.length ? Math.round((all.reduce((a, b) => Math.max(a, b)) - all.reduce((a, b) => Math.min(a, b))) / 1000) : 0;
-      return { total: Math.round(sum(ts)), longest: top ? Math.round(ms(top)) : 0, tasks: ts.length, span, inLongest: inTop };
+      // where the whole trace's main-thread time went: the summed ms of the kinds a reading names (script, style, layout, paint)
+      const kinds = {};
+      for (const e of events) if (e.ph === 'X' && `${e.pid}:${e.tid}` === k && KINDS.includes(e.name)) kinds[e.name] = Math.round((kinds[e.name] || 0) + e.dur / 1000);
+      return { total: Math.round(sum(ts)), longest: top ? Math.round(ms(top)) : 0, tasks: ts.length, span, inLongest: inTop, kinds };
     };
   };
   return { cdp, ev, until, check, results, key, load, mouse, print, trace, onEvent: (f) => listeners.push(f), close: () => ws.close() };

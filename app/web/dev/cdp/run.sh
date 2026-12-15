@@ -5,7 +5,7 @@
 #   app/web/dev/cdp/run.sh [--times] <suite> <suite>…   those suites, as `all` runs them
 #   app/web/dev/cdp/run.sh [--times] changed [base]     the suites a change against base (default main) can break (`changedSuites`
 #                                  below; app/check.sh --changed): a cheap check while you work, never the gate before a merge
-#   app/web/dev/cdp/run.sh perf    the performance budgets, opt-in and never in `all`: stream and find with PLUMIE_PERF=1, one at a time,
+#   app/web/dev/cdp/run.sh perf    the performance budgets, opt-in and never in `all`: stream, find and bigchat with PLUMIE_PERF=1, one at a time,
 #                                  each bounding the main thread's longest task and summed work from a Chrome trace; run it on a quiet machine
 #   app/web/dev/cdp/run.sh dnd     drop rules (R4.5), then a backend restart and the restored layout
 #   app/web/dev/cdp/run.sh gap     the gap between groups (R4.5, 2026-12-01), light and dark: open while dragging with the tween, dashed "New group", a drop makes a group of that session alone there, its name field on the title, Esc keeps it, out of a two-session group, with shots
@@ -15,6 +15,7 @@
 #   app/web/dev/cdp/run.sh modes   Change mode… (P3.18, decision 44): the mode beside the item, the list headed "Mode" by a click, by keys and from the Actions list, the current mode marked, the risky mode worded as risky, a pick sends setMode and the item follows the backend's answer, Esc and Close send nothing; shots in PLUMIE_MODE_SHOTS when set
 #   app/web/dev/cdp/run.sh states  session states of status.ts (R8.2) on the states fixture, with shots
 #   app/web/dev/cdp/run.sh earlier loading earlier items, on a long transcript generated into the temp state: nothing loads at the top by itself, its Show N earlier button keeps the place
+#   app/web/dev/cdp/run.sh bigchat a very long chat (2026-12-15) of a real one's shape: the log holds a window of it, typing and scrolling stay off the log's layout, Find and the report links still reach its first turns; with PLUMIE_PERF=1 (run.sh perf) also the key-to-frame and scroll frame budgets
 #   app/web/dev/cdp/run.sh peers   messages between sessions (2026-12-09): an incoming one reads "Message from <name>" on its card where a prompt goes, no envelope or paragraph for Claude, not a helper's report, the name a link to a chat Plumie has; a SendMessage step reads "Sent a message to <name>" and expands to its text; a helper's report unchanged, its text clean, with shots
 #   app/web/dev/cdp/run.sh replies  Claude's reply to a helper's report (P3.20): the "Reports to read" card's "Claude replied", "Claude didn't reply" and "Claude is reading it" with the turning mark, its click on the reply or the report, two cards sharing one reply, a short line not counting, "On the report(s) from" over each reply with each name going to its folded report, with light and dark shots
 #   app/web/dev/cdp/run.sh csp     the page under its CSP, the H1 payload, an injected handler blocked
@@ -66,7 +67,7 @@ set -uo pipefail
 # never a Plumie session's mark on a check's processes: run from inside one, they'd show as its detached runs
 unset PLUMIE_SESSION
 here="$(cd "$(dirname "$0")" && pwd)"
-SUITES=(dnd gap grouporder keys menu modes states earlier peers replies csp files made steps preview tween images rail motion extcard asks restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools wake sendnow mcp creds find harness schedule detached resources memory words flicker)
+SUITES=(dnd gap grouporder keys menu modes states earlier bigchat peers replies csp files made steps preview tween images rail motion extcard asks restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools wake sendnow mcp creds find harness schedule detached resources memory words flicker)
 times=0; [ "${1:-}" = --times ] && { times=1; shift; }
 name="${1:-}"
 # several suite names: those through the pool below, as `all` runs every suite (check.sh --changed)
@@ -74,7 +75,7 @@ pool=(); if [ "$name" = all ]; then pool=("${SUITES[@]}"); elif [ "$name" != cha
 
 # the suites that read colours, sizes or positions (computed styles, boxes, what shows), and dark: what a change to the
 # page's CSS, fonts or images can break. A suite that starts asserting a colour or a layout goes here
-STYLE=(asks background bang copy csp dark earlier files flicker gap grouporder harness images keys mcp memory modes replies motion preview queued rail resources restore scroll sendnow states steps tables titles tween words)
+STYLE=(asks background bang bigchat copy csp dark earlier files flicker gap grouporder harness images keys mcp memory modes replies motion preview queued rail resources restore scroll sendnow states steps tables titles tween words)
 # changedSuites <base>: the suites for the files changed against <base> (committed, staged, unstaged and new), mapped
 # simply and on the safe side: a suite's own file, that suite; the page's CSS, fonts and images, STYLE; the page's
 # modules, index.html, the harness (cdp.mjs, helpers.mjs, these scripts), the backend's code or fixtures, every suite;
@@ -129,7 +130,7 @@ load1() { sysctl -n vm.loadavg 2>/dev/null | cut -d' ' -f2 || cut -d' ' -f1 /pro
 limitOf() {
   case $1 in
     detached|memory) echo 600 ;;
-    creds|find|harness|mcp|schedule|resources|bang|rail) echo 360 ;;
+    bigchat|creds|find|harness|mcp|schedule|resources|bang|rail) echo 360 ;;
     *) echo 180 ;;
   esac
 }
@@ -214,7 +215,7 @@ fi
 if [ "$name" = perf ]; then
   failed=0
   echo "load $(sysctl -n vm.loadavg 2>/dev/null || cat /proc/loadavg)"
-  for s in stream find; do
+  for s in stream find bigchat; do
     out="$(PLUMIE_PERF=1 "$here/run.sh" "$s" 2>&1)" || failed=1
     printf '%s: %s\n' "$s" "$(grep -E '^[0-9]+/[0-9]+ pass$' <<<"$out" | tail -1)"
     grep -E '^(main thread|FAIL)' <<<"$out" | sed 's/^/  /'
@@ -257,7 +258,7 @@ limit="${PLUMIE_CDP_LIMIT:-$(limitOf "$name")}"
 ( exec 3>&2 2>/dev/null; sleep "$limit" && { echo "FAIL timeout: $name ran past ${limit}s" >&3; kill -TERM $$; } ) & dog=$!
 
 if [ "$name" = viewswitch ]; then fix="$state/claude"; node "$here/earlier.mjs" make "$fix" || exit 1; fi
-if [ "$name" = earlier ] || [ "$name" = images ] || [ "$name" = background ] || [ "$name" = close ] || [ "$name" = titles ] || [ "$name" = queued ] || [ "$name" = bang ] || [ "$name" = chats ] || [ "$name" = scroll ] || [ "$name" = stream ] || [ "$name" = agenttools ] || [ "$name" = wake ] || [ "$name" = asks ] || [ "$name" = sendnow ] || [ "$name" = mcp ] || [ "$name" = creds ] || [ "$name" = find ] || [ "$name" = harness ] || [ "$name" = schedule ] || [ "$name" = detached ] || [ "$name" = memory ] || [ "$name" = flicker ] || [ "$name" = peers ] || [ "$name" = replies ]; then fix="$state/claude"; node "$here/$name.mjs" make "$fix" || exit 1; fi
+if [ "$name" = earlier ] || [ "$name" = images ] || [ "$name" = background ] || [ "$name" = close ] || [ "$name" = titles ] || [ "$name" = queued ] || [ "$name" = bang ] || [ "$name" = chats ] || [ "$name" = scroll ] || [ "$name" = stream ] || [ "$name" = agenttools ] || [ "$name" = wake ] || [ "$name" = asks ] || [ "$name" = sendnow ] || [ "$name" = mcp ] || [ "$name" = creds ] || [ "$name" = find ] || [ "$name" = harness ] || [ "$name" = schedule ] || [ "$name" = detached ] || [ "$name" = memory ] || [ "$name" = flicker ] || [ "$name" = peers ] || [ "$name" = replies ] || [ "$name" = bigchat ]; then fix="$state/claude"; node "$here/$name.mjs" make "$fix" || exit 1; fi
 dry=(); if [ "$name" = preview ] || [ "$name" = made ]; then fix="$state/claude"; dry=(--dry-run); node "$here/$name.mjs" make "$fix" || exit 1; fi
 # the menu check runs with the invented harness plugin (FR-HAR-03): its skill's row, and a typed bare name sent as it
 [ "$name" = menu ] && dry=(--harness "$(cd "$here/../../../backend/test/fixtures/harness" && pwd)")

@@ -16,6 +16,8 @@ for (const n of [320, 480]) {
   await until(`__plumie.cur().items.length === ${n}`);
 }
 check('two earlier pages loaded, from m120', (await ev(`__plumie.cur().items[0].id`)) === 'm120' && (await ev(`__plumie.from(__plumie.current(), null)`)) === 'm120', await ev(`__plumie.cur().items[0].id`));
+// read at the top, where the pages came: a view left at its end comes back with its last items only (P3.12a, bigchat.mjs)
+await ev(`(() => { const l = document.getElementById('log'); l.scrollTop = 0; l.dispatchEvent(new Event('scroll')); return true; })()`);
 await ev(`document.querySelector('#conv [data-agent="${AID}"]').click()`);
 check('subagent view', await until(`!__plumie.restoring() && __plumie.cur().agents.find(a => a.id === '${AID}')?.items?.length === 160`));
 

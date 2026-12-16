@@ -83,6 +83,13 @@ Docs read on 2026-12-09: [Manage sessions](https://code.claude.com/docs/en/sessi
 - Workaround: one function reads these shapes, and falls back to the file's modification date and to no title. A release that changes them breaks only that function, and its test shows it. `unverified` on any other version; the check is `sessions.py <area> -v` against a session whose title you know.
 - Code: `claude_code.py` `transcript_facts` (with `config_dir`, `transcripts`, `subagent_transcripts`); used by `skills/ai-notes/scripts/sessions.py`. Test: `skills/ai-notes/tests/test_sessions.py`.
 
+### Quirk: tool calls live inside the internal format
+
+- Symptom: the session log must tell a session that read or wrote an area's files from one that only named them (a listing, a grep, a link, the way-of-working text). Only the transcript's tool calls say which files a session opened, and their entries are internal. Matching the raw text logged every area a long session named (2026-12-16).
+- Shape, observed 2026-12-16 on CLI 2.1.345 (keys and tool names only, no values read), the same in a session's transcript and in a subagent's: a tool call is an entry with `type` `assistant` whose `message` (keys include `role` and `content`) has a `content` list; a block in it with `type` `tool_use` carries `id`, `name` and `input`. Read's `input` has `file_path`; Bash's has `command` and `description`. Edit, MultiEdit and Write name the file in `file_path`, NotebookEdit in `notebook_path` (their documented tool parameters; not observed in this check). Entries carry `cwd`. Tool output comes back in later `user` entries as `tool_result` blocks, which are never read.
+- Workaround: `tool_calls` is the one reader of these blocks and yields only file paths and Bash commands; which of them count as working on an area is `sessions.py`'s rule, outside the format. A release that renames these keys makes the hook log nothing, which its tests show. `unverified` on any other version; the check is `sessions.py <area> --find` against a session known to have edited the area.
+- Code: `claude_code.py` `tool_calls`, `FILE_TOOLS`; used by `skills/ai-notes/scripts/sessions.py` `used_areas`. Test: `skills/ai-notes/tests/test_sessions.py`.
+
 ## Hooks
 
 Docs read on 2026-12-16: [Hooks](https://code.claude.com/docs/en/hooks); Agent SDK typings 0.3.330 (`sdk.d.ts` `Options.settingSources`).

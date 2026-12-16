@@ -69,13 +69,15 @@ One line per AI session that worked on this area, oldest first. Format and rules
 - Fields, split by ` | `: the date the session started; the host (`Claude Code`, `opencode`, or the app and the tool it runs, such as `Plumie (Claude Code)`); the session id, or `?`; the working folder, with `~` for the home folder; the title the host shows, or `-`; one line on what the session did. No `|` inside a field.
 - When: at the session's first read or write of the area, with what it set out to do; again at its end or at a handoff, with the line rewritten to what it did.
 - Every session that reads or writes the area adds itself, a session that only reads included.
-- The safety net, Claude Code only: `install.py` puts `sessions.py --hook` on the SessionEnd and PreCompact hooks. It adds the line of a session that forgot, in every area of the repo its transcript names, with "what it did" as `-`, and never writes another area or commits. Before a compaction it says so in the summary instructions: rewrite that `-` to what the session did. The hook is a net, not the step: the session still writes its own line at the first read or write.
+- The safety net, Claude Code only: `install.py` puts `sessions.py --hook` on the SessionEnd and PreCompact hooks. It adds the line of a session that forgot, in every area of the repo the session or one of its subagents read or wrote, with "what it did" as `-`, and never writes another area or commits. Before a compaction it says so in the summary instructions: rewrite that `-` to what the session did. The hook is a net, not the step: the session still writes its own line at the first read or write.
+- Read or wrote means a file inside `.ai-notes/<area>/` was opened or changed: by Read, Edit, Write or NotebookEdit, or by a shell command such as `cat`, `sed`, `tee`, a redirect, `git add` or `git mv`, or a skill script run on the area. Naming the area doesn't count: a listing (`ls`, `find`, `git status`), a grep, a link, tool output or this way-of-working text. `sessions.py <area> --find` uses the same rule.
+- Lines the hook added before 2026-12-16 may name sessions that only mentioned the area. `sessions.py <area> --prune` lists them by line, date and id, and `--prune --write` removes them; a line with a real "what it did" is never touched.
 - An area's oracle marks its line as the area's oracle record, and a session that replaces it rewrites the old line's marker: the [oracle](../oracle/SKILL.md) skill, "The oracle's record".
 - Subagents go on indented `- subagent |` lines under their parent: the agent id the host returned, or where the host keeps them when it returns none, then what it did. A brief for a subagent that works on the area either tells it to add its own line or the orchestrator adds it from the report. A subagent in a worktree returns the line and the orchestrator writes it.
 - The session id, per host (the facts and how they were checked: [Claude Code.md](../harness-common/topics/Claude%20Code.md) "Transcripts and session ids", [opencode.md](../harness-common/topics/opencode.md) "Sessions"):
   - Claude Code, and hosts that run it (Plumie, the Agent SDK): `echo "$CLAUDE_CODE_SESSION_ID"` in the Bash tool. In a subagent it prints the parent session's id. A subagent's own agent id is the one the Agent tool returns to the parent.
   - opencode: no documented way yet (`unverified`).
-  - No id found: write `?` and the rest of the line. `sessions.py --add` fills it in later when exactly one transcript that mentions the area matches the date and the folder.
+  - No id found: write `?` and the rest of the line. `sessions.py --add` fills it in later when exactly one transcript that read or wrote the area matches the date and the folder.
 - Privacy: `sessions.md` sits with the area's notes and follows them. An area kept out of git with `.git/info/exclude` keeps its log out too. In a public repo whose notes are committed, the title of a day-job session never goes in: write `-`, and pass `--no-titles` with `--add`.
 
 ### Finding and analysing sessions
@@ -85,8 +87,9 @@ One line per AI session that worked on this area, oldest first. Format and rules
 ```sh
 /usr/bin/python3 -I <skill>/scripts/sessions.py <area>          # one line per session with its transcript path, then a summary
 /usr/bin/python3 -I <skill>/scripts/sessions.py <area> -v       # adds title, folder, what it did, subagents
-/usr/bin/python3 -I <skill>/scripts/sessions.py <area> --find   # also: sessions that mention .ai-notes/<area> but are not in the log
+/usr/bin/python3 -I <skill>/scripts/sessions.py <area> --find   # also: sessions that read or wrote .ai-notes/<area> but are not in the log
 /usr/bin/python3 -I <skill>/scripts/sessions.py <area> --add    # writes those into sessions.md and fills `?` ids
+/usr/bin/python3 -I <skill>/scripts/sessions.py <area> --prune  # hook lines whose session never read or wrote the area; --write removes them
 /usr/bin/python3 -I <skill>/scripts/sessions.py --hook          # the hook: Claude Code's hook JSON on stdin
 ```
 

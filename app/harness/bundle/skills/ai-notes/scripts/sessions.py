@@ -2,6 +2,7 @@
 """Lists the AI sessions of an ai-notes area, and finds the ones its session log misses.
 
 Usage: sessions.py AREA [--repo DIR] [--find] [--add] [--no-titles] [-v] [--home DIR] [--claude-dir DIR]
+       sessions.py AREA --prune [--write] [--repo DIR] [--home DIR] [--claude-dir DIR]
        sessions.py --hook [--no-titles] [--home DIR]   (a Claude Code hook's JSON on stdin)
 
 AREA is an area name (`.ai-notes/<AREA>/` under the repo root) or the area folder. It reads the area's
@@ -9,20 +10,29 @@ AREA is an area name (`.ai-notes/<AREA>/` under the repo root) or the area folde
 files are found (Claude Code only; opencode's files are `unverified`). The last line is a summary.
 -v adds the title, the working folder, what the session did and its subagents.
 
---find also searches the local Claude Code transcripts for sessions that mention `.ai-notes/<area>` but
-are not in the log, and for log lines without an id that one of them can fill (same date and folder). It
-lists them and writes nothing. --add writes them into `sessions.md` (with --no-titles, titles stay `-`).
+A session worked on an area when it or one of its subagents read or wrote a file in `.ai-notes/<area>/`
+(FR-NOTES-20): a Read, Edit, Write or NotebookEdit call on such a file, or a Bash command that opens or
+changes one (cat, sed, tee, a redirect, git add or mv, a script run on the area). A mention in text, tool
+output, a listing (ls, find, git status), a grep or a link does not count.
+
+--find also searches the local Claude Code transcripts for sessions that worked on the area but are not
+in the log, and for log lines without an id that one of them can fill (same date and folder). It lists
+them and writes nothing. --add writes them into `sessions.md` (with --no-titles, titles stay `-`).
+
+--prune lists the lines the hook or --add wrote ("what it did" still `-`, or the --add marker) whose
+session did not work on the area under that rule, by line, date and id; --write removes them. A line with
+a real summary or a subagent line is never touched, and one without a local transcript is kept.
 
 --hook is the session log hook (FR-NOTES-18) that install.py puts on Claude Code's SessionEnd and
 PreCompact: from the hook's `session_id`, `transcript_path` and `cwd` it finds the areas under the
-repository root (`.ai-notes/*/`) that the transcript or its subagents' mention, and adds the session's line
-to each area's `sessions.md` when the id is not in it yet, with "what it did" left `-`. It writes nothing
-for other areas, commits nothing, prints at most one line, and exits 0 on any error.
+repository root (`.ai-notes/*/`) the session worked on, and adds the session's line to each area's
+`sessions.md` when the id is not in it yet, with "what it did" left `-`. It writes nothing for other
+areas, commits nothing, prints at most one line, and exits 0 on any error.
 
 It reads only transcript paths, dates, working folders and titles, and never prints transcript content.
 Exit 0, 2 bad arguments.
 """
-import argparse, json, re, subprocess, sys
+import argparse, json, re, shlex, subprocess, sys
 from pathlib import Path
 
 # -I drops the script's folder from sys.path; resolve() follows the skill link (topics/macOS Python.md).
@@ -90,6 +100,116 @@ def clean(text):
     return " ".join(str(text).replace("|", "/").split()) or NONE
 
 
+# What counts as working on an area (FR-NOTES-20): a file tool on a file inside `.ai-notes/<area>/`, or a
+# shell command that opens or changes something there. Listings, searches and mentions never count.
+IN_AREA = re.compile(r"(?:^|/)\.ai-notes/([A-Za-z0-9][A-Za-z0-9._-]*)(/[^\s'\"`]*)?$")
+FILE_COMMANDS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "tee", "cp", "mv", "rm", "rmdir",
+                 "touch", "mkdir", "ln", "truncate", "vi", "vim", "nano", "open", "diff", "cmp", "jq", "source", "."}
+RUNNERS = {"python", "python3", "sh", "bash", "zsh", "node", "perl", "ruby"}
+GIT_CHANGES = {"add", "mv", "rm", "restore", "checkout"}
+AREA_SCRIPTS = {"sessions.py", "run_state.py"}  # the skills' scripts that take an area name as an argument
+PREFIXES = {"sudo", "env", "command", "exec", "time", "nohup"}
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+
+
+def shell_words(command):
+    """The command's words, with `;`, `&&`, `|`, newlines and redirects as their own words, heredoc bodies cut."""
+    lines, delimiter = [], None
+    for line in command.split("\n"):
+        if delimiter:
+            delimiter = None if line.strip() == delimiter else delimiter
+            continue
+        lines.append(line)
+        found = HEREDOC.findall(line)
+        delimiter = found[-1][1] if found else None
+    text = "\n".join(lines)
+    try:
+        lexer = shlex.shlex(text, posix=True, punctuation_chars="();<>|&\n")
+        lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
+        return list(lexer)
+    except ValueError:
+        return re.findall(r"[^\s;&|<>()]+|[;&|<>()\n]+", text)
+
+
+def shell_targets(command, cwd):
+    """(paths, names) a shell command opens or changes: the paths, relative ones joined to the folder `cd` or
+    `cwd` gives, and the bare words given to one of AREA_SCRIPTS (an area name such as `sessions.py <area>`)."""
+    paths, names, base = [], [], cwd or ""
+    join = lambda word: word if word.startswith(("/", "~")) or not base else f"{base.rstrip('/')}/{word}"  # noqa: E731
+    simple, comment = [], False
+    for word in shell_words(command) + [";"]:
+        if comment:
+            comment = word != "\n"
+            continue
+        if word.startswith("#") and not simple:
+            comment = True
+            continue
+        if word and set(word) <= set("<>&|") and set(word) & set("<>"):
+            simple.append(None)  # a redirect: the next word is its target
+            continue
+        if word and set(word) <= set(";&|()\n"):
+            base = run_simple(simple, paths, names, join) or base
+            simple = []
+            continue
+        simple.append(word)
+    return paths, names
+
+
+def run_simple(words, paths, names, join):
+    """Collect the targets of one simple command into `paths` and `names`; returns the new folder of a `cd`."""
+    plain = []
+    for index, word in enumerate(words):
+        if word is None:
+            continue
+        if index and words[index - 1] is None:
+            if not word.isdigit():
+                paths.append(join(word))
+            continue
+        plain.append(word)
+    while plain and (plain[0] in PREFIXES or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", plain[0])):
+        plain.pop(0)
+    if not plain:
+        return None
+    program, args = Path(plain[0]).name, [w for w in plain[1:] if not w.startswith("-")]
+    if program == "cd":
+        return join(args[0]) if args else None
+    if program == "git":
+        rest = plain[1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[2:] if rest[0] in ("-C", "-c") else rest[1:]
+        if rest and rest[0] in GIT_CHANGES:
+            paths.extend(join(w) for w in rest[1:] if not w.startswith("-"))
+        return None
+    script = program
+    if program in RUNNERS and args:
+        script = Path(args[0]).name
+    elif program in RUNNERS:
+        return None
+    if script in AREA_SCRIPTS:
+        names.extend(args)
+    if program in FILE_COMMANDS or program in RUNNERS or script.endswith((".py", ".sh")):
+        paths.extend(join(w) for w in args)
+    return None
+
+
+def used_areas(transcript, names):
+    """The names among `names` whose `.ai-notes/<name>/` the session or one of its subagents read or wrote."""
+    wanted, found = set(names), set()
+    for kind, value, cwd in claude_code.tool_calls(transcript, NOTES.encode()):
+        if kind == "file":
+            match = IN_AREA.search(value)
+            if match and match.group(2) and len(match.group(2)) > 1:
+                found.add(match.group(1))
+        else:
+            paths, words = shell_targets(value, cwd)
+            found.update(m.group(1) for m in map(IN_AREA.search, paths) if m)
+            found.update(w for w in words if w in wanted)
+        found &= wanted
+        if found == wanted:
+            break
+    return found
+
+
 def run(args):
     home = Path(args.home).expanduser() if args.home else Path.home()
     config = Path(args.claude_dir).expanduser() if args.claude_dir else claude_code.config_dir(home)
@@ -122,6 +242,8 @@ def run(args):
         print("\n".join(out))
     print(f"{folder.name}: {len(sessions)} sessions, {found} with transcripts, {no_id} without id, "
           f"{subagents} subagents ({tilde(log, home)}{'' if log.is_file() else ', no log yet'})")
+    if args.prune:
+        return prune(folder, log, text, sessions, files, args.write, home)
     if not (args.find or args.add):
         return 0
 
@@ -131,9 +253,8 @@ def run(args):
     for sid, path in files.items():
         if sid in known:
             continue
-        facts = claude_code.transcript_facts(path, [needle])
-        if facts["mentions"]:
-            candidates.append(dict(facts, id=sid, path=path))
+        if used_areas(path, [folder.name]):
+            candidates.append(dict(claude_code.transcript_facts(path), id=sid, path=path))
     candidates.sort(key=lambda c: (c["date"] or "", c["id"]))
     fills = {}
     for s in sessions:
@@ -151,7 +272,7 @@ def run(args):
         print(f"not in log: {c['date']}  {c['id']}  {tilde(c['cwd'], home) if c['cwd'] else NONE}  "
               f"{c['title'] or NONE}  {tilde(c['path'], home)}")
     if not args.add:
-        print(f"{len(new)} sessions mention {needle} and are not in the log, {len(fills)} fill a missing id"
+        print(f"{len(new)} sessions read or wrote {needle} and are not in the log, {len(fills)} fill a missing id"
               + ("; --add writes them" if new or fills else ""))
         return 0
 
@@ -169,6 +290,34 @@ def run(args):
     return 0
 
 
+def prune(folder, log, text, sessions, files, write, home):
+    """--prune: the lines the hook or --add wrote (what it did `-` or FOUND, no subagent line) whose session
+    never read or wrote the area. Prints ids and dates only; removes them only with `write`."""
+    wrong, unknown = [], 0
+    for s in sessions:
+        if not (is_claude_code(s["host"]) and s["id"] != NO_ID and s["did"] in ("", NONE, FOUND)
+                and not s["subagents"]):
+            continue
+        path = files.get(s["id"])
+        if not path:
+            unknown += 1
+        elif folder.name not in used_areas(path, [folder.name]):
+            wrong.append(s)
+    for s in wrong:
+        print(f"prune: line {s['line'] + 1}  {s['date']}  {s['id']}")
+    summary = (f"{len(wrong)} lines the hook or --add wrote for sessions that never read or wrote "
+               f"{NOTES}/{folder.name}, {unknown} kept without a transcript")
+    if not write:
+        print(summary + ("; --write removes them" if wrong else ""))
+        return 0
+    drop = {s["line"] for s in wrong}
+    if drop:
+        log.write_text("".join(line for number, line in enumerate(text.splitlines(keepends=True))
+                               if number not in drop))
+    print(f"{summary}; removed {len(drop)} lines from {tilde(log, home)}")
+    return 0
+
+
 def repo_root(cwd):
     """The git top level of `cwd`, else `cwd` itself. One quick git call, no git.py retries."""
     try:
@@ -182,7 +331,7 @@ def repo_root(cwd):
 
 
 def hook(data, home, no_titles=False):
-    """Log the hook's session in every area its transcript mentions. Returns the line to print, or None."""
+    """Log the hook's session in every area it read or wrote. Returns the line to print, or None."""
     sid, transcript, cwd = (data.get(k) for k in ("session_id", "transcript_path", "cwd"))
     if not (isinstance(sid, str) and re.fullmatch(r"[A-Za-z0-9_-]+", sid) and isinstance(transcript, str)
             and isinstance(cwd, str) and Path(transcript).is_file() and Path(cwd).is_dir()):
@@ -191,7 +340,7 @@ def hook(data, home, no_titles=False):
     if not notes.is_dir():
         return None
     areas = {d.name: d for d in notes.iterdir() if d.is_dir() and not d.name.startswith(".")}
-    touched = sorted(claude_code.mentioned_areas(transcript, areas))
+    touched = sorted(used_areas(transcript, areas))
     facts, logged = None, []
     for name in touched:
         log = areas[name] / LOG
@@ -233,6 +382,9 @@ def main(argv=None):
     parser.add_argument("--find", action="store_true", help="list sessions that mention the area, not in the log")
     parser.add_argument("--add", action="store_true", help="with --find: write them into sessions.md")
     parser.add_argument("--no-titles", action="store_true", help="with --add: write `-` for each title")
+    parser.add_argument("--prune", action="store_true",
+                        help="list hook-written lines whose session never read or wrote the area")
+    parser.add_argument("--write", action="store_true", help="with --prune: remove them from sessions.md")
     parser.add_argument("-v", "--verbose", action="store_true", help="titles, folders, what each did, subagents")
     parser.add_argument("--home", help="the home folder (default: yours)")
     parser.add_argument("--claude-dir", help="Claude Code's config folder (default: $CLAUDE_CONFIG_DIR or ~/.claude)")
@@ -241,6 +393,8 @@ def main(argv=None):
         return run_hook(args, sys.stdin)
     if not args.area:
         parser.error("the area is required, unless --hook")
+    if args.write and not args.prune:
+        parser.error("--write goes with --prune")
     try:
         return run(args)
     except Usage as error:

@@ -4,7 +4,7 @@ session log hook in the user's settings.json.
 
 Facts: skills/harness-common/topics/Claude Code.md.
 """
-import datetime, json, os, re, subprocess
+import datetime, json, os, subprocess
 from pathlib import Path
 
 BINARY = "claude"
@@ -123,24 +123,50 @@ def transcript_facts(path, needles=()):
     return facts
 
 
-NOTES_PATH = re.compile(rb"\.ai-notes/([A-Za-z0-9][A-Za-z0-9._-]*)")
+# Tool calls (Claude Code.md "Quirk: tool calls live inside the internal format"): the tools that open one
+# file, with the input key that names it. Bash's `command` is the only other input read.
+FILE_TOOLS = {"Read": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "Write": "file_path",
+              "NotebookEdit": "notebook_path"}
 
 
-def mentioned_areas(path, names):
-    """The names among `names` that occur as `.ai-notes/<name>` in a session transcript or its subagents'.
+def tool_calls(path, needle=b""):
+    """The file and shell tool calls of a session transcript and of its subagents' transcripts.
 
-    One regex pass over the raw bytes of each file, so a large transcript stays well under a second.
+    Yields ('file', <path>, <cwd>) for a tool in FILE_TOOLS and ('bash', <command>, <cwd>) for Bash, from
+    the `tool_use` blocks of `assistant` entries; <cwd> is the entry's `cwd`, or None. Text, tool results and
+    every other entry are never parsed. Only lines that hold `needle` (bytes) are parsed, so a large
+    transcript stays well under a second.
     """
-    wanted, found = set(names), set()
     for file in [Path(path)] + subagent_transcripts(path):
         try:
-            data = file.read_bytes()
+            handle = open(file, "rb")
         except OSError:
             continue
-        found.update(n for n in (m.decode("utf-8", "replace") for m in set(NOTES_PATH.findall(data))) if n in wanted)
-        if found == wanted:
-            break
-    return found
+        with handle:
+            for line in handle:
+                if b"tool_use" not in line or (needle and needle not in line):
+                    continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(entry, dict) or entry.get("type") != "assistant":
+                    continue
+                message = entry.get("message")
+                content = message.get("content") if isinstance(message, dict) else None
+                if not isinstance(content, list):
+                    continue
+                cwd = entry["cwd"] if isinstance(entry.get("cwd"), str) else None
+                for block in content:
+                    if not isinstance(block, dict) or block.get("type") != "tool_use":
+                        continue
+                    name, args = block.get("name"), block.get("input")
+                    if not isinstance(args, dict):
+                        continue
+                    if name in FILE_TOOLS and isinstance(args.get(FILE_TOOLS[name]), str):
+                        yield "file", args[FILE_TOOLS[name]], cwd
+                    elif name == "Bash" and isinstance(args.get("command"), str):
+                        yield "bash", args["command"], cwd
 
 
 # Hooks (Claude Code.md "Hooks"): the session log hook's events, the way-of-working hook's event and

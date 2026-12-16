@@ -166,6 +166,15 @@ Code: `skills/ai-notes/SKILL.md` "Session log" writes `?` for an opencode sessio
 
 Code: `skills/handoff/SKILL.md` says where the notes are when `$ARGUMENTS` was not replaced.
 
+## Hooks: the way of working and the session log
+
+| Fact | Source |
+|---|---|
+| Global plugins are JavaScript or TypeScript files in `~/.config/opencode/plugins/`, or packages listed in `opencode.json`. | [Plugins](https://opencode.ai/docs/plugins/) (read 2026-12-16) |
+| Which session events a plugin gets (a start, an end, a compaction), and whether it can add context the model sees: `unverified`; the plugins page lists none. | Plugins doc |
+
+So `install.py` installs neither the way-of-working hook nor the session log hook for opencode. A session there loads the way-of-working skills itself before its first reply ("How every session works" in `global.md`), and logs itself by the skills' steps. Code: none.
+
 ## Skills from Claude Code plugins
 
 | Fact | Source |

@@ -2,6 +2,7 @@
 """Lists the AI sessions of an ai-notes area, and finds the ones its session log misses.
 
 Usage: sessions.py AREA [--repo DIR] [--find] [--add] [--no-titles] [-v] [--home DIR] [--claude-dir DIR]
+       sessions.py --hook [--no-titles] [--home DIR]   (a Claude Code hook's JSON on stdin)
 
 AREA is an area name (`.ai-notes/<AREA>/` under the repo root) or the area folder. It reads the area's
 `sessions.md` and prints one line per session: date, host, id and the transcript path where the host's
@@ -12,10 +13,16 @@ files are found (Claude Code only; opencode's files are `unverified`). The last 
 are not in the log, and for log lines without an id that one of them can fill (same date and folder). It
 lists them and writes nothing. --add writes them into `sessions.md` (with --no-titles, titles stay `-`).
 
+--hook is the session log hook (FR-NOTES-18) that install.py puts on Claude Code's SessionEnd and
+PreCompact: from the hook's `session_id`, `transcript_path` and `cwd` it finds the areas under the
+repository root (`.ai-notes/*/`) that the transcript or its subagents' mention, and adds the session's line
+to each area's `sessions.md` when the id is not in it yet, with "what it did" left `-`. It writes nothing
+for other areas, commits nothing, prints at most one line, and exits 0 on any error.
+
 It reads only transcript paths, dates, working folders and titles, and never prints transcript content.
 Exit 0, 2 bad arguments.
 """
-import argparse, re, sys
+import argparse, json, re, subprocess, sys
 from pathlib import Path
 
 # -I drops the script's folder from sys.path; resolve() follows the skill link (topics/macOS Python.md).
@@ -162,9 +169,66 @@ def run(args):
     return 0
 
 
+def repo_root(cwd):
+    """The git top level of `cwd`, else `cwd` itself. One quick git call, no git.py retries."""
+    try:
+        done = subprocess.run(["git", "-C", str(cwd), "rev-parse", "--show-toplevel"], capture_output=True,
+                              text=True, timeout=2, stdin=subprocess.DEVNULL)
+        if done.returncode == 0 and done.stdout.strip():
+            return Path(done.stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return Path(cwd)
+
+
+def hook(data, home, no_titles=False):
+    """Log the hook's session in every area its transcript mentions. Returns the line to print, or None."""
+    sid, transcript, cwd = (data.get(k) for k in ("session_id", "transcript_path", "cwd"))
+    if not (isinstance(sid, str) and re.fullmatch(r"[A-Za-z0-9_-]+", sid) and isinstance(transcript, str)
+            and isinstance(cwd, str) and Path(transcript).is_file() and Path(cwd).is_dir()):
+        return None
+    notes = repo_root(cwd) / NOTES
+    if not notes.is_dir():
+        return None
+    areas = {d.name: d for d in notes.iterdir() if d.is_dir() and not d.name.startswith(".")}
+    touched = sorted(claude_code.mentioned_areas(transcript, areas))
+    facts, logged = None, []
+    for name in touched:
+        log = areas[name] / LOG
+        text = log.read_text() if log.is_file() else ""
+        if any(s["id"] == sid for s in parse(text)):
+            continue
+        if facts is None:
+            facts = claude_code.transcript_facts(transcript)
+        title = NONE if no_titles else clean(facts["title"] or NONE)
+        line = (f"- {facts['date']} | Claude Code | {sid} | {clean(tilde(facts['cwd'] or cwd, home))} | "
+                f"{title} | {NONE}")
+        body = text if text else HEADER
+        log.write_text(body + ("" if body.endswith("\n") else "\n") + line + "\n")
+        logged.append(name)
+    if not logged:
+        return None
+    where = ", ".join(f"{NOTES}/{name}/{LOG}" for name in logged)
+    return f"Session log: added this session's line to {where}; rewrite its last field, `-`, to what it did."
+
+
+def run_hook(args, stdin):
+    """The --hook mode: never fails the host. Exit 0 and at most one line, whatever happens."""
+    try:
+        data = json.loads(stdin.read(1_000_000) or "{}")
+        home = Path(args.home).expanduser() if args.home else Path.home()
+        line = hook(data, home, args.no_titles) if isinstance(data, dict) else None
+        if line:
+            print(line)
+    except Exception:  # noqa: BLE001  a hook must never break the session (FR-NOTES-18)
+        pass
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("area", help="the area name, or the area folder")
+    parser.add_argument("area", nargs="?", help="the area name, or the area folder")
+    parser.add_argument("--hook", action="store_true", help="the session log hook: a Claude Code hook's JSON on stdin")
     parser.add_argument("--repo", default=".", help="a folder inside the repository (default: here)")
     parser.add_argument("--find", action="store_true", help="list sessions that mention the area, not in the log")
     parser.add_argument("--add", action="store_true", help="with --find: write them into sessions.md")
@@ -173,6 +237,10 @@ def main(argv=None):
     parser.add_argument("--home", help="the home folder (default: yours)")
     parser.add_argument("--claude-dir", help="Claude Code's config folder (default: $CLAUDE_CONFIG_DIR or ~/.claude)")
     args = parser.parse_args(argv)
+    if args.hook:
+        return run_hook(args, sys.stdin)
+    if not args.area:
+        parser.error("the area is required, unless --hook")
     try:
         return run(args)
     except Usage as error:

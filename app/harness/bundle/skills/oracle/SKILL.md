@@ -17,7 +17,9 @@ An area has one oracle at a time, and the area's `sessions.md` records it ([ai-n
 
 ## Open oracle
 
-1. Find the area: the name the user gave, else the only `.ai-notes/*/oracle-prompt.md` in the repo; if several, ask which. No `oracle-prompt.md` yet: write one from the template below, filled from the area README. One written before the record rule lacks its first step: add it from the template.
+Load the `ai-notes` skill: this run's notes live in `.ai-notes/<area>/`, and this session logs itself there.
+
+1. Find the area: the name the user gave, else the only `.ai-notes/*/oracle-prompt.md` in the repo; if several, ask which. Load the `ai-notes` skill and add this session's line, the writer's, to the area's `sessions.md` ("Session log"). Create the file if it's missing. No `oracle-prompt.md` yet: write one from the template below, filled from the area README. One written before the record rule lacks its first step: add it from the template.
 2. Read the record: the current oracle's line in the area's `sessions.md`. Then, in this order:
    - **Reachable**: `ListAgents` lists its name or session id. Reuse it and go to step 4. Never start a second one.
    - **Not reachable, transcript kept**: `sessions.py <area>` ([ai-notes](../ai-notes/SKILL.md) "Finding and analysing sessions") prints its transcript path. Wake that session instead of starting a new one. First check that no live process holds it: a `~/.claude/sessions/<pid>.json` whose `sessionId` is the oracle's and whose `pid` runs (`kill -0 <pid>`) means it is open but not reachable from here, so tell the user where it runs and stop; never read the `.key` files there. Otherwise use a host tool documented to resume a session by id (a `wake_session` tool, or a `start_session` whose schema takes a session id). Without one, end the reply with the one action: "Resume the oracle with `claude --resume <id>`, run in `<folder>`", or the host's own way to reopen that session. Once it is back, send it one line asking it to confirm it is ready, then go to step 4.

@@ -9,9 +9,11 @@ Turns an exploratory codebase (reverse engineering notes, proofs of concept, wor
 
 ## Start of every session
 
+Load the `ai-notes` skill: this run's notes live in `.ai-notes/<area>/`, and this session logs itself there.
+
 1. Run `/usr/bin/python3 -I <harness-common>/scripts/run_state.py rearch` from the repo root. It moves a run from the old place before 2026-12-10 to `.ai-notes/rearch/`, unless a live session uses it (state.md "Moving old run state"). Say a `moved` or `kept` line in one line. On `kept`, read `.ai-notes/rearch/` in this skill as the folder it names, for this session.
 2. Read `.ai-notes/rearch/STATE.md` if it exists. It names the current stage and the next step. Resume there (see "Resuming"). No `.ai-notes/rearch/` means a new run: start at Stage 0.
-3. Add this session's line to `.ai-notes/rearch/sessions.md` (the [ai-notes](../ai-notes/SKILL.md) skill, "Session log"); a new run writes it at Stage 0 step 6.
+3. Load the [ai-notes](../ai-notes/SKILL.md) skill and add this session's line to `.ai-notes/rearch/sessions.md` ("Session log"). Create the file if it's missing; a new run writes it at Stage 0 step 6.
 4. Read `references/state.md` (next to this file) for the file formats.
 5. Before the first tool call of each stage or phase, tell the user the plan in 3 to 8 lines. Name the steps, the commands that will run, the files that will be created, changed or deleted, the subagents that will be spawned, and the commit that ends it. Then proceed without waiting, unless the step is a gate.
 6. Before any later action outside that plan (a deletion, a branch or tag operation, an extra subagent, a fix to a failing build), say what it is and why in one or two lines first. Reading files and running read-only commands need no announcement.

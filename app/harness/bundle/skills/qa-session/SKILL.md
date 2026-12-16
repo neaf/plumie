@@ -34,7 +34,9 @@ One page covers one release unit, the work that ships as one release ([Release u
 
 ## Modes
 
-Pick the mode from the state, then say which one runs in one line.
+Load the `ai-notes` skill: this run's notes live in `.ai-notes/<area>/`, and this session logs itself there.
+
+Pick the mode from the state, then say which one runs in one line. In every mode, load the `ai-notes` skill and add this session's line to the session folder's `sessions.md` ("Session log"). Create the file if it's missing.
 
 - **Create:** no page yet. Full derivation, verification, publish.
 - **Rework:** the page exists and no session is running. The whole script is re-derived in fresh subagents that never see the previous page. Then the carry-over and a change report.
@@ -51,6 +53,7 @@ Never rebuild a page that has ticks or findings without asking the user first.
 - `decisions.md`: each decision the user made about the page, with the date and their reason. The rework reads it first; a decision in it survives every rework unless the user changes it.
 - `rework-log.md`: one dated section per rework: what changed, and the source or decision behind each change.
 - `derivation.md`: the Builder's source for each check. The Verifier never reads it.
+- `sessions.md`: the session log (ai-notes "Session log").
 
 The page never holds this history. The README's "State (start here)" section holds the `Models for this run` table and the `Next:` line ([state.md](../harness-common/references/state.md)).
 

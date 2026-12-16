@@ -5,6 +5,8 @@ description: Hands the current work off to a new session, invoked as `/handoff [
 
 # Handoff
 
+Load the `ai-notes` skill: this run's notes live in `.ai-notes/<area>/`, and this session logs itself there. Add its line to the area's `sessions.md` ("Session log"), or rewrite it to what the session did. Create the file if it's missing.
+
 Follow the "Handing off to a new session" section of [ai-notes](../ai-notes/SKILL.md). That section holds every step; this skill adds only the user's notes, and the share mode below.
 
 The user's notes for the next session, to include word for word under their own heading (may be empty):

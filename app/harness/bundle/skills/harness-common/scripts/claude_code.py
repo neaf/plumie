@@ -1,9 +1,10 @@
 """Claude Code adapter: install paths, agent rendering, the plugins the global rules depend on, the
-session transcripts the ai-notes session log points at, and the pid files of running sessions.
+session transcripts the ai-notes session log points at, the pid files of running sessions, and the
+session log hook in the user's settings.json.
 
 Facts: skills/harness-common/topics/Claude Code.md.
 """
-import datetime, json, os, subprocess
+import datetime, json, os, re, subprocess
 from pathlib import Path
 
 BINARY = "claude"
@@ -120,6 +121,78 @@ def transcript_facts(path, needles=()):
             pass
     facts["title"] = titles.get("custom-title") or titles.get("ai-title")
     return facts
+
+
+NOTES_PATH = re.compile(rb"\.ai-notes/([A-Za-z0-9][A-Za-z0-9._-]*)")
+
+
+def mentioned_areas(path, names):
+    """The names among `names` that occur as `.ai-notes/<name>` in a session transcript or its subagents'.
+
+    One regex pass over the raw bytes of each file, so a large transcript stays well under a second.
+    """
+    wanted, found = set(names), set()
+    for file in [Path(path)] + subagent_transcripts(path):
+        try:
+            data = file.read_bytes()
+        except OSError:
+            continue
+        found.update(n for n in (m.decode("utf-8", "replace") for m in set(NOTES_PATH.findall(data))) if n in wanted)
+        if found == wanted:
+            break
+    return found
+
+
+# Hooks (Claude Code.md "Hooks"): the session log hook's events, the way-of-working hook's event and
+# matcher, and the settings file they go in.
+LOG_EVENTS = ("SessionEnd", "PreCompact")
+LOG_TIMEOUT = 10  # seconds; SessionEnd's 1.5 s budget rises to the highest per-hook timeout
+START_EVENT = "SessionStart"
+START_MATCHER = "startup|resume|clear|compact"  # letters and `|`: an exact list, not a regex
+START_TIMEOUT = 5
+
+
+def settings_path(home):
+    return Path(home) / ".claude" / "settings.json"
+
+
+def handler(command, timeout):
+    return {"type": "command", "command": command, "timeout": timeout}
+
+
+def merge_hooks(settings, wanted, is_mine):
+    """`settings` with the harness's hooks as `wanted`, or None when it has them already.
+
+    `wanted` is {event: (matcher or None, [handler])}: one matcher group per event. A handler whose command
+    `is_mine` is the harness's own: every one of them is replaced when the set differs, never doubled. Every
+    other matcher group and handler, and every other key, stays as it was. ValueError on a malformed `hooks`.
+    """
+    hooks = settings.get("hooks")
+    if hooks is not None and not isinstance(hooks, dict):
+        raise ValueError("hooks: not an object")
+    hooks = dict(hooks or {})
+    changed = False
+    ours = lambda h: isinstance(h, dict) and is_mine(str(h.get("command", "")))  # noqa: E731
+    for event, (matcher, handlers) in wanted.items():
+        groups = hooks.get(event) or []
+        if not isinstance(groups, list):
+            raise ValueError(f"hooks.{event}: not a list")
+        want = dict({"matcher": matcher} if matcher else {}, hooks=handlers)
+        mine = [g for g in groups if isinstance(g, dict) and isinstance(g.get("hooks"), list)
+                and any(ours(h) for h in g["hooks"])]
+        if mine == [want]:
+            continue
+        kept = []
+        for g in groups:
+            if isinstance(g, dict) and isinstance(g.get("hooks"), list) and any(ours(h) for h in g["hooks"]):
+                rest = [h for h in g["hooks"] if not ours(h)]
+                if not rest:
+                    continue
+                g = dict(g, hooks=rest)
+            kept.append(g)
+        hooks[event] = kept + [want]
+        changed = True
+    return dict(settings, hooks=hooks) if changed else None
 
 
 def render_agent(meta, body, preamble):

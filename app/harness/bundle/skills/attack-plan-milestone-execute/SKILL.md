@@ -47,6 +47,8 @@ This skill builds a plan that exists. It does not write one: the `attack-plan-cr
 
 ## Instructions
 
+Load the `ai-notes` skill: this run's notes live in `.ai-notes/<area>/`, and this session logs itself there.
+
 ### Step 1 — Gather the inputs, then load the milestone
 
 1. Sort what the user passed into these inputs, and ask in one question for each required one that is missing. Never guess a link or a milestone.
@@ -54,7 +56,7 @@ This skill builds a plan that exists. It does not write one: the `attack-plan-cr
    - **Milestone** (required): its label in the attack plan (`M2`) or its tracker milestone.
    - **Additional notes** (optional): decisions, constraints or context not written in the documents, such as "the PM wants X" or "do not touch Y". Ask once whether there are any. Record them in the notes `README.md` and treat them like the author's answers.
    - **Tracker tickets:** found from the attack plan or the milestone, not asked. A ticket wins over its task block when they disagree.
-2. The notes area is `.ai-notes/<project>-<milestone>/` in kebab case (`billing-m2`). Follow the `ai-notes` skill for its files and git rules: private by default ([state.md](../harness-common/references/state.md) "Private state"). If it exists, read its `README.md` and resume from its "State (start here)" section instead of starting over.
+2. The notes area is `.ai-notes/<project>-<milestone>/` in kebab case (`billing-m2`). Follow the `ai-notes` skill for its files and git rules: private by default ([state.md](../harness-common/references/state.md) "Private state"). If it exists, read its `README.md` and resume from its "State (start here)" section instead of starting over. Load the `ai-notes` skill and add this session's line to the area's `sessions.md` ("Session log"). Create the file if it's missing.
 3. Read the sources in full: the parts of the attack plan about this milestone, the milestone's task blocks, every ticket of the milestone with its relations and comments.
 4. List the open PRs of the project and the work already merged that this milestone builds on.
 5. Run the tier gate (Spawns) unless the notes README already holds a `Models for this run` table confirmed in this tool.
@@ -89,6 +91,7 @@ Create `.ai-notes/<area>/` following the `ai-notes` skill:
 
 - `README.md`: its "State (start here)" section holds the PR table (release unit, prefix, PR number, ticket, branch, base, status), each unit's integration branch, release PR and QA page, pending items with who owns each (user or agent), the `Models for this run` table and the `Next:` line.
 - `subagent-rules.md`: the shared rules every PR subagent reads. Start from `resources/subagent-rules-template.md`, fill in the project and the absolute path of the writing-craft `SKILL.md`, and keep its "Learned" section growing.
+- `sessions.md`: the session log, with this session's line in it (ai-notes "Session log"), when Step 1 has not written it yet.
 
 ### Step 6 — Build the PRs, one fresh subagent per PR
 
@@ -136,8 +139,9 @@ A unit ships as one release: its backend and frontend stacks together, after one
 At the end of every session, and before the context runs out:
 
 1. Update the notes `README.md` "State (start here)", as the `ai-notes` skill defines it: the date, the PR table with head commits, the pending items split between the user and the agent (human threads and reply texts among them), the `Models for this run` table and the `Next:` line.
-2. Set each tracker ticket's status to match its PR.
-3. Update the task blocks and the attack plan when a decision changed during the work: the drafts first, then the pages published from them.
+2. Rewrite this session's line in the area's `sessions.md` to what it did (ai-notes "Session log").
+3. Set each tracker ticket's status to match its PR.
+4. Update the task blocks and the attack plan when a decision changed during the work: the drafts first, then the pages published from them.
 
 A later session continues with "continue from `.ai-notes/<area>`".
 

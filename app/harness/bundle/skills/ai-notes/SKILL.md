@@ -11,8 +11,8 @@ Notes per area of work. They are the shared memory between sessions and subagent
 
 1. Read `.ai-notes/README.md` if it exists: conventions and the index of areas.
 2. When the task belongs to an area, read its `README.md` before anything else and resume from its "State (start here)" section and to-do list.
-3. Add this session's line to the area's `sessions.md` ("Session log" below), at the first read or write of the area.
-4. No `.ai-notes/` and the work spans more than one session, one subagent or one PR: create it.
+3. Add this session's line to the area's `sessions.md` ("Session log" below), at the first read or write of the area. Create the file if it's missing.
+4. No `.ai-notes/` and the work spans more than one session, one subagent or one PR: create it. A new area always gets a `sessions.md` with this session's line.
 
 ## Location and git
 
@@ -69,6 +69,7 @@ One line per AI session that worked on this area, oldest first. Format and rules
 - Fields, split by ` | `: the date the session started; the host (`Claude Code`, `opencode`, or the app and the tool it runs, such as `Plumie (Claude Code)`); the session id, or `?`; the working folder, with `~` for the home folder; the title the host shows, or `-`; one line on what the session did. No `|` inside a field.
 - When: at the session's first read or write of the area, with what it set out to do; again at its end or at a handoff, with the line rewritten to what it did.
 - Every session that reads or writes the area adds itself, a session that only reads included.
+- The safety net, Claude Code only: `install.py` puts `sessions.py --hook` on the SessionEnd and PreCompact hooks. It adds the line of a session that forgot, in every area of the repo its transcript names, with "what it did" as `-`, and never writes another area or commits. Before a compaction it says so in the summary instructions: rewrite that `-` to what the session did. The hook is a net, not the step: the session still writes its own line at the first read or write.
 - An area's oracle marks its line as the area's oracle record, and a session that replaces it rewrites the old line's marker: the [oracle](../oracle/SKILL.md) skill, "The oracle's record".
 - Subagents go on indented `- subagent |` lines under their parent: the agent id the host returned, or where the host keeps them when it returns none, then what it did. A brief for a subagent that works on the area either tells it to add its own line or the orchestrator adds it from the report. A subagent in a worktree returns the line and the orchestrator writes it.
 - The session id, per host (the facts and how they were checked: [Claude Code.md](../harness-common/topics/Claude%20Code.md) "Transcripts and session ids", [opencode.md](../harness-common/topics/opencode.md) "Sessions"):
@@ -86,6 +87,7 @@ One line per AI session that worked on this area, oldest first. Format and rules
 /usr/bin/python3 -I <skill>/scripts/sessions.py <area> -v       # adds title, folder, what it did, subagents
 /usr/bin/python3 -I <skill>/scripts/sessions.py <area> --find   # also: sessions that mention .ai-notes/<area> but are not in the log
 /usr/bin/python3 -I <skill>/scripts/sessions.py <area> --add    # writes those into sessions.md and fills `?` ids
+/usr/bin/python3 -I <skill>/scripts/sessions.py --hook          # the hook: Claude Code's hook JSON on stdin
 ```
 
 `--find` lists and writes nothing; `--add` writes, with each found line's "what it did" left as a placeholder to rewrite. It reads Claude Code transcripts only; opencode's files are `unverified`. `--find` reads every transcript on the machine (about 30 s on a full one), so run it in a background subagent.

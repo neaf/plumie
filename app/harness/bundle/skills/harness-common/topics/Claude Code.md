@@ -48,7 +48,7 @@ Code: `skills/harness-common/references/model-tiers.md` "The gate" and "Every sp
 
 - Symptom: a `general-purpose` subagent has the Agent tool and can start a third layer. The harness allows two layers at most (NFR-13).
 - Cause: nesting is on by default, up to three layers.
-- Workaround: every harness agent lists `tools` without `Agent`, and install rejects an agent that lists `Agent` or `Task`. The preamble says "You never spawn subagents". A brief for a `general-purpose` spawn carries the preamble rule "never spawn a subagent". The harness does not change the user's `settings.json`.
+- Workaround: every harness agent lists `tools` without `Agent`, and install rejects an agent that lists `Agent` or `Task`. The preamble says "You never spawn subagents". A brief for a `general-purpose` spawn carries the preamble rule "never spawn a subagent". The harness sets no spawn setting in the user's `settings.json` (it adds only its hooks there, "Hooks").
 - Code: `agents/*.md` `tools` lines; `claude_code.py:11` (`SPAWN_TOOLS`), checked in `install.py:62-64`; `skills/harness-common/references/preamble.md`; `skills/harness-common/references/subagents.md` "Two layers" and "Brief minimum".
 
 ## Subagent environment
@@ -82,6 +82,31 @@ Docs read on 2026-12-09: [Manage sessions](https://code.claude.com/docs/en/sessi
 - Shape, observed 2026-12-09 on CLI 2.1.330 (keys only, no values read): each line is an object with `type`; message entries carry `timestamp` (ISO 8601) and `cwd`; a `custom-title` entry carries `customTitle` (a `/rename` or host-given name), an `ai-title` entry carries `aiTitle` (the generated title); both repeat, the last one counts.
 - Workaround: one function reads these shapes, and falls back to the file's modification date and to no title. A release that changes them breaks only that function, and its test shows it. `unverified` on any other version; the check is `sessions.py <area> -v` against a session whose title you know.
 - Code: `claude_code.py` `transcript_facts` (with `config_dir`, `transcripts`, `subagent_transcripts`); used by `skills/ai-notes/scripts/sessions.py`. Test: `skills/ai-notes/tests/test_sessions.py`.
+
+## Hooks
+
+Docs read on 2026-12-16: [Hooks](https://code.claude.com/docs/en/hooks); Agent SDK typings 0.3.330 (`sdk.d.ts` `Options.settingSources`).
+
+| Fact | Source |
+|---|---|
+| User hooks live in `~/.claude/settings.json` under `hooks`: `{<event>: [{"matcher": ..., "hooks": [{"type": "command", "command": ..., "timeout": <seconds>}]}]}`. Project files (`.claude/settings.json`) hold their own. | Hooks doc, configuration example and "Hook locations" |
+| A matcher of letters, digits, `_`, `-`, spaces, `,` and `\|` is an exact value or a list of exact values; any other character makes it a JavaScript regex. `"*"`, `""` or no matcher matches every occurrence. | Hooks doc, matcher table |
+| Every hook gets JSON on stdin; the common fields include `session_id`, `transcript_path`, `cwd` and `hook_event_name` (`agent_id`, `agent_type` inside a subagent). | Hooks doc, "Common input fields" |
+| A `command` hook may run 600 s by default; `timeout` sets the seconds per handler. | Hooks doc |
+| `SessionStart`: matchers `startup`, `resume`, `clear`, `compact`, `fork`. Plain stdout, and `additionalContext` in JSON output, become context Claude sees. It runs again on resume. Exit 2 does not stop the session. | Hooks doc, matcher table, SessionStart |
+| `SessionEnd`: fires when a session terminates; the input adds `reason` (`clear`, `resume`, `logout`, `prompt_input_exit`, `other`). No decision control; its JSON output is discarded. Its hooks share a 1.5 s budget, raised to the highest per-hook `timeout` in the settings (60 s at most), or set by `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS`. | Hooks doc, SessionEnd |
+| `PreCompact`: matchers `manual` and `auto`; the input adds `trigger` and `custom_instructions`. Exit 2 or `"decision": "block"` blocks compaction. On exit 0 its stdout becomes instructions for the compaction summary. `PostCompact` follows, with `compact_summary`. | Hooks doc, PreCompact, PostCompact |
+| A hook's plain stdout and its `additionalContext` are capped at 10,000 characters each, measured per hook even when several run for one event. Over the cap (PreCompact stdout aside), Claude Code saves the output to a file, puts the path and a 2,000-character preview in its place, and does not ask Claude to read the file. | Hooks doc, output limits |
+| The Agent SDK's `settingSources` picks the settings files a session loads (`'user'` is `~/.claude/settings.json`); omitted, all sources load, as in the CLI. So an SDK host that leaves it at its default (Plumie) runs the user's hooks. | Typings, `Options.settingSources` |
+| The order in which the context of several handlers of one group reaches the model: `unverified`. | none |
+
+Code: `claude_code.py` `LOG_EVENTS`, `START_EVENT`, `START_MATCHER`, `settings_path`, `handler`, `merge_hooks`; `install.py` `plan_claude_hooks`, `way_of_working_items`; `skills/ai-notes/scripts/sessions.py --hook`; `way_of_working.py` `PART_LIMIT`. Tests: `tests/test_install.py`, `skills/ai-notes/tests/test_sessions.py`.
+
+### Quirk: the way of working is over one hook's output cap
+
+- Symptom: the way-of-working skills in full are about 56,000 characters. As one SessionStart output they would be saved to a file and shown as a 2,000-character preview the model is not asked to read.
+- Workaround: `way_of_working.py` cuts the text at its `##` headings into parts under 9,500 characters, and the SessionStart group runs one `cat` handler per part. Each part opens with its own "part i of n" line, since the order is `unverified`.
+- Code: `way_of_working.py` `render`; `install.py` `plan_claude_hooks`.
 
 ## Monitor tool
 

@@ -22,7 +22,7 @@ await ev(`document.querySelector('.row[data-id^="1111"]').click()`); await ev('d
 
 const shown = () => ev(`!document.getElementById('slash').hidden`);
 const groups = () => ev(`[...document.querySelectorAll('#slash .grp')].map(g => g.textContent)`);
-const ACTS = ['Rename…', 'Move to group…', 'Change model…', 'Change mode…', 'Connections', 'Find ⌘F', 'Close chat ⌘W'];
+const ACTS = ['Rename…', 'Move to group…', 'Change model…', 'Change mode…', 'Connections', 'Copy session ID', 'Find ⌘F', 'Close chat ⌘W'];
 const ROWS = ACTS.length + 8; // and the fixture folder's eight skills and commands
 
 // a `/` typed first opens the list: the chat's actions under "This chat", then the skills and commands

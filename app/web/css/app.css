@@ -1248,6 +1248,7 @@ body { background: none; image-rendering: auto; }
 .hm-it { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; align-items: baseline; gap: 24px; padding: 4px 9px; border-radius: 5px; font-size: 12.5px; color: var(--ink); white-space: nowrap; cursor: default; }
 .hm-it:hover, .hm-it:focus-visible { background: var(--sel); }
 .hm-it:focus-visible { box-shadow: inset 0 0 0 1px var(--link); }
+.hm-it[aria-disabled="true"], .hm-it[aria-disabled="true"]:hover { background: none; opacity: .45; }
 .hm-it kbd { border: 0; background: none; padding: 0; font-size: 11.5px; color: var(--ink-3); }
 .hm .c-slot { display: contents; }
 .hm-it .hm-v { font-size: 11.5px; color: var(--ink-3); }

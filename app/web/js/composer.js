@@ -7,7 +7,7 @@ import { act } from "./connection.js";
 import { esc } from "./format.js";
 import { menuOf, openModelList, modelName } from "./model-list.js";
 import { openModeList, modeName } from "./mode-list.js";
-import { startRename, renaming, closeChat, openGroupList, wakeChat, unreachable } from "./chat-head.js";
+import { startRename, renaming, closeChat, openGroupList, wakeChat, unreachable, copySessionId, hasSessionId } from "./chat-head.js";
 import { toggleMcp } from "./mcp-panel.js";
 import { openFind } from "./find.js";
 import { thumbHTML } from "./images.js";
@@ -48,6 +48,7 @@ const ACTIONS = [
   { name: "Change mode…", description: s => `Choose when Claude asks before it acts${modeName(s) ? `; now ${modeName(s)}` : ""}`, run: openModeList },
   { name: "Connections", description: "This chat's connections: sign in, reconnect or turn one off", run: toggleMcp },
   { name: "Wake", description: "Start this chat's Claude without sending anything, so other chats can reach it", when: s => !isEmptyChat(s) && unreachable(s), run: wakeChat },
+  { name: "Copy session ID", description: "Put this chat's Claude Code session ID on the clipboard", when: hasSessionId, run: copySessionId }, // greyed in the menu, left out here
   { name: "Find", hint: "⌘F", description: "Find words in this chat", when: s => !isEmptyChat(s), run: openFind },
   { name: "Close chat", hint: "⌘W", description: "Close this chat; Past chats brings it back", run: closeChat }, // an empty chat too: it goes, leaving nothing (decision 47)
 ].map(a => ({ ...a, act: true }));

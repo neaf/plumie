@@ -12,7 +12,8 @@
 // a reload keeps its row and folder; its first message goes. A third: Recipes first, a click on it picks, then Send.
 // A fourth: picked, then Close chat closes it at once, its row and state gone. A fifth: "Make a new folder for this
 // chat" reached with ↓ ↓ ↓ and picked with Enter reads with Change, Cancel and Esc close the list then; the first message makes the dated folder in the chats folder, the header
-// then reads "Works in <name>" with Open folder; Rename with Save and Cancel; no group line; Move to group… from the menu and the / list, with New group…, an
+// then reads "Works in <name>" with Open folder; Copy session ID (decision 59), greyed and skipped before it, then the
+// bare id on a stubbed clipboard from the menu, its keys and the / list, and its failure toast; Rename with Save and Cancel; no group line; Move to group… from the menu and the / list, with New group…, an
 // existing group and Not in a group's heading; a group's Edit: rename, Move up, Remove group; Past chats in the card's
 // place, its search with no match and a match, a past chat opened back; Close chat shows the next chat; a missing
 // folder: no note on the row (decision 30), the header's word, the box's line, Continue in another folder through the folder list,
@@ -241,6 +242,22 @@ await shot('folders');
 await K.esc();
 check('with a folder picked, Esc closes it too', await until(`!__plumie.folderList().shown`) && (await text('#works')) === 'Works in: a new folder for this chat Change');
 
+// ---------- Copy session ID before the first message (decision 59): greyed, skipped by the keys, no `/` row ----------
+await ev(`(() => { window.__copied = []; navigator.clipboard.writeText = t => { window.__copied.push(t); return Promise.resolve(); }; return true; })()`);
+const copyItem = () => ev(`(b => b && { off: b.getAttribute('aria-disabled'), title: b.title, op: getComputedStyle(b).opacity })(document.querySelector('#head-menu [data-h="copy-id"]'))`);
+await clickOn(c, '.c-head [data-head-menu]'); await until(`__plumie.head().menu`);
+const ci = await copyItem();
+check('a folder-picked chat before its first message shows Copy session ID greyed, its tooltip saying there is no session yet', ci?.off === 'true' && /^No session yet/.test(ci.title) && +ci.op < 1, JSON.stringify(ci));
+await clickOn(c, '#head-menu [data-h="copy-id"]'); await sleep(200);
+check('a click on it copies nothing and the menu stays open', (await ev('window.__copied.length')) === 0 && await ev('__plumie.head().menu'));
+await ev(`document.querySelector('#head-menu .hm-it:not([aria-disabled])').focus()`);
+for (let i = 0; i < 6; i++) await K.down();
+check('↓ stops at Connections, before the greyed item', (await ev(`document.activeElement?.dataset?.k`)) === 'connections', await ev(`document.activeElement?.dataset?.k`));
+await K.esc();
+await ev(`document.getElementById('msg').focus()`); await K.slash(); await type('copy');
+check('the / list has no Copy session ID row then', await until(`!document.getElementById('slash').hidden`) && !(await ev(`[...document.querySelectorAll('#slash .it .n')].some(n => n.textContent.includes('Copy session ID'))`)));
+await K.esc(); await ev(`(t => { t.value = ''; t.dispatchEvent(new Event('input')); })(document.getElementById('msg'))`);
+
 // ---------- the first message: its own dated folder ----------
 await ev(`document.getElementById('msg').focus()`);
 await type('Turn these notes into a summary.');
@@ -262,16 +279,18 @@ const shownActs = () => ev(`[...document.querySelectorAll('.c-head .c-acts butto
 check('the header holds Close chat and its arrow, the menu shut', (await shownActs()) === 'Close chat|More for this chat' && (await ev(`document.querySelector('.c-head [data-head-menu]')?.getAttribute('aria-expanded')`)) === 'false'
   && !(await ev('__plumie.head().menu')), await shownActs());
 await clickOn(c, '.c-head [data-head-menu]');
-check('a click on the arrow opens the menu: Find, Rename…, Move to group…, Change model… (what runs beside it), Change mode… (the mode beside it), Connections, its first item focused', await until(`__plumie.head().menu`) && /^Find⌘F\|Rename…\|Move to group…\|Change model….+\|Change mode….+\|Connections$/.test(await menuText()) && (await focusK()) === 'find', await menuText());
+check('a click on the arrow opens the menu: Find, Rename…, Move to group…, Change model… (what runs beside it), Change mode… (the mode beside it), Connections, Copy session ID, its first item focused', await until(`__plumie.head().menu`) && /^Find⌘F\|Rename…\|Move to group…\|Change model….+\|Change mode….+\|Connections\|Copy session ID$/.test(await menuText()) && (await focusK()) === 'find', await menuText());
 await K.esc();
 check('Esc closes it, the focus back on the arrow, nothing else closed', !(await ev('__plumie.head().menu')) && (await focusK()) === 'more' && (await ev('__plumie.current()')) === S, await focusK());
 await K.down();
 check('↓ on the arrow opens it with Find focused', await until(`__plumie.head().menu`) && (await focusK()) === 'find', await focusK());
 await K.down(); await K.down(); await K.down(); await K.down(); await K.down();
-check('↓ moves down and stops at Connections', (await focusK()) === 'connections', await focusK());
+check('↓ moves down to Connections', (await focusK()) === 'connections', await focusK());
 await K.down();
-check('… and stays there', (await focusK()) === 'connections', await focusK());
-await K.up();
+check('… then to Copy session ID, enabled once the chat has its session', (await focusK()) === 'copy-id' && !(await ev(`document.activeElement.hasAttribute('aria-disabled')`)), await focusK());
+await K.down();
+check('… and stays there', (await focusK()) === 'copy-id', await focusK());
+await K.up(); await K.up();
 check('↑ moves up to Change mode…', (await focusK()) === 'mode', await focusK());
 await K.tab();
 check('Tab closes it', await until(`!__plumie.head().menu`), await focusK());
@@ -282,6 +301,23 @@ await clickOn(c, '.c-head [data-head-menu]'); await until(`__plumie.head().menu`
 await K.g();
 check('a letter closes it and types in the box', await until(`!__plumie.head().menu && document.activeElement?.id === 'msg' && document.getElementById('msg').value.endsWith('g')`), await ev(`document.getElementById('msg').value`));
 await ev(`(t => { t.value = t.value.slice(0, -1); t.dispatchEvent(new Event('input')); })(document.getElementById('msg'))`);
+
+// ---------- Copy session ID (decision 59): the bare id on the clipboard (stubbed above), a toast; the / row the same ----------
+const toastText = () => ev(`document.getElementById('toast').classList.contains('show') ? document.getElementById('toast').textContent : ''`);
+await ev(`(() => { window.__copied = []; navigator.clipboard.writeText = t => { window.__copied.push(t); return Promise.resolve(); }; return true; })()`);
+await fromHeadMenu(c, '[data-h="copy-id"]');
+check('Copy session ID puts the chat\'s session id, bare, on the clipboard and says "Session ID copied"', await until(`window.__copied.length === 1`) && (await ev('window.__copied[0]')) === S
+  && (await until(`document.getElementById('toast').textContent === 'Session ID copied'`)) && !(await ev('__plumie.head().menu')), JSON.stringify([await ev('window.__copied'), S, await toastText()]));
+await clickOn(c, '.c-head [data-head-menu]'); await until(`__plumie.head().menu`);
+await K.down(); await K.down(); await K.down(); await K.down(); await K.down(); await K.down(); await K.enter();
+check('Enter on it from the keys copies it too', await until(`window.__copied.length === 2`) && (await ev('window.__copied[1]')) === S, JSON.stringify(await ev('window.__copied')));
+await ev(`document.getElementById('msg').focus()`); await K.slash(); await type('copy');
+check('the / list has "Copy session ID" first for "copy"', await until(`document.querySelector('#slash .it .n')?.textContent.trim() === 'Copy session ID'`), await ev(`document.querySelector('#slash .it .n')?.textContent`));
+await K.enter();
+check('Enter on the / row runs the same copy and takes the /… from the box', await until(`window.__copied.length === 3`) && (await ev('window.__copied[2]')) === S && (await ev(`document.getElementById('msg').value`)) === '', JSON.stringify(await ev('window.__copied')));
+await ev(`navigator.clipboard.writeText = () => Promise.reject(new Error('denied'))`);
+await fromHeadMenu(c, '[data-h="copy-id"]');
+check('a failed copy says "Couldn\'t copy the session ID"', await until(`document.getElementById('toast').textContent === "Couldn't copy the session ID"`), await toastText());
 
 // ---------- Rename ----------
 await clickOn(c, '.c-head [data-head-menu]'); await until(`__plumie.head().menu`);

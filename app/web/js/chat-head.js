@@ -1,7 +1,7 @@
 /* The chat's header, main conversation (Plumie P3, P2.2, P2.5, P5.6, P8.4): the title, wrapping, or Rename's field
    with Save and Cancel; on the title's line Close chat and its arrow, whose menu holds Find, Rename…, Move to group…,
-   Change model…, Change mode…, Connections and, for a chat that talks to other chats while no Claude runs for it,
-   Wake (decision 54);
+   Change model…, Change mode…, Connections, for a chat that talks to other chats while no Claude runs for it,
+   Wake (decision 54), and Copy session ID (decision 59);
    under them, the full width, the Now line and one small line: "Works in <folder>" with "Open folder" ("moved or
    deleted" when it is gone). Move to group… (the menu's item and the `/` list's, decision 53) opens the group list
    under them: the groups, "Not in a group" and "New group…" (a name field with Save and Cancel); the chat's group
@@ -18,6 +18,7 @@ import { bgCounts, runningWords } from "./rail.js";
 import { kindCount } from "./marks.js";
 import { modelName, modelListHTML, openModelList, closeModelList } from "./model-list.js";
 import { modeName, modeListHTML, openModeList, closeModeList } from "./mode-list.js";
+import { toast } from "./toast.js";
 
 const rn = { sid: null }; // Rename open for this chat
 const gp = { sid: null, naming: false }; // the group list open for this chat, and its New group… field
@@ -44,6 +45,15 @@ export const UNREACHABLE = "Other chats can't reach this one until you send here
 export const unreachable = s => s.peer === true && s.reach === "asleep";
 const WAKE_TIP = "Start this chat's Claude without sending anything, so other chats can reach it";
 export function wakeChat() { const s = cur(); if (s) act({ t: "wake", sid: s.id }); }
+/* Copy session ID (decision 59): the chat's Claude Code session id, bare, on the clipboard by the path a code block's
+   copy uses (transcript.js copyCode), then a toast. A chat before its first message (`new-…`, until Claude Code's
+   init) has none: its menu item is greyed with NO_SESSION as its tooltip, and the `/` list leaves the row out. */
+export const hasSessionId = s => !!s && !s.id.startsWith("new-");
+const NO_SESSION = "No session yet: Claude Code gives the chat its session ID with the first message";
+export function copySessionId() {
+  const s = cur(); if (!hasSessionId(s)) return;
+  navigator.clipboard.writeText(s.id).then(() => toast("Session ID copied"), () => toast("Couldn't copy the session ID"));
+}
 function groupListHTML(s) {
   const g = groupOf(s.id);
   const row = (id, name, on) => `<div class="fo${on ? " on" : ""}"><button class="fo-pick" type="button" data-gp-pick="${esc(id)}"><span class="radio" aria-hidden="true"></span><span class="n">${esc(name)}</span></button><span></span></div>`;
@@ -59,7 +69,8 @@ function groupListHTML(s) {
 /* The header's one button row (decision 28, prototype/plumie/header-storyboard.html, option A): "Close chat" and,
    joined to it by a 1px line, its arrow, which opens the chat's menu: Find (⌘F), Rename…, Change model… (what runs
    on its right, decision 31; it opens the model list under the arrow, model-list.js), Change mode… (the
-   mode on its right, decision 44; the mode list, mode-list.js) and Connections. Only a
+   mode on its right, decision 44; the mode list, mode-list.js), Connections and Copy session ID (greyed before
+   the first message and skipped by the keys, decision 59). Only a
    click on the arrow opens it; Move to group… (decision 53) sits after Rename…; its keys are a Mac menu button's (headMenuKey). Each item is the one way to its
    action; ⌘F, ⌘W and a typed /model stay as extras. An empty chat's Close chat closes it at once, leaving nothing
    (decision 47); its menu holds only what works before a message. */
@@ -72,13 +83,13 @@ const modelItem = s => `<button class="hm-it" type="button" role="menuitem" tabi
 const modeItem = s => `<button class="hm-it" type="button" role="menuitem" tabindex="-1" data-h="mode" data-k="mode" aria-haspopup="listbox"><span>Change mode…</span><span class="hm-v">${esc(modeName(s))}</span></button>`;
 function actsHTML(s, empty) {
   const open = headMenuShown();
-  const items = `${empty ? "" : item('data-find data-k="find"', "Find", "⌘F")}${empty || renaming() ? "" : item('data-h="rename" data-k="rename"', "Rename…")}${empty ? "" : item('data-h="groups" data-k="groups"', "Move to group…")}${modelItem(s)}${modeItem(s)}${slot("connections", s)}${!empty && unreachable(s) ? item(`data-h="wake" data-k="wake" title="${WAKE_TIP}"`, "Wake") : ""}`;
+  const items = `${empty ? "" : item('data-find data-k="find"', "Find", "⌘F")}${empty || renaming() ? "" : item('data-h="rename" data-k="rename"', "Rename…")}${empty ? "" : item('data-h="groups" data-k="groups"', "Move to group…")}${modelItem(s)}${modeItem(s)}${slot("connections", s)}${!empty && unreachable(s) ? item(`data-h="wake" data-k="wake" title="${WAKE_TIP}"`, "Wake") : ""}${item(`data-h="copy-id" data-k="copy-id"${hasSessionId(s) ? "" : ` aria-disabled="true" title="${NO_SESSION}"`}`, "Copy session ID")}`;
   if (cc.sid !== null && (cc.sid !== s.id || empty || !closeStops(s))) endConfirm(); // another chat shows, or nothing would stop now
   const c = closeLook(s);
   if (!empty) sayEl();
   return `<div class="c-acts"><span class="c-split" role="group" aria-label="Close chat, and more for this chat">`
     + `<button class="btn c-close${c.on ? " confirm" : ""}" type="button" data-close-chat data-k="close" data-alt="${c.alt}" title="${esc(c.title)}"${c.on ? ' aria-describedby="close-note"' : ""}><span class="lab">${c.label}</span></button>`
-    + `<button class="btn c-more" type="button" data-head-menu data-k="more" aria-haspopup="menu" aria-controls="head-menu" aria-expanded="${open}" aria-label="More for this chat" title="Find, Rename, Move to group, Change model, Change mode and Connections">${CHEV}</button>`
+    + `<button class="btn c-more" type="button" data-head-menu data-k="more" aria-haspopup="menu" aria-controls="head-menu" aria-expanded="${open}" aria-label="More for this chat" title="Find, Rename, Move to group, Change model, Change mode, Connections and Copy session ID">${CHEV}</button>`
     + `<span class="c-note" id="close-note"${c.on ? "" : " hidden"}>${esc(c.words)}</span>`
     + `<div class="hm" id="head-menu" role="menu" aria-label="This chat"${open ? "" : " hidden"}>${items}</div>${modelListHTML()}${modeListHTML()}</span></div>`;
 }
@@ -159,7 +170,7 @@ export function keepFields(head, render) {
 }
 
 /* the chat's menu: open with the focus on an item (the first, or the last for ↑), so its keys work at once */
-const menuItems = () => [...(document.getElementById("head-menu")?.querySelectorAll(".hm-it:not(:disabled)") ?? [])];
+const menuItems = () => [...(document.getElementById("head-menu")?.querySelectorAll('.hm-it:not(:disabled):not([aria-disabled="true"])') ?? [])];
 function openHeadMenu(at = 0) {
   const s = cur(); if (!s) return;
   hm.sid = s.id;
@@ -250,6 +261,7 @@ conv.addEventListener("keydown", e => {
 conv.addEventListener("click", e => {
   const more = e.target.closest(".c-head [data-head-menu]");
   if (more) { if (headMenuShown()) closeHeadMenu(true); else openHeadMenu(); return; }
+  if (e.target.closest('.c-head #head-menu .hm-it[aria-disabled="true"]')) return; // greyed: nothing, the menu stays
   if (e.target.closest(".c-head #head-menu .hm-it")) closeHeadMenu(); // then the item's own handler acts on it
   const b = e.target.closest(".c-head [data-h], .c-head [data-gp-pick]"); if (!b) return;
   const s = cur(); if (!s) return;
@@ -259,6 +271,7 @@ conv.addEventListener("click", e => {
   else if (h === "model") openModelList();
   else if (h === "mode") openModeList();
   else if (h === "wake") wakeChat();
+  else if (h === "copy-id") copySessionId();
   else if (h === "rename-save") endRename(true);
   else if (h === "rename-cancel") endRename(false);
   else if (h === "open-folder") request({ t: "openFolder", sid: s.id });

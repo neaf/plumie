@@ -20,7 +20,7 @@ const want = [
   // does, never the queue (R8.2, 2026-12-02)
   // the live line in Plumie's words (the word table, P3.17, P7.4, P7.5)
   ['a1a1', 'green', /^Thinking$/, /^Thinking, 1 queued$/, 'class="k rot"', 'Thinking Claude reads your message at its next step'],
-  ['b2b2', 'green', /^Compacting$/, /^Tidying up a long chat$/, 'class="cr"', /^Tidying up a long chat$/],
+  ['b2b2', 'green', /^Compacting$/, /^Tidying up a long chat$/, 'class="k stack"', /^Tidying up a long chat$/],
   ['c3c3', 'amber', /^Retrying, attempt 3 of 10$/, /^Trying again \(3 of 10\) in \d+s$/, 'class="rl"', /^Trying again \(3 of 10\) in \d+s · Rate limited \(HTTP 429\)$/],
   ['d4d4', 'red', /^Needs you, sign-in expired$/, /^Signed out, \d+ min$/, 'class="bars"', null],
   // its last sign of progress 16 min before the backend's start (the script's `ago`), so the minutes grow with the time
@@ -85,6 +85,19 @@ for (const [p, state, backend, word, mark, line] of want) {
   }
   const shot = await c.cdp('Page.captureScreenshot', { format: 'png' });
   writeFileSync(`${stateDir}/states-${++n}.png`, Buffer.from(shot.result.data, 'base64'));
+  // tidying up's mark on the live line and its sidebar row, light and dark, into PLUMIE_MARK_SHOTS when set
+  if (p === 'b2b2' && process.env.PLUMIE_MARK_SHOTS) {
+    const dir = process.env.PLUMIE_MARK_SHOTS;
+    for (const theme of ['light', 'dark']) {
+      await c.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(400);
+      for (const [what, sel] of [['live-line', '#log .liveln'], ['row', '.row[data-id^="b2b2"]']]) {
+        const b = await ev(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return { x: r.left - 8, y: r.top - 8, width: Math.min(r.width + 16, 520), height: r.height + 16 }; })()`);
+        const s = await c.cdp('Page.captureScreenshot', { format: 'png', clip: { ...b, scale: 2 } });
+        writeFileSync(`${dir}/restored-${what}-${theme}.png`, Buffer.from(s.result.data, 'base64'));
+      }
+    }
+    await c.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await sleep(300);
+  }
 }
 // a terminal session whose ended turn has a step auto mode blocked: a finished turn, not needs you (2026-11-27, the user:
 // "Use it only when we get the actual sdk flag like it was before."), and the step still says why (R8.2). Nothing of it

@@ -12,15 +12,19 @@
 //   5. a send that fails keeps every pick with "Send again" and "Copy what happened"; when Claude stopped first,
 //      "Put answer in the message box" and "Close"
 //   6. the card stays once answered (decision 50): the same box in the log in the render the dock lets it go, picks,
-//      own words and notes read-only, "Answered" and its time; permissions and plans the same; a reload draws it again
-//   7. a helper's permission (2026-12-11): after Allow once the dock is empty and the main conversation keeps a quiet
-//      line at the answer's time, which stays there, never at the log's end, as Claude's next turns come
+//      own words and notes read-only, "Answered" and its time; plans the same; a reload draws it again. An answered
+//      permission is one quiet line instead (2026-12-17): a check or a cross, the answer and Claude's reason, folded
+//      on the request; Enter or a click opens it, and it stays open across a chat switch
+//   7. a helper's permission (2026-12-11): after Allow once, Allow for this chat and Don't allow the dock is empty and
+//      the main conversation keeps a quiet line for each at the answer's time, which stays there, never at the log's
+//      end, as Claude's next turns come
+//   8. in a chat that scrolls, the line goes in under the block above it with nothing on screen moving
 // None of the never-shown words (session, tool, Bash, subagent, process) shows on a card. Shots: asks-<n>.png.
 // usage: node asks.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node asks.mjs <url> <state-dir> <claude-dir>
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, serverSend, shot as shotTo, clickOn, keyTable } from './helpers.mjs';
+import { records, serverSend, shot as shotTo, clickOn, keyTable, enterKey } from './helpers.mjs';
 
 const HOME = '/Users/fixture', CWD = `${HOME}/dev/recipes`;
 const Q = 'a5a5a5a5-0000-4000-8000-0000000000a1'; // three questions
@@ -96,7 +100,7 @@ if (process.argv[2] === 'make') {
         { append: [{ type: 'user', uuid: 'g-r1', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_g1', content: 'done' }] } }] },
         says('The photos are smaller now.'), ...RESULT],
         onSend: [running, says('Another page is laid out.'), ...RESULT] },
-      [H]: { start: true, steps: [running, { ask: { id: 'h-1', toolUseId: 'toolu_h1', agentId: HA, ...BASH } }, says('The starters are laid out.'), ...RESULT],
+      [H]: { start: true, steps: [running, ...[1, 2, 3].map((k) => ({ ask: { id: `h-${k}`, toolUseId: `toolu_h${k}`, agentId: HA, ...BASH } })), says('The starters are laid out.'), ...RESULT],
         onSend: [running, says('Another page is laid out.'), ...RESULT] },
     },
   }));
@@ -122,6 +126,8 @@ const lastAnswer = async () => (await answers()).at(-1)?.answer;
 const foot = () => text('.qa-card .nd-foot');
 const disabled = (id) => ev(`(b => b ? { disabled: b.disabled, primary: b.classList.contains('primary') } : null)(document.getElementById('${id}'))`);
 const NEVER = /\b(session|tool|Bash|subagent|process|transcript)\b/i;
+// the answered permissions' lines in the log (2026-12-17): the mark (✓ the check, ✕ the cross) and the words
+const permLines = () => ev(`[...document.querySelectorAll('#log .ansln')].map(l => (l.querySelector(':scope > .g .chk') ? '✓ ' : l.matches('.no') && l.querySelector(':scope > .g svg path') ? '✕ ' : '? ') + l.querySelector('summary .dim').textContent)`);
 // a card's box, to the hundredth of a pixel; two boxes are the same within a quarter pixel (`sameBox`): rounding each
 // to the half pixel let a 0.09 px difference fail when it straddled a half (315.72 and 315.81 on Linux)
 const BOX = `(el => { if (!el) return null; const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 100) / 100); })`;
@@ -244,9 +250,22 @@ check('a change of files: its own sentence', await until(`__plumie.pending('${P}
 await clickOn(c, '#qa-once');
 check('Allow once: one click sends it', await until(`__plumie.sent('answer').length === 4`) && JSON.stringify(await lastAnswer()) === '{"choice":"once"}', JSON.stringify(await lastAnswer()));
 check('the answered card goes', await until(`!document.querySelector('.qa-card')`));
-check('each answered permission stays as its card, read-only, in the order answered', await until(`document.querySelectorAll('#log .ans-card.permission').length === 3`)
-  && JSON.stringify(await texts('#log .ans-card.permission .nd-foot')) === '["Not allowed","Allowed for this chat","Allowed once"]'
-  && (await text('#log .ans-card.permission .field.ro')) === 'Keep the photos full size' && (await text('#log .ans-card.permission .lead')) === 'Claude wants to run a command in this chat\'s folder.', JSON.stringify(await texts('#log .ans-card.permission .nd-foot')));
+// an answered permission collapses to one quiet line (2026-12-17): a check mark or a cross, the answer and Claude's
+// reason (the request's own words when it gave none), folded on the request
+const WHY = 'Make smaller copies of the 24 photos so the booklet file stays under 20 MB.';
+check('each answered permission stays as one quiet line, in the order answered, no card', await until(`document.querySelectorAll('#log .ansln').length === 3`)
+  && JSON.stringify(await permLines()) === JSON.stringify([`✕ Not allowed: ${WHY} Your reason: Keep the photos full size`, `✓ Allowed for this chat: ${WHY}`, '✓ Allowed once: Change files in this chat\'s folder.'])
+  && !(await ev(`!!document.querySelector('#log .ans-card.permission')`)) && !(await ev(`[...document.querySelectorAll('#log .ansln details')].some(d => d.open)`)), JSON.stringify(await permLines()));
+await clickOn(c, '#log .ansln summary');
+check('a click opens the line on the request: what was asked, Claude\'s reason, the command, your reason', JSON.stringify(await texts('#log .ansln details[open] .perm-req > *'))
+  === JSON.stringify(['Claude wants to run a command in this chat\'s folder.', `Claude's reason: ${WHY}`, CMD, 'Your reason: Keep the photos full size']), JSON.stringify(await texts('#log .ansln details[open] .perm-req > *')));
+await ev(`document.querySelectorAll('#log .ansln summary')[2].focus()`); await enterKey(c);
+check('Enter on a line opens it too', await until(`document.querySelectorAll('#log .ansln details')[2].open`, 1000));
+await ev(`document.querySelectorAll('#log .ansln summary')[2].click()`);
+await review('perm-lines');
+await pick(B); await pick(P);
+check('an open line stays open across a chat switch, the others folded', JSON.stringify(await ev(`[...document.querySelectorAll('#log .ansln details')].map(d => d.open)`)) === '[true,false,false]',
+  JSON.stringify(await ev(`[...document.querySelectorAll('#log .ansln details')].map(d => d.open)`)));
 // the sentence per kind of step (decision 3), on requests handed to the page in an idle chat
 await pick(B);
 const req = (id, toolName, input, extra = {}) => ({ id, kind: 'permission', since: Date.now(), toolName, toolUseId: `toolu_${id}`, agentId: null, input, cwd: '~/dev/recipes', description: '', title: '', decisionReason: '', defaultToNo: false, suggestions: [], always: null, ...extra });
@@ -377,13 +396,22 @@ const HLEAD = 'The helper “Shrink the photos” wants to run a command in this
 check('a helper asks: its own sentence', await until(`document.querySelector('.qa-card .lead')?.textContent === ${JSON.stringify(HLEAD)}`, 8000), await text('.qa-card .lead'));
 const n7 = (await answers()).length;
 await clickOn(c, '#qa-once');
-check('a helper\'s Allow once: sent, the dock empty', await until(`__plumie.sent('answer').length === ${n7 + 1}`) && JSON.stringify(await lastAnswer()) === '{"choice":"once"}' && await until(`!document.querySelector('.dock .qa-card')`), JSON.stringify(await lastAnswer()));
-const HLINE = 'Allowed once for the helper “Shrink the photos”: Make smaller copies of the 24 photos so the booklet file stays under 20 MB.';
+check('a helper\'s Allow once: sent, its card gone', await until(`__plumie.sent('answer').length === ${n7 + 1}`) && JSON.stringify(await lastAnswer()) === '{"choice":"once"}' && await until(`__plumie.pending('${H}')[0]?.id !== 'h-1'`), JSON.stringify(await lastAnswer()));
+const HLINE = `Allowed once for the helper “Shrink the photos”: ${WHY}`;
 // where the line is: its place among the log's blocks, the block of the first words Claude wrote after the answer, the last block
 const place = () => ev(`(() => { const bs = [...document.querySelectorAll('#log .log-inner > *')], i = bs.findIndex(b => b.matches('.ansln'));
-  return { line: i, text: bs[i]?.textContent.replace(/\\s+/g, ' ').trim() ?? '', next: bs.findIndex(b => /The starters are laid out/.test(b.textContent)), last: bs.length - 1,
+  return { line: i, text: bs[i]?.querySelector('summary .dim').textContent ?? '', next: bs.findIndex(b => /The starters are laid out/.test(b.textContent)), last: bs.length - 1,
     pages: bs.filter(b => /Another page is laid out/.test(b.textContent)).length, cards: document.querySelectorAll('#log .ans-card').length, card: bs.findIndex(b => b.matches('.ans-card')) }; })()`);
 check('the answer stays as a quiet line, not a card', await until(`!!document.querySelector('#log .ansln')`) && (await place()).text === HLINE && (await place()).cards === 0, JSON.stringify(await place()));
+// the helper's next two asks: Allow for this chat, then Don't allow with a reason
+await until(`__plumie.pending('${H}')[0]?.id === 'h-2' && !!document.getElementById('qa-chat')`, 8000);
+await clickOn(c, '#qa-chat');
+await until(`__plumie.pending('${H}')[0]?.id === 'h-3' && !!document.getElementById('qa-deny')`, 8000);
+await clickOn(c, '#qa-deny'); await c.cdp('Input.insertText', { text: 'Keep the originals' }); await K.enter();
+check('a helper\'s three answers: three quiet lines, each with its mark and the helper\'s name', await until(`document.querySelectorAll('#log .ansln').length === 3 && !document.querySelector('.dock .qa-card')`, 8000)
+  && JSON.stringify(await permLines()) === JSON.stringify([`✓ ${HLINE}`, `✓ Allowed for this chat for the helper “Shrink the photos”: ${WHY}`, `✕ Not allowed for the helper “Shrink the photos”: ${WHY} Your reason: Keep the originals`]), JSON.stringify(await permLines()));
+await ev(`[...document.querySelectorAll('#log .ansln summary')].at(-1).click()`);
+check('a helper\'s line opens on the request, in the helper\'s words', (await text('#log .ansln details[open] .perm-req .lead')) === HLEAD, await text('#log .ansln details[open] .perm-req .lead'));
 check('Claude\'s next words come under it', await until(`/The starters are laid out/.test(document.getElementById('log').textContent)`, 8000) && (await place()).line < (await place()).next, JSON.stringify(await place()));
 for (const k of [1, 2]) {
   await until(`__plumie.cur()?.state.status === 'idle'`, 8000);
@@ -397,26 +425,29 @@ await shot();
 // ---------- 8. an answered permission in a chat that scrolls: no room left above it (2026-12-17) ----------
 await pick(G);
 check('a long chat asks: the card in the dock, the log scrolls', await until(`!!document.getElementById('qa-once')`, 8000) && (await ev(`(l => l.scrollHeight > l.clientHeight + 100)(document.getElementById('log'))`)));
-const GCARD = '#log .ans-card.permission';
-// the gap above the card against the largest gap between the log's other blocks, and its own top margin
-const gap = () => ev(`(() => { const bs = [...document.querySelectorAll('#log .log-inner > *')].filter(b => b.offsetHeight), k = document.querySelector('${GCARD}'), i = bs.indexOf(k);
+const GLINE = '#log .ansln';
+// the gap above the line against the largest gap between the log's other blocks, and the room left under the blocks
+const gap = () => ev(`(() => { const bs = [...document.querySelectorAll('#log .log-inner > *')].filter(b => b.offsetHeight), k = document.querySelector('${GLINE}'), i = bs.indexOf(k);
   const g = (j) => bs[j].getBoundingClientRect().top - bs[j - 1].getBoundingClientRect().bottom;
-  return { above: i > 0 ? Math.round(g(i)) : null, most: Math.round(Math.max(...bs.map((_, j) => j && j !== i ? g(j) : 0))), margin: k?.style.marginTop ?? null }; })()`);
-// the card's top on screen in every frame from Send on, while the room above it goes
-await ev(`(() => { window.__tops = []; const tick = () => { const k = document.querySelector('${GCARD}'); if (k) __tops.push(k.getBoundingClientRect().top); if (__tops.length < 60) requestAnimationFrame(tick); }; requestAnimationFrame(tick); })()`);
+  return { above: i > 0 ? Math.round(g(i)) : null, most: Math.round(Math.max(...bs.map((_, j) => j && j !== i ? g(j) : 0))), room: document.querySelector('#log .log-inner').style.paddingBottom }; })()`);
+// the screen top of the last reply above the dock, in every frame from before Send on: the line goes in under it
+const LAST = `[...document.querySelectorAll('#log .log-inner > .ln.claude')].filter(b => /Page 8 of the booklet/.test(b.textContent)).at(-1)`;
+await ev(`(() => { window.__tops = []; const tick = () => { const k = ${LAST}; if (k) __tops.push(k.getBoundingClientRect().top); if (__tops.length < 60) requestAnimationFrame(tick); }; requestAnimationFrame(tick); })()`);
+await until(`window.__tops.length >= 3`, 2000);
 await clickOn(c, '#qa-once');
-check('a long chat\'s Allow once: sent, the card in the log', await until(`!document.querySelector('.dock .qa-card') && !!document.querySelector('${GCARD}')`) && JSON.stringify(await lastAnswer()) === '{"choice":"once"}');
+check('a long chat\'s Allow once: sent, its line in the log, before its step', await until(`!document.querySelector('.dock .qa-card') && !!document.querySelector('${GLINE}')`) && JSON.stringify(await lastAnswer()) === '{"choice":"once"}'
+  && (await ev(`(l => !!l && !!l.nextElementSibling?.matches('.ln.tool'))(document.querySelector('${GLINE}'))`)), await ev(`document.querySelector('${GLINE}')?.nextElementSibling?.className`));
 await until(`window.__tops.length >= 60`, 4000);
 const tops = await ev('__tops');
-check('the room above the card goes within a moment, the card not moving on screen meanwhile', !(await ev(`document.querySelector('${GCARD}').style.marginTop`))
-  && Math.max(...tops) - Math.min(...tops) <= 1, JSON.stringify({ g: await gap(), tops: [Math.min(...tops), Math.max(...tops)] }));
+check('nothing on screen moves: the reply above the line stays put from before Send on, the line right under it', Math.max(...tops) - Math.min(...tops) <= 1
+  && (await gap()).above <= (await gap()).most + 1, JSON.stringify({ g: await gap(), tops: [Math.min(...tops), Math.max(...tops)] }));
 for (const k of [1, 2]) {
   await until(`__plumie.cur()?.state.status === 'idle'`, 8000);
   await serverSend(url, { t: 'send', sid: G, text: `Lay out page ${k + 8}.` });
   await until(`[...document.querySelectorAll('#log .log-inner > *')].filter(b => /Another page is laid out/.test(b.textContent)).length === ${k}`, 8000);
 }
 const g8 = await gap();
-check('two more turns: no gap above the card bigger than the gap between blocks', g8.above !== null && g8.above <= g8.most + 1 && !g8.margin, JSON.stringify(g8));
+check('two more turns: no gap above the line bigger than the gap between blocks, no room left under the blocks', g8.above !== null && g8.above <= g8.most + 1 && !g8.room, JSON.stringify(g8));
 await shot();
 c.print();
 c.close();

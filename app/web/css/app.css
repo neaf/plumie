@@ -142,6 +142,13 @@ details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary .hint { color: var(--faint); }
 details.fold[open] > summary .hint { display: none; }
 details.fold .body { margin-top: 5.5px; }
+/* an answered permission (card.js permLineHTML, 2026-12-17): one quiet line, a check or a cross; open, the request */
+.ln.ansln > .g { color: var(--ink-3); }
+.ansln .perm-req { color: var(--ink-2); }
+.ansln .perm-req p { margin: 0 0 3px; }
+.ansln .perm-req .lead { color: var(--ink); font-weight: 700; }
+.ansln .perm-req .who { color: var(--ink-3); }
+.ansln .perm-req .step-out { margin: 3px 0 4px; }
 /* a step, expanded (R5.6): the command or input in ink, the result under ⎿, "Show all" as the earlier link */
 details.step > summary { cursor: pointer; list-style: none; }
 details.step > summary::-webkit-details-marker { display: none; }
@@ -1461,7 +1468,8 @@ body { background: none; image-rendering: auto; }
 :is(.qa-card, .ans-card).ask .nd-foot .fb { margin-left: auto; display: flex; gap: 6px; align-items: center; flex: none; }
 :is(.qa-card, .ans-card).ask .nd-foot .fb .btn { margin-left: 0; }
 :is(.qa-card, .ans-card).ask .nd-foot.ro { color: var(--ink-2); }
-:is(.qa-card, .ans-card).ask .sending { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+/* "Sending…" in the buttons' place keeps a button's box, so the card doesn't shrink under the log (2026-12-17) */
+:is(.qa-card, .ans-card).ask .sending { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); padding: 2.5px 0; border: 1px solid transparent; font-size: 11.5px; line-height: normal; }
 :is(.qa-card, .ans-card).ask .sending .ind { font-size: 10px; }
 /* a send that failed: one red line in the card, its buttons at the right end (P4.10, P4.11) */
 .nd-err { display: flex; align-items: center; gap: 8px; padding: 6px 12.5px; border-top: 1px solid var(--red-line, #FFCECB); background: var(--red-bg, #FFEBE9); color: var(--ink); font: 12px/1.4 var(--sans); }

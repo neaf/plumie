@@ -3,7 +3,7 @@
 // stops Claude, ⌘⇧[ ] switch sessions, and every card choice is a click (P4.2, P4.3).
 // usage: run.sh keys (or node keys.mjs <url> <state-dir>)
 import { connect, sleep } from './cdp.mjs';
-import { keyTable, clickOn, boxButtons } from './helpers.mjs';
+import { keyTable, clickOn, boxButtons, enterKey } from './helpers.mjs';
 const [url] = process.argv.slice(2);
 const c = await connect();
 const { ev, check, key } = c;
@@ -178,6 +178,13 @@ check('permission: no "Press i", no key hints', !(await ev(`/Press i/.test(docum
 await clickOn(c, '#qa-chat');
 check('permission: one click on Allow for this chat sends it', await c.until(`__plumie.sent('answer').length === ${sent0 + 1}`) && (await answers())[sent0] === 'session', JSON.stringify(await answers()));
 check('permission: the answered card goes', await c.until(`!__plumie.pending('${perm}').length`));
+// its answer stays as one quiet line with a check mark (2026-12-17), folded; Enter on it opens the request
+const permLines = () => ev(`[...document.querySelectorAll('#log .ansln')].map(l => (l.querySelector(':scope > .g .chk') ? '✓ ' : '✕ ') + l.querySelector('summary .dim').textContent)`);
+check('permission: the log keeps one line, "✓ Allowed for this chat: …"', await c.until(`document.querySelectorAll('#log .ansln').length === 1`, 3000) && /^✓ Allowed for this chat: ./.test((await permLines())[0]) && !(await ev(`!!document.querySelector('#log .ans-card.permission')`)), JSON.stringify(await permLines()));
+await ev(`document.querySelector('#log .ansln summary').focus()`); await enterKey(c);
+check('permission: Enter on the line opens the request, Enter again folds it', await c.until(`document.querySelector('#log .ansln details').open`, 1000) && !!(await ev(`document.querySelector('#log .ansln .perm-req .lead')?.textContent`))
+  && (await enterKey(c), await c.until(`!document.querySelector('#log .ansln details').open`, 1000)));
+await ev('document.activeElement.blur()');
 // each its own step (toolUseId): a step answered here stays answered, its card in the log (decision 48)
 const again = async (id) => { await ev(`__plumie.inject({ t: 'pending', sid: '${perm}', request: { ...${JSON.stringify(req)}, id: '${id}', toolUseId: 'toolu_${id}' } })`); await sleep(100); };
 /* a request handed to the page alone: the backend refuses its answer, and once it goes the card says Claude stopped (P4.11); Close */
@@ -201,6 +208,7 @@ await clickOn(c, '#qa-deny'); await sleep(50);
 await c.cdp('Input.insertText', { text: 'not yet' }); await K.enter();
 check('permission: Enter in the reason refuses with it, the Enter prevented', await kept() && await c.until(`__plumie.sent('answer').length === ${sent0 + 4}`) && JSON.stringify(await denied()) === '{"choice":"deny","text":"not yet"}', JSON.stringify(await denied()));
 await drop('req-permission-reason');
+check('permission: answers that never reached Claude leave no line', (await permLines()).length === 1, JSON.stringify(await permLines()));
 const plan = await ev(`__plumie.data().find(s => __plumie.pending(s.id)[0]?.kind === 'plan')?.id`);
 await go(plan.slice(0, 8));
 check('plan: the card is up with Ask for changes and Approve', await cardUp() && !!(await ev('document.getElementById("qa-approve")')));

@@ -17,7 +17,7 @@ import { thumbsHTML } from "./images.js";
 import { previewClick } from "./preview.js";
 import { plainClick } from "./plain-click.js";
 import { filesBlockHTML, onFilesRedraw } from "./made-files.js";
-import { renderCard, resetCard, withPending, extAsk, withAnswered, answeredLocal, inDock, onAnswered, doneHTML, doneLineHTML, doneOfAsk, doneOfPlan, doneOfStep, wireDone } from "./card.js";
+import { renderCard, resetCard, withPending, extAsk, withAnswered, answeredLocal, inDock, onAnswered, onSending, permSending, doneHTML, permLineHTML, doneOfAsk, doneOfPlan, doneOfStep, wireDone } from "./card.js";
 import { mountComposer, paintBash, unattach, takeSent, canSendNow, sendNowNow, syncActs } from "./composer.js";
 import { openFind } from "./find.js";
 import { canStop, stopRun } from "./runs.js";
@@ -382,6 +382,9 @@ export function itemsHTML(items, sessionBusy, s) {
      what this page sent (card.js answeredLocal) or from the records. A plan answered on its card shows there, not
      as Claude's reply too. `at`: when the answer came, the time of the record after the ask. */
   const card = (it, html) => { prompt(null, it.ts, `ans:${it.id}`, html); lastTs = it.ts; };
+  /* an answered permission (2026-12-17): one quiet line in Claude's turn, not your turn's card; one key live and from
+     the records, so the line stays the same block when its step comes */
+  const permLine = (id, d, ts) => { flush(); out.push([`perm:${id}`, permLineHTML(d, ts)]); };
   const nextTs = i => { for (let j = i + 1; j < items.length; j++) if (items[j].ts && items[j].k !== "title") return items[j].ts; return null; };
   const planText = new Map(items.filter(x => x.k === "claude" && x.id.startsWith("plan:")).map(x => [x.id.slice(5), x.text]));
   const replies = reportReplies(items, sessionBusy); // Claude's reply to each helper's report (P3.20)
@@ -389,12 +392,12 @@ export function itemsHTML(items, sessionBusy, s) {
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (it.folded) continue; // a reply folded into its "waiting" line
-    if (it.k === "done" && it.d.helper) { flush(); out.push([`hp:${it.id}`, doneLineHTML(it.d, it.ts)]); continue; } // a helper's permission: a quiet line in Claude's turn, at the answer's time
+    if (it.k === "done" && it.d.kind === "permission") { permLine(it.id, it.d, it.ts); continue; } // its step not in yet, or a helper's: at the answer's time
     if (it.k === "done") { card(it, doneHTML(it.d, it.d.kind === "plan" ? `plan:${it.id}` : "")); continue; } // sent from here, its records not in yet
     if (it.k === "claude" && (plansOnCard.has(it.id) || (it.id.startsWith("plan:") && inDock(it.id.slice(5))))) continue; // on its card, at its step
     if (it.k === "tool" && plansOnCard.has(`plan:${it.id}`)) { card(it, doneHTML(answeredLocal(it.id) || doneOfPlan(it, planText.get(it.id), { quit: !sessionBusy, at: nextTs(i) }), `plan:${it.id}`)); continue; }
-    /* a permission's card stays, before the step it let run */
-    if (it.k === "tool" && it.name !== "ExitPlanMode" && (it.answer || answeredLocal(it.id)) && !inDock(it.id)) card(it, doneHTML(answeredLocal(it.id) || doneOfStep(s, it)));
+    /* a permission's line stays, before the step it let run */
+    if (it.k === "tool" && it.name !== "ExitPlanMode" && (it.answer || answeredLocal(it.id)) && !inDock(it.id)) permLine(it.id, answeredLocal(it.id) || doneOfStep(s, it), it.ts);
     /* a plan whose process ended before you answered reads "Not answered (Plumie quit)", as a question does */
     if (it.k === "tool" && it.name === "ExitPlanMode" && it.state === "running" && !sessionBusy) { flush(); out.push([`na:${it.id}`, notAnswered(it.ts)]); continue; }
     if (it.k === "tool") { run.push(it); if (it.patch || it.patches) turnPatches.push(it); if (it.ts) lastTs = it.ts; continue; }
@@ -694,7 +697,7 @@ onHeadChange(renderHeader);
 /* a new session before its first turn: the header has the title and folder, the transcript nothing yet */
 const isEmpty = s => !s.total && !s.items.length && !s.stream && !s.now;
 function logEntries(s, A) {
-  const items = A ? (A.items || []) : placeBangs(placeAsides(withPending(withAnswered(s.items, s.id), requestsOf(s), extAsk(s))), s);
+  const items = A ? (A.items || []) : placeBangs(placeAsides(withPending(withAnswered(s.items, s.id), requestsOf(s), extAsk(s), s.id)), s);
   const hidden = A ? (A.total || 0) - (A.items || []).length : s.total - s.items.length;
   const out = [];
   onLive = A ? null : liveFg(s);
@@ -756,7 +759,9 @@ export function renderLog() {
   /* only the blocks this render made: a kept block's tables were fitted at the log's width, and a new width or an
      opened fold fits them again (table-fit.js watchTables); reading every table's width laid out the whole log */
   for (const el of fresh) { fitTables(el); if (el.classList.contains("ans-card")) wireDone(el); }
+  fillTail(log); // the room under an answered permission's line, filled by what came
   atEndAgain(log, follow);
+  keepHeld(log); // a permission's answer on its way: the screen as at the click
   if (room) releaseRoom();
   paintBash(s); // the placeholder counts the messages that wait
 }
@@ -768,6 +773,7 @@ export function renderLog() {
 let room = null; // the answered card that keeps room above it and the blocks under it then, until releaseRoom
 onAnswered((sid, tid, was) => {
   const log = document.getElementById("log"); if (!log || cur()?.id !== sid || view) return;
+  if (answeredLocal(tid)?.kind === "permission") { permAnswered(log, tid); return; }
   renderLog();
   chasing = 0; log.scrollTop = log.scrollHeight;
   renderCard();
@@ -792,7 +798,65 @@ function releaseRoom() {
   room = null;
   ui.note(log);
 }
-document.addEventListener("scroll", e => { if (room && e.target.id === "log") releaseRoom(); }, true);
+document.addEventListener("scroll", e => { if (e.target.id !== "log") return; if (room) releaseRoom(); if (tail) dropTail(e.target); }, true);
+/* Allow once, Allow for this chat or Don't allow (2026-12-17): the dock's card goes and the permission's line comes
+   in, in one task, with what was on screen staying where it was. The block above the line keeps its place on screen
+   (the line goes in under it, its step, when there, one line lower); where the log's end can't scroll that far (the
+   dock's card was taller than the line, so the log's end would come down), the log keeps that much room under its
+   blocks (`tail`), which the next blocks fill as they come, so the log's end stays put until they have filled it.
+   The screen is as it was at the click (`held`): Claude's next lines can come before the answer is in. */
+let tail = null; // { inner, sid, h: the blocks' height when the room was made, room }
+let held = null; // { sid, tops: each block's top on screen at the click }, until the answer is in or fails
+const blocksH = inner => inner.getBoundingClientRect().height - (parseFloat(inner.style.paddingBottom) || 0);
+const topsOf = inner => new Map([...inner.children].filter(b => b.offsetHeight).map(b => [b.dataset.key, b.getBoundingClientRect().top]));
+onSending(sid => {
+  const log = document.getElementById("log"); if (!log || cur()?.id !== sid || view) return;
+  held = { sid, tops: topsOf(log.querySelector(".log-inner")) };
+});
+function permAnswered(log, tid) {
+  const tops = held?.sid === cur()?.id ? held.tops : topsOf(log.querySelector(".log-inner"));
+  held = null;
+  renderLog(); renderCard();
+  holdStill(log, tops, tid);
+  ui.note(log);
+}
+/* the block above the line (or the last one) back where it was on screen, with room under the blocks if the log's
+   end can't scroll that far */
+function holdStill(log, tops, tid = null) {
+  const inner = log.querySelector(".log-inner");
+  const kept = [...inner.children].filter(b => b.offsetHeight && tops.has(b.dataset.key));
+  const line = tid && inner.querySelector(`:scope > [data-key="perm:${CSS.escape(tid)}"]`);
+  const keep = (line && kept.filter(b => b.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).pop()) || kept.pop();
+  if (!keep) return;
+  chasing = 0;
+  const moved = () => keep.getBoundingClientRect().top - tops.get(keep.dataset.key);
+  log.scrollTop += moved();
+  const short = moved();
+  if (short > 0.5) {
+    const r = (parseFloat(inner.style.paddingBottom) || 0) + short;
+    inner.style.paddingBottom = `${r}px`; log.scrollTop += moved(); tail = { inner, sid: cur()?.id, h: blocksH(inner), room: r };
+  }
+}
+/* while the answer is on its way: each render holds the screen as at the click; a send that failed lets it go */
+function keepHeld(log) {
+  if (!held) return;
+  if (held.sid !== cur()?.id || view || !permSending(held.sid)) { held = null; return; }
+  holdStill(log, held.tops);
+}
+/* the room shrinks by what the blocks grew, so the log's height stays until they fill it; gone with its view */
+function fillTail(log) {
+  const t = tail; if (!t) return;
+  if (!t.inner.isConnected || t.inner !== log.querySelector(".log-inner") || t.sid !== cur()?.id || view) { t.inner.style.paddingBottom = ""; tail = null; return; }
+  const r = Math.min(log.clientHeight, Math.max(0, t.room - (blocksH(t.inner) - t.h)));
+  t.inner.style.paddingBottom = r > 0.5 ? `${r}px` : "";
+  if (r <= 0.5) tail = null;
+}
+/* scrolled up past it: the room goes, nothing on screen moving */
+function dropTail(log) {
+  const r = parseFloat(tail.inner.style.paddingBottom) || 0;
+  if (!tail.inner.isConnected) { tail = null; return; }
+  if (log.scrollTop + log.clientHeight <= log.scrollHeight - r - 1) { tail.inner.style.paddingBottom = ""; tail = null; }
+}
 /* after a render: the log follows its end, and where you are is noted */
 function atEndAgain(log, follow) {
   const sent = follow && takeSent(id => log.querySelector(`[data-key="q:${CSS.escape(id)}"]`) || landedBlock(id));
@@ -820,7 +884,9 @@ export function renderStream() {
   const fresh = tpl.content.firstElementChild; fresh.dataset.key = "stream"; fresh._sig = sig;
   carryState(el, fresh); el.replaceWith(fresh);
   fitTables(fresh);
+  fillTail(log);
   atEndAgain(log, follow);
+  keepHeld(log);
 }
 /* the stream's block, looked for from the end, where it is */
 function streamBlock(inner) {

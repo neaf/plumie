@@ -103,8 +103,11 @@ export function askOf(r) {
 }
 /* The items with the chat's pending requests as asks: a request takes the place of its tool (or the transcript's ask)
    for the same tool use, the others go at the end. A plan waiting on its card shows there, not in the chat too. */
-export function withPending(items, requests, ext = null) {
-  requests = unanswered(requests);
+/* an answer on its way keeps its ask in the log as it was, its "Waiting for you" line, until the answer is in: the
+   request can go first, and the log then moved under the card still on the dock (2026-12-17) */
+export function withPending(items, requests, ext = null, sid = null) {
+  const going = [...sends.values()].filter(v => v.sid === sid && v.state === "sending" && v.ask.request && !requests.some(r => r.id === v.ask.id)).map(v => v.ask.request);
+  requests = [...unanswered(requests), ...going];
   if (!requests.length && !ext) return items;
   const asks = ext ? [ext] : requests.map(askOf), byTool = new Map(asks.map(a => [a.request.toolUseId, a]));
   const onCard = new Set(asks.filter(a => a.kind === "plan").map(a => `plan:${a.request.toolUseId}`));
@@ -156,6 +159,7 @@ function answersText(st, a, answer) {
 function send(s, a, answer) {
   const key = askKey(s, a), st = stOf(s, a), at = Date.now(); // the answer's time: the click, before Claude's next records
   const fail = (state, why) => { sends.set(key, { state, why, at: Date.now(), ask: a, st, sid: s.id, answer }); lastCard = null; renderCard(); };
+  if (a.kind === "permission") sendingHook(s.id); // the log holds still from the click (transcript.js)
   sends.set(key, { state: "sending", ask: a, st, sid: s.id, answer });
   const sent = act({ t: "answer", sid: s.id, requestId: a.id, answer }, {
     quiet: true,
@@ -268,14 +272,18 @@ export function qaHTML(s, a, snd = null) { // exported for the escape test
 
 /* ---------- the answered card (decision 50) ----------
    Once answered, the card stays: the log draws it where the answer lands, read-only, in the same layout, the one
-   renderer for a card answered a moment ago and one in a past chat. It reads one shape, built from the card's own
-   state at Send (while the page holds it) or from the transcript's records (a reload, a chat opened later):
+   renderer for a card answered a moment ago and one in a past chat; a permission collapses to one line instead
+   (permLineHTML, 2026-12-17). It reads one shape, built from the card's own state at Send (while the page holds it)
+   or from the transcript's records (a reload, a chat opened later):
    { kind: undefined | "plan" | "permission", end: {word, ok, at},
      questions: qs, picks: [[labels]], own: [your words], notes: [text], qi: the question open at Send;
-     plan: plan, text: the changes asked for; permission: lead, reason, cmd, text: why not allowed } */
+     plan: plan, text: the changes asked for; permission: lead, wants, reason, cmd, helper, text: why not allowed } */
 const answeredHere = new Map(); // tool use id -> { sid, d }: the answers sent from this page, until it reloads
-let answeredHook = () => {};
+let answeredHook = () => {}, sendingHook = () => {};
 export function onAnswered(fn) { answeredHook = fn; } // transcript.js: the log draws the card before the dock lets it go
+export function onSending(fn) { sendingHook = fn; } // transcript.js: a permission's answer leaves: the log holds still
+/* a permission's answer on its way in this chat */
+export const permSending = sid => [...sends.values()].some(v => v.sid === sid && v.state === "sending" && v.ask.kind === "permission");
 export const answeredLocal = tid => answeredHere.get(tid)?.d || null;
 /* an answer on its way: its card stays on the dock until the answer is in, even when the records come first */
 export const inDock = tid => [...sends.values()].some(v => v.ask.request?.toolUseId === tid);
@@ -296,7 +304,7 @@ const unanswered = rs => rs.filter(r => !answeredHere.has(r.toolUseId)); // a re
 const PERM_WORD = { once: "Allowed once", session: "Allowed for this chat", deny: "Not allowed" };
 function doneOfLocal(s, a, st, answer) {
   const at = Date.now(), c = answer?.choice;
-  if (a.kind === "permission") return { kind: "permission", helper: helperOf(s, a.request), lead: `${whoOf(s, a.request)} wants to ${a.perm.wants}.`, reason: a.perm.reason, cmd: a.cmd, text: c === "deny" ? answer.text || "" : "", end: { ok: c !== "deny", word: PERM_WORD[c] || "Answered" } };
+  if (a.kind === "permission") return { kind: "permission", helper: helperOf(s, a.request), lead: `${whoOf(s, a.request)} wants to ${a.perm.wants}.`, wants: a.perm.wants, reason: a.perm.reason, cmd: a.cmd, text: c === "deny" ? answer.text || "" : "", end: { ok: c !== "deny", word: PERM_WORD[c] || "Answered" } };
   if (a.kind === "plan") return { kind: "plan", plan: a.plan || "", text: c === "changes" ? answer.text || "" : "", end: { ok: c === "approve", word: c === "approve" ? "Approved" : "Changes asked", at } };
   return { qs: a.qs, picks: a.qs.map((q, i) => [...(st.picks[i] || [])]), own: a.qs.map((q, i) => st.other[i] ? (st.own[i] || "").trim() : ""),
     notes: a.qs.map((q, i) => (st.notes[i] || "").trim()), qi: st.qi, end: { ok: true, word: "Answered", at } };
@@ -340,7 +348,7 @@ export function doneOfStep(s, it) {
   const n = it.name || "", obj = it.obj || "", cmd = n === "Bash" ? it.input || obj : obj, l = it.answer || "";
   const sk = stepKind({ toolName: n, input: { command: cmd, file_path: obj, url: obj }, cwd: s?.cwd || "" });
   const deny = /^Denied/.test(l);
-  return { kind: "permission", lead: `Claude wants to ${sk.wants}.`, reason: n === "Bash" && obj !== cmd ? obj : "", cmd, text: deny ? l.replace(/^Denied:? ?/, "") : "", end: { ok: !deny, word: deny ? "Not allowed" : answerWords(l) } };
+  return { kind: "permission", lead: `Claude wants to ${sk.wants}.`, wants: sk.wants, reason: n === "Bash" && obj !== cmd ? obj : "", cmd, text: deny ? l.replace(/^Denied:? ?/, "") : "", end: { ok: !deny, word: deny ? "Not allowed" : answerWords(l) } };
 }
 const roField = (text, cls = "") => `<span class="field ro${cls}">${esc(text)}</span>`;
 /* one question, read-only: its picks marked, your words in "Something else…", your note where you wrote it */
@@ -367,24 +375,27 @@ function donePlanBody(d, item) {
   return `<div class="qbody plan"><div class="plan-h">Claude's plan<span class="plan-more"></span></div><div class="plan-wrap"><div class="plan-box md" tabindex="0" aria-label="Claude's plan"${item ? ` data-item="${esc(item)}"` : ""}>${md(d.plan || "")}</div><div class="track" aria-hidden="true"><div class="thumb"></div></div></div>${d.text
     ? `<span class="fl">What should Claude change?</span>${roField(d.text, " ta")}` : ""}</div>`;
 }
-function donePermBody(d) {
-  return `<div class="qbody perm"><p class="lead">${esc(d.lead)}</p>${d.reason ? `<p class="why2"><span class="who">Claude's reason:</span> ${esc(d.reason)}</p>` : ""}<details class="disc-row"><summary class="btn sm quiet dt">Details</summary><div class="details"><code class="cmd">${esc(d.cmd || "")}</code></div></details>${d.text
-    ? `<span class="fl">Why, or what Claude should do instead</span>${roField(d.text)}` : ""}</div>`;
-}
 /* the head's two parts, as the Needs you head has them (the same line box): "Claude asked" and what */
-const doneWhat = d => d.kind === "permission" ? ["Claude asked", "for permission"] : d.kind === "plan" ? ["Claude wrote", "a plan"] : ["Claude asked", nQs(d.qs.length)];
-/* A helper's permission answered from this page (2026-12-11): its step is in the helper's own transcript, so the main
-   conversation keeps a quiet line at the answer's time ("Allowed once for the helper “…”: why"), not the card, which
-   the helper's own view draws before that step from its records */
-export function doneLineHTML(d, ts) {
-  const why = (d.reason || d.cmd || "").replace(/\.\s*$/, ""), not = d.text ? ` Your reason: ${d.text}` : "";
-  return `<div class="ln ansln"><span class="g"${markAt(ts)}>${ind(d.end.ok ? "done" : "stopped")}</span><div class="dim">${esc(`${d.end.word} for ${d.helper}${why ? `: ${why}` : ""}.${not}`)}</div></div>`;
+const doneWhat = d => d.kind === "plan" ? ["Claude wrote", "a plan"] : ["Claude asked", nQs(d.qs.length)];
+/* An answered permission (2026-12-17, the author: "OK, let's collapse all accepted permissions."): one quiet line, the
+   chat's own before the step it let run, a helper's at the answer's time (its step is in the helper's own transcript,
+   2026-12-11). A check mark for allowed, a cross for not allowed; Claude's reason, or the request's own words when it
+   gave none. The line is a fold, closed by default: it opens on the request as the card asked it, read-only. */
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+const permWords = d => {
+  const why = (d.reason || cap(d.wants || "") || d.cmd || "").replace(/\.\s*$/, "");
+  return `${d.end.word}${d.helper ? ` for ${d.helper}` : ""}${why ? `: ${why}` : ""}.${d.text ? ` Your reason: ${d.text}` : ""}`;
+};
+export function permLineHTML(d, ts) {
+  const req = `<p class="lead">${esc(d.lead)}</p>${d.reason ? `<p><span class="who">Claude's reason:</span> ${esc(d.reason)}</p>` : ""}${d.cmd ? `<div class="step-out"><div class="cmd">${esc(d.cmd)}</div></div>` : ""}${d.text
+    ? `<p><span class="who">Your reason:</span> ${esc(d.text)}</p>` : ""}`;
+  return `<div class="ln ansln${d.end.ok ? "" : " no"}"><span class="g"${markAt(ts)}>${ind(d.end.ok ? "done" : "denied")}</span><details class="fold"><summary><span class="dim">${esc(permWords(d))}</span> <span class="hint">(click to expand)</span></summary><div class="body perm-req">${req}</div></details></div>`;
 }
 /* `item`: the plan's own item id, so Find finds the plan's text on the card */
 export function doneHTML(d, item = "") {
   const [who, what] = doneWhat(d);
   const head = `<div class="nd-head plain"><b>${ind(d.end.ok ? "done" : "stopped")} ${who}</b> <span class="why">${what}</span></div>`;
-  const body = d.kind === "permission" ? donePermBody(d) : d.kind === "plan" ? donePlanBody(d, item) : doneQuestionsBody(d);
+  const body = d.kind === "plan" ? donePlanBody(d, item) : doneQuestionsBody(d);
   const foot = `<div class="nd-foot answered"><span class="fb"><span class="at">${esc(d.end.word)}${d.end.at ? ` ${hhmm(d.end.at)}` : ""}</span></span></div>`;
   return `<div class="ans-card ask answered ${d.kind || "questions"}" aria-label="Claude's ask, answered">${head}${body}${foot}</div>`;
 }

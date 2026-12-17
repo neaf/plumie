@@ -50,6 +50,10 @@ export function keyTable(key) {
   K.cmdF = () => key('f', { meta: true, code: 'KeyF', vk: 70 });
   return K;
 }
+// Enter as a keyboard types it, with its "\r": a focused <summary> opens or closes on it (K.enter sends the key alone)
+export async function enterKey(c) {
+  for (const type of ['keyDown', 'keyUp']) await c.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+}
 
 // The page's test API (window.__plumie, js/test-api.js): state getters, a spy on sent frames, injection.
 // page(c).cur() is a copy of the shown session; inside a page expression write `__plumie.cur()`.

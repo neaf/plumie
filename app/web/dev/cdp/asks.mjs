@@ -29,6 +29,7 @@ const L = 'a5a5a5a5-0000-4000-8000-0000000000c3'; // a long plan
 const W = 'a5a5a5a5-0000-4000-8000-0000000000d4'; // asks when a message comes, while you look at B
 const B = 'a5a5a5a5-0000-4000-8000-0000000000e5'; // idle
 const H = 'a5a5a5a5-0000-4000-8000-0000000000f6', HA = 'aaaa0f61'; // a helper asks for permission while Claude goes on
+const G = 'a5a5a5a5-0000-4000-8000-0000000000a7'; // a chat long enough to scroll asks for permission (2026-12-17)
 const ago = (s) => new Date(Date.now() - 10 * 60_000 + s * 1000).toISOString();
 const running = { message: { type: 'system', subtype: 'session_state_changed', state: 'running' } };
 const RESULT = [{ message: { type: 'result', subtype: 'success', is_error: false, result: '', num_turns: 1 } }, { message: { type: 'system', subtype: 'session_state_changed', state: 'idle' } }];
@@ -71,6 +72,8 @@ if (process.argv[2] === 'make') {
   chat(L, 'l', 'Plan the booklet before you start.', 'Here is how I would build it.');
   chat(W, 'w', 'Write the March newsletter from my notes.', 'Here is the first draft.');
   chat(B, 'b', 'Sort the receipts by month.', 'Sorted 214 receipts into 12 folders.');
+  const para = (i) => `Page ${i + 1} of the booklet is laid out: the recipe, its steps and its photo, in the order of the contents page. I checked that it fits on one A5 page.`;
+  fs.writeFileSync(path.join(dir, `${G}.jsonl`), Array.from({ length: 8 }, (_, i) => you(G, `g-u${i}`, i * 4, `Lay out page ${i + 1}.`) + said(G, `g-a${i}`, i * 4 + 2, para(i))).join(''));
   fs.writeFileSync(path.join(claude, 'sdk-script.json'), JSON.stringify({
     about: 'asks.mjs: made up', home: HOME,
     sessions: {
@@ -87,13 +90,19 @@ if (process.argv[2] === 'make') {
         { ask: { id: 'l-2', toolUseId: 'toolu_l2', tool: 'ExitPlanMode', input: { plan: '## Recipe booklet\n\n1. Copy the recipes.\n2. Save the PDF.' } } }, ...RESULT] },
       [W]: { start: true, state: { status: 'idle', ago: 60_000 }, onSend: [running, { ask: { id: 'w-1', toolUseId: 'toolu_w1', tool: 'AskUserQuestion', input: { questions: [QUESTIONS.questions[0]] } } }, ...RESULT] },
       [B]: { start: true, state: { status: 'idle', ago: 300_000 } },
+      // the step's tool use is in the transcript before its ask, its result and Claude's words after the answer
+      [G]: { start: true, steps: [running, { append: [{ type: 'assistant', uuid: 'g-t1', message: { id: 'msg_g1', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_g1', name: 'Bash', input: BASH.input }] } }] },
+        { ask: { id: 'g-1', toolUseId: 'toolu_g1', ...BASH } },
+        { append: [{ type: 'user', uuid: 'g-r1', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_g1', content: 'done' }] } }] },
+        says('The photos are smaller now.'), ...RESULT],
+        onSend: [running, says('Another page is laid out.'), ...RESULT] },
       [H]: { start: true, steps: [running, { ask: { id: 'h-1', toolUseId: 'toolu_h1', agentId: HA, ...BASH } }, says('The starters are laid out.'), ...RESULT],
         onSend: [running, says('Another page is laid out.'), ...RESULT] },
     },
   }));
   const written = (title) => ({ title, now: '', at: Date.now(), history: [] });
   fs.writeFileSync(path.join(path.dirname(claude), 'state.json'), JSON.stringify({ version: 1, written: {
-    [Q]: written('Recipe booklet'), [P]: written('Booklet photos'), [L]: written('Booklet plan'), [W]: written('Bike club newsletter'), [B]: written('Receipts by month'), [H]: written('Booklet with a helper') } }));
+    [Q]: written('Recipe booklet'), [P]: written('Booklet photos'), [L]: written('Booklet plan'), [W]: written('Bike club newsletter'), [B]: written('Receipts by month'), [H]: written('Booklet with a helper'), [G]: written('Booklet pages') } }));
   process.exit(0);
 }
 
@@ -176,7 +185,7 @@ const PARTS = `(sel => [...document.querySelectorAll(sel)].map(e => e.offsetHeig
 const partsBefore = await ev(`${PARTS}('.dock .qa-card > *, .dock .qa-card .qbody > *, .dock .qa-card .acc-b > *')`);
 const PARTS_AFTER = `${PARTS}('#log .ans-card > *, #log .ans-card .qbody > *, #log .ans-card .acc-open .acc-b > *')`;
 await ev(`(() => { const box = ${BOX}; window.__frames = [];
-  const note = () => { const log = box(document.querySelector('#log .ans-card')); __frames.push({ dock: box(document.querySelector('.dock .qa-card')), log, ...(log ? { parts: ${PARTS_AFTER} } : {}) }); };
+  const note = () => { const log = box(document.querySelector('#log .ans-card')); __frames.push({ dock: box(document.querySelector('.dock .qa-card')), log, ...(log ? { parts: ${PARTS_AFTER}, bar: (l => l.offsetWidth - l.clientWidth)(document.getElementById('log')) } : {}) }); };
   window.__seen = new MutationObserver(note); for (const el of [document.querySelector('#log .log-inner'), document.querySelector('.dock-inner')]) __seen.observe(el, { childList: true, subtree: true }); })()`);
 await clickOn(c, '#qa-send');
 check('Send answers: one answer with every pick, note and own words', await until(`__plumie.sent('answer').length === 1`) && JSON.stringify(await lastAnswer()) === JSON.stringify({ questions: [
@@ -184,8 +193,9 @@ check('Send answers: one answer with every pick, note and own words', await unti
 check('the dock lets the card go, its picks with it', await until(`!document.querySelector('.qa-card') && !__plumie.cards()['${Q}:q-1'] && __plumie.acting() === 0`), JSON.stringify(await ev('__plumie.cards()')));
 await until(`__frames.some(f => f.log)`, 4000);
 const frames = await ev(`(() => { __seen.disconnect(); return __frames; })()`), at = frames.findIndex((f) => f.log);
-// the log's own scroll bar, where the system draws one (headless does; a Mac's overlay bar takes no width)
-const bar = await ev(`(l => l.offsetWidth - l.clientWidth)(document.getElementById('log'))`);
+// the log's own scroll bar in that render, where the system draws one (headless does; a Mac's overlay bar takes no
+// width): the room above the card can make the log scroll until it goes
+const bar = at >= 0 ? frames[at].bar : 0;
 check('the card stays where it was: the same box in the log, in the same render the dock let it go', at >= 0 && !frames[at].dock && [before, [before[0], before[1], before[2] - bar, before[3]]].some((b) => sameBox(frames[at].log, b))
   && frames.slice(0, at).every((f) => sameBox(f.dock, before)), JSON.stringify({ before, bar, frames: frames.slice(0, at + 1), parts: [partsBefore, await ev(PARTS_AFTER)] }));
 await review('2-after-send');
@@ -199,6 +209,8 @@ await ev(`document.querySelector('${AC} summary.acc[data-line="1"]').click()`);
 check('a line opens its question: the picks marked, the note where it was written', JSON.stringify(await texts(`${AC} details[open] .o.on .l`)) === '["Starters","Mains","Desserts"]'
   && (await text(`${AC} details[open] .note-row .field`)) === 'Put the two soups under Starters', JSON.stringify(await texts(`${AC} details[open] .o.on .l`)));
 await ev(`document.querySelector('${AC} summary.acc[data-line="1"]').click()`);
+check('a short chat: the room above the card goes once Claude\'s words come under it', await until(`/A5 with three sections/.test(document.getElementById('log').textContent)`, 8000)
+  && await until(`!document.querySelector('${AC}').style.marginTop`, 2000), await ev(`document.querySelector('${AC}').style.marginTop`));
 
 // ---------- 2. a permission ----------
 await pick(P);
@@ -380,6 +392,31 @@ for (const k of [1, 2]) {
 }
 const p7 = await place();
 check('two more turns: the line kept its place, not at the log\'s end', p7.pages === 2 && p7.line >= 0 && p7.line < p7.next && p7.line < p7.last - 2 && p7.text === HLINE && !(await ev(`!!document.querySelector('.qa-card')`)), JSON.stringify(p7));
+await shot();
+
+// ---------- 8. an answered permission in a chat that scrolls: no room left above it (2026-12-17) ----------
+await pick(G);
+check('a long chat asks: the card in the dock, the log scrolls', await until(`!!document.getElementById('qa-once')`, 8000) && (await ev(`(l => l.scrollHeight > l.clientHeight + 100)(document.getElementById('log'))`)));
+const GCARD = '#log .ans-card.permission';
+// the gap above the card against the largest gap between the log's other blocks, and its own top margin
+const gap = () => ev(`(() => { const bs = [...document.querySelectorAll('#log .log-inner > *')].filter(b => b.offsetHeight), k = document.querySelector('${GCARD}'), i = bs.indexOf(k);
+  const g = (j) => bs[j].getBoundingClientRect().top - bs[j - 1].getBoundingClientRect().bottom;
+  return { above: i > 0 ? Math.round(g(i)) : null, most: Math.round(Math.max(...bs.map((_, j) => j && j !== i ? g(j) : 0))), margin: k?.style.marginTop ?? null }; })()`);
+// the card's top on screen in every frame from Send on, while the room above it goes
+await ev(`(() => { window.__tops = []; const tick = () => { const k = document.querySelector('${GCARD}'); if (k) __tops.push(k.getBoundingClientRect().top); if (__tops.length < 60) requestAnimationFrame(tick); }; requestAnimationFrame(tick); })()`);
+await clickOn(c, '#qa-once');
+check('a long chat\'s Allow once: sent, the card in the log', await until(`!document.querySelector('.dock .qa-card') && !!document.querySelector('${GCARD}')`) && JSON.stringify(await lastAnswer()) === '{"choice":"once"}');
+await until(`window.__tops.length >= 60`, 4000);
+const tops = await ev('__tops');
+check('the room above the card goes within a moment, the card not moving on screen meanwhile', !(await ev(`document.querySelector('${GCARD}').style.marginTop`))
+  && Math.max(...tops) - Math.min(...tops) <= 1, JSON.stringify({ g: await gap(), tops: [Math.min(...tops), Math.max(...tops)] }));
+for (const k of [1, 2]) {
+  await until(`__plumie.cur()?.state.status === 'idle'`, 8000);
+  await serverSend(url, { t: 'send', sid: G, text: `Lay out page ${k + 8}.` });
+  await until(`[...document.querySelectorAll('#log .log-inner > *')].filter(b => /Another page is laid out/.test(b.textContent)).length === ${k}`, 8000);
+}
+const g8 = await gap();
+check('two more turns: no gap above the card bigger than the gap between blocks', g8.above !== null && g8.above <= g8.most + 1 && !g8.margin, JSON.stringify(g8));
 await shot();
 c.print();
 c.close();

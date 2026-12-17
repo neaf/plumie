@@ -757,12 +757,15 @@ export function renderLog() {
      opened fold fits them again (table-fit.js watchTables); reading every table's width laid out the whole log */
   for (const el of fresh) { fitTables(el); if (el.classList.contains("ans-card")) wireDone(el); }
   atEndAgain(log, follow);
+  if (room) releaseRoom();
   paintBash(s); // the placeholder counts the messages that wait
 }
 /* Send answers (decision 50): the log draws the answered card at its end and goes to its end, and the dock lets its
    card go, in one task, so the log's card is where the dock's was (`was`, its box) in the next frame. In a short chat
-   the log's blocks end above the box: the card keeps the room above it that the empty log had (its own top margin,
-   while this view lasts), so it still sits where it was and what Claude writes next comes under it. */
+   the log's blocks end above the box: the card keeps the room above it (its own top margin), so it still sits where
+   it was. That room goes right after (`releaseRoom`): it left an empty band above the card under every later turn
+   (2026-12-17). */
+let room = null; // the answered card that keeps room above it and the blocks under it then, until releaseRoom
 onAnswered((sid, tid, was) => {
   const log = document.getElementById("log"); if (!log || cur()?.id !== sid || view) return;
   renderLog();
@@ -772,7 +775,24 @@ onAnswered((sid, tid, was) => {
   const off = () => was && el ? was.top - el.getBoundingClientRect().top : 0;
   for (let i = 0, o = off(); i < 2 && o > 0.25; i++, o = off()) el.style.marginTop = `${(parseFloat(el.style.marginTop) || parseFloat(getComputedStyle(el).marginTop) || 0) + o}px`; // a margin collapses with the block's above: measured again
   ui.note(log);
+  if (el?.style.marginTop) { room = { el, under: new Set(keysAfter(el)) }; setTimeout(releaseRoom, ROOM_MS); }
 });
+const ROOM_MS = 300;
+/* The card's room goes without moving what you see: the log scrolls up by the room's height, so the card stays where
+   it is on screen. A log that can't scroll that far (a short chat) keeps the room until a block comes under the card,
+   then lets it go. Tried after a moment, on a scroll of the log and after each render. */
+const keysAfter = el => { const ks = []; for (let n = el.nextElementSibling; n; n = n.nextElementSibling) if (n.offsetHeight) ks.push(n.dataset.key); return ks; };
+function releaseRoom() {
+  const el = room?.el, log = document.getElementById("log");
+  if (!el || !log || !el.isConnected || !el.style.marginTop) { room = null; return; }
+  const kept = el.style.marginTop, top = el.getBoundingClientRect().top, was = log.scrollTop;
+  el.style.marginTop = "";
+  log.scrollTop += el.getBoundingClientRect().top - top;
+  if (Math.abs(el.getBoundingClientRect().top - top) > 0.5 && keysAfter(el).every(k => room.under.has(k))) { el.style.marginTop = kept; log.scrollTop = was; return; }
+  room = null;
+  ui.note(log);
+}
+document.addEventListener("scroll", e => { if (room && e.target.id === "log") releaseRoom(); }, true);
 /* after a render: the log follows its end, and where you are is noted */
 function atEndAgain(log, follow) {
   const sent = follow && takeSent(id => log.querySelector(`[data-key="q:${CSS.escape(id)}"]`) || landedBlock(id));

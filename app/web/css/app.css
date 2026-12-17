@@ -1285,6 +1285,9 @@ body { background: none; image-rendering: auto; }
 .fl-h b { font-weight: 700; }
 .fl-b { padding: 8px 12.5px 10px; display: grid; gap: 7px; }
 .fl-b .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+/* Change folder's question (decision 61): one line, then Continue and Cancel */
+.fl-q { margin: 0; font-size: 12px; }
+.fl-q b { font-weight: 700; }
 /* a new folder of its own: last, across a 1px line, never the row the eye lands on first (decision 47) */
 .fo-new { border-top: 1px solid var(--line-2); padding-top: 7px; }
 .fo-new .fo { background: none; box-shadow: none; }

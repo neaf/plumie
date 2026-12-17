@@ -74,8 +74,9 @@ export function installTestApi({ inject, render }) {
     /* plain errors (trouble.js): Claude Code found, and the connection lines seen broken ("<sid>|<step id>") */
     trouble: () => ({ claude: trouble.claude, broken: [...trouble.broken.keys()] }),
     rules: () => ({ ...copy({ ...rc, merged: undefined }), frame: copy(state.harnessOf(state.cur())) }), // the rules card (rules.js) and the folder's frame
-    /* where the chat works (folder-list.js, P2.3): the list over the box, its mode ("choose" or "continue") and the added folders */
-    folderList: () => ({ shown: folderListShown(), sid: fl.sid, mode: fl.mode, error: fl.error, rows: copy(folderRows()), added: [...fl.added] }),
+    /* where the chat works (folder-list.js, P2.3): the list over the box, its mode ("choose", "continue" or "move"),
+       the added folders and Change folder's question (decision 61) */
+    folderList: () => ({ shown: folderListShown(), sid: fl.sid, mode: fl.mode, error: fl.error, rows: copy(folderRows()), added: [...fl.added], confirm: copy(fl.confirm) }),
     head: () => ({ renaming: renaming(), groupList: groupListShown(), menu: headMenuShown() }), // the header's Rename field, group list and chat menu (chat-head.js)
     row: sid => { const s = state.store.sessions.get(sid); return s ? (({ word, mark, tone }) => ({ word, mark, tone }))(rowState(s)) : null; }, // a row's word and mark (P8.2)
     marks: () => Object.keys(MARKS), // every mark kind

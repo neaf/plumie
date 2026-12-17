@@ -17,7 +17,10 @@
 // existing group and Not in a group's heading; a group's Edit: rename, Move up, Remove group; Past chats in the card's
 // place, its search with no match and a match, a past chat opened back; Close chat shows the next chat; a missing
 // folder: no note on the row (decision 30), the header's word, the box's line, Continue in another folder through the folder list,
-// "Continued in <name>"; closing every chat leaves an empty one. Writes chats-*.png.
+// "Continued in <name>"; Change folder (decision 61): before the first message /cd opens the list and /cd <path> picks
+// it or says it isn't there; after it the menu's Change folder… opens the list, /cd <path> asks in place, Esc leaves
+// it, Enter on Continue goes on in the new folder with "Continued in <name>", nothing sent to Claude; closing every
+// chat leaves an empty one. Writes chats-*.png.
 import fs from 'node:fs';
 import path from 'node:path';
 import { records, keyTable, spySent, serverSend, clickOn, fromHeadMenu, writeScript, shot as shotTo } from './helpers.mjs';
@@ -279,12 +282,12 @@ const shownActs = () => ev(`[...document.querySelectorAll('.c-head .c-acts butto
 check('the header holds Close chat and its arrow, the menu shut', (await shownActs()) === 'Close chat|More for this chat' && (await ev(`document.querySelector('.c-head [data-head-menu]')?.getAttribute('aria-expanded')`)) === 'false'
   && !(await ev('__plumie.head().menu')), await shownActs());
 await clickOn(c, '.c-head [data-head-menu]');
-check('a click on the arrow opens the menu: Find, Rename…, Move to group…, Change model… (what runs beside it), Change mode… (the mode beside it), Connections, Copy session ID, its first item focused', await until(`__plumie.head().menu`) && /^Find⌘F\|Rename…\|Move to group…\|Change model….+\|Change mode….+\|Connections\|Copy session ID$/.test(await menuText()) && (await focusK()) === 'find', await menuText());
+check('a click on the arrow opens the menu: Find, Rename…, Move to group…, Change folder… (decision 61), Change model… (what runs beside it), Change mode… (the mode beside it), Connections, Copy session ID, its first item focused', await until(`__plumie.head().menu`) && /^Find⌘F\|Rename…\|Move to group…\|Change folder…\|Change model….+\|Change mode….+\|Connections\|Copy session ID$/.test(await menuText()) && (await focusK()) === 'find', await menuText());
 await K.esc();
 check('Esc closes it, the focus back on the arrow, nothing else closed', !(await ev('__plumie.head().menu')) && (await focusK()) === 'more' && (await ev('__plumie.current()')) === S, await focusK());
 await K.down();
 check('↓ on the arrow opens it with Find focused', await until(`__plumie.head().menu`) && (await focusK()) === 'find', await focusK());
-await K.down(); await K.down(); await K.down(); await K.down(); await K.down();
+await K.down(); await K.down(); await K.down(); await K.down(); await K.down(); await K.down();
 check('↓ moves down to Connections', (await focusK()) === 'connections', await focusK());
 await K.down();
 check('… then to Copy session ID, enabled once the chat has its session', (await focusK()) === 'copy-id' && !(await ev(`document.activeElement.hasAttribute('aria-disabled')`)), await focusK());
@@ -309,7 +312,7 @@ await fromHeadMenu(c, '[data-h="copy-id"]');
 check('Copy session ID puts the chat\'s session id, bare, on the clipboard and says "Session ID copied"', await until(`window.__copied.length === 1`) && (await ev('window.__copied[0]')) === S
   && (await until(`document.getElementById('toast').textContent === 'Session ID copied'`)) && !(await ev('__plumie.head().menu')), JSON.stringify([await ev('window.__copied'), S, await toastText()]));
 await clickOn(c, '.c-head [data-head-menu]'); await until(`__plumie.head().menu`);
-await K.down(); await K.down(); await K.down(); await K.down(); await K.down(); await K.down(); await K.enter();
+await K.down(); await K.down(); await K.down(); await K.down(); await K.down(); await K.down(); await K.down(); await K.enter();
 check('Enter on it from the keys copies it too', await until(`window.__copied.length === 2`) && (await ev('window.__copied[1]')) === S, JSON.stringify(await ev('window.__copied')));
 await ev(`document.getElementById('msg').focus()`); await K.slash(); await type('copy');
 check('the / list has "Copy session ID" first for "copy"', await until(`document.querySelector('#slash .it .n')?.textContent.trim() === 'Copy session ID'`), await ev(`document.querySelector('#slash .it .n')?.textContent`));
@@ -482,6 +485,48 @@ check('a folder from the picker continues it there: its row and history kept, "C
   && await until(`[...document.querySelectorAll('#log .retitle.moved')].some(e => e.textContent === 'Continued in Book club')`)
   && (await sent('continueSession')).at(-1)?.cwd === `${fx}/Archive/Book club`, JSON.stringify(await sent('continueSession')));
 fs.rmSync(PICK);
+
+// ---------- Change folder (`/cd`, decision 61) ----------
+const box = (v) => ev(`(() => { const t = document.getElementById('msg'); t.value = ${JSON.stringify(v)}; t.dispatchEvent(new Event('input')); t.focus(); })()`);
+const toastIs = (re) => until(`${re}.test(document.getElementById('toast')?.textContent ?? '')`, 3000);
+const sends = (await sent('send')).length;
+// before the first message it is the folder list's Change
+await cmdN();
+await until(`__plumie.cur()?.id.startsWith('new-') && __plumie.folderList().shown`);
+await clickOn(c, `#fl-card .fo-pick[data-fl-pick="${(await fl()).rows.findIndex((r) => r.name === 'Recipes')}"]`);
+await until(`!!__plumie.cur().cwd && !__plumie.folderList().shown && __plumie.focused() === 'msg'`);
+await box('/cd'); await K.enter();
+check('before the first message, /cd alone opens the folder list, as Change', await until(`__plumie.folderList().shown && __plumie.folderList().mode === 'choose'`) && (await msgVal()) === '', JSON.stringify(await fl()));
+await K.esc(); await until(`!__plumie.folderList().shown`);
+await box('/cd ../letters'); await K.enter();
+check('/cd with a path from the chat\'s folder picks that folder; "Works in: letters"', await until(`/\\/letters$/.test(__plumie.cur().cwd)`) && await until(`document.getElementById('works')?.textContent.startsWith('Works in: letters')`)
+  && (await sent('chooseFolder')).at(-1)?.cwd === `${fx}/letters`, JSON.stringify((await sent('chooseFolder')).at(-1)));
+await box('/cd /nowhere-plumie-check'); await K.enter();
+check('/cd with a folder that isn\'t there says so, the folder kept', await toastIs(/There's no folder \/nowhere-plumie-check\./) && /\/letters$/.test(await ev('__plumie.cur().cwd')), await ev(`document.getElementById('toast').textContent`));
+await clickOn(c, '.c-head [data-close-chat]'); // it goes, leaving nothing
+// after it: the chat goes on in the new folder, after a question in place
+await clickOn(c, `.row[data-id="${G}"]`);
+await until(`__plumie.current() === '${G}' && !!__plumie.mounted()`);
+await fromHeadMenu(c, '[data-h="cd"]');
+check('the chat menu\'s Change folder… opens the folder list to change it, its folder marked, with Cancel', await until(`__plumie.folderList().shown && __plumie.folderList().mode === 'move'`)
+  && (await text('#fl-card .fl-h')) === 'Change folder' && (await ev(`!!document.querySelector('#fl-card [data-fl-cancel]')`)), JSON.stringify(await fl()));
+await K.esc(); await until(`!__plumie.folderList().shown`);
+await box('/cd ../nowhere'); await K.enter();
+check('/cd with a folder that isn\'t there says so; nothing asked or sent', await toastIs(/There's no folder .*\/nowhere\./) && !(await ev('__plumie.folderList().confirm')) && (await sent('continueSession')).length === 1, await ev(`document.getElementById('toast').textContent`));
+await box('/cd ../lisbon'); await K.enter();
+check('/cd with a path asks first, in place: "Continue this chat in lisbon? …", the focus on Continue, nothing sent yet', await until(`__plumie.folderList().confirm?.name === 'lisbon'`)
+  && (await text('#fl-confirm .fl-q')) === 'Continue this chat in lisbon? Claude works there from the next message.' && (await ev(`document.activeElement?.hasAttribute('data-fl-go')`))
+  && (await sent('continueSession')).length === 1 && (await msgVal()) === '', JSON.stringify(await fl()));
+await shot('change-folder');
+await K.esc();
+check('Esc takes the question away, nothing moved', await until(`!__plumie.folderList().confirm`) && (await sent('continueSession')).length === 1 && /\/garden$/.test(await ev('__plumie.cur().cwd')));
+await box('/cd ../lisbon'); await K.enter();
+await until(`document.activeElement?.hasAttribute('data-fl-go')`);
+await enter(); // a keyboard's Enter, with its '\r': the focused Continue takes it as a click
+check('Enter on Continue goes on in lisbon: the chat\'s folder, "Continued in lisbon" in the log, nothing sent to Claude', await until(`/\\/lisbon$/.test(__plumie.cur().cwd) && !__plumie.folderList().confirm`, 8000)
+  && await until(`[...document.querySelectorAll('#log .retitle.moved')].some(e => e.textContent === 'Continued in lisbon')`, 8000)
+  && (await sent('continueSession')).at(-1)?.cwd === `${fx}/lisbon` && (await sent('send')).length === sends, JSON.stringify([await sent('continueSession'), await fl()]));
+check('the header reads "Works in lisbon"', await until(`/^Works in lisbon/.test(document.querySelector('.c-head .c-works')?.textContent ?? '')`), await text('.c-head .c-works'));
 
 // ---------- no chat left: an empty one ----------
 const ids = await ev(`__plumie.data().map(s => s.id)`);

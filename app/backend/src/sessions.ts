@@ -355,16 +355,20 @@ export class Sessions {
   // R3.11: a session whose folder is gone goes on in another folder, as a fork with a new id; the old id
   // stays a past session. The folder is made first with `create`.
   // `newFolder`: it continues in a new folder of its own made inside `folder` now (folders.ts makeDated).
+  // A chat whose folder is still there moves (Change folder, `/cd`, Plumie decision 61: Session.moveTo), refused
+  // before any folder is made.
   async continueSession(sid: string, folder: string, create = false, newFolder = false): Promise<SendResult> {
     const s = this.get(sid);
     if (!s) return gone;
-    if (!s.checkFolder()) return { ok: false, error: 'This session\'s folder is still there.' };
+    const moving = !s.checkFolder();
+    const refused = moving ? s.moveRefusal() : '';
+    if (refused) return { ok: false, error: refused };
     const parent = newFolder ? this.folders.expand(folder) : null;
     const r = newFolder ? (parent ? this.folders.makeDated(parent, this.now()) : { error: 'Type a folder that starts with ~ or /.' }) : await this.folders.ready(folder, create);
     if ('error' in r) return { ok: false, error: r.error };
     if (this.get(sid) !== s) return gone; // closed meanwhile
-    const res = s.continueIn(r.abs);
-    this.log('sessions.continue', { sid: s.id, ok: res.ok, created: create });
+    const res = moving ? s.moveTo(r.abs) : s.continueIn(r.abs);
+    this.log('sessions.continue', { sid: s.id, ok: res.ok, created: create, moving });
     return res;
   }
 

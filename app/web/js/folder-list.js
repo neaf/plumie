@@ -21,12 +21,15 @@ import { cur, store, isEmptyChat, needsFolder, folderName } from "./state.js";
 import { request, act } from "./connection.js";
 import { esc } from "./format.js";
 import { pickFolder } from "./folder-pick.js";
+import { toast } from "./toast.js";
 
 /* The chats folder (Plumie decision 10): `~/Plumie`, or the folder the page's host names (window.PLUMIE_CHATS_DIR: the
    shell from the PLUMIE_CHATS_DIR environment variable, the page checks for their state folder, cdp.mjs) */
 export const chatsDir = () => (typeof window.PLUMIE_CHATS_DIR === "string" && window.PLUMIE_CHATS_DIR) || "~/Plumie";
 
-export const fl = { sid: null, mode: null, added: [], gone: new Map(), error: "", busy: false, changed: () => {} };
+/* `confirm`: Change folder's question before a chat with messages moves ({ sid, path, newFolder, name, error, busy });
+   `probe`: a typed `/cd <path>` waiting for its folder's check ({ sid, path }) */
+export const fl = { sid: null, mode: null, added: [], gone: new Map(), error: "", busy: false, changed: () => {}, confirm: null, probe: null };
 export const folderListShown = () => !!fl.sid && fl.sid === cur()?.id;
 /* a new chat with no folder: its list can't be closed, only Close chat ends it (decision 47) */
 const mustPick = s => needsFolder(s) && !s.gone;
@@ -46,7 +49,8 @@ export function setAdded(list, changed) {
 /* the same folder written two ways: `~/x` (the backend's) and `/Users/me/x` (the picker's) */
 export const samePath = (a, b) => !!a && !!b && (a === b || (a.startsWith("~/") && b.endsWith(a.slice(1))) || (b.startsWith("~/") && a.endsWith(b.slice(1))));
 
-/* Change (mode "choose", a new chat) or Continue in another folder (mode "continue", a chat whose folder is gone) */
+/* Change (mode "choose", a new chat), Continue in another folder (mode "continue", a chat whose folder is gone) or
+   Change folder after the first message (mode "move", decision 61: a pick asks first) */
 export function showFolderList({ sid, mode }) {
   if (!store.sessions.has(sid)) return;
   Object.assign(fl, { sid, mode, error: "", busy: false, gone: new Map() });
@@ -80,6 +84,7 @@ export function focusList() {
   return true;
 }
 export function hideFolderList() {
+  if (endMove()) return true;
   if (!fl.sid || mustPick(cur())) return false;
   fl.sid = null; fl.mode = null; fl.error = "";
   renderDockOwn();
@@ -96,6 +101,8 @@ function checkAll() { if (fl.added.length) request({ t: "checkFolders", paths: f
 export function foldersAgain() { if (fl.sid) checkAll(); }
 /* the checks' answers (main.js) */
 export function applyFolderState(m) {
+  const pr = fl.probe, st = pr && (m.states || []).find(x => x.path === pr.path);
+  if (st) { fl.probe = null; if (cur()?.id === pr.sid) { if (st.gone) toast(noFolder(pr.path)); else askMove(cur(), pr.path, false); } }
   let hit = false;
   for (const st of m.states || []) if (fl.added.includes(st.path)) { fl.gone.set(st.path, Boolean(st.gone)); hit = true; }
   if (hit) renderDockOwn();
@@ -111,8 +118,8 @@ const rowName = r => `${esc(r.name)}${r.parent ? `<small>in ${esc(r.parent)}</sm
 function listHTML(s) {
   /* the folder this chat would work in: a new chat's own choice, none before a pick; continuing, none: nothing is
      ever preselected (decision 47, 2026-12-09) */
-  const on = fl.mode === "choose" ? (s.cwd || (s.newFolder ? "" : null)) : null;
-  const title = fl.mode === "continue" ? "Continue in a folder" : "Where this chat works";
+  const on = fl.mode === "choose" ? (s.cwd || (s.newFolder ? "" : null)) : fl.mode === "move" ? s.cwd : null;
+  const title = fl.mode === "continue" ? "Continue in a folder" : fl.mode === "move" ? "Change folder" : "Where this chat works";
   const list = rows();
   const html = list.map((r, i) => `<div class="fo${samePath(r.path, on) ? " on" : ""}${r.gone ? " gone" : ""}" role="listitem">
       <button class="fo-pick" type="button" data-fl-pick="${i}"${r.gone ? " disabled" : ""}><span class="radio" aria-hidden="true"></span><span class="n">${rowName(r)}</span></button>
@@ -140,7 +147,8 @@ export function renderDockOwn() {
   if (fl.sid && fl.mode === "continue" && !s.gone) { fl.sid = null; fl.mode = null; } // continued: the box is back
   if (fl.sid && fl.mode === "choose" && !isEmptyChat(s)) { fl.sid = null; fl.mode = null; } // its first message went
   if (!fl.sid && mustPick(s)) { Object.assign(fl, { sid: s.id, mode: "choose", error: "", busy: false, gone: new Map() }); checkAll(); } // no folder yet: always the list (decision 47)
-  const html = (s && fl.sid ? listHTML(s) : "") + (s && isEmptyChat(s) && !s.gone ? worksHTML(s) : "");
+  if (fl.confirm && (!s || fl.confirm.sid !== s.id)) fl.confirm = null; // another chat on screen: the question goes
+  const html = (s && fl.sid ? listHTML(s) : "") + (s && fl.confirm ? confirmHTML(fl.confirm) : "") + (s && isEmptyChat(s) && !s.gone ? worksHTML(s) : "");
   if (el.dataset.html === html) return;
   /* a focus in the list stays on the same stop when it is drawn again (a folder's check, Add a folder…'s wait) */
   const a = document.activeElement, at = a && el.contains(a) ? focusKey(a) : null;
@@ -151,13 +159,84 @@ export function renderDockOwn() {
 }
 const focusKey = a => a.id === "fl-card" ? "#fl-card" : a.dataset.flPick !== undefined ? `[data-fl-pick="${a.dataset.flPick}"]`
   : a.dataset.flRemove !== undefined ? `[data-fl-remove="${a.dataset.flRemove}"]` : a.hasAttribute("data-fl-add") ? "[data-fl-add]"
-  : a.hasAttribute("data-fl-cancel") ? "[data-fl-cancel]" : a.hasAttribute("data-fl-change") ? "[data-fl-change]" : "#fl-card";
+  : a.hasAttribute("data-fl-cancel") ? "[data-fl-cancel]" : a.hasAttribute("data-fl-change") ? "[data-fl-change]"
+  : a.hasAttribute("data-fl-go") ? "[data-fl-go]" : a.hasAttribute("data-fl-stay") ? "[data-fl-stay]" : "#fl-card";
+
+/* ---------- Change folder (`/cd`, the chat menu's and the `/` list's "Change folder…", decision 61) ----------
+   Before the first message it is the folder list's Change: no argument opens the list, a path picks that folder or
+   says it isn't there. After it a Claude Code session's folder can't change in place (and the CLI's own `/cd`
+   isn't available through the SDK, docs/Agent SDK.md): the chat goes on in the new folder as a chat whose folder
+   is gone does (`continueSession`, R3.11), after a question in place, as Close chat's confirm asks: "Continue
+   this chat in <folder>? Claude works there from the next message.", which needs a second press, or Enter, on
+   Continue. No argument opens the list (mode "move"), whose pick asks the same. A typed path is checked once
+   (`checkFolders`), never searched for (P2.3). A chat a terminal holds is refused, as Rename is. */
+const TERMINAL = "This chat is open in a terminal. Change its folder there, or bring it back to Plumie first.";
+const noFolder = p => `There's no folder ${p}.`;
+export const movable = s => Boolean(s) && !s.state?.detail?.terminal;
+export const CANT_MOVE = TERMINAL;
+/* `~`, `~/…` and `/…` as typed; any other path from the chat's folder; `.` and `..` folded. null: no folder to start from */
+export function resolvePath(arg, base) {
+  let p = String(arg).trim().replace(/^(["'])(.*)\1$/, "$2");
+  if (!p) return "";
+  if (p !== "~" && !p.startsWith("~/") && !p.startsWith("/")) { if (!base) return null; p = `${base.replace(/\/+$/, "")}/${p}`; }
+  const home = p.startsWith("~"), out = [];
+  for (const x of (home ? p.slice(1) : p).split("/")) { if (!x || x === ".") continue; if (x === "..") out.pop(); else out.push(x); }
+  return home ? (out.length ? `~/${out.join("/")}` : "~") : `/${out.join("/")}`;
+}
+export function changeFolder(arg = "") {
+  const s = cur(); if (!s || s.gone) { if (s?.gone) showFolderList({ sid: s.id, mode: "continue" }); return; }
+  const empty = isEmptyChat(s);
+  if (!empty && !movable(s)) { toast(TERMINAL); return; }
+  const path = resolvePath(arg, s.cwd);
+  if (path === null) { toast("Type a folder that starts with ~ or /, or pick one from the list."); return; }
+  if (!path) { endMove(); showFolderList({ sid: s.id, mode: empty ? "choose" : "move" }); focusList(); return; }
+  if (empty) {
+    act({ t: "chooseFolder", sid: s.id, cwd: path }, { done: ok => { if (ok) { keep(path); hideFolderList(); if (cur()?.id === s.id) picked(); } } });
+    return;
+  }
+  if (samePath(path, s.cwd) || path === s.cwd) { toast(`This chat already works in ${folderName(path)}.`); return; }
+  fl.probe = { sid: s.id, path };
+  request({ t: "checkFolders", paths: [path], chosen: true });
+}
+/* the question, in place over the box; the focus on Continue */
+function askMove(s, path, newFolder) {
+  fl.sid = null; fl.mode = null; fl.error = "";
+  fl.confirm = { sid: s.id, path, newFolder, name: newFolder ? "a new folder of its own" : folderName(path) || path, error: "", busy: false };
+  renderDockOwn();
+  document.querySelector("#fl-confirm [data-fl-go]")?.focus({ preventScroll: true });
+}
+const confirmHTML = c => `<div class="fl-card fl-confirm" id="fl-confirm" role="group" aria-label="Change folder">
+    <div class="fl-b"><p class="fl-q">Continue this chat in <b>${esc(c.name)}</b>? Claude works there from the next message.</p>
+    ${c.error ? `<p class="fl-err" role="alert">${esc(c.error)}</p>` : ""}
+    <div class="acts"><button class="btn sm primary" type="button" data-fl-go${c.busy ? " disabled" : ""}>Continue</button><button class="btn sm quiet" type="button" data-fl-stay>Cancel</button></div></div>
+  </div>`;
+function goMove() {
+  const c = fl.confirm, s = cur(); if (!c || !s || c.sid !== s.id || c.busy) return;
+  c.busy = true; c.error = ""; renderDockOwn();
+  const where = c.newFolder ? { cwd: chatsDir(), newFolder: true } : { cwd: c.path };
+  const sent = act({ t: "continueSession", sid: s.id, ...where }, { quiet: true, done: (ok, error) => {
+    if (fl.confirm !== c) return;
+    if (ok) { if (!c.newFolder && fl.added.includes(c.path)) keep(c.path); endMove(); if (cur()?.id === s.id) picked(); }
+    else { c.busy = false; c.error = error || "That didn't work. Try again."; renderDockOwn(); }
+  } });
+  if (!sent) { c.busy = false; renderDockOwn(); }
+}
+/* Cancel, Esc (hideFolderList) or a press outside: the question goes, nothing moves; true when it asked */
+function endMove() {
+  if (!fl.confirm) return false;
+  fl.confirm = null; renderDockOwn();
+  return true;
+}
 
 /* ---------- acting ---------- */
 /* a folder of the list (path), or a new folder of its own (null); the folder picked goes to the top, the list being
    the most recently used first */
 function pick(path) {
   const s = cur(); if (!s || fl.sid !== s.id) return;
+  if (fl.mode === "move") { // Change folder after the first message: the question first; its own folder is no change
+    if (path && samePath(path, s.cwd)) hideFolderList(); else askMove(s, path, !path);
+    return;
+  }
   if (path && fl.added[0] !== path && fl.added.includes(path)) { fl.added = [path, ...fl.added.filter(p => p !== path)]; fl.changed(); }
   const where = path ? { cwd: path } : { cwd: chatsDir(), newFolder: true };
   /* a chat with no message yet, its folder gone after a restart, chooses again: it has nothing to continue */
@@ -199,9 +278,11 @@ window.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "
 /* the buttons are the only way in (P2.3): Change, Continue in another folder (the box's gone line), and the list's own */
 document.getElementById("conv").addEventListener("click", e => {
   const b = e.target.closest("#dock-own button, .gone-line [data-gone]"); if (!b || b.disabled) return;
-  if (e.detail === 0 && b.matches(".fo-pick, [data-fl-add]") && keyOn !== b) return; // a key's click, not pressed on it
+  if (e.detail === 0 && b.matches(".fo-pick, [data-fl-add], [data-fl-go]") && keyOn !== b) return; // a key's click, not pressed on it
   const s = cur(); if (!s) return;
-  if (b.hasAttribute("data-fl-change")) showFolderList({ sid: s.id, mode: "choose" });
+  if (b.hasAttribute("data-fl-go")) goMove();
+  else if (b.hasAttribute("data-fl-stay")) { endMove(); document.getElementById("msg")?.focus({ preventScroll: true }); }
+  else if (b.hasAttribute("data-fl-change")) showFolderList({ sid: s.id, mode: "choose" });
   else if (b.hasAttribute("data-gone")) showFolderList({ sid: s.id, mode: "continue" });
   else if (b.hasAttribute("data-fl-cancel")) hideFolderList();
   else if (b.hasAttribute("data-fl-add")) void add();
@@ -212,7 +293,8 @@ document.getElementById("conv").addEventListener("click", e => {
 /* a press outside a new chat's list closes it, picking nothing, once it has a folder (decision 47); not while the
    Mac's picker is up */
 document.addEventListener("pointerdown", e => {
-  if (!folderListShown() || fl.mode !== "choose" || fl.busy || e.target.closest?.("#fl-card, [data-fl-change]")) return;
+  if (fl.confirm && !fl.confirm.busy && !e.target.closest?.("#fl-confirm")) endMove(); // Change folder's question, as Close chat's confirm
+  if (!folderListShown() || (fl.mode !== "choose" && fl.mode !== "move") || fl.busy || e.target.closest?.("#fl-card, [data-fl-change]")) return;
   hideFolderList();
 });
 /* ↑ and ↓ move through the list's rows; from the list itself (a chat with no folder), ↓ goes to the top row and ↑

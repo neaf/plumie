@@ -1519,8 +1519,31 @@ test('continueSession: a gone folder forks into the folder picked; the old id st
   assert.deepEqual(t.store.state.layout.others, [FORK]);
   assert.deepEqual((await t.sessions.listRecent()).map((x) => x.id), [PAST], 'the old session is a past session again');
 
-  // a folder that is there: nothing to continue
+  // a chat with no message yet: nothing to continue (chooseFolder gives it a folder)
   const t2 = setup(undefined, []);
   const ph = t2.sessions.newSession();
   assert.equal((await t2.sessions.continueSession(ph, '~')).ok, false);
+});
+
+test('continueSession: a folder that is still there moves (Change folder, Plumie decision 61): its idle process ends, then the fork starts', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const from = path.join(root, 'dev', 'demo-app'), next = path.join(root, 'dev', 'other');
+  fs.mkdirSync(from, { recursive: true }); fs.mkdirSync(next, { recursive: true });
+  writePast(path.join(root, 'claude'), from);
+  const t = setup(root, [info(PAST, { cwd: from })]);
+  await t.sessions.openSession(PAST);
+  assert.equal(t.sessions.get(PAST)!.send('hello').ok, true);
+  await tick();
+  assert.equal(t.q.calls.length, 1);
+  emit(t.q.calls[0], init(PAST));
+  emit(t.q.calls[0], RESULT);
+  await tick();
+  assert.equal((await t.sessions.continueSession(PAST, '~/dev/demo-app')).ok, false, 'the folder it works in already');
+  assert.equal((await t.sessions.continueSession(PAST, '~/dev/nowhere')).error, "There's no folder ~/dev/nowhere.");
+  assert.deepEqual(await t.sessions.continueSession(PAST, '~/dev/other'), { ok: true, sid: PAST });
+  await until(() => t.q.calls.length === 2, 2000, 'the fork');
+  const o = t.q.calls[1].options;
+  assert.deepEqual([o.resume, o.forkSession, o.cwd], [PAST, true, next], 'resume + forkSession in the new folder');
+  assert.match(String(t.q.calls[1].inputs[0].message.content), /^<synopia-moved to="~\/dev\/other">This session continues in .*The user moved it here from ~\/dev\/demo-app/);
+  assert.equal(t.publisher.meta(PAST)?.cwd, '~/dev/other');
 });

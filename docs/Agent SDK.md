@@ -516,6 +516,15 @@ Settled by one scripted check (`app/backend/perf/fork-cwd.mjs`, 2026-11-25, SDK 
 - The typings' `forkSession()` function copies a transcript within a project folder (`dir`), so it can't move a session to another folder; Synopia doesn't use it.
 - Code: `sdk.ts` `buildOptions`, `session.ts` `continueIn`, `sessions.ts` `continueSession`. Test: `sessions.test.ts` (continue), `scripted-sdk.test.ts` (fork). Source: the check above; the throwaway session's files were deleted after it.
 
+### No /cd through the SDK
+
+The interactive CLI 2.1.345 has a built-in `/cd`, "Move this session to a new working directory". Through the SDK it can't be used. Settled by one scripted check (2026-12-17; SDK 0.3.330; once with its bundled CLI 2.1.330 and once with `pathToClaudeCodeExecutable` set to an installed CLI 2.1.345; a throwaway folder under `/tmp`, `persistSession: false`; shapes only):
+
+- `cd` is in neither `supportedCommands()` (72 rows either way) nor `system/init` `slash_commands`.
+- A prompt `/cd <folder>` ends at once with no model call: one `assistant` text "/cd isn't available in this environment.", then `result` `success`, `num_turns` 0, cost 0. `system/init` keeps the first `cwd`.
+
+What Plumie does: Change folder (`/cd`, Plumie decision 61) never sends `/cd` to Claude. A chat with messages goes on in the new folder as a fork, as a chat whose folder is gone does ("Resume and fork in another folder"): `session.ts` `moveTo` ends a process idle between turns, and at its exit `continueIn` starts the fork in the new folder with a context line saying the user moved it there. If a later CLI lists `cd` in `supportedCommands()`, check whether it keeps the session id before using it. Code: `session.ts` `moveTo`, `moveRefusal`; `sessions.ts` `continueSession`; page `folder-list.js` `changeFolder`. Test: `sessions.test.ts` "a folder that is still there moves"; page checks `chats`, `menu`, `mcp`.
+
 ## The writer's isolated call
 
 Titles and the Now line come from a one-turn query that can't act and writes nothing:

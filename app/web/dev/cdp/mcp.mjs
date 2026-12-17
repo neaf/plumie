@@ -6,7 +6,7 @@
 // with no hover; "Shared by this folder"; Details shows a failed one's raw error; Sign in waits for the browser with
 // Cancel only, Cancel leaves no error, a second Sign in ends Connected with "Signed in" that fades; Sign out;
 // Reconnect; Turn off and Turn on; a failed sign-in's one sentence on its row with Copy what happened; no "MCP" in
-// the list; "How to add a connection" opens the official page; /mcp typed is not sent and the Actions list has no
+// the list; "How to add a connection" opens the official page; /mcp typed opens Connections, is not sent, and the Actions list has no
 // mcp row; /unknowncmd works only in a terminal. A connection that fails during a turn: a line at the step naming it
 // with Reconnect, Open Connections and Copy what happened, no Try again; Copy what happened copies the plain text
 // (versions, the hint, the connection's state and raw error, the step's names; no chat text, no path); Open
@@ -159,7 +159,7 @@ check('Esc closes it', (await panel()).shown === false);
 await fromHeadMenu(c, BTN); await until(`__plumie.mcp().shown === true`, 2000);
 check('Connections again closes it', await fromHeadMenu(c, BTN) && await until(`__plumie.mcp().shown === false`, 2000));
 
-// 7. /mcp is no way in: not listed in Actions, not sent when typed
+// 7. /mcp is Connections (decision 61): no row of its own in Actions, and typed it opens Connections, never sent
 await ev(`(() => { const ta = document.getElementById('msg'); ta.value = ''; ta.dispatchEvent(new Event('input')); ta.focus(); })()`);
 await clickOn(c, '.dock .c-row [data-box="actions"]');
 await until(`!document.getElementById('slash').hidden`, 2000);
@@ -168,7 +168,8 @@ await K.esc();
 await ev(`document.getElementById('msg').focus()`);
 await type('/mcp');
 await K.enter();
-check('/mcp typed: not sent, Connections doesn\'t open, a toast points to the button', await until(`/Connections button/.test(document.getElementById('toast').textContent)`, 2000) && (await sent('send')).length === 0 && !(await panel()).shown && (await boxValue()) === '/mcp', JSON.stringify([await ev(`document.getElementById('toast').textContent`), await sent('send')]));
+check('/mcp typed: not sent, Connections opens, the box empty (decision 61)', await until(`__plumie.mcp().shown === true`, 2000) && (await sent('send')).length === 0 && (await boxValue()) === '', JSON.stringify([await ev(`document.getElementById('toast').textContent`), await sent('send')]));
+await K.esc(); await until(`__plumie.mcp().shown === false`, 2000);
 
 // 8. terminal-only commands (R5.16)
 await ev(`(() => { const ta = document.getElementById('msg'); ta.value = '/unknowncmd some args'; ta.dispatchEvent(new Event('input')); ta.focus(); })()`);
@@ -231,6 +232,12 @@ await until(`__plumie.current() === '${T}' && !!__plumie.mounted()`);
 await fromHeadMenu(c, BTN);
 check('a chat open in Terminal: the note, no buttons', await until(`__plumie.mcp().shown && document.getElementById('mcp-note').textContent === 'This chat is open in Terminal, so its connections are changed there.'`, 3000) && (await ev(`document.querySelectorAll('#mcp-rows .btn').length`)) === 0, await ev(`document.getElementById('mcp-list')?.textContent`));
 await K.esc();
+// Change folder (decision 61) is refused while a terminal holds the chat, as Rename is: greyed in the menu, a toast for /cd
+check('its Change folder… is greyed, the tooltip says why', await ev(`(b => !!b && b.getAttribute('aria-disabled') === 'true' && /open in a terminal/.test(b.title))(document.querySelector('#head-menu [data-h="cd"]'))`), await ev(`document.querySelector('#head-menu [data-h="cd"]')?.outerHTML`));
+await ev(`(() => { const ta = document.getElementById('msg'); ta.value = '/cd ~'; ta.dispatchEvent(new Event('input')); ta.focus(); })()`);
+await K.enter();
+check('/cd in it: refused with a toast, nothing sent, no question', await until(`/open in a terminal/.test(document.getElementById('toast').textContent)`, 2000)
+  && (await sent('continueSession')).length === 0 && !(await ev('__plumie.folderList().confirm')) && !(await ev('__plumie.folderList().shown')), JSON.stringify([await ev(`document.getElementById('toast').textContent`), await ev('__plumie.folderList()')]));
 await sleep(50);
 c.print();
 process.exit(0);

@@ -1,6 +1,6 @@
 /* The chat's header, main conversation (Plumie P3, P2.2, P2.5, P5.6, P8.4): the title, wrapping, or Rename's field
    with Save and Cancel; on the title's line Close chat and its arrow, whose menu holds Find, Rename…, Move to group…,
-   Change model…, Change mode…, Connections, for a chat that talks to other chats while no Claude runs for it,
+   Change folder… (folder-list.js changeFolder, decision 61; greyed while a terminal holds the chat), Change model…, Change mode…, Connections, for a chat that talks to other chats while no Claude runs for it,
    Wake (decision 54), and Copy session ID (decision 59);
    under them, the full width, the Now line and one small line: "Works in <folder>" with "Open folder" ("moved or
    deleted" when it is gone). Move to group… (the menu's item and the `/` list's, decision 53) opens the group list
@@ -19,6 +19,7 @@ import { kindCount } from "./marks.js";
 import { modelName, modelListHTML, openModelList, closeModelList } from "./model-list.js";
 import { modeName, modeListHTML, openModeList, closeModeList } from "./mode-list.js";
 import { toast } from "./toast.js";
+import { changeFolder, movable, CANT_MOVE } from "./folder-list.js";
 
 const rn = { sid: null }; // Rename open for this chat
 const gp = { sid: null, naming: false }; // the group list open for this chat, and its New group… field
@@ -83,13 +84,13 @@ const modelItem = s => `<button class="hm-it" type="button" role="menuitem" tabi
 const modeItem = s => `<button class="hm-it" type="button" role="menuitem" tabindex="-1" data-h="mode" data-k="mode" aria-haspopup="listbox"><span>Change mode…</span><span class="hm-v">${esc(modeName(s))}</span></button>`;
 function actsHTML(s, empty) {
   const open = headMenuShown();
-  const items = `${empty ? "" : item('data-find data-k="find"', "Find", "⌘F")}${empty || renaming() ? "" : item('data-h="rename" data-k="rename"', "Rename…")}${empty ? "" : item('data-h="groups" data-k="groups"', "Move to group…")}${modelItem(s)}${modeItem(s)}${slot("connections", s)}${!empty && unreachable(s) ? item(`data-h="wake" data-k="wake" title="${WAKE_TIP}"`, "Wake") : ""}${item(`data-h="copy-id" data-k="copy-id"${hasSessionId(s) ? "" : ` aria-disabled="true" title="${NO_SESSION}"`}`, "Copy session ID")}`;
+  const items = `${empty ? "" : item('data-find data-k="find"', "Find", "⌘F")}${empty || renaming() ? "" : item('data-h="rename" data-k="rename"', "Rename…")}${empty ? "" : item('data-h="groups" data-k="groups"', "Move to group…")}${item(`data-h="cd" data-k="cd"${empty || movable(s) ? "" : ` aria-disabled="true" title="${esc(CANT_MOVE)}"`}`, "Change folder…")}${modelItem(s)}${modeItem(s)}${slot("connections", s)}${!empty && unreachable(s) ? item(`data-h="wake" data-k="wake" title="${WAKE_TIP}"`, "Wake") : ""}${item(`data-h="copy-id" data-k="copy-id"${hasSessionId(s) ? "" : ` aria-disabled="true" title="${NO_SESSION}"`}`, "Copy session ID")}`;
   if (cc.sid !== null && (cc.sid !== s.id || empty || !closeStops(s))) endConfirm(); // another chat shows, or nothing would stop now
   const c = closeLook(s);
   if (!empty) sayEl();
   return `<div class="c-acts"><span class="c-split" role="group" aria-label="Close chat, and more for this chat">`
     + `<button class="btn c-close${c.on ? " confirm" : ""}" type="button" data-close-chat data-k="close" data-alt="${c.alt}" title="${esc(c.title)}"${c.on ? ' aria-describedby="close-note"' : ""}><span class="lab">${c.label}</span></button>`
-    + `<button class="btn c-more" type="button" data-head-menu data-k="more" aria-haspopup="menu" aria-controls="head-menu" aria-expanded="${open}" aria-label="More for this chat" title="Find, Rename, Move to group, Change model, Change mode, Connections and Copy session ID">${CHEV}</button>`
+    + `<button class="btn c-more" type="button" data-head-menu data-k="more" aria-haspopup="menu" aria-controls="head-menu" aria-expanded="${open}" aria-label="More for this chat" title="Find, Rename, Move to group, Change folder, Change model, Change mode, Connections and Copy session ID">${CHEV}</button>`
     + `<span class="c-note" id="close-note"${c.on ? "" : " hidden"}>${esc(c.words)}</span>`
     + `<div class="hm" id="head-menu" role="menu" aria-label="This chat"${open ? "" : " hidden"}>${items}</div>${modelListHTML()}${modeListHTML()}</span></div>`;
 }
@@ -268,6 +269,7 @@ conv.addEventListener("click", e => {
   const h = b.dataset.h;
   if (b.dataset.gpPick) toGroup(b.dataset.gpPick);
   else if (h === "rename") startRename();
+  else if (h === "cd") changeFolder();
   else if (h === "model") openModelList();
   else if (h === "mode") openModeList();
   else if (h === "wake") wakeChat();

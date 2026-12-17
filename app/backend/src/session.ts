@@ -242,6 +242,7 @@ export class Session {
   private bangs: ShownBang[] = []; // the runs the panel lists (the last BANGS_KEPT), the shown one last while it is there
   private bangBy: By = null; // the page that ran it
   private forkNext = false; // the next process forks it into `cwd` (continueIn)
+  private moveNext = ''; // the folder it goes on in once its process has ended (moveTo)
   private crons: Cron[] = []; // the process's scheduled tasks (setCrons)
   // The permission mode (setMode): its process's, by system/init and system/status; the one you chose while no
   // process ran, which the next start passes; the mode before plan mode, for a plan's approval; what its folder's
@@ -719,7 +720,8 @@ export class Session {
   // folder"). The process starts now, resuming it with forkSession in the new folder, and takes one context
   // line that starts no turn (the transcript shows "Continued in …"). Its system/init brings the fork's id,
   // which takes this session's place (sessions.ts rekey); the old id stays a past session.
-  continueIn(abs: string): SendResult {
+  // `chosen`: the user moved it from a folder that is still there (moveTo).
+  continueIn(abs: string, chosen = false): SendResult {
     if (this.placeholder) return { ok: false, error: 'This session has nothing to continue yet.' };
     if (this.terminalHolds) return { ok: false, error: `A terminal holds this session (pid ${this.terminal?.pid ?? '?'}).` };
     if (this.state !== 'idle') return { ok: false, error: 'This session is still running. Try again once it stops.' };
@@ -736,8 +738,34 @@ export class Session {
       this.checkFolder();
       return { ok: false, error: why === 'terminal' ? 'A terminal holds this session.' : why };
     }
-    this.input([{ kind: 'context', text: movedContext(this.d.tilde(abs), abs, this.d.tilde(from)), uuid: randomUUID() }]);
-    this.d.log('session.continue', { sid: this.id });
+    this.input([{ kind: 'context', text: movedContext(this.d.tilde(abs), abs, this.d.tilde(from), chosen), uuid: randomUUID() }]);
+    this.d.log('session.continue', { sid: this.id, chosen });
+    return { ok: true, sid: this.id };
+  }
+
+  // Change folder (`/cd`, Plumie decision 61): a chat whose folder is still there goes on in `abs` the way a chat
+  // whose folder is gone does (continueIn, a fork), since a Claude Code session's folder can't change in place and
+  // the CLI's own `/cd` isn't available through the SDK (docs/Agent SDK.md, "No /cd through the SDK"). A process
+  // idle between turns ends first, and the fork starts at its exit (onExit). Refused before the first message
+  // (chooseFolder does that), while a terminal holds it, as rename is, and while Claude or your `!` command works.
+  moveRefusal(abs = ''): string {
+    if (this.placeholder) return 'This session has nothing to continue yet.';
+    if (this.terminalHolds || (!this.proc && this.d.terminals?.recheck(this.id))) return `This chat is open in a terminal. Change its folder there, or bring it back to ${APP.name} first.`;
+    if (abs && abs === this.cwd) return `This chat already works in ${this.d.tilde(abs)}.`;
+    if (this.status.working || this.settling || this.d.transcripts.facts(this.id)?.working || this.bang?.running || this.bgBangs.size) return 'Claude is still working in this chat. Try again once it stops.';
+    if (this.proc && this.state !== 'running') return 'This chat is starting or stopping. Try again in a moment.';
+    return '';
+  }
+  moveTo(abs: string): SendResult {
+    const why = this.moveRefusal(abs);
+    if (why) return { ok: false, error: why };
+    if (!this.proc) return this.continueIn(abs, true);
+    this.moveNext = abs;
+    this.clearIdle();
+    this.state = 'ending';
+    this.proc.end();
+    this.d.log('session.moveNext', { sid: this.id });
+    this.d.publisher.changed(this.id);
     return { ok: true, sid: this.id };
   }
 
@@ -890,8 +918,14 @@ export class Session {
     this.d.publisher.changed(this.id); // other sessions no longer reach it (reach)
     // Messages sent while it was ending start the next process (resumed), in order; a wake then starts one with none.
     const next = this.queue.splice(0);
-    const wake = this.wakeNext;
+    const wake = this.wakeNext, move = this.moveNext;
     this.wakeNext = false;
+    this.moveNext = '';
+    if (move && !this.closed) { // Change folder: the fork starts now, and what was sent meanwhile goes to it
+      const r = this.continueIn(move, true);
+      if (r.ok) { if (next.length) this.input(next); return; }
+      this.toast(r.error ?? 'This chat couldn\'t move to that folder.');
+    }
     if (!next.length && wake && !this.closed) { this.wake(); return; }
     if (!next.length || this.closed) return;
     const why = this.start();

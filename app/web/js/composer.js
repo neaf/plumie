@@ -2,13 +2,13 @@
    bash mode, the box's row of buttons, and the terminal-held line. mountComposer runs once per
    session view (transcript.js renderConv), so data never resets what you type. */
 import { cur, current, view, mounted, queuedOf, requestsOf, folderName, isEmptyChat, needsFolder } from "./state.js";
-import { focusList, onPicked } from "./folder-list.js";
+import { focusList, onPicked, changeFolder, movable } from "./folder-list.js";
 import { act } from "./connection.js";
 import { esc } from "./format.js";
 import { menuOf, openModelList, modelName } from "./model-list.js";
 import { openModeList, modeName } from "./mode-list.js";
 import { startRename, renaming, closeChat, openGroupList, wakeChat, unreachable, copySessionId, hasSessionId } from "./chat-head.js";
-import { toggleMcp } from "./mcp-panel.js";
+import { toggleMcp, mcpShown } from "./mcp-panel.js";
 import { openFind } from "./find.js";
 import { thumbHTML } from "./images.js";
 import * as ui from "./ui-state.js";
@@ -32,31 +32,31 @@ const MENU = () => menuOf(cur());
 const OWN = [
   { name: "rules", description: "Where your rules and Plumie's disagree, and what you decided", hint: "" },
 ];
-/* Claude's commands a Plumie button does (P6.1: "Connections" in the header is the one way in): not listed, and
-   not sent when typed */
-const BUTTONED = new Set(["mcp"]);
-/* Claude's commands one of the chat's actions does (Change model…, Rename…): not listed, so the list has one row for
-   each thing; typed, they do the action (/model opens the model list, /rename with a name renames at once) */
-const AS_ACTION = new Set(["model", "rename"]);
-const commandsOf = () => [...OWN, ...MENU().commands.filter(c => !OWN.some(o => o.name === c.name) && !BUTTONED.has(c.name) && !AS_ACTION.has(c.name))];
+/* Claude's commands one of the chat's actions does (Change model…, Rename…, Connections, Change folder…): not listed,
+   so the list has one row for each thing; typed, they do the action and nothing goes to Claude (/model opens the
+   model list, /rename with a name renames at once, /mcp opens Connections, /cd changes the folder: decision 61) */
+const AS_ACTION = new Set(["model", "rename", "mcp", "cd"]);
+const commandsOf = () => [...OWN, ...MENU().commands.filter(c => !OWN.some(o => o.name === c.name) && !AS_ACTION.has(c.name))];
 /* the chat's actions (decision 39): the items of the chat's menu (chat-head.js), and Close chat, each run by the
    function its item or button runs; `when` shows it as the menu does (an empty chat has nothing to find or close) */
 const ACTIONS = [
   { name: "Rename…", description: "Give this chat a new name, here and in Claude Code", when: s => !isEmptyChat(s) && !renaming(), run: startRename },
   { name: "Move to group…", description: "Put this chat in a group, a new group or none", when: s => !isEmptyChat(s), run: openGroupList },
+  { name: "Change folder…", keys: "cd", description: s => isEmptyChat(s) ? "Choose the folder this chat works in" : "Continue this chat in another folder", when: s => isEmptyChat(s) || movable(s), run: () => changeFolder() }, // greyed in the menu while a terminal holds it, left out here
   { name: "Change model…", description: s => `Choose which Claude answers and how hard it thinks; now ${modelName(s)}`, run: openModelList },
   { name: "Change mode…", description: s => `Choose when Claude asks before it acts${modeName(s) ? `; now ${modeName(s)}` : ""}`, run: openModeList },
-  { name: "Connections", description: "This chat's connections: sign in, reconnect or turn one off", run: toggleMcp },
+  { name: "Connections", keys: "mcp", description: "This chat's connections: sign in, reconnect or turn one off", run: toggleMcp },
   { name: "Wake", description: "Start this chat's Claude without sending anything, so other chats can reach it", when: s => !isEmptyChat(s) && unreachable(s), run: wakeChat },
   { name: "Copy session ID", description: "Put this chat's Claude Code session ID on the clipboard", when: hasSessionId, run: copySessionId }, // greyed in the menu, left out here
   { name: "Find", hint: "⌘F", description: "Find words in this chat", when: s => !isEmptyChat(s), run: openFind },
   { name: "Close chat", hint: "⌘W", description: "Close this chat; Past chats brings it back", run: closeChat }, // an empty chat too: it goes, leaving nothing (decision 47)
 ].map(a => ({ ...a, act: true }));
 /* the list: the chat's actions, then the skills and commands by name; then the one matcher (fuzzy.js, R3.14), on
-   an action's label without its "…": ties keep that order */
+   an action's label without its "…" and the command it stands for (Connections is /mcp, Change folder… /cd): ties
+   keep that order */
 const commandsFor = q => {
   const s = cur();
-  return rank([...ACTIONS.filter(a => !a.when || a.when(s)), ...commandsOf().sort((a, b) => a.name.localeCompare(b.name))], q, r => r.act ? r.name.replace("…", "") : r.name);
+  return rank([...ACTIONS.filter(a => !a.when || a.when(s)), ...commandsOf().sort((a, b) => a.name.localeCompare(b.name))], q, r => r.act ? `${r.name.replace("…", "")}${r.keys ? ` ${r.keys}` : ""}` : r.name);
 };
 /* A typed `/name` the session can't run (R5.16): not Plumie's, not in the session's command list (the menu; the
    backend leaves out only `__` names and server-side ones, sdk.ts toCommands). A path (`/Users/…`) is no command,
@@ -64,7 +64,6 @@ const commandsFor = q => {
 function terminalOnly(text) {
   const m = /^\/([^\s/]+)(?:\s|$)/.exec(text.trimStart()); if (!m) return null;
   const name = m[1], cmds = MENU().commands;
-  if (BUTTONED.has(name)) return name;
   if (!cmds.length || name.startsWith("__") || OWN.some(o => o.name === name) || cmds.some(c => c.name === name)) return null;
   return name;
 }
@@ -406,14 +405,18 @@ function sendMsg(s, ta) {
   const going = attachments.filter(a => tagged(a, ta.value)); // an image whose tag was deleted stays behind
   const v = ta.value;
   if (!v.trim() && !going.length) return;
-  if (v.trim() === "/model" && !going.length) { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); openModelList(); return; } // typed in full: the header's model list, not a message
+  const emptied = () => { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); };
+  if (v.trim() === "/model" && !going.length) { emptied(); openModelList(); return; } // typed in full: the header's model list, not a message
+  if (v.trim() === "/mcp" && !going.length) { emptied(); if (!mcpShown()) toggleMcp(); return; } // Connections, never Claude's own /mcp (decision 61)
+  const cd = /^\/cd(?:\s+([\s\S]*))?$/.exec(v.trim()); // Change folder…, with a path or none (decision 61)
+  if (cd && !going.length) { emptied(); changeFolder(cd[1] || ""); return; }
   const rn = /^\/rename\s+(\S[\s\S]*)$/.exec(v.trim()); // with a name: Rename's own action, at once, never to Claude (decision 49)
   if (rn && !going.length) { act({ t: "rename", sid: s.id, title: rn[1] }, { done: ok => { if (ok && ta.value === v) { clearBox(ta); ui.changed(); } } }); return; }
   const own = OWN.find(o => v.trim() === `/${o.name}`);
   if (own && !going.length) { ta.value = ""; ta.dispatchEvent(new Event("input")); ui.changed(); runOwn(own.name); return; } // Plumie's panel or card, not a message (R5.15, R5.17)
   const sending = unaliased(v); // before the R5.16 check: the alias names a row the session runs
   const only = terminalOnly(sending);
-  if (only) { toast(BUTTONED.has(only) ? "Use the Connections button in the chat's header" : `/${only} works only in a terminal`); return; } // the box keeps it (R5.16)
+  if (only) { toast(`/${only} works only in a terminal`); return; } // the box keeps it (R5.16)
   const images = imagesOf(going); if (!images) return;
   const text = v, held = Boolean(termPid(cur())) || takeoverWait?.sid === s.id;
   const done = ok => {

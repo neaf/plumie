@@ -322,8 +322,10 @@ function peerOf(d: JsonRecord, text: string): UserBody | null {
 export const MOVED_TAG = '<synopia-moved';
 const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const unescapeAttr = (s: string) => s.replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-export function movedContext(to: string, abs: string, from: string): string {
-  return `${MOVED_TAG} to="${escAttr(to)}">This session continues in ${abs}. Its folder ${from} no longer exists, so work in ${abs} from here.</synopia-moved>`;
+// `chosen`: the user moved it from a folder that is still there (Change folder, Plumie decision 61).
+export function movedContext(to: string, abs: string, from: string, chosen = false): string {
+  const why = chosen ? `The user moved it here from ${from}` : `Its folder ${from} no longer exists`;
+  return `${MOVED_TAG} to="${escAttr(to)}">This session continues in ${abs}. ${why}, so work in ${abs} from here.</synopia-moved>`;
 }
 
 // Synopia's message that resumes a turn that failed on the model's credentials, once the refresh

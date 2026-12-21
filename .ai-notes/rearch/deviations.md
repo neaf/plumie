@@ -200,3 +200,26 @@ Not verified:
 - The leak guard catching a real leftover under the new names: no leak was provoked.
 - A test run inside a live Plumie chat (the mark unset): not run from one with a mark set.
 - `app/check.sh --page`: not run (author's rule for this run); no page suite touched.
+
+## Phase 7: Read the old names (2026-12-21, base eccfe1e)
+
+Done as planned, with these changes:
+- New `app/backend/src/text-limit.ts` (`limit`, `MAX_TITLE`, moved from writer.ts). A start_session step's title is cut by `limit`; had own-tools.ts imported writer.ts, the cycle `own-tools > writer > sdk > detached > transcript > own-tools` would stay. writer.ts, assess.ts and writer.test.ts import from it. Not in the plan's Touches; architecture.md's module list should name it (added to docs/architecture.md).
+- own-tools.ts holds the card and step words (`WORDS`), the result texts (`startedText`, `startedFrom`, `wokeText`), `firstWords`, `titleOf`, and `currentRule` for stored rules, besides `fullName`, `stepOf`, `sessionOf`, `cardOf`. agent-tools.ts keeps description, input and run only.
+- Importers moved to own-tools.ts (one line each, not in Touches): session.ts (`cardOf`), cards.ts (`CardText`), identity.test.ts (`SERVER`). Their Synopia comment words went too (session.ts 7 comment lines, cards.ts 4).
+- The choice rewrite maps `synopia` and `plumie` to `APP.id`, the rule rewrite maps `mcp__synopia__*` and `mcp__plumie__*` to `mcp__<APP.mcpServer>__*` (deduplicated). Until Phase 8 the backend tests run as the default identity, so there both map to `synopia`; from Phase 8 both map to `plumie`.
+- `MOVED_TAG` is no longer exported (no user outside claude-jsonl.ts). The read is a regex on `<plumie-moved` or `<synopia-moved` followed by a space or `>`; before, any text starting `<synopia-moved` matched.
+- Topic doc: a new quirk "transcripts hold the predecessor's names" in docs/Claude Code transcripts.md; docs/Daemon files.md and docs/Agent SDK.md point to it.
+- Left for Phase 8 (identity.ts is its file): identity.ts's head comment still says the `<synopia-moved` tag is read by both apps; agent-tools.test.ts asserts on "Synopia" in three refusal texts, which come from the test identity.
+- `isOurs` deleted (architecture.md had it in Phase 10).
+
+Changed (19): app/backend/src/{agent-tools,assess,cards,claude-jsonl,session,store,transcript,writer}.ts, app/backend/test/{agent-tools,claude-jsonl,identity,scripted-sdk,sessions,store,writer}.test.ts, app/web/js/transcript.js, app/web/test/transcript.test.js, docs/{Agent SDK,Claude Code transcripts,Daemon files,architecture}.md. Added (2): app/backend/src/own-tools.ts, app/backend/src/text-limit.ts.
+
+Verification:
+- `tsc -p app/backend`: pass. Import scan of app/backend/src (a throwaway regex scan of `import … from './…'`): 0 cycles through agent-tools.ts or own-tools.ts; 26 cycles before, 6 after (none through these modules).
+- `app/check.sh`, twice: backend 727 tests pass, shell pass, web 87 tests pass, merge pass. Goldens unchanged.
+- New tests: claude-jsonl "the moved line under the predecessor's name", agent-tools "under either server name", store "written under the predecessor's name", sessions "a transcript written under the predecessor's name" (old moved line, `mcp__synopia__start_session` step with its result: verb, title, session link), web transcript "Plumie's own tools … not as a connection".
+
+Not verified:
+- `app/check.sh --page`: not run (author's rule for this run); no page suite touched. transcript.js `connOf` changed: the suites that show connection steps (mcp, steps) run at the next milestone.
+- A real state.json from a pre-rename install: only invented fixtures.

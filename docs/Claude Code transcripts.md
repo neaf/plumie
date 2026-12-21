@@ -237,12 +237,19 @@ Plumie writes a few messages of its own into a session, which then live in its t
 
 | Line | When | Constant |
 |---|---|---|
-| `<synopia-moved to="…">This session continues in <folder>. …</synopia-moved>` | a chat goes on in another folder, as a fork ([Agent SDK](Agent%20SDK.md#resume-and-fork-in-another-folder)) | `claude-jsonl.ts` `MOVED_TAG`, `movedContext` |
+| `<plumie-moved to="…">This session continues in <folder>. …</plumie-moved>` | a chat goes on in another folder, as a fork ([Agent SDK](Agent%20SDK.md#resume-and-fork-in-another-folder)) | `claude-jsonl.ts` `movedContext` |
 | `Continue: the model's credentials were refreshed.` | a turn that failed on the credentials resumes after the refresh | `claude-jsonl.ts` `RESUME_TEXT` |
 | `The user ran \`CMD\` interactively for …; it has ended.` | a `!` command you typed into ("Bash mode records") | `bang.ts` `typedLine`, `parseBashOutput` |
 | a recovered report as the CLI's `<task-notification>` | a report whose turn the process didn't live to run ("A subagent its process ended before its report turn") | `claude-jsonl.ts` `agentDoneNote` |
 
-The moved line's tag keeps the predecessor's name, `<synopia-moved`, because transcripts already hold it. Code: `claude-jsonl.ts` `bodyOf` (the `moved` and `resumed` kinds). Test: `claude-jsonl.test.ts`, `sessions.test.ts`.
+Code: `claude-jsonl.ts` `bodyOf` (the `moved` and `resumed` kinds). Test: `claude-jsonl.test.ts`, `sessions.test.ts`.
+
+### Quirk: transcripts hold the predecessor's names
+
+- Symptom: a transcript written before the rename shows its moved line as a system line, and a step of Plumie's own tools as a connection named "synopia" with no session link.
+- Cause: transcripts are the CLI's files and are never rewritten. Before the rename the app wrote the moved line as `<synopia-moved to="…">…</synopia-moved>`, and its tools ran on the MCP server `synopia`, so their steps are `mcp__synopia__start_session` and `mcp__synopia__wake_session`.
+- Workaround: both names are read for ever. `claude-jsonl.ts` reads `<plumie-moved` and `<synopia-moved` as the moved line. `own-tools.ts` (`OWN_SERVERS`) takes `mcp__plumie__*` and `mcp__synopia__*` as Plumie's own tools: their step words, card words and the session a start_session step started. The page's `connOf` (`transcript.js`) counts neither server as a connection. `store.ts` loads a state.json rule `mcp__synopia__<tool>` as `mcp__plumie__<tool>`, and a rules decision with choice `synopia` as `plumie` ([Daemon files](Daemon%20files.md#the-apps-identity)).
+- Code: `claude-jsonl.ts` `bodyOf`, `own-tools.ts`, `store.ts` `normalize`, `transcript.js` `connOf`. Test: `claude-jsonl.test.ts` "the moved line under the predecessor's name", `agent-tools.test.ts` "under either server name", `store.test.ts` "written under the predecessor's name", `sessions.test.ts` "a transcript written under the predecessor's name", web `transcript.test.js` "Plumie's own tools".
 
 ## Turn ends
 

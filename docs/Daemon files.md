@@ -115,7 +115,7 @@ pkill -TERM -x Plumie            # quits the app only; stop the daemon with kill
 | the app in user-facing sentences and in stderr lines | `Plumie` |
 | a new chat's permission mode where its folder allows it | `auto` |
 
-Not part of it: the moved line's tag `<synopia-moved` ([Claude Code transcripts](Claude%20Code%20transcripts.md#plumies-own-context-lines)), which lives in transcripts written under either name, and the test and dev tooling's names ([Page checks](Page%20checks.md#tests-never-carry-a-sessions-mark)). A successor inherits `--app` with the rest of its old daemon's command line.
+Not part of it: the predecessor's names that transcripts and state.json still hold (`<synopia-moved`, `mcp__synopia__*`, the choice `synopia`), read as Plumie's whatever the identity ([Claude Code transcripts](Claude%20Code%20transcripts.md#quirk-transcripts-hold-the-predecessors-names)), and the test and dev tooling's names ([Page checks](Page%20checks.md#tests-never-carry-a-sessions-mark)). A successor inherits `--app` with the rest of its old daemon's command line.
 
 ## Stop All Work and Restart Backend Now
 

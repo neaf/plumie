@@ -13,6 +13,7 @@ import type { Log } from './log.ts';
 import { nullLog } from './log.ts';
 import { oneShot, realSdk, writerOptions } from './sdk.ts';
 import type { OneShot, Sdk } from './sdk.ts';
+import { limit, MAX_TITLE } from './text-limit.ts';
 
 export const DEBOUNCE_MS = 20_000;
 // Fewer calls (2026-11-30, the resource plan, option A): each one starts a whole CLI process, so one runs at a time
@@ -21,7 +22,6 @@ export const DEBOUNCE_MS = 20_000;
 export const SPACING_MS = 2 * 60_000;
 export const TURNS = 3;
 export const MAX_PROMPT_TEXT = 12_000;
-export const MAX_TITLE = 60;
 export const MAX_NOW = 90;
 export const MAX_HISTORY = 50; // written titles kept per session (state.json written[sid].history)
 
@@ -131,14 +131,6 @@ export function seedTitle(store: Store, sid: string, title: string, at: number):
   if (!t) return;
   store.state.written[sid] = { title: t, at, history: withTitle([], t, at) };
   store.changed();
-}
-
-export function limit(s: string, n: number): string {
-  const one = s.replace(/\s+/g, ' ').trim();
-  if (one.length <= n) return one;
-  const cut = one.slice(0, n - 1);
-  const sp = cut.lastIndexOf(' ');
-  return (sp > n / 2 ? cut.slice(0, sp) : cut).replace(/[\s,.;:–-]+$/, '') + '…';
 }
 
 export class Writer {

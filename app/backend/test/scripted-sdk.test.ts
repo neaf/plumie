@@ -13,7 +13,7 @@ import { Writer } from '../src/writer.ts';
 import { openStore } from '../src/store.ts';
 import { CliTerminals } from '../src/cli-terminals.ts';
 import { readMenu } from '../src/sdk.ts';
-import { fullName } from '../src/agent-tools.ts';
+import { fullName } from '../src/own-tools.ts';
 import { openScripted, seedState, ScriptClock, SCRIPT_FILE } from '../dev/scripted-sdk.ts';
 import type { Script } from '../dev/scripted-sdk.ts';
 import { until } from './support/fake-query.ts';

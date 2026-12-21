@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 7 of 27 (read the old names)
+Phase: 8 of 27 (one identity)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -38,7 +38,8 @@ Phase: 7 of 27 (read the old names)
 - Phase 3 characterization goldens (18 backend item conversations, 18 page log outputs), 9 opt-in budgets (`PLUMIE_BUDGETS=1`, bounds set with wide headroom: tighten after the splits if useful), the no-scrollbar test: 652eb3b
 - Phase 4 page checks part 1 (clickOn reports misses, no shared /tmp folders, invented preview fixture, `__syn*` globals renamed, exit codes of words and mcp): 109e04a
 - Phase 5 page checks part 2 (13 suites: timing, own folders, memory prints renderer memory, scroll's dead shell-view branch removed): 65f81b3
-- Phase 6 Plumie tooling names (PLUMIE_TEST_RUN/LEDGER, PLUMIE_GOLDEN, package plumie-backend; under load the backend part fails 1-3 different tests per run, each passes alone): commit "rearch(phase 6)"
+- Phase 6 Plumie tooling names (PLUMIE_TEST_RUN/LEDGER, PLUMIE_GOLDEN, package plumie-backend; under load the backend part fails 1-3 different tests per run, each passes alone): eccfe1e
+- Phase 7 read the old names (own-tools.ts and text-limit.ts new; old names in transcripts and state.json read; isOurs deleted; mcp and steps suites matter at the next milestone run): commit "rearch(phase 7)"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -60,5 +61,5 @@ Phase: 7 of 27 (read the old names)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 7 (read the old names).
+Next: Phase 8 (one identity).
 ```

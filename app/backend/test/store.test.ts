@@ -4,8 +4,10 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore, defaultState, ReviewedMarks, REVIEWED_MAX } from '../src/store.ts';
+import { APP } from '../src/identity.ts';
+import { fullName } from '../src/own-tools.ts';
 
-const tmp = () => mkdtempSync(join(tmpdir(), 'synopia-store-'));
+const tmp = () => mkdtempSync(join(tmpdir(), 'plumie-store-'));
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 test('defaults when there is no state file', () => {
@@ -161,6 +163,20 @@ test('every map entry is checked on load; a wrong one is dropped', () => {
   assert.equal(st.reviewed.length, REVIEWED_MAX);
   assert.equal(st.reviewed[0], 'agent-5');
   assert.equal(st.reviewed.at(-1), `agent-${REVIEWED_MAX + 4}`);
+});
+
+test('a state.json written under the predecessor\'s name: its own-tool rules and its own-rule choice load under today\'s', () => {
+  const dir = tmp();
+  const decision = (choice: string, more: object = {}) => ({ choice, ours: 'Use plain words.', theirs: 'Be terse.', scope: 'user', at: 5, ...more });
+  writeFileSync(join(dir, 'state.json'), JSON.stringify({
+    version: 1,
+    rules: { a: ['mcp__synopia__start_session', 'mcp__plumie__start_session', 'mcp__synopia__wake_session', 'mcp__calendar__list', 'Bash(ls:*)'] },
+    harness: { decisions: { k1: decision('synopia'), k2: decision('plumie'), k3: decision('mine'), k4: decision('merged', { text: 'Plain and short.' }), k5: decision('other') } },
+  }));
+  const st = openStore(dir).state;
+  assert.deepEqual(st.rules, { a: [fullName('start_session'), fullName('wake_session'), 'mcp__calendar__list', 'Bash(ls:*)'] }, 'one rule per tool, a connection\'s and the CLI\'s as they are');
+  assert.deepEqual(Object.fromEntries(Object.entries(st.harness.decisions).map(([k, d]) => [k, d.choice])), { k1: APP.id, k2: APP.id, k3: 'mine', k4: 'merged' });
+  assert.equal(st.harness.decisions.k4.text, 'Plain and short.');
 });
 
 test('reviewed marks: a new mark past REVIEWED_MAX drops the oldest', () => {

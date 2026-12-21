@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { APP, APP_ERROR, identityFrom, identityOf } from '../src/identity.ts';
 import { MARK } from '../src/detached.ts';
 import { LOGIN_ENV_FLAG } from '../src/login-env.ts';
-import { SERVER } from '../src/agent-tools.ts';
+import { SERVER } from '../src/own-tools.ts';
 import { CHOICES } from '../src/store.ts';
 
 test('identity: without --app it is Synopia, with exactly the names Synopia always had', () => {

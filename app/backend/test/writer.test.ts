@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  Writer, buildPrompt, parseReply, limit, seedTitle, MAX_PROMPT_TEXT, MAX_TITLE, MAX_NOW, SYSTEM_PROMPT,
+  Writer, buildPrompt, parseReply, seedTitle, MAX_PROMPT_TEXT, MAX_NOW, SYSTEM_PROMPT,
 } from '../src/writer.ts';
+import { limit, MAX_TITLE } from '../src/text-limit.ts';
 import type { Turn, WriterSource } from '../src/writer.ts';
 import { writerOptions } from '../src/sdk.ts';
 import { emit, fakeQuery, result, fakeClock, advance } from './support/fake-query.ts';
@@ -106,7 +107,7 @@ test('options: no tools, no MCP, no hooks, its own prompt, no saved session, its
 
 test('fewer calls (2026-11-30): a session\'s next call waits for its spacing, others go meanwhile; none under pressure', async (t) => {
   fakeClock(t); // the debounce and the spacing on a fake clock
-  const dir = tmp('synopia-writer-');
+  const dir = tmp('plumie-writer-');
   const store = openStore(dir);
   const q = writerFake(good);
   const { src } = source(turns3);
@@ -133,7 +134,7 @@ test('fewer calls (2026-11-30): a session\'s next call waits for its spacing, ot
 
 test('the kernel\'s warning alone (2026-12-14): a new chat is still named after its first turn', async (t) => {
   fakeClock(t);
-  const dir = tmp('synopia-writer-');
+  const dir = tmp('plumie-writer-');
   const store = openStore(dir);
   const q = writerFake(good);
   const { src, changed } = source(turns3);
@@ -150,7 +151,7 @@ test('the kernel\'s warning alone (2026-12-14): a new chat is still named after 
 
 test('debounce: several results in a row make one call, after the quiet period', async (t) => {
   fakeClock(t); // the quiet period on a fake clock
-  const dir = tmp('synopia-writer-');
+  const dir = tmp('plumie-writer-');
   const store = openStore(dir);
   const q = writerFake(good);
   const { src, changed } = source(turns3);
@@ -177,7 +178,7 @@ test('debounce: several results in a row make one call, after the quiet period',
 });
 
 test('waiting: the same call answers it, each write anew; a failed call drops it and keeps the text (R8.2, 2026-11-30)', async () => {
-  const dir = tmp('synopia-writer-');
+  const dir = tmp('plumie-writer-');
   const store = openStore(dir);
   let reply = JSON.stringify({ title: 'Profile the tests', now: 'Waiting for the profile', waiting: true });
   const q = writerFake(() => reply);
@@ -201,7 +202,7 @@ test('waiting: the same call answers it, each write anew; a failed call drops it
 });
 
 test('a bad reply is ignored and keeps the text written before', async () => {
-  const dir = tmp('synopia-writer-');
+  const dir = tmp('plumie-writer-');
   const store = openStore(dir);
   store.state.written.s1 = { title: 'Kept', now: 'Kept now', at: 1 };
   const q = writerFake(() => 'I cannot do that.');
@@ -217,7 +218,7 @@ test('a bad reply is ignored and keeps the text written before', async () => {
 });
 
 test('an error result is logged as a failed call, not as a bad reply', async () => {
-  const dir = tmp('synopia-writer-');
+  const dir = tmp('plumie-writer-');
   const store = openStore(dir);
   store.state.written.s1 = { title: 'Kept', now: 'Kept now', at: 1 };
   const logs: [string, unknown][] = [];
@@ -234,7 +235,7 @@ test('an error result is logged as a failed call, not as a bad reply', async () 
 });
 
 test('no scratch folder: logged as a failed call with its code, no call, and the next one still runs', async () => {
-  const dir = tmp('synopia-writer-');
+  const dir = tmp('plumie-writer-');
   const store = openStore(dir);
   fs.writeFileSync(path.join(dir, 'writer'), 'a file where the folder goes');
   const logs: [string, Record<string, unknown>][] = [];
@@ -253,7 +254,7 @@ test('no scratch folder: logged as a failed call with its code, no call, and the
 });
 
 test('on open: written once when nothing is stored, not when text is', async () => {
-  const dir = tmp('synopia-writer-');
+  const dir = tmp('plumie-writer-');
   const store = openStore(dir);
   store.state.written.has = { title: 'T', now: 'N', at: 1 };
   const q = writerFake(good);
@@ -276,7 +277,7 @@ test('on open: written once when nothing is stored, not when text is', async () 
 });
 
 test('a seeded first title (start_session, R3.15) shows until the writer replaces it after a turn', async () => {
-  const dir = tmp('synopia-writer-');
+  const dir = tmp('plumie-writer-');
   const store = openStore(dir);
   seedTitle(store, 's1', 'Next steps', 5);
   assert.deepEqual(store.state.written.s1, { title: 'Next steps', at: 5, history: [{ title: 'Next steps', at: 5 }] }, 'written text, no Now line');
@@ -296,7 +297,7 @@ test('a seeded first title (start_session, R3.15) shows until the writer replace
 });
 
 test('a turn that ends during a call writes again afterwards', async () => {
-  const dir = tmp('synopia-writer-');
+  const dir = tmp('plumie-writer-');
   const store = openStore(dir);
   let release: () => void = () => {};
   const calls: string[] = [];
@@ -322,7 +323,7 @@ test('a turn that ends during a call writes again afterwards', async () => {
 });
 
 test('a background item ending writes again after the debounce, with the work as it is now', async () => {
-  const dir = tmp('synopia-writer-');
+  const dir = tmp('plumie-writer-');
   const store = openStore(dir);
   const q = writerFake(good);
   const { src } = source(turns3);
@@ -347,7 +348,7 @@ test('a background item ending writes again after the debounce, with the work as
 });
 
 test('a card appearing or answered writes again after the debounce, with the card in the work lines', async () => {
-  const dir = tmp('synopia-writer-');
+  const dir = tmp('plumie-writer-');
   const store = openStore(dir);
   const q = writerFake(good);
   const { src } = source(turns3);
@@ -372,7 +373,7 @@ test('a card appearing or answered writes again after the debounce, with the car
 });
 
 test('stop aborts the running call, and nothing is written from it (L8)', async () => {
-  const dir = tmp('synopia-writer-');
+  const dir = tmp('plumie-writer-');
   const store = openStore(dir);
   let signal: AbortSignal | undefined;
   // never replies; the abort ends the fake's stream with an error
@@ -391,12 +392,12 @@ test('stop aborts the running call, and nothing is written from it (L8)', async 
 // The publisher: the written text reaches `session`, with the plan's title precedence.
 test('precedence: your rename, then Claude\'s title, then the ai-title; stored and restored', () => {
   const id = 'bbbbbbbb-0000-4000-8000-00000000000b';
-  const claude = tmp('synopia-writer-claude-');
+  const claude = tmp('plumie-writer-claude-');
   const file = path.join(claude, 'projects', '-tmp-x', `${id}.jsonl`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, line({ type: 'user', uuid: 'u1', timestamp: '2026-11-20T10:00:00.000Z', message: { role: 'user', content: 'first prompt' } })
     + line({ type: 'ai-title', aiTitle: 'CLI title', sessionId: id }));
-  const stateDir = tmp('synopia-writer-state-');
+  const stateDir = tmp('plumie-writer-state-');
   const store = openStore(stateDir);
   const got: { t: string; [k: string]: unknown }[] = [];
   const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {}, buffered: () => 0 };
@@ -432,12 +433,12 @@ test('precedence: your rename, then Claude\'s title, then the ai-title; stored a
 
 // Sessions: a turn's result calls the writer's trigger; opening a stored session does too.
 test('triggers: a result calls onTurnEnded, a start calls onOpened', async () => {
-  const stateDir = tmp('synopia-writer-state-');
+  const stateDir = tmp('plumie-writer-state-');
   const store = openStore(stateDir);
-  const cwd = tmp('synopia-writer-cwd-');
+  const cwd = tmp('plumie-writer-cwd-');
   const id = 'cccccccc-0000-4000-8000-00000000000c';
   store.state.open.push({ id, cwd, openedAt: 0, closedAt: null });
-  const transcripts = new Transcripts({ claudeDir: tmp('synopia-writer-claude-'), pollMs: 0, watch: false });
+  const transcripts = new Transcripts({ claudeDir: tmp('plumie-writer-claude-'), pollMs: 0, watch: false });
   const publisher = new Publisher({ transcripts, clients: () => new Set(), recheckMs: 0 });
   const ended: string[] = [];
   const opened: string[] = [];

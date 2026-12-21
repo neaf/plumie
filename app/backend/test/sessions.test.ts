@@ -27,7 +27,7 @@ const REAL = '11111111-2222-4333-8444-555555555555';
 const RESET = '66666666-7777-4888-8999-aaaaaaaaaaaa';
 
 function setup(dir?: string, past: SDKSessionInfo[] = [], extra: { idleMs?: number; onWaiting?: (sid: string) => void; now?: () => number; folders?: Folders; terminals?: TerminalSource; defaultMode?: string | null } = {}) {
-  const root = dir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = dir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const claudeDir = path.join(root, 'claude');
   const stateDir = path.join(root, 'state');
   const cwd = path.join(root, 'scratch');
@@ -480,7 +480,7 @@ const Q_SENT = '0e9b7f1c-0000-4000-8000-0000000000b1';
 
 test('sessions: a missing folder fails without starting a process', () => {
   const { sessions, store, q, take } = setup();
-  const ph = sessions.newSession('/tmp/synopia-no-such-folder-' + process.pid);
+  const ph = sessions.newSession('/tmp/plumie-no-such-folder-' + process.pid);
   const r = sessions.get(ph)!.send('hi');
   assert.equal(r.ok, false);
   assert.match((r as { error: string }).error, /no longer exists/);
@@ -576,7 +576,7 @@ test('listRecent: newest first, the open ones left out, title from customTitle, 
   assert.equal(list[2].lastModified, 2059);
   const f = await sessions.listRecent('first');
   assert.deepEqual(f.map((r) => r.id), ['cccccccc-0000-4000-8000-00000000000c']);
-  // a title Claude wrote for a session Synopia closed names it, unless you renamed it
+  // a title Claude wrote for a session Plumie closed names it, unless you renamed it
   store.state.written['cccccccc-0000-4000-8000-00000000000c'] = { title: 'Written title', at: 1 };
   store.state.written[PAST] = { title: 'Not this', at: 1 };
   const w = await sessions.listRecent();
@@ -584,7 +584,7 @@ test('listRecent: newest first, the open ones left out, title from customTitle, 
 });
 
 test('openSession: adds it to the open list, shows its transcript, and resumes it on the first message', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const cwd = path.join(root, 'scratch');
   const file = writePast(path.join(root, 'claude'), cwd);
   const { sessions, store, q, take, transcripts, publisher, c } = setup(root, [info(PAST, { cwd, lastModified: Date.parse('2026-11-20T10:00:05.000Z') })]);
@@ -678,7 +678,7 @@ test('interrupt: an idle session or one without a process is left alone', async 
 });
 
 test('close: ends the process, sends removed, hides it in its group; reopening puts it back there', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const cwd = path.join(root, 'scratch');
   writePast(path.join(root, 'claude'), cwd);
   const past = [info(PAST, { cwd, lastModified: 5000 })];
@@ -745,7 +745,7 @@ test('idle end: the process ends after the idle time, not while background work 
 });
 
 test('quitCheck: running turns and the background work of running processes', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const BG = '33333333-0000-4000-8000-000000000003';
   const dir = path.join(root, 'claude', 'projects', '-tmp-fixture');
   fs.mkdirSync(dir, { recursive: true });
@@ -811,7 +811,7 @@ test('settling: a process whose background subagent just ended owes the turn for
 });
 
 test("task notification: the SDK's task_notification ends the task between turns", async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const BG = '33333333-0000-4000-8000-000000000003';
   const dir = path.join(root, 'claude', 'projects', '-tmp-fixture');
   fs.mkdirSync(dir, { recursive: true });
@@ -835,7 +835,7 @@ test("task notification: the SDK's task_notification ends the task between turns
 
 // b, b (R9): a session whose turn runs a foreground Bash and a foreground Agent (made up)
 function backgroundSetup() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const BGS = '88888888-0000-4000-8000-000000000008';
   const dir = path.join(root, 'claude', 'projects', '-tmp-bg');
   fs.mkdirSync(dir, { recursive: true });
@@ -941,7 +941,7 @@ test('background: a toast when nothing could go, or background tasks are turned 
 });
 
 test('process end: background work of a failed or quit process reads as stopped, also after a restart', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const BG = '33333333-0000-4000-8000-000000000003';
   const dir = path.join(root, 'claude', 'projects', '-tmp-fixture');
   fs.mkdirSync(dir, { recursive: true });
@@ -1111,7 +1111,7 @@ test('mode: a plan approval sets back the mode before plan mode, as chosen here'
 });
 
 test('mode: bypass is offered and taken only where your settings allow it', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const t = setup(root);
   const q = t.q;
   (q.sdk as { modeSettings?: unknown }).modeSettings = async () => ({ usual: 'default', auto: true, bypass: true });
@@ -1157,7 +1157,7 @@ test('needs you: an interrupt restores the held messages even when the CLI abort
 });
 
 test('open list: after a reset the earlier conversation is listed and opens as itself (M3)', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const cwd = path.join(root, 'scratch');
   writePast(path.join(root, 'claude'), cwd);
   const past = [info(PAST, { cwd, lastModified: 5000 })];
@@ -1255,7 +1255,7 @@ test('layout: a new session dragged into a group keeps its place through init (L
 });
 
 test('sessions: a session whose turn runs in another process reads working, until that turn ends', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const cwd = path.join(root, 'scratch');
   const file = writePast(path.join(root, 'claude'), cwd);
   const base = { sessionId: PAST, cwd, isSidechain: false };
@@ -1298,9 +1298,9 @@ function fakeTerminals() {
   return { source, scanned };
 }
 
-// A past session Synopia drove before it quit: its records, dated now (made up).
+// A past session Plumie drove before it quit: its records, dated now (made up).
 function pastWith(records: object[]) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const cwd = path.join(root, 'scratch');
   const file = writePast(path.join(root, 'claude'), cwd);
   const base = { sessionId: PAST, cwd, isSidechain: false };
@@ -1358,6 +1358,25 @@ test('no process holds it: a transcript cut mid-tool is not working once the pid
   sessions.stop();
 });
 
+test('a transcript written under the predecessor\'s name: its own-tool step, the session it started and its moved line read as Plumie\'s', async () => {
+  const started = 'bbbbbbbb-0000-4000-8000-00000000000b';
+  const { root, cwd } = pastWith([
+    { type: 'user', uuid: 'p-2', message: { role: 'user', content: '<synopia-moved to="~/dev/demo-app">This session continues in /Users/fixture/dev/demo-app. Its folder ~/dev/gone no longer exists, so work in /Users/fixture/dev/demo-app from here.</synopia-moved>' } },
+    prompt('p-3', 'Hand the release over to a fresh session'),
+    toolCall('p-4', 'toolu_old', 'mcp__synopia__start_session', { prompt: 'Read HANDOFF.md and go on', title: 'Release handoff' }),
+    { type: 'user', uuid: 'p-5', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_old', content: [{ type: 'text', text: `Started session ${started} “Release handoff”. It runs on its own; this session goes on.` }] }] } },
+  ]);
+  const { sessions, transcripts } = setup(root, [info(PAST, { cwd })]);
+  sessions.start();
+  await sessions.openSession(PAST);
+  transcripts.poll();
+  const step = transcripts.get(PAST)?.get('toolu_old');
+  assert.deepEqual([step?.verb, step?.obj, step?.state, step?.session], ['Start session', 'Release handoff', 'done', started]);
+  const moved = transcripts.get(PAST)?.get('p-2');
+  assert.deepEqual([moved?.k, moved?.cwd], ['moved', '~/dev/demo-app'], 'the moved line, not a system line or a prompt');
+  sessions.stop();
+});
+
 test('a terminal that holds the session mid-turn keeps it working; once it quits, what it ran ended with it', async () => {
   const { root, cwd } = pastWith([prompt('p-3', 'Now run the tests'), toolCall('p-4', 'toolu_t', 'Bash', { command: 'npm test' })]);
   const term = fakeTerminals();
@@ -1376,7 +1395,7 @@ test('a terminal that holds the session mid-turn keeps it working; once it quits
 });
 
 test('bash mode: refused while another process runs the turn, as with a terminal', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const cwd = path.join(root, 'scratch');
   const file = writePast(path.join(root, 'claude'), cwd);
   const base = { sessionId: PAST, cwd, isSidechain: false };
@@ -1398,7 +1417,7 @@ test('bash mode: refused while another process runs the turn, as with a terminal
 });
 
 test('openSession: reopening makes it the most recently opened, the newest folder of the folder list', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const cwd = path.join(root, 'scratch');
   writePast(path.join(root, 'claude'), cwd);
   let now = 1000;
@@ -1487,7 +1506,7 @@ test('searchRecent: an id prefix of 8 characters and more finds the past session
 });
 
 test('continueSession: a gone folder forks into the folder picked; the old id stays a past session (R3.11)', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const goneCwd = path.join(root, 'dev', 'demo-app.billing');
   writePast(path.join(root, 'claude'), goneCwd); // its folder was never made: gone
   const t = setup(root, [info(PAST, { cwd: goneCwd })]);
@@ -1509,7 +1528,7 @@ test('continueSession: a gone folder forks into the folder picked; the old id st
   assert.deepEqual([o.resume, o.forkSession, o.cwd], [PAST, true, next], 'resume + forkSession in the new folder');
   const ctx = t.q.calls[0].inputs[0];
   assert.equal(ctx.shouldQuery, false, 'one context line, no turn');
-  assert.match(String(ctx.message.content), /^<synopia-moved to="~\/dev\/demo-app">This session continues in /);
+  assert.match(String(ctx.message.content), /^<plumie-moved to="~\/dev\/demo-app">This session continues in /);
   assert.equal(t.publisher.meta(PAST)?.cwd, '~/dev/demo-app');
   assert.equal(t.publisher.meta(PAST)?.gone, false);
 
@@ -1528,7 +1547,7 @@ test('continueSession: a gone folder forks into the folder picked; the old id st
 });
 
 test('continueSession: a folder that is still there moves (Change folder, Plumie decision 61): its idle process ends, then the fork starts', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sessions-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const from = path.join(root, 'dev', 'demo-app'), next = path.join(root, 'dev', 'other');
   fs.mkdirSync(from, { recursive: true }); fs.mkdirSync(next, { recursive: true });
   writePast(path.join(root, 'claude'), from);
@@ -1546,6 +1565,6 @@ test('continueSession: a folder that is still there moves (Change folder, Plumie
   await until(() => t.q.calls.length === 2, 2000, 'the fork');
   const o = t.q.calls[1].options;
   assert.deepEqual([o.resume, o.forkSession, o.cwd], [PAST, true, next], 'resume + forkSession in the new folder');
-  assert.match(String(t.q.calls[1].inputs[0].message.content), /^<synopia-moved to="~\/dev\/other">This session continues in .*The user moved it here from ~\/dev\/demo-app/);
+  assert.match(String(t.q.calls[1].inputs[0].message.content), /^<plumie-moved to="~\/dev\/other">This session continues in .*The user moved it here from ~\/dev\/demo-app/);
   assert.equal(t.publisher.meta(PAST)?.cwd, '~/dev/other');
 });

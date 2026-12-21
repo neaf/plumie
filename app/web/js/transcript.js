@@ -184,11 +184,13 @@ function toolsHTML(run) {
    connection's step names the connection ("Looked in calendar", Plumie P6.3) */
 function toolName(t) { const c = connOf(t); return c ? `Looked in ${c}` : t.name && !t.name.startsWith("mcp__") ? (t.name === "Task" ? "Agent" : t.name) : t.verb; }
 /* the connection a step looked in: its name as the chat's Connections list has it (mcp-panel.js), else the
-   step's name's part for it; null for any other step, and for Plumie's own tools (agent-tools.ts) */
+   step's name's part for it; null for any other step, and for Plumie's own tools (own-tools.ts), under today's
+   server name and the predecessor's that older transcripts hold */
 const CONN = "\u0001conn:";
 const MSG = "\u0001msg:"; // a SendMessage step, counted by whom it went to: "Sent a message to <name>"
+const OWN_SERVERS = new Set(["plumie", "synopia"]);
 function connOf(t) {
-  const sv = /^mcp__(.+?)__/.exec(t?.name || "")?.[1]; if (!sv || sv === "plumie") return null;
+  const sv = /^mcp__(.+?)__/.exec(t?.name || "")?.[1]; if (!sv || OWN_SERVERS.has(sv)) return null;
   const r = (mcpOf(current)?.servers || []).find(x => String(x.name).replace(/[^A-Za-z0-9_-]/g, "_") === sv);
   return r ? r.name : sv.split("_").join(" ");
 }

@@ -1,30 +1,27 @@
-// Synopia's tools for agents (R3.15, FR-SES-20): the one module that owns them. Every session Synopia
-// runs gets a fresh in-process MCP server named `synopia` for its process (sdk.ts `toolServer`, through
-// session.ts startOptions); the writer's call and the menu probe get none. The model and the
-// transcript see a tool as `mcp__synopia__<name>` (docs/Agent SDK.md, "Synopia's tools for agents").
-// A tool is one entry of TOOLS:
+// Plumie's tools for agents (R3.15, FR-SES-20): the server that runs them. Every session Plumie
+// runs gets a fresh in-process MCP server named after the identity's `mcpServer` for its process
+// (sdk.ts `toolServer`, through session.ts startOptions); the writer's call and the menu probe get none.
+// The model and the transcript see a tool as `mcp__plumie__<name>` (docs/Agent SDK.md, "Plumie's tools
+// for agents"). A tool is one entry of TOOLS:
 //   name, description, input  what the model reads (input is a zod shape)
-//   card(input, folder)       how the permission card words a call (each call asks, cards.ts)
-//   step(input)               the step's object in the transcript, after `verb`
 //   run(input, caller, host)  what it does, for the session that called it
-// To add a tool: write its Tool here, add it to TOOLS, and give `Host` what it needs from Sessions.
-// The wording and the result text live here too, so the transcript (transcript.ts) and the card
-// (cards.ts) read them from one place.
+// Its card and step words, and its result texts, are in own-tools.ts (WORDS), which the transcript and
+// the card read without this module and its SDK adapter.
+// To add a tool: give it WORDS in own-tools.ts, write its Tool here, add it to TOOLS, and give `Host` what
+// it needs from Sessions.
 import { z } from 'zod';
 import { APP } from './identity.ts';
 import { toolServer as sdkToolServer } from './sdk.ts';
 import type { ToolDef, ToolResult } from './sdk.ts';
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
-import { limit, MAX_TITLE } from './writer.ts';
+import { SERVER, givenTitle, startedText, titleOf, wokeText } from './own-tools.ts';
 
-export const SERVER = APP.mcpServer;
 const VERSION = '1';
-export const fullName = (tool: string): string => `mcp__${SERVER}__${tool}`;
 
 export type Started = { ok: true; sid: string } | { ok: false; error: string };
 // What the tools need from the open sessions (sessions.ts gives it).
 export type Host = {
-  // The session Synopia runs with this id (through its aliases), or null: closed, or none of Synopia's.
+  // The session Plumie runs with this id (through its aliases), or null: closed, or none of Plumie's.
   caller(id: string): { id: string; cwd: string; title: string; gone(): boolean } | null;
   // A new session in `cwd` with `prompt` as its first message, as New session and a send do (R3.3).
   // `title` ('' none) is only its first title: the writer's text until the writer writes its own.
@@ -42,46 +39,22 @@ export type Host = {
   tilde(p: string): string;
 };
 
-// How the card asks: its header, what Claude wants to do, the line it shows, the "Allow once" hint,
-// and the "Always allow" text (kept as a session rule, cards.ts; until the session closes, Q6).
-export type CardText = { header: string; wants: string; text: string; once: string; always: string };
-
 type Input = Record<string, unknown>;
 type Tool = {
   name: string;
   description: string;
   input: z.ZodRawShape;
-  verb: string;
-  card(input: Input, folder: string): CardText;
-  step(input: Input): string;
   run(input: Input, caller: string, host: Host): Promise<ToolResult>;
 };
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const text = (t: string): ToolResult => ({ content: [{ type: 'text', text: t }] });
 const refuse = (t: string): ToolResult => ({ content: [{ type: 'text', text: t }], isError: true });
-export const firstLine = (s: string): string => s.trim().split('\n')[0].trim();
-// A short title from a prompt: its first line, at most 8 words and 60 characters.
-export function firstWords(s: string): string {
-  const words = firstLine(s).split(/\s+/).filter(Boolean);
-  const t = words.slice(0, 8).join(' ');
-  if (t.length > 60) return t.slice(0, 59).trimEnd() + '…';
-  return words.length > 8 ? t + '…' : t;
-}
-// The caller's title, cut as a written title is (writer.ts), else the prompt's first words.
-const givenTitle = (input: Input): string => limit(str(input.title), MAX_TITLE);
-const titleOf = (input: Input): string => givenTitle(input) || firstWords(str(input.prompt));
 
 // ---------- start_session ----------
 
 // How long the tool waits for the new session's id (its system/init) before it answers without one.
 export const ID_WAIT_MS = 30_000;
-// The result's text names the new session; the transcript reads its id back (startedFrom).
-const STARTED = /^Started session ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) “/;
-export const startedText = (sid: string, title: string): string => `Started session ${sid} “${title}”. It runs on its own; this session goes on.`;
-export function startedFrom(result: string): string | null {
-  return STARTED.exec(result)?.[1] ?? null;
-}
 
 const startSession: Tool = {
   name: 'start_session',
@@ -92,15 +65,6 @@ const startSession: Tool = {
     prompt: z.string().describe('The new session\'s first message'),
     title: z.string().optional().describe('A short title for the new session'),
   },
-  verb: 'Start session',
-  card: (input, folder) => ({
-    header: 'Start session',
-    wants: 'start a new session',
-    text: `Start a new session in ${folder} with: ${firstLine(str(input.prompt))}`,
-    once: 'Starts this session now. Claude asks again next time.',
-    always: 'Starts new sessions from this session without asking, until you close it.',
-  }),
-  step: (input) => titleOf(input),
   async run(input, callerId, host) {
     const prompt = str(input.prompt);
     if (!prompt.trim()) return refuse('The prompt is empty: give the new session its first message.');
@@ -120,12 +84,9 @@ const startSession: Tool = {
 
 // ---------- wake_session ----------
 
-// A Plumie chat's process with no message (Plumie decision 54): ListAgents lists a session only while its Claude
+// A Plumie chat's process with no message: ListAgents lists a session only while its Claude
 // Code process runs, and Plumie ends an idle chat's process; this starts it again, so SendMessage reaches it.
 const SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const wokeText = (sid: string, name: string, already: boolean): string => already
-  ? `Session ${sid} “${name}” is already running. Other sessions reach it as “${name}”.`
-  : `Woke session ${sid} “${name}”. Other sessions reach it as “${name}” now; no message was sent to it.`;
 
 const wakeSession: Tool = {
   name: 'wake_session',
@@ -136,15 +97,6 @@ const wakeSession: Tool = {
   input: {
     session_id: z.string().describe('The Claude Code session id of the chat to wake'),
   },
-  verb: 'Wake session',
-  card: (input) => ({
-    header: 'Wake session',
-    wants: 'wake a chat',
-    text: `Start the process of chat ${str(input.session_id).slice(0, 8)} so other sessions can reach it. Nothing is sent to it.`,
-    once: 'Wakes this chat now. Claude asks again next time.',
-    always: 'Wakes chats from this session without asking, until you close it.',
-  }),
-  step: (input) => str(input.session_id).slice(0, 8),
   async run(input, _caller, host) {
     const sid = str(input.session_id).trim();
     if (!SID.test(sid)) return refuse('Give a Claude Code session id, such as 3f2a…-…: the full id, not a name.');
@@ -155,7 +107,6 @@ const wakeSession: Tool = {
 };
 
 const TOOLS: Tool[] = [startSession, wakeSession];
-const byName = new Map(TOOLS.map((t) => [fullName(t.name), t]));
 
 // ---------- for the rest of the backend ----------
 
@@ -189,22 +140,4 @@ export function defs(host: Host, caller: () => string): ToolDef[] {
       }
     },
   }));
-}
-
-export const isOurs = (toolName: string): boolean => byName.has(toolName);
-
-// The card's words for a call of one of ours, or null for another tool.
-export function cardOf(toolName: string, input: Input, folder: string): CardText | null {
-  return byName.get(toolName)?.card(input, folder) ?? null;
-}
-
-// The step's verb and object in the transcript, or null for another tool.
-export function stepOf(toolName: string, input: Input): [string, string] | null {
-  const t = byName.get(toolName);
-  return t ? [t.verb, t.step(input)] : null;
-}
-
-// The session a finished start_session step started, from its result text (null for anything else).
-export function sessionOf(toolName: string, result: string): string | null {
-  return toolName === fullName(startSession.name) ? startedFrom(result) : null;
 }

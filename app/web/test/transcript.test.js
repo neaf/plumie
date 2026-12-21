@@ -160,3 +160,18 @@ test("P3.20: Claude's reply to two reports says whose, each name going to its re
   const reply = itemsHTML(items, false, two).find(([k]) => k === "c1")[1];
   assert.match(reply, /<div class="about">On the reports from <button class="alink" data-to-report="report:a1">Settings mock-up<\/button> and <button class="alink" data-to-report="report:a2">Release notes<\/button><\/div>/);
 });
+
+test("a step of Plumie's own tools reads as its own under either server name, not as a connection; another server's is one", () => {
+  for (const server of ["plumie", "synopia"]) {
+    const items = [
+      { id: "u1", k: "you", ts: "2026-11-20T14:24:00.000Z", text: "Hand it over" },
+      { id: "t1", k: "tool", ts: "2026-11-20T14:24:01.000Z", name: `mcp__${server}__start_session`, verb: "Start session", obj: "Release handoff", state: "done" },
+      { id: "t2", k: "tool", ts: "2026-11-20T14:24:02.000Z", name: "mcp__calendar__list_events", verb: "calendar", obj: "list events", state: "done" },
+      { id: "c1", k: "claude", ts: "2026-11-20T14:24:05.000Z", text: "Started." },
+    ];
+    const html = text(itemsHTML(items, false, s));
+    assert.match(html.replace(/<[^>]+>/g, ""), /Started a chat, looked in calendar/, `${server}: the folded line counts it as starting a chat`);
+    assert.ok(!new RegExp(`Looked in ${server}|${server}`).test(html.replace(/mcp__\w+/g, "")), `${server}: no connection named after the server`);
+    assert.match(html, /calendar/, "a connection's step names its connection");
+  }
+});

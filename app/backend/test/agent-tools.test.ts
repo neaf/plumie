@@ -1,4 +1,4 @@
-// Synopia's tools for agents (agent-tools.ts, R3.15): the server every session Synopia runs gets,
+// Plumie's tools for agents (agent-tools.ts, own-tools.ts, R3.15): the server every session Plumie runs gets,
 // start_session's placement under the caller (layout.ts), its refusals, its card and its step.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,8 @@ import { Publisher } from '../src/publisher.ts';
 import { Sessions } from '../src/sessions.ts';
 import { openStore } from '../src/store.ts';
 import { placeUnder } from '../src/layout.ts';
-import { callServed, cardOf, firstWords, fullName, sessionOf, startedText, stepOf, wokeText } from '../src/agent-tools.ts';
+import { callServed } from '../src/agent-tools.ts';
+import { SERVER, cardOf, currentRule, firstWords, fullName, sessionOf, startedText, stepOf, wokeText } from '../src/own-tools.ts';
 import { toolLine } from '../src/transcript.ts';
 import { writerOptions } from '../src/sdk.ts';
 import { emit, fakeQuery } from './support/fake-query.ts';
@@ -27,7 +28,7 @@ const NEW2 = '33333333-4444-4555-8666-777777777777';
 const init = (id: string) => ({ type: 'system', subtype: 'init', session_id: id, uuid: 'u-init' });
 
 function setup() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-tools-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-tools-'));
   const claudeDir = path.join(root, 'claude');
   const cwd = path.join(root, 'dev', 'demo');
   fs.mkdirSync(path.join(claudeDir, 'projects'), { recursive: true });
@@ -68,13 +69,13 @@ async function start(t: ReturnType<typeof setup>, from: FakeCall, input: Record<
   return { res, started, text: res.content.map((b) => b.text).join('') };
 }
 
-test('agent tools: every session Synopia runs gets the synopia server; the writer gets none', async () => {
+test('agent tools: every session Plumie runs gets its own server; the writer gets none', async () => {
   const t = setup();
   const call = await caller(t);
   const servers = call.options.mcpServers as Record<string, { type: string; name: string; tools?: unknown[] }>;
-  assert.deepEqual(Object.keys(servers), ['synopia']);
-  assert.equal(servers.synopia.type, 'sdk');
-  assert.deepEqual(servers.synopia.tools, [{ name: 'start_session', permission_policy: 'always_ask' }, { name: 'wake_session', permission_policy: 'always_ask' }], 'each call asks (live run TL-1)');
+  assert.deepEqual(Object.keys(servers), [SERVER]);
+  assert.equal(servers[SERVER].type, 'sdk');
+  assert.deepEqual(servers[SERVER].tools, [{ name: 'start_session', permission_policy: 'always_ask' }, { name: 'wake_session', permission_policy: 'always_ask' }], 'each call asks (live run TL-1)');
   assert.deepEqual(writerOptions('haiku', '/tmp/w', 'x').mcpServers, {});
   assert.equal(writerOptions('haiku', '/tmp/w', 'x').persistSession, false);
 });
@@ -128,7 +129,7 @@ test('agent tools: placeUnder, pure', () => {
   assert.equal(typeof placeUnder(l, 'a', 'a', 'g2', 'x'), 'string');
 });
 
-test('agent tools: refusals: an empty prompt, a gone folder, a session Synopia no longer runs', async () => {
+test('agent tools: refusals: an empty prompt, a gone folder, a session Plumie no longer runs', async () => {
   const t = setup();
   const call = await caller(t);
   const n = t.q.calls.length;
@@ -232,4 +233,21 @@ test('agent tools: wording, the step and the result', () => {
   assert.equal(firstWords('  one two\nthree'), 'one two');
   assert.equal(sessionOf(START, 'The prompt is empty.'), null);
   assert.equal(sessionOf('Bash', startedText(NEW1, 'x')), null);
+});
+
+test('agent tools: a step, a card and a stored rule under either server name are Plumie\'s own; another server\'s are not', () => {
+  for (const server of ['plumie', 'synopia']) {
+    const start = `mcp__${server}__start_session`, wake = `mcp__${server}__wake_session`;
+    assert.deepEqual(stepOf(start, { prompt: 'Read HANDOFF.md', title: 'Next' }), ['Start session', 'Next'], server);
+    assert.deepEqual(toolLine(wake, { session_id: NEW1 }, '/h'), ['Wake session', '22222222'], server);
+    assert.equal(cardOf(start, { prompt: 'Go' }, '~/dev')?.header, 'Start session', server);
+    assert.equal(sessionOf(start, startedText(NEW1, 'Next')), NEW1, server);
+    assert.equal(currentRule(start), START, `${server}: the rule under today's name`);
+  }
+  assert.equal(stepOf('mcp__calendar__start_session', {}), null, 'a connection with a tool of the same name');
+  assert.equal(stepOf('mcp__plumie__other_tool', {}), null, 'no such tool of Plumie\'s');
+  assert.equal(stepOf('mcp__plumie__constructor', {}), null);
+  assert.equal(sessionOf('mcp__calendar__start_session', startedText(NEW1, 'x')), null);
+  assert.equal(currentRule('mcp__calendar__list'), 'mcp__calendar__list');
+  assert.equal(currentRule('Bash(ls:*)'), 'Bash(ls:*)');
 });

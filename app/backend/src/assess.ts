@@ -33,7 +33,7 @@ import { nullLog } from './log.ts';
 import { oneShot, realSdk, writerOptions } from './sdk.ts';
 import type { OneShot, Sdk } from './sdk.ts';
 import { isProtected } from './folders.ts';
-import { limit } from './writer.ts';
+import { limit } from './text-limit.ts';
 
 export const USER = 'user';
 export const MAX_FILE = 64 * 1024;

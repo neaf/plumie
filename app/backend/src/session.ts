@@ -15,7 +15,7 @@ import { MODES, NO_MODE_SETTINGS, SessionProcess, imageError, imagesIn, pluginEr
 import type { Content, Cron, Image, InterruptResult, McpControl, MenuSource, ModeSettings, Plugin, PluginError, Returned, Sdk, StartOptions } from './sdk.ts';
 import type { Append } from './bundle.ts';
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
-import { cardOf } from './agent-tools.ts';
+import { cardOf } from './own-tools.ts';
 import { agentDoneNote } from './claude-jsonl.ts';
 import { SessionStatus, queuesBehind } from './status.ts';
 import type { Running, StatusEntry, Timer } from './status.ts';
@@ -148,7 +148,7 @@ export function resolveModel(choice: ModelChoice | null | undefined, transcript:
 // What a session needs from cli-terminals.ts (tests pass a fake).
 export type TerminalSource = {
   holder(sid: string): Terminal | null;
-  // no Claude Code outside Synopia has it open, by a finished scan; absent or false: not known
+  // no Claude Code outside Plumie has it open, by a finished scan; absent or false: not known
   free?(sid: string): boolean;
   recheck(sid: string): Terminal | null; // the files again, right before acting
   confirm?(sid: string): Promise<Terminal | null>; // the start check: every live pid verified afresh
@@ -184,7 +184,7 @@ export type SessionDeps = {
   onSignedOut?: (s: Session, signedOut: boolean) => void;
   // The process reports another id (init of a new session, a reset): sessions.ts moves the record.
   rekey: (s: Session, newId: string, why: 'init' | 'reset' | 'moved') => void;
-  // Synopia's tools for agents (agent-tools.ts): a fresh server for each process, given the
+  // Plumie's tools for agents (agent-tools.ts): a fresh server for each process, given the
   // session's id as it is when a tool is called.
   tools?: (caller: () => string) => Record<string, McpSdkServerConfigWithInstance>;
   terms?: Terms; // the terminals of the `!` runs (terms.ts)
@@ -232,7 +232,7 @@ export class Session {
   private bang: Bang | null = null; // the `!` command that runs or ran last in the foreground: one at a time
   private bgBangs = new Map<string, Bang>(); // the `!` commands you sent to the background that still run (decision 56)
   private wasSignedOut = false; // what onSignedOut last said
-  private resumed = false; // the latest turn is Synopia's resume after a credential refresh (credentialsRefreshed)
+  private resumed = false; // the latest turn is Plumie's resume after a credential refresh (credentialsRefreshed)
   private ownEnd = 0; // when a process of ours last ended (0: none yet), for feedRunning
   private askId = ''; // the tool use id of the question or plan another process asks (R6.8)
   private closed = false;
@@ -266,7 +266,7 @@ export class Session {
       count: (n) => this.status.setPending(n),
       drained: () => this.releaseHeld(),
       context: () => ({ cwd: d.tilde(this.cwd), modeBefore: this.beforePlan || d.transcripts.facts(this.id)?.modeBeforePlan || 'auto' }),
-      own: (name, input) => cardOf(name, input, d.tilde(this.cwd)), // Synopia's own tools word their card
+      own: (name, input) => cardOf(name, input, d.tilde(this.cwd)), // Plumie's own tools word their card
       tilde: d.tilde,
       now: d.now,
     });
@@ -377,7 +377,7 @@ export class Session {
 
   // The folder's credential refresh command succeeded (creds.ts, R8.2, 2026-11-26). A turn still retrying
   // takes the new credentials at its next retry. A latest main turn that already failed on them is resumed
-  // once, with Synopia's fixed message (claude-jsonl.ts RESUME_TEXT) through the normal send path, never
+  // once, with Plumie's fixed message (claude-jsonl.ts RESUME_TEXT) through the normal send path, never
   // your prompt again: only with no message of yours since and nothing queued, held or waiting on a card,
   // and not when that turn was itself the resume (no loop: it stays needs you, sign-in expired).
   credentialsRefreshed(): void {
@@ -1099,7 +1099,7 @@ export class Session {
     return this.proc?.cliPid ?? null;
   }
 
-  // The Claude Code whose tree holds the session's background work: Synopia's, else the terminal's that holds
+  // The Claude Code whose tree holds the session's background work: Plumie's, else the terminal's that holds
   // it (leftovers.ts reads that tree, and never signals it).
   get workRoot(): number | null {
     return this.pid ?? this.terminal?.pid ?? null;
@@ -1410,7 +1410,7 @@ export class Session {
   }
 
   // The terminals changed (sessions.ts passes this session's holder): a terminal appeared (yield),
-  // its status changed (a waiting take-over may go now), or it exited (Synopia's again, quietly).
+  // its status changed (a waiting take-over may go now), or it exited (Plumie's again, quietly).
   terminalChanged(t: Terminal | null): void {
     if (this.placeholder || this.state === 'takingOver') return;
     if (t && !this.terminal) this.yieldTo(t);

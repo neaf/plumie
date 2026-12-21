@@ -441,7 +441,7 @@ Code: `session.ts` `nowRoute`, `sendNow`; `sdk.ts` `SessionProcess.push` (`now`)
 
 ## Plumie's tools for agents
 
-Plumie gives the sessions it runs its own tools, through one in-process MCP server. `agent-tools.ts` defines them; `sdk.ts` `toolServer` builds the server with the SDK's `createSdkMcpServer` and `tool()`, and `buildOptions` passes it as `mcpServers: {plumie: …}` (the identity's `mcpServer`), a fresh one for each process. The writer's call keeps `mcpServers: {}` and `strictMcpConfig`; the menu probe gets none. A tool's full name is `mcp__plumie__<tool>`; transcripts written under the predecessor's name hold `mcp__synopia__<tool>`.
+Plumie gives the sessions it runs its own tools, through one in-process MCP server. `agent-tools.ts` defines and runs them, `own-tools.ts` holds their names and their card and step words; `sdk.ts` `toolServer` builds the server with the SDK's `createSdkMcpServer` and `tool()`, and `buildOptions` passes it as `mcpServers: {plumie: …}` (the identity's `mcpServer`), a fresh one for each process. The writer's call keeps `mcpServers: {}` and `strictMcpConfig`; the menu probe gets none. A tool's full name is `mcp__plumie__<tool>`; transcripts written under the predecessor's name hold `mcp__synopia__<tool>`, read as Plumie's own ([Claude Code transcripts](Claude%20Code%20transcripts.md#quirk-transcripts-hold-the-predecessors-names)).
 
 ### Documented surface
 
@@ -490,9 +490,9 @@ So a subagent's call is told by `options.agentID !== undefined`. No tool of Plum
 
 ### What Plumie does with it
 
-- The transcript names the new session through the result's text (`agent-tools.ts` `startedText`, `startedFrom`); a refused call's string content has no id.
+- The transcript names the new session through the result's text (`own-tools.ts` `startedText`, `startedFrom`); a refused call's string content has no id.
 - `wake_session`: input `{session_id}`, the full Claude Code session id of a chat open in Plumie. It starts that chat's process with no message ("Reachable by other sessions") and answers `Woke session <id> “<name>”. Other sessions reach it as “<name>” now; no message was sent to it.`, or `Session <id> “<name>” is already running. Other sessions reach it as “<name>”.`; `<name>` is what ListAgents lists it by. Refused (`isError`): not an id, an id no open chat has, a closed chat, a chat a terminal holds, a folder that is gone.
-- Code: `agent-tools.ts`, `sdk.ts` `toolServer`, `buildOptions`; `cards.ts` `park`; `transcript.ts` `toolLine`. Test: `agent-tools.test.ts`, `scripted-sdk.test.ts`.
+- Code: `agent-tools.ts`, `own-tools.ts`, `sdk.ts` `toolServer`, `buildOptions`; `cards.ts` `park`; `transcript.ts` `toolLine`. Test: `agent-tools.test.ts`, `scripted-sdk.test.ts`.
 
 ## MCP servers: status, sign-in
 

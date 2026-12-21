@@ -6,7 +6,7 @@ import os from 'node:os';
 import type { JsonRecord, Span } from './tail.ts';
 import { displayIn } from './paths.ts';
 import { BANG_CAP } from './bang.ts';
-import { stepOf, sessionOf } from './agent-tools.ts';
+import { stepOf, sessionOf } from './own-tools.ts';
 import type { BashOutput } from './bang.ts';
 import { classify, agentMetaOf, reportText } from './claude-jsonl.ts';
 import type { AgentMeta, AssistantRecord, BashEdit, ClaudeRecord, Denial, FileEdit, ImageBlock, Question, RawHunk, TaskNote, ToolUse, UserRecord } from './claude-jsonl.ts';
@@ -41,7 +41,7 @@ export type Item = {
   // claude: `aside` is the id of the aside whose interrupted reply this text was, so it shows greyed above it.
   step?: string; aside?: string;
   cwd?: string; // moved: the folder the session continues in (R3.11), as the page shows it
-  cmd?: string; sh?: BashOutput; // bang: a bash-mode command (`!`) and its output, from Synopia or the CLI (R5.13)
+  cmd?: string; sh?: BashOutput; // bang: a bash-mode command (`!`) and its output, from Plumie or the CLI (R5.13)
   title?: string; by?: 'claude' | 'you'; // title: the shown title changed to this, renamed by you (custom-title) or by Claude
   text?: string; images?: number; workedMs?: number; // you (workedMs also a bang that started a turn); sched: the fired task's prompt
   setting?: true; // you: a slash command that changes the session, not a message to Claude (SETTING_COMMAND, R5.5)
@@ -88,7 +88,7 @@ export type Agent = {
 // the latest assistant message with no tool_result yet (Transcript.pendingAsk). `agentId`: the
 // subagent that asked (null: the main conversation). `since`: the tool_use's time (ms, 0 unknown).
 export type PendingAsk = { kind: 'question' | 'plan'; toolUseId: string; agentId: string | null; since: number; qs?: Question[]; plan?: string };
-// A title Synopia's writer gave the session, and when (ms): state.json `written[sid].history`.
+// A title Plumie's writer gave the session, and when (ms): state.json `written[sid].history`.
 export type WrittenTitle = { title: string; at: number };
 export type Changes = { items: string[]; background: string[]; agents: string[]; meta: boolean };
 // One event of a monitor (its notification's `<event>`): `n` counts its events from 0, so a reader's
@@ -133,7 +133,7 @@ function tilde(p: string, home: string): string {
 // read here for display only.
 export function toolLine(name: string, input: JsonRecord, home: string): [string, string] {
   const inp = input;
-  const ours = stepOf(name, inp); // Synopia's own tools (agent-tools.ts): "Start session(<title>)"
+  const ours = stepOf(name, inp); // Plumie's own tools (own-tools.ts), under either server name: "Start session(<title>)"
   if (ours) return ours;
   if (name === 'Bash') return ['Ran', str(inp.description) || str(inp.command).slice(0, 120)];
   if (name === 'Read' || name === 'Edit' || name === 'Write' || name === 'NotebookEdit') {
@@ -331,9 +331,9 @@ class ReadState {
   // The main thread's turn (docs/Claude Code transcripts.md#turn-ends): opened by a prompt you typed (a
   // user record, a slash command or a queued_command attachment), closed by system/turn_duration,
   // system/stop_hook_summary, an interrupt marker or the result of a permission request nobody answered,
-  // or, for a session Synopia's own process drives, by the SDK's `result` (sdkResult): an SDK-driven CLI
+  // or, for a session Plumie's own process drives, by the SDK's `result` (sdkResult): an SDK-driven CLI
   // writes no turn end without a Stop hook. An assistant record after a marker or that result opens it
-  // again. status.ts reads it for a session no Synopia process drives.
+  // again. status.ts reads it for a session no Plumie process drives.
   turnOpen = false;
   afterMarker = false;
   turnFrom: string | null = null; // when the open turn began: its "Worked for" counts from here
@@ -430,7 +430,7 @@ export class Transcript {
   private endedMs: number | null = null;
   private endedFailed = false; // that end was a process failure (else close, idle end or quit)
   private sdkTasks = new Map<string, string>(); // tool_use id -> task id, from the SDK's task_started
-  // The SDK's background_tasks_changed level (task ids) for a Synopia-driven process, and the tasks
+  // The SDK's background_tasks_changed level (task ids) for a Plumie-driven process, and the tasks
   // that left it before any notification said how they ended (a note wins).
   private live = new Set<string>();
   private gone = new Map<string, Note>();
@@ -446,7 +446,7 @@ export class Transcript {
   private planOf: (toolUseId: string) => string | undefined;
   private titlesOf: () => WrittenTitle[] | undefined;
 
-  // `answerOf`: the card answer Synopia stored for a tool use ("Allow once", "Denied: …"), shown as
+  // `answerOf`: the card answer Plumie stored for a tool use ("Allow once", "Denied: …"), shown as
   // your turn before the tool. The JSONL holds no text for an allowed permission.
   // `planOf`: the plan text an answered plan card showed; the JSONL's ExitPlanMode input can be an
   // older revision (the CLI reads the plan file when it asks).
@@ -657,7 +657,7 @@ export class Transcript {
     this.closeTurn(sidechain ? null : ts);
   }
 
-  // The SDK's `result` for the main turn of the process Synopia drives (session.ts, through
+  // The SDK's `result` for the main turn of the process Plumie drives (session.ts, through
   // Transcripts.sdkResult) at `at` (ISO): the turn's end, as a turn-end record would be. Nothing when
   // the turn already has its time (a turn-end record came first) or ended on an interrupt marker. A turn
   // a `!` command started leaves turnOpen as it was (a CLI's own `!` starts none), so it isn't the guard.
@@ -779,7 +779,7 @@ export class Transcript {
     // one record with both, several commands, or the next prompt after them (docs/Claude Code
     // transcripts.md, "Bash mode records"). Each command is an item of its own, in place; the record's
     // uuid goes to its only command, or to the prompt after them. One a running turn took in from its
-    // queue is `queued` (the turn goes on through it). One Synopia sent as a turn (R5.13, 2026-11-27:
+    // queue is `queued` (the turn goes on through it). One Plumie sent as a turn (R5.13, 2026-11-27:
     // not `context`) counts the turn's time from it, as your prompt does.
     if (body.kind === 'bash-input') {
       const { runs, then } = body;
@@ -806,12 +806,12 @@ export class Transcript {
       }
       return;
     }
-    // Synopia continued it in another folder (R3.11): a quiet line in place, not a turn
+    // Plumie continued it in another folder (R3.11): a quiet line in place, not a turn
     if (body.kind === 'moved') {
       this.put({ id: uuid, k: 'moved', ts: u.ts, cwd: body.to });
       return;
     }
-    // Synopia resumed a turn the credentials failed (R8.2, 2026-11-26): a quiet line that opens Claude's turn
+    // Plumie resumed a turn the credentials failed (R8.2, 2026-11-26): a quiet line that opens Claude's turn
     if (body.kind === 'resumed') {
       r.turnOpen = true;
       r.afterMarker = false;

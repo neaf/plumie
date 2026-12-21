@@ -1,5 +1,5 @@
 // Claude Code transcript records (docs/Claude Code transcripts.md) as typed, classified records.
-// The format is undocumented: every record shape and text prefix Synopia relies on is read here,
+// The format is undocumented: every record shape and text prefix Plumie relies on is read here,
 // so transcript.ts reduces typed records and never a raw field. Pure: no I/O.
 import path from 'node:path';
 import type { JsonRecord } from './tail.ts';
@@ -200,7 +200,7 @@ export type TaskNote = {
 const WAITING = /\bis waiting on its own background work\s*$/;
 
 // A finished background subagent's notification in the CLI's own shape (docs/Claude Code transcripts.md,
-// "Background work"; `<output-file>`, `<note>` and `<usage>` left out: Synopia doesn't know them), for a report
+// "Background work"; `<output-file>`, `<note>` and `<usage>` left out: Plumie doesn't know them), for a report
 // recovered from the subagent's own file (docs/Agent SDK.md, "A recovered report"). taskNotes reads it back.
 export function agentDoneNote(n: { agent: string; toolUseId: string; description: string; text: string }): string {
   return `<task-notification>\n<task-id>${n.agent}</task-id>\n<tool-use-id>${n.toolUseId}</tool-use-id>\n<status>completed</status>\n`
@@ -224,7 +224,7 @@ export type UserBody =
   | { kind: 'results' } // tool results only
   // `!` commands (splitBash): `then` is the body of the text after them (`rest`), as one record can hold the next prompt too.
   // `context`: written with no turn (`queueTranscriptOnly`, a `shouldQuery: false` send); else it started one
-  // (Synopia's since 2026-11-27, docs/Claude Code transcripts.md "Bash mode records").
+  // (Plumie's, docs/Claude Code transcripts.md "Bash mode records").
   | { kind: 'bash-input'; runs: BashRun[]; rest: string; then: UserBody | null; context: boolean }
   | { kind: 'bash-output'; out: BashOutput | null }
   | { kind: 'meta' } // an isMeta note: skipped
@@ -235,8 +235,8 @@ export type UserBody =
   | { kind: 'command'; text: string } // a slash command you typed: `/name args`
   | { kind: 'system' } // reminders, local command output, hooks: skipped
   | { kind: 'interrupt'; interrupt: Interrupt }
-  | { kind: 'moved'; to: string } // Synopia continued the session in another folder (movedContext)
-  | { kind: 'resumed' } // Synopia resumed a turn that failed on the credentials, once they were refreshed (RESUME_TEXT)
+  | { kind: 'moved'; to: string } // Plumie continued the session in another folder (movedContext)
+  | { kind: 'resumed' } // Plumie resumed a turn that failed on the credentials, once they were refreshed (RESUME_TEXT)
   // A scheduled task fired (CronCreate, ScheduleWakeup, /loop): its prompt starts a turn, though nobody typed it.
   // An isMeta record with `turnOrigin: 'scheduled'` (docs/Claude Code transcripts.md, "A scheduled task's turn").
   | { kind: 'scheduled' }
@@ -315,20 +315,22 @@ function peerOf(d: JsonRecord, text: string): UserBody | null {
   };
 }
 
-// Synopia's own context line when it continues a session whose folder is gone in another folder (R3.11):
+// Plumie's own context line when it continues a session whose folder is gone in another folder (R3.11):
 // a `shouldQuery: false` user message, so Claude reads it with your next message and no turn starts. The
 // transcript shows it as "Continued in <to>". `to` is the folder as the page shows it, `abs` the real path.
-// The tag keeps Synopia's name: it lives in Claude Code transcripts, so both apps read each other's.
-export const MOVED_TAG = '<synopia-moved';
+// Plumie writes `<plumie-moved`; transcripts written under the predecessor's name hold `<synopia-moved`,
+// read the same for ever (docs/Claude Code transcripts.md, "Plumie's own context lines").
+const MOVED_TAG = 'plumie-moved';
+const MOVED = /^<(?:plumie|synopia)-moved(?=[\s>])(?:\s+to="([^"]*)")?/;
 const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const unescapeAttr = (s: string) => s.replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-// `chosen`: the user moved it from a folder that is still there (Change folder, Plumie decision 61).
+// `chosen`: the user moved it from a folder that is still there (Change folder).
 export function movedContext(to: string, abs: string, from: string, chosen = false): string {
   const why = chosen ? `The user moved it here from ${from}` : `Its folder ${from} no longer exists`;
-  return `${MOVED_TAG} to="${escAttr(to)}">This session continues in ${abs}. ${why}, so work in ${abs} from here.</synopia-moved>`;
+  return `<${MOVED_TAG} to="${escAttr(to)}">This session continues in ${abs}. ${why}, so work in ${abs} from here.</${MOVED_TAG}>`;
 }
 
-// Synopia's message that resumes a turn that failed on the model's credentials, once the refresh
+// Plumie's message that resumes a turn that failed on the model's credentials, once the refresh
 // command succeeded (R8.2, 2026-11-26). It goes as any message you send, so the CLI writes it as a prompt: a
 // plain `user` record whose content is this text (or a `queued_command` holding it). The transcript shows it
 // as "Resumed after the credential refresh", not as your prompt. The one place for its wording.
@@ -355,7 +357,8 @@ function bodyOf(d: JsonRecord, text: string, images: number, onlyResults: boolea
     const args = /<command-args>([^<]*)/.exec(text);
     return { kind: 'command', text: `${m ? m[1] : ''} ${args ? args[1] : ''}`.trim() };
   }
-  if (text.startsWith(MOVED_TAG)) return { kind: 'moved', to: unescapeAttr(/^<synopia-moved to="([^"]*)"/.exec(text)?.[1] ?? '') };
+  const moved = MOVED.exec(text);
+  if (moved) return { kind: 'moved', to: unescapeAttr(moved[1] ?? '') };
   if (!images && text.trim() === RESUME_TEXT) return { kind: 'resumed' };
   if (text.startsWith('<') && !images) return { kind: 'system' };
   if (text.startsWith(TURNED_DOWN_MARKER)) return { kind: 'interrupt', interrupt: 'toolUse' };
@@ -386,7 +389,7 @@ function userOf(d: JsonRecord, base: Base, content: unknown): UserRecord {
   return { ...base, kind: 'user', cwd: str(d.cwd), text, images, results, toolUse, notes, body, unanswered: unansweredOf(d, results), mode: str(d.permissionMode) };
 }
 
-// One raw record (a parsed JSONL line) as a typed one. Record types Synopia doesn't read are `other`.
+// One raw record (a parsed JSONL line) as a typed one. Record types Plumie doesn't read are `other`.
 export function classify(d: JsonRecord): ClaudeRecord {
   const base: Base = { uuid: str(d.uuid), ts: typeof d.timestamp === 'string' ? d.timestamp : null, sidechain: d.isSidechain === true };
   const t = d.type;

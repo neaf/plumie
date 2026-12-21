@@ -3,6 +3,7 @@
 // atomically (temp file, then rename) at most once per second.
 import { chmodSync, readFileSync, writeFileSync, renameSync, mkdirSync, unlinkSync } from 'node:fs';
 import { APP } from './identity.ts';
+import { currentRule, OWN_SERVERS } from './own-tools.ts';
 import { join } from 'node:path';
 import type { Log } from './log.ts';
 import { nullLog } from './log.ts';
@@ -139,8 +140,12 @@ const isLine = (v: unknown): v is number => isNum(v) && v >= 1;
 function listOf<T>(v: unknown, ok: (x: Record<string, unknown>) => boolean): T[] {
   return Array.isArray(v) ? v.filter((x) => isObj(x) && ok(x)) as T[] : [];
 }
+// A decision's choice for the app's own rule, stored as the predecessor's id (`synopia`) or today's, is the
+// app's id; any other value as it is.
+const ownChoice = (c: unknown): unknown => (typeof c === 'string' && OWN_SERVERS.includes(c) ? APP.id : c);
 // The harness section, each entry checked: a finding or decision of the wrong shape, or of a project file, is dropped.
 function harnessOf(raw: Record<string, unknown>): HarnessState {
+  const decisions = entries(raw.decisions, (v) => (isObj(v) ? { ...v, choice: ownChoice(v.choice) } : v));
   const assessed = isObj(raw.assessed) && 'user' in raw.assessed ? { user: raw.assessed.user } : {};
   return {
     assessed: entries(assessed, (v) => !isObj(v) || !isStr(v.rules) || !isStr(v.file) || !isNum(v.at) ? undefined : {
@@ -149,7 +154,7 @@ function harnessOf(raw: Record<string, unknown>): HarnessState {
       overlaps: listOf<Overlap>(v.overlaps, (o) => isStr(o.ours) && isStr(o.theirs) && isStr(o.both) && isLine(o.line)),
       effects: Array.isArray(v.effects) ? v.effects.filter(isStr) : [],
     }),
-    decisions: entries(raw.decisions, (v) => !isObj(v) || !CHOICES.includes(v.choice as Choice) || !isStr(v.ours) || !isStr(v.theirs) || v.scope !== 'user' || !isNum(v.at)
+    decisions: entries(decisions, (v) => !isObj(v) || !CHOICES.includes(v.choice as Choice) || !isStr(v.ours) || !isStr(v.theirs) || v.scope !== 'user' || !isNum(v.at)
       || (v.choice === 'merged' && !(isStr(v.text) && v.text.trim())) ? undefined
       : { choice: v.choice as Choice, ...(v.choice === 'merged' ? { text: v.text as string } : {}), ours: v.ours, theirs: v.theirs, scope: v.scope, at: v.at }),
   };
@@ -183,7 +188,9 @@ export function normalize(raw: unknown): State {
   // Each entry checked: a wrong-shaped one is dropped, not passed on.
   s.models = entries(raw.models, (v) => isObj(v) && typeof v.model === 'string'
     ? { model: v.model, ...(typeof v.effort === 'string' || v.effort === null ? { effort: v.effort } : {}) } : undefined);
-  s.rules = entries(raw.rules, (v) => (isStrArr(v) ? [...v] : undefined));
+  // A rule for one of Plumie's own tools stored under the predecessor's name (`mcp__synopia__…`) loads under
+  // today's (own-tools.ts), so its "Always allow" still covers the tool.
+  s.rules = entries(raw.rules, (v) => (isStrArr(v) ? [...new Set(v.map(currentRule))] : undefined));
   s.answers = newest(entries(raw.answers, (v) => (typeof v === 'string' ? v : undefined)), ANSWERS_MAX);
   s.plans = newest(entries(raw.plans, (v) => (typeof v === 'string' ? v : undefined)), PLANS_MAX);
   s.status = entries(raw.status, (v) => (isObj(v) && typeof v.status === 'string' && isNum(v.at) ? { status: v.status, at: v.at } : undefined));

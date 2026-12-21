@@ -1,8 +1,9 @@
 /* Tween: layout tweens and the finish grace, shared by the sidebar's sub-lines and the background panel's tree. */
 /* ---------- keyed line tweens (R8.1): a line that comes opens its height, then fades in; one that goes fades out,
-   then closes; TW ms a step, instant with reduced motion. The panels rebuild their markup on every render, so
-   each tween is keyed by its group (a session id) and line (data-line) and re-applied at its elapsed time on
-   the document timeline after every render. A line whose text changes keeps its key and doesn't move. ---------- */
+   then closes; TW ms a step, instant with reduced motion. A render redraws the lines that changed (patch.js),
+   so each tween is keyed by its group (a session id) and line (data-line) and re-applied at its elapsed time on
+   the document timeline to a line that was redrawn; a line kept as it was keeps its running tween. A line whose
+   text changes keeps its key and doesn't move. ---------- */
 const TW = 150;
 /* o: { sel: a line, inside a group; groups: el => Map(group key -> group element); id: the animations' id;
    cls: { tw: class while it tweens, gone: class of a going line put back };
@@ -11,6 +12,7 @@ const TW = 150;
 export function lineTweens(o) {
   const tweens = new Map(); // "group|line" -> { dir: 1 comes, -1 goes, t0, node: a going line's last element, after, parent }
   const live = g => [...g.querySelectorAll(o.sel)].filter(n => !n.classList.contains(o.cls.gone));
+  const running = n => n.getAnimations().some(a => a.id === o.id && a.playState !== "finished" && a.playState !== "idle");
   const prevKey = n => { let p = n.previousElementSibling; while (p && !(p.matches(o.sel) && !p.classList.contains(o.cls.gone))) p = p.previousElementSibling; return p ? p.dataset.line : null; };
   const parentKey = (g, n) => { const p = n.parentElement.closest("[data-line]"); return p && g.contains(p) ? p.dataset.line : null; };
   function snap(el) {
@@ -32,20 +34,30 @@ export function lineTweens(o) {
       for (const k of ks) if (!old.some(x => x.k === k)) start(gk + "|" + k, 1, now);
       for (const x of old) if (!ks.has(x.k)) start(gk + "|" + x.k, -1, now, x);
     });
+    /* first every DOM write that puts a line in place, then every height read, then the animations: one layout,
+       not one per line */
+    const todo = [];
     for (const [key, t] of tweens) {
       const i = key.indexOf("|"), g = gs.get(key.slice(0, i)), k = key.slice(i + 1), at = now - t.t0;
       if (!g || at >= 2 * TW) { tweens.delete(key); continue; }
-      const find = x => x == null ? null : [...g.querySelectorAll(o.sel)].find(n => n.dataset.line === x);
+      const find = x => x == null ? null : [...g.querySelectorAll(o.sel)].find(n => n.dataset.line === x && !n.classList.contains(o.cls.gone));
       let n = find(k);
       if (t.dir < 0) {
         if (n || !t.node) { tweens.delete(key); continue; }
-        n = t.node; n.classList.add(o.cls.gone); n.setAttribute("aria-hidden", "true"); n.inert = true;
+        n = t.node;
+        if (n.isConnected && running(n)) continue; // still in place, its tween going on
+        n.classList.add(o.cls.gone); n.setAttribute("aria-hidden", "true"); n.inert = true;
         o.place(g, n, find(t.after), t.parent, find);
         n.getAnimations({ subtree: true }).forEach(a => { if (a.id === o.id) a.cancel(); }); // in the page again, so its last tween is listed
       }
       if (!n) { tweens.delete(key); continue; }
+      if (running(n)) continue; // a line a redraw kept (patch.js) keeps its tween
       n.classList.add(o.cls.tw);
-      const fade = o.fade ? o.fade(n) : [n], { open, shut } = o.box(n, n.getBoundingClientRect().height + "px");
+      todo.push({ key, t, n, at });
+    }
+    for (const x of todo) x.h = x.n.getBoundingClientRect().height + "px";
+    for (const { key, t, n, at, h } of todo) {
+      const fade = o.fade ? o.fade(n) : [n], { open, shut } = o.box(n, h);
       const own = fade.includes(n), op = v => own ? { opacity: v } : {};
       const kf = t.dir > 0
         ? [{ ...shut, ...op(0), easing: "ease-in-out" }, { ...open, ...op(0), offset: .5, easing: "linear" }, { ...open, ...op(1) }]
@@ -70,11 +82,13 @@ let graceTimer = null, graceEnd = () => {};
 export function onGraceEnd(fn) { graceEnd = fn; }
 /* items: every [ "sid|item", running ] the panels show (rail.js scanGrace) */
 export function graceScan(items) {
-  const now = Date.now();
+  const now = Date.now(), listed = new Set();
   for (const [k, run] of items) {
+    listed.add(k);
     if (run) { graceSeen.add(k); graceAt.delete(k); }
     else if (graceSeen.delete(k)) graceAt.set(k, now);
   }
+  for (const k of graceSeen) if (!listed.has(k)) graceSeen.delete(k); // gone while it ran (its chat closed): no grace to wait for
   let next = Infinity;
   for (const [k, t] of graceAt) { if (now - t >= GRACE) graceAt.delete(k); else next = Math.min(next, t + GRACE); }
   if (next < Infinity && !graceTimer) graceTimer = setTimeout(() => { graceTimer = null; graceEnd(); }, next - now + 10);

@@ -1,6 +1,7 @@
 /* Test API: window.__plumie, the one surface the page checks read besides the DOM (docs/Page checks.md).
    Getters return copies, so a check cannot change the page through them; inject() hands a message to the
-   page as if the server sent it, and render(), redraw() and resetTweens() re-render on demand. Nothing is
+   page as if the server sent it and draws it at once (deliver() leaves it to the next render pass, settled() waits
+   for that pass), and render(), redraw() and resetTweens() re-render on demand. Nothing is
    recorded until a check calls spy(), so in use it costs nothing. The only module that writes `window`;
    main.js installs it with the message handler and the panel render. */
 import * as state from "./state.js";
@@ -34,7 +35,7 @@ const readiness = () => ({
   current: state.current, mounted: state.mounted,
 });
 
-export function installTestApi({ inject, render }) {
+export function installTestApi({ inject, render, renderNow, settled, passes }) {
   window.__plumie = Object.freeze({
     ready: () => { const r = readiness(); return r.connected && r.uiLoaded && !r.restoring && r.rows > 0 && r.box && (!r.current || !!r.mounted); },
     readiness,
@@ -55,7 +56,10 @@ export function installTestApi({ inject, render }) {
     },
     sent: (...types) => of(spied?.sent || [], types), // frames the page sent since spy(), of these types
     received: (...types) => of(spied?.got || [], types), // frames the server sent since spy()
-    inject: m => { inject(copy(m)); },
+    inject: m => { inject(copy(m)); renderNow(); }, // drawn before it returns, so a check reads the page at once
+    deliver: m => { inject(copy(m)); }, // as the socket hands it over: drawn with the next pass (main.js render)
+    settled: () => settled(), // resolves once no pass waits to draw
+    passes: () => passes(), // how many render passes drew something since the page loaded
     /* the UI around the transcript */
     anchor: () => copy(ui.anchor(document.getElementById("log"))), // the log's scroll anchor: {id, off}, at the end {bottom: true, id, off} (the last block on screen)
     from: (sid, agent) => ui.from(sid, agent), // the oldest item id that view had loaded, or null
@@ -82,7 +86,7 @@ export function installTestApi({ inject, render }) {
     marks: () => Object.keys(MARKS), // every mark kind
     mark: (kind, size) => ind(kind, size), // a mark's markup
     /* renders on demand, as a server message would: for checks that a render keeps something */
-    render: (...parts) => { render(...parts); }, // "side", "conv", "header", "log", "card", "rail"
+    render: (...parts) => { render(...parts); renderNow(); }, // "side", "conv", "header", "log", "stream", "card", "rail", drawn at once
     logBuilds: () => logBuilds, // how many times the log built every block's HTML (transcript.js renderLog); a stream frame doesn't
     redraw: () => { document.querySelectorAll("#log .log-inner > *").forEach(e => { e._sig = ""; }); renderLog(); }, // every log block replaced
     resetTweens: () => { tweens.clear(); }, // the sidebar forgets its sub-line tweens

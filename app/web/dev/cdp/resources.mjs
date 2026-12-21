@@ -7,6 +7,7 @@
 //   a ticking span, and each span it touched reads differently at the end.
 // - The main thread's work over 5 s idle stays under 50 ms a second (Performance.getMetrics TaskDuration): a loose
 //   bound, so a per-frame cost shows and a slow machine doesn't fail it.
+// - Frames that come faster than the display draws coalesce: at most one render pass per animation frame (main.js).
 // Memory (resources.ts sends `session.mem` and `memory`; injected here, as the scripted SDK runs no process):
 // - the session's memory in its header's quiet facts, none without it;
 // - under pressure one still line above the session list, what the sessions use and the largest one by its title;
@@ -55,15 +56,26 @@ await c.until(`__plumie.current()?.startsWith('44444444')`);
 await sleep(1000);
 await cdp('Performance.enable');
 const task = async () => (await cdp('Performance.getMetrics')).result.metrics.find((m) => m.name === 'TaskDuration').value;
-const t0 = await task(), w0 = Date.now();
+const t0 = await task(), w0 = Date.now(), p0 = await ev(`__plumie.passes()`);
 await sleep(5000);
-const perS = ((await task()) - t0) / ((Date.now() - w0) / 1000) * 1000;
-check('idle with running marks: the main thread works under 50 ms a second', perS < 50, perS.toFixed(1) + ' ms/s');
+const perS = ((await task()) - t0) / ((Date.now() - w0) / 1000) * 1000, idlePasses = (await ev(`__plumie.passes()`)) - p0;
+check('idle with running marks: the main thread works under 50 ms a second', perS < 50, `${perS.toFixed(1)} ms/s, ${idlePasses} render passes in 5 s`);
 
 // memory in the header, and the warning line
 const GiB = 1024 ** 3;
 const meta = `document.querySelector('#conv .c-head .c-meta')?.textContent || ''`;
 check('no memory in the header without a process', !/Memory/.test(await ev(meta)), await ev(meta));
+
+// a burst of frames draws at most once per animation frame: a `session` frame every 2 ms for 1 s, as the socket
+// hands them over (deliver), against the animation frames that came meanwhile
+const burst = await ev(`new Promise(done => {
+  const id = __plumie.current(), p0 = __plumie.passes(), t0 = performance.now(); let frames = 0, sent = 0, on = true;
+  const count = () => { frames++; if (on) requestAnimationFrame(count); }; requestAnimationFrame(count);
+  const iv = setInterval(() => { __plumie.deliver({ t: 'session', id, mem: (1 + sent++ % 7) * 1048576 * 100 }); if (performance.now() - t0 > 1000) {
+    clearInterval(iv); __plumie.settled().then(() => { on = false; done({ frames, sent, passes: __plumie.passes() - p0 }); }); } }, 2);
+})`);
+check('a burst of frames: at most one render pass per animation frame', burst.passes <= burst.frames + 1 && burst.passes < burst.sent, JSON.stringify(burst));
+console.log(`drawing: idle ${perS.toFixed(1)} ms/s main thread, ${idlePasses} render passes in 5 s; burst ${burst.sent} frames, ${burst.passes} passes in ${burst.frames} animation frames`);
 await ev(`__plumie.inject({ t: 'session', id: __plumie.current(), mem: ${Math.round(2.9 * GiB)} })`);
 check('the session\'s memory in its header, quiet like the folder', await c.until(`/Memory 2\\.9 GB\\.$/.test(${meta}.trim())`, 3000), await ev(meta));
 check('in the header\'s grey', await ev(`getComputedStyle(document.querySelector('#conv .c-mem')).color === getComputedStyle(document.querySelector('#conv .c-meta')).color`));

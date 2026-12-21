@@ -21,7 +21,7 @@ function mark(el, st) {
 function scan() {
   queued = 0;
   const sid = current; if (!sid) return;
-  if (sid !== shown) { shown = sid; known.delete(sid); }
+  if (sid !== shown) { shown = sid; known.clear(); } // only the chat on screen keeps answers: one shown again asks afresh
   const els = document.querySelectorAll("#log code[data-pc]:not([data-pr])"); if (!els.length) return;
   let m = known.get(sid); if (!m) known.set(sid, (m = new Map()));
   const ask = new Set(), now = Date.now();
@@ -38,12 +38,13 @@ function scan() {
 }
 let queued = 0;
 const later = () => { if (!queued) queued = requestAnimationFrame(scan); };
+/* the log is made again with each view (transcript.js renderConv): the observer is on the conversation's panel */
 new MutationObserver(() => { if (document.querySelector("#log code[data-pc]:not([data-pr])")) later(); })
-  .observe(document.documentElement, { childList: true, subtree: true });
+  .observe(document.getElementById("conv"), { childList: true, subtree: true });
 
-/* the backend's answer (main.js) */
+/* the backend's answer (main.js); a late one for a chat no longer shown is dropped */
 export function applyPathState(m) {
-  let map = known.get(m.sid); if (!map) known.set(m.sid, (map = new Map()));
+  const map = known.get(m.sid); if (!map) return;
   const now = Date.now();
   for (const s of m.states || []) if (s && typeof s.p === "string") map.set(s.p, s.path ? { path: s.path, kind: s.kind } : { missing: now });
   if (m.sid !== current) return;

@@ -14,7 +14,15 @@ import { inOthers, aloneInGroup, titleOf, startRename, onRendered } from "./side
 export let drag = null;
 let dragId = null, dragGroup = null, suppressClick = false;
 const DROP = { before: "drop-before", after: "drop-after", merge: "drop-merge", into: "drop-into", gap: "drop-gap", slot: "drop-slot" };
-function clearDrop() { const all = Object.values(DROP); document.querySelectorAll(all.map(c => "." + c).join(",")).forEach(e => e.classList.remove(...all)); }
+let marked = null; // { el, cls }: the drop target shown, so a move changes classes only when the target changes
+function showDrop(t) {
+  const cls = t ? DROP[t.kind] : null;
+  if (marked && t && marked.el === t.el && marked.cls === cls) return;
+  if (marked) marked.el.classList.remove(marked.cls);
+  marked = t ? { el: t.el, cls } : null;
+  if (marked) marked.el.classList.add(cls);
+}
+function clearDrop() { showDrop(null); const all = Object.values(DROP); document.querySelectorAll(all.map(c => "." + c).join(",")).forEach(e => e.classList.remove(...all)); }
 /* a group's drag: the place between groups nearest the pointer, shown on the section after it (Not in a group's for
    the last); none over the sidebar's other parts, nor the two places next to the dragged group, where it already is */
 function slotTarget(x, y) {
@@ -67,7 +75,7 @@ function gapTween(el) {
   const kf = gapTw.dir > 0
     ? [{ ...shut, opacity: 0, easing: "ease-in-out" }, { ...open, opacity: 0, offset: .5, easing: "linear" }, { ...open, opacity: 1 }]
     : [{ ...open, opacity: 1, easing: "linear" }, { ...open, opacity: 0, offset: .5, easing: "ease-in-out" }, { ...shut, opacity: 0 }];
-  el.querySelectorAll(".g-gap").forEach(g => { const a = g.animate(kf, { duration: 2 * TW, fill: "both", id: "side-gap" }); a.currentTime = at; if (gapTw.dir > 0) a.onfinish = () => a.cancel(); }); // shut, it stays shut until the class goes
+  el.querySelectorAll(".g-gap").forEach(g => { g.getAnimations().forEach(x => { if (x.id === "side-gap") x.cancel(); }); const a = g.animate(kf, { duration: 2 * TW, fill: "both", id: "side-gap" }); a.currentTime = at; if (gapTw.dir > 0) a.onfinish = () => a.cancel(); }); // shut, it stays shut until the class goes
 }
 let closing = 0;
 function openGaps() {
@@ -107,15 +115,15 @@ window.addEventListener("pointermove", e => {
     const r = drag.el.getBoundingClientRect();
     const ghost = drag.el.cloneNode(true); ghost.classList.add("ghost"); ghost.removeAttribute("aria-current");
     ghost.querySelectorAll("[aria-current]").forEach(x => x.removeAttribute("aria-current"));
+    /* placed once at the row; each move then shifts it by a transform, which needs no layout */
     Object.assign(ghost.style, { width: r.width + "px", left: r.left + "px", top: r.top + "px" });
-    document.body.appendChild(ghost); drag.ghost = ghost; drag.dx = e.clientX - r.left; drag.dy = e.clientY - r.top;
+    document.body.appendChild(ghost); drag.ghost = ghost; drag.dx = e.clientX - r.left; drag.dy = e.clientY - r.top; drag.x0 = r.left; drag.y0 = r.top;
     drag.el.classList.add("dragging"); document.body.classList.add("is-dragging");
     if (dragGroup) document.body.classList.add("drag-group"); else openGaps(); // a group's drag opens no gap
   }
   e.preventDefault();
-  drag.ghost.style.left = e.clientX - drag.dx + 14 + "px"; drag.ghost.style.top = e.clientY - drag.dy + "px";
-  clearDrop(); const t = dropTarget(e.clientX, e.clientY);
-  if (t) t.el.classList.add(DROP[t.kind]);
+  drag.ghost.style.transform = `translate(${e.clientX - drag.dx + 14 - drag.x0}px, ${e.clientY - drag.dy - drag.y0}px)`;
+  showDrop(dropTarget(e.clientX, e.clientY));
   const sc = document.querySelector(".side-scroll"), sr = sc.getBoundingClientRect();
   if (e.clientY < sr.top + 30) sc.scrollTop -= 8; else if (e.clientY > sr.bottom - 30) sc.scrollTop += 8;
 });

@@ -61,7 +61,7 @@ export const ind = (k, size) => {
   return `<span class="ind ${p[0]}" role="img" aria-hidden="true"${size ? ` style="font-size:${size}px"` : ""}>${p[1]}</span>`;
 };
 /* each kind's word, one and many, Plumie's (the word table): a subagent or fork is a helper, a background shell a
-   command, a watcher Synopia's "monitor" (decision 42: its word goes with its mark). The one owner of kind to word
+   command, a watcher a "monitor" (decision 42: its word goes with its mark). The one owner of kind to word
    and, with MARKS' "k_"/"s_" + kind, kind to mark: the panel, Past, the sub-lines, the background line and Close
    chat's note all read it */
 export const KG = { sub: ["helper", "helpers"], fork: ["helper", "helpers"], shell: ["command", "commands"], mon: ["monitor", "monitors"], cron: ["scheduled task", "scheduled tasks"] };
@@ -104,4 +104,9 @@ new MutationObserver(list => {
   syncQueued = true;
   requestAnimationFrame(() => { syncQueued = false; syncMarks(); });
 }).observe(document.documentElement, { childList: true, subtree: true });
-document.addEventListener("animationstart", () => syncMarks(), true); // a mark created any other way, too
+/* a mark created any other way, too: only the animation that started, so a render that adds 50 marks walks the
+   document's animations once, in the frame above, not once per mark */
+document.addEventListener("animationstart", e => {
+  const t = e.target; if (!t.closest || !t.closest(".ind")) return;
+  for (const a of t.getAnimations()) if (a instanceof CSSAnimation && a.animationName === e.animationName && a.startTime !== 0) a.startTime = 0;
+}, true);

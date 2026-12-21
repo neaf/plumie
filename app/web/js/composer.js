@@ -78,12 +78,12 @@ function runOwn(name) {
   if (cur() && name === "rules") openRules();
 }
 /* ---------- the box's list (P3.14, from R5.14): one list above the box, two ways in ----------
-   Synopia's slash menu: a `/` typed first in the box opens it and the text after it narrows it. The box's Actions
+   The slash menu: a `/` typed first in the box opens it and the text after it narrows it. The box's Actions
    button opens the same list unfiltered: into an empty box it types the `/` itself, so typing narrows it as well
    (and Esc or Close take that `/` away again); over your text it opens on all rows, and the next key you type
    closes it. ↑↓ move, Enter or Tab picks, a click picks; Esc (keys.js escapeBox) or Close closes it and keeps the
    text. An action runs at once and the `/` you typed for it goes; a skill or a command goes into the box as
-   `/<name> ` text, before your words, as in Synopia; Plumie's own command opens its card. Enter on a command typed
+   `/<name> ` text, before your words; Plumie's own command opens its card. Enter on a command typed
    in full sends it, and Enter with nothing matching sends what you typed (a refused one gets its toast). */
 let menu = null; // the box's list: { close(refocus), mode() "cmd" while shown }
 const GROUP = label => `<div class="grp" role="presentation">${label}</div>`;
@@ -92,7 +92,7 @@ function attachMenu(ta) {
   const box = document.getElementById("slash");
   let mode = null, items = [], ats = [], sel = 0, q = "", seeded = false; // ats: each row's matched letters; seeded: the box's `/` is the Actions button's
   const fill = hits => { items = hits.map(h => h.row); ats = hits.map(h => h.at); };
-  const setBox = (v, at = v.length) => { ta.value = v; ta.setSelectionRange(at, at); ta.style.height = "auto"; ta.dispatchEvent(new Event("input")); ui.changed(); };
+  const setBox = (v, at = v.length) => { ta.value = v; ta.setSelectionRange(at, at); ta.dispatchEvent(new Event("input")); ui.changed(); };
   const close = (refocus = false) => {
     if (box.hidden) return false;
     box.hidden = true; mode = null; box.innerHTML = "";
@@ -122,7 +122,7 @@ function attachMenu(ta) {
     }
     mode = "cmd"; q = query; fill(commandsFor(q)); sel = 0; draw(); syncActs();
   };
-  /* Synopia's: the box's text is `/` and a word, else the list goes (bash mode has none) */
+  /* the box's text is `/` and a word, else the list goes (bash mode has none) */
   const update = () => {
     const m = !ta.dataset.bash && ta.value.match(/^\/(\S*)$/);
     if (!m) { close(); return; }
@@ -394,7 +394,7 @@ function imagesOf(going) {
   return images;
 }
 function clearBox(ta) {
-  ta.value = ""; ta.style.height = "auto";
+  ta.value = "";
   attachments.length = 0; renderAttachments();
   ui.flush(); // the sent draft is gone from the backend at once, its images too
 }
@@ -474,7 +474,7 @@ export function mountComposer(s) {
     else if (e.key === "ArrowUp" && !e.shiftKey && !e.metaKey && !e.altKey && !e.ctrlKey && !ta.value.slice(0, ta.selectionStart).includes("\n") && focusList()) e.preventDefault();
   });
   mountBash(s, ta);
-  ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(240, ta.scrollHeight) + "px"; markUntagged(); syncActs(); });
+  ta.addEventListener("input", () => { markUntagged(); syncActs(); }); // its height follows its text by CSS (`field-sizing`, app.css)
   /* the whole box is the touch target: a press anywhere in it that isn't on a control focuses the field,
      with the caret at the end when it lands outside the text */
   const box = ta.closest(".composer");
@@ -579,7 +579,7 @@ function runBang(s, ta) {
   if (cur()?.bang?.running) { toast("A shell command is still running in this session. Wait for it, send it to the background, or stop it in its shell view."); return; }
   const done = ok => { if (!ok) giveBack(s.id, ["!" + cmd]); };
   if (!act({ t: "bang", sid: s.id, command: cmd, uuid: newUuid() }, { done, refused: "Plumie is reconnecting. Your command is still in the box." })) return;
-  ta.value = ""; ta.style.height = "auto"; setBash(ta, false);
+  ta.value = ""; setBash(ta, false);
   ui.flush();
 }
 

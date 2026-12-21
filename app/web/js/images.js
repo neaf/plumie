@@ -35,18 +35,35 @@ function sizeThumb(b, im) {
   b.style.setProperty("--iw", im.naturalWidth); b.style.setProperty("--ih", im.naturalHeight); b.classList.add("sized");
   return true;
 }
+/* The thumbnails that came without a size are looked at each frame for POLL_MS after they come: the header is read
+   well before the image loads. One that is still waiting then is left to its `load` and `error` events below, so a
+   stalled image costs no work each frame. */
+const POLL_MS = 2000;
+const waiting = new Map(); // img -> when it came (ms)
 let sizing = 0;
 function sizeWaiting() {
   sizing = 0;
-  // an image that failed while off the document never reached the error listener below: it ends complete with no pixels
-  const waiting = [...document.querySelectorAll("button.thumb:not(.sized) > img")].filter(im => {
-    if (im.complete && !im.naturalWidth) { failThumb(im.parentElement); return false; }
-    return !sizeThumb(im.parentElement, im);
-  });
-  if (waiting.length) sizing = requestAnimationFrame(sizeWaiting);
+  const now = performance.now();
+  for (const [im, at] of waiting) {
+    const b = im.parentElement;
+    // an image that failed while off the document never reached the error listener below: it ends complete with no pixels
+    if (!im.isConnected || !b || b.classList.contains("sized")) waiting.delete(im);
+    else if (im.complete && !im.naturalWidth) { waiting.delete(im); failThumb(b); }
+    else if (sizeThumb(b, im) || now - at > POLL_MS) waiting.delete(im);
+  }
+  if (waiting.size) sizing = requestAnimationFrame(sizeWaiting);
 }
-new MutationObserver(() => { if (!sizing && document.querySelector("button.thumb:not(.sized)")) sizing = requestAnimationFrame(sizeWaiting); })
-  .observe(document.documentElement, { childList: true, subtree: true });
+/* thumbnails come in the log and in the message box (composer.js), each mounted again with its view, so the
+   observer is on the conversation's panel, which stays */
+new MutationObserver(list => {
+  const now = performance.now();
+  for (const r of list) for (const n of r.addedNodes) {
+    if (n.nodeType !== 1) continue;
+    const ims = n.matches("button.thumb:not(.sized) > img") ? [n] : n.querySelectorAll("button.thumb:not(.sized) > img");
+    for (const im of ims) if (!waiting.has(im)) waiting.set(im, now);
+  }
+  if (waiting.size && !sizing) sizing = requestAnimationFrame(sizeWaiting);
+}).observe(document.getElementById("conv"), { childList: true, subtree: true });
 document.addEventListener("load", e => {
   const im = e.target, b = im.parentElement;
   if (im.tagName === "IMG" && b && b.classList.contains("thumb") && !b.classList.contains("sized")) sizeThumb(b, im); // a sized one may be the scaled copy (thumbs.ts)

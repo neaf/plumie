@@ -1,6 +1,6 @@
 /* Rail: the background work panel (requirements R7.1, R7.2): Main conversation, the running forks,
-   subagents, shells and monitors as a tree, To review, and Past. Rebuilt whole on each render; its cards
-   tween in and out (tween.js). Every row opens its item in the pane: a subagent or fork its transcript, a
+   subagents, shells and monitors as a tree, To review, and Past. Built whole on each render, then only the cards
+   that changed are redrawn (patch.js); its cards tween in and out (tween.js). Every row opens its item in the pane: a subagent or fork its transcript, a
    shell or monitor its output (bg-view.js). Claude's background shells and monitors have their card from their
    start; its foreground Bash, the turn's own step, has none (R7.1, 2026-11-26, the user's decision). Your runs
    (runs.js): a card once it is due (3 s, or waiting for input), with who started it by its sign; one
@@ -9,7 +9,8 @@
    2026-11-30) is a command card from when it is found. */
 import { store, cur, view, mounted, nowish, agentsOf, agentById, agentName, bgById, bgAll, agentMs, isClaudeBg, isEmptyChat } from "./state.js";
 import { bgState, cardDue, whoHTML, canStop } from "./runs.js";
-import { esc, live, took, hhmm, cronWords } from "./format.js";
+import { esc, live, took, hhmm, cronWords, still } from "./format.js";
+import { patchKids } from "./patch.js";
 import { ind, kind, KG, kindKey, kindCount, kindTitle, bgMarkKey, sessionMark } from "./marks.js";
 import { lineTweens, graceScan, inGrace } from "./tween.js";
 import { rowState } from "./row-state.js";
@@ -30,6 +31,7 @@ export const cardsDue = (s, from, to) => bgOf(s).some(b => timed(b) && b.cardAt 
 const bgMs = b => (b.end ? new Date(b.end) : (bgState(b) === "timed out" ? new Date(new Date(b.start).getTime() + b.timeout) : nowish)) - new Date(b.start);
 /* every subagent, shell and monitor the panels show, with whether it runs, for the finish grace (tween.js) */
 export function scanGrace() {
+  if (pass) { if (pass.grace) return; pass.grace = true; }
   graceScan([...store.sessions.values()].flatMap(s => [
     ...agentsOf(s).map(a => [s.id + "|" + a.id, !a.finished]),
     ...bgOf(s).map(b => [s.id + "|" + b.toolUseId, bgState(b) === "running"]),
@@ -45,7 +47,16 @@ export function scanGrace() {
    each with its schedule in words, for as long as its process has them (2026-11-30): they run nothing until they fire,
    and a fired one's turn is the main conversation's. */
 const KIND_ORDER = { fork: 0, sub: 1, shell: 2, mon: 3 };
+/* One render pass (main.js) scans each session's items once: the sidebar's row, the panel, the background line and
+   the counts all read the same scan, and the finish grace is scanned once. Outside a pass every call scans afresh. */
+let pass = null; // { items: Map(session -> its scan), grace: scanned }
+export function inPass(draw) { pass = { items: new Map(), grace: false }; try { draw(); } finally { pass = null; } }
 function itemsOf(s) {
+  if (!pass) return scanItems(s);
+  let r = pass.items.get(s); if (!r) pass.items.set(s, r = scanItems(s));
+  return r;
+}
+function scanItems(s) {
   const all = [
     ...agentsOf(s).map(a => ({ key: a.id, agent: a, name: agentName(a), kind: a.fork ? "fork" : (a.type || "subagent"), start: a.start, end: a.finished ? a.end : null, running: !a.finished, waiting: !!a.waiting, failed: false, st: a.stopped ? "stopped" : "done", ms: agentMs(a) })),
     ...bgOf(s).filter(carded).map(b => { const st = bgState(b); return { key: b.toolUseId, bg: b, name: b.own ? b.command : b.description || b.command, kind: b.kind, start: b.start,
@@ -170,12 +181,22 @@ export function renderRail() {
   renderBgLine(s);
   const A = view && agentById(s, view), B = view && !A ? bgById(s, view) : null;
   const shown = hasBackground(s) && !(railOff && !view);
-  const old = conv.querySelector(".rail"), html = shown ? railHTML(s, A, B) : "", before = old ? railTw.snap(old) : new Map();
-  /* the panel coming or going changes the log's width: a log at its end stays there (a run's card comes 3 s in) */
-  /* read only when the panel comes or goes: the read lays out the log, which a long one's render just changed */
+  const old = conv.querySelector(".rail"), html = shown ? railHTML(s, A, B) : "", sig = still(html);
+  if (old && old._sig === sig) return; // the same panel keeps its marks moving and its hover
+  const before = old ? railTw.snap(old) : new Map();
+  /* the panel coming or going changes the log's width: a log at its end stays there (a run's card comes 3 s in);
+     read only when the panel comes or goes: the read lays out the log, which a long one's render just changed */
   const log = document.getElementById("log"), was = conv.classList.contains("no-rail"), atEnd = !!log && was === shown && log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-  if (old && html) old.outerHTML = html; else if (old) old.remove(); else if (html) conv.insertAdjacentHTML("beforeend", html);
+  if (old && html) { // only the cards that changed (patch.js)
+    const tpl = document.createElement("template"); tpl.innerHTML = html.trim();
+    const fresh = tpl.content.firstElementChild;
+    for (const a of [...old.attributes]) if (!fresh.hasAttribute(a.name)) old.removeAttribute(a.name);
+    for (const a of [...fresh.attributes]) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
+    patchKids(old, fresh, KEEP);
+  } else if (old) old.remove(); else if (html) conv.insertAdjacentHTML("beforeend", html);
   conv.classList.toggle("no-rail", !shown);
   if (log && atEnd && was !== conv.classList.contains("no-rail")) log.scrollTop = log.scrollHeight;
-  const rail = conv.querySelector(".rail"); if (rail) railTw.run(rail, before); // its children tween in and out
+  const rail = conv.querySelector(".rail"); if (rail) { rail._sig = sig; railTw.run(rail, before); } // its children tween in and out
 }
+/* classes a tween puts on the panel's lines (tween.js): a redraw keeps them */
+const KEEP = new Set(["tw"]);

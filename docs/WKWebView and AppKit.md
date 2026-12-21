@@ -119,16 +119,30 @@ Code: `WebView.swift` `userContentController(_:didReceive:replyHandler:)`, `sync
 
 - Symptom: running marks jump back to phase 0 every few seconds.
 - Cause: an `innerHTML` render makes new elements, and a new element's CSS animation starts at 0.
-- Workaround: pin every mark animation (inside `.ind`) to the document timeline's origin, `CSSAnimation.startTime = 0`, from a document-wide `MutationObserver` (once per frame, and only when a mutation added a mark) and an `animationstart` listener. Layout tweens keep their own timing.
-- Code: `marks.js` `syncMarks`, `addsMark`.
+- Workaround: the sidebar and the background panel change only the nodes whose HTML differs, so a mark that reads the same is never rebuilt; a rebuilt mark's animation is pinned to the document timeline's origin, `CSSAnimation.startTime = 0`, from a document-wide `MutationObserver` (one walk of the document's animations per frame, only when a mutation added a mark) and an `animationstart` listener that pins only the animation that started. Layout tweens keep their own timing.
+- Code: `patch.js` `patchKids` (used by `sidebar.js` `renderSide` and `rail.js` `renderRail`), `marks.js` `syncMarks`, `addsMark`.
 - Related: `getAnimations()` on a detached node is empty, so a tween is cancelled after reinserting the node; `currentTime` on a new animation waits a frame, `startTime` doesn't. Code: `tween.js` `lineTweens`.
+
+### Quirk: a hidden page gets no animation frames
+
+- Symptom: a page that draws only in `requestAnimationFrame` stops updating while its window is away, and a check that hides the page sees nothing new.
+- Cause: WebKit and Chrome run no animation frames for a hidden document.
+- Workaround: the page renders at most once per animation frame while visible, and on a 0 ms timeout while `document.visibilityState` is `hidden`; a pass waiting on a frame when the page goes hidden moves to the timeout.
+- Code: `main.js` `render`, `renderNow`. Test: the `resources` page check (a burst of frames draws at most once per animation frame), the `scroll` page check (the hidden case).
+
+### Quirk: the message box grows by CSS
+
+- Symptom: none now. Growing the box from script (`height: auto`, then read `scrollHeight`) laid out the dock on every key.
+- Fact: WKWebView on macOS 26 supports `field-sizing: content` on a `<textarea>`: `CSS.supports('field-sizing', 'content')` is true, and with `min-height: 3lh; max-height: 198px` at 18 px lines the box is 54 px empty, 108 px with 6 lines and 198 px with 40 (scripted check: a `WKWebView` in a command-line Swift program, 2026-12-21). The app needs macOS 26 (`Info.plist` `LSMinimumSystemVersion`), so no fallback is kept. chrome-headless-shell supports it too.
+- Workaround: the box's height is `field-sizing: content` between its minimum and maximum; no script sets it.
+- Code: `app.css` `.composer textarea`.
 
 ### Quirk: marks move as boxes
 
 - Symptom: the web view (WebContent) used 10 % of a core in a 2 s sample and 17 % on average since launch, with only marks moving.
 - Cause: every running mark turned a shape inside its `<svg>` (a `<circle>` or `<g>` with `animation: spin`, a `<line>` with `bounce`). WebKit runs a transform animation on the compositor only for an element with a layer of its own, a CSS box; a shape inside an `<svg>` has none, so each frame restyles and repaints the mark on the main thread, for every mark in the sidebar, the panel and the log, 60 times a second. `unverified` in the app's WKWebView: the scripted check that would show it needs a window on screen and was not run. chrome-headless-shell composites both kinds (1.2 style recalcs a second either way), so a page check can't measure it.
 - Workaround: the moving part of each mark is an `<svg>` of its own, stacked on the still part in the same 1em box (`.ind > *` share one grid cell), with the animation on that `<svg>` element. The shell's underscore moves about its left end, `transform-origin: 53.333% 79.167%` of the 12-unit box, and its 2.44-unit step is `.2033em`. The look is the same. Also the 1 s ticker writes a span only when its text changes, so a still page mutates nothing.
-- Code: `marks.js` `MOVE`, `app.css` `.ind .rot`, `.ind .bounce`, `main.js` the ticker's `put`. Test: the `resources` page check (every running mark animated as a box; nothing but changed ticking spans mutates over 3 s idle; main-thread work under 50 ms a second).
+- Code: `marks.js` `MOVE`, `app.css` `.ind .rot`, `.ind .bounce`, `main.js` the ticker's `put` (it writes the text node's value, over a list of ticking spans taken again only after the page's nodes changed). Test: the `resources` page check (every running mark animated as a box; nothing but changed ticking spans mutates over 3 s idle; main-thread work under 50 ms a second).
 
 ### Quirk: the frame and the main panels' shadow repaint with the content
 
@@ -162,8 +176,8 @@ Code: `WebView.swift` `userContentController(_:didReceive:replyHandler:)`, `sync
 
 - Symptom: a thumbnail stays as an empty box for ever.
 - Cause: an `<img>` that failed while it was not in the document never fires its `error` event once it is; it ends `complete` with no `naturalWidth`.
-- Workaround: the sizing loop treats a `complete` image with no `naturalWidth` as failed.
-- Code: `images.js` `sizeWaiting`.
+- Workaround: the sizing loop treats a `complete` image with no `naturalWidth` as failed. It looks at each thumbnail without a size each frame for 2 s after it comes, then leaves it to its `load` and `error` events, so a stalled image costs nothing each frame.
+- Code: `images.js` `sizeWaiting`, `POLL_MS`.
 
 ### Quirk: a re-render loses open state
 

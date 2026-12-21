@@ -4,7 +4,8 @@
    `moveGroup` and `removeGroup` from a group's Edit, `moveToGroup` from the header's "Move to group…" (chat-head.js).
    Nothing here changes the layout itself, so a refused or unsent intent leaves the sidebar as the backend has it. */
 import { store, data, current, select, isEmptyChat, needsFolder } from "./state.js";
-import { esc } from "./format.js";
+import { esc, still } from "./format.js";
+import { patchKids } from "./patch.js";
 import { act } from "./connection.js";
 import { ind, bgMarkKey, kindKey, kindTitle } from "./marks.js";
 import { lineTweens } from "./tween.js";
@@ -16,7 +17,7 @@ import { hidePastChats } from "./past-chats.js";
 /* the chats in sidebar order (⌘⇧[ ], keys.js; the chat after a closed one, main.js) */
 export let KEYS = [];
 
-/* one chat row (exported for the escape test), as Synopia's (R4.2): a new chat has its row from its folder's pick,
+/* one chat row (exported for the escape test): a new chat has its row from its folder's pick,
    titled "New chat" until its first message (P8.1, decision 57); a gone folder says so in the chat (P7.8) */
 export function rowHTML(s) {
   const st = rowState(s);
@@ -33,8 +34,7 @@ export function rowHTML(s) {
   </button>`;
 }
 /* The sub-lines: the panel's tree, item for item (R4.2, R7.1, Plumie P8.10, decision 30; 2026-11-27, the user:
-   "Render exactly what we have inside the right panel. Even if there's 10 items, 3 levels deep, it's fine."; 2026-12-04,
-   the author: "There was nothing wrong with left sidepanel in Synopia."). Each helper and command running in the
+   "Render exactly what we have inside the right panel. Even if there's 10 items, 3 levels deep, it's fine."). Each helper and command running in the
    background, yours and the refresh too, has its own line under what started it, one level deeper each, in the
    panel's order, with its name and kind mark. No count lines, no cap. The tree is rail.js's (mainTree), the chat's
    scheduled tasks last, each its clock and its prompt (2026-11-30). The chat's background line (P3.9) stays. */
@@ -74,6 +74,9 @@ let picked = () => {};
 /* called after a row's click selected its chat (main.js: the whole page renders) */
 export function onPick(fn) { picked = fn; }
 const rendered = [];
+let drawn = ""; // the sidebar's last HTML, ticking spans' text left out
+/* classes a tween or a drag puts on the drawn rows and lines (tween.js, dnd.js): a redraw keeps them */
+const KEEP = new Set(["tw", "dragging", "drop-before", "drop-after", "drop-merge", "drop-into", "drop-gap", "drop-slot"]);
 /* called after every render with the sidebar's element (dnd.js keeps a dragged row dimmed) */
 export function onRendered(fn) { rendered.push(fn); }
 
@@ -118,19 +121,21 @@ export function renderSide() {
   /* "Not in a group" is a heading at the same level, always (R4.3) */
   if (groups.length || others.length) html += gap("") + `<section class="group tree others" data-group="others"><div class="th"><span class="g-name">Not in a group</span></div>
     ${others.length ? others.map(id => rowHTML(byId(id))).join("") : `<div class="g-empty" data-drop-group="others">Drop a chat here to take it out of its group</div>`}</section>`;
-  const el = document.getElementById("groups"), before = lineSnap(el); el.innerHTML = html;
+  /* only what changed is redrawn (patch.js): a frame that changes no row leaves the sidebar alone */
+  const el = document.getElementById("groups"), sig = still(html);
+  if (sig === drawn && el.firstChild) return;
+  drawn = sig;
+  const tpl = document.createElement("template"); tpl.innerHTML = html;
+  const before = lineSnap(el);
+  patchKids(el, tpl.content, KEEP);
   tweenLines(el, before);
   rendered.forEach(f => f(el));
-  el.querySelectorAll(".row").forEach(b => { b.onclick = () => { hidePastChats(); select(b.dataset.id); picked(); }; });
-  /* a double-click on a group's name opens its name field in the heading (R4.7); the heading's drag starts only
-     after 5px (dnd.js), so the double-click stays one */
-  el.querySelectorAll(".group:not(.others) .g-name").forEach(n => n.ondblclick = () => { renaming = n.closest(".group").dataset.group; editing = null; renderSide(); });
   const inp = document.getElementById("g-input");
   if (inp) {
     if (typed === null) { inp.focus(); inp.select(); } else { inp.value = typed; inp.focus(); } // a render while you type keeps what you typed
     // Enter and Esc are taken: one left to WKWebView reaches AppKit, which beeps (docs/WKWebView and AppKit.md)
     inp.onkeydown = e => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); groupAct(e.key === "Enter" ? "save" : "cancel", inp.dataset.group); } };
-    if (inp.dataset.rename) inp.onblur = () => groupAct("save", inp.dataset.group); // leaving the heading's field keeps its name, as Synopia's
+    if (inp.dataset.rename) inp.onblur = () => groupAct("save", inp.dataset.group); // leaving the heading's field keeps its name
   }
 }
 
@@ -152,9 +157,17 @@ const sideEl = document.getElementById("groups");
 /* a press on a group's button keeps the name field's focus and text (its click acts) */
 sideEl.addEventListener("mousedown", e => { if (e.target.closest(".g-edit button")) e.preventDefault(); });
 sideEl.addEventListener("click", e => {
+  const row = e.target.closest(".row");
+  if (row) { hidePastChats(); select(row.dataset.id); picked(); return; }
   const b = e.target.closest("[data-g]"); if (!b || b.disabled) return;
   const group = b.closest("[data-group]")?.dataset.group; if (!group) return;
   e.stopPropagation(); groupAct(b.dataset.g, group);
+});
+/* a double-click on a group's name opens its name field in the heading (R4.7); the heading's drag starts only
+   after 5px (dnd.js), so the double-click stays one */
+sideEl.addEventListener("dblclick", e => {
+  const n = e.target.closest(".group:not(.others) .g-name"); if (!n) return;
+  renaming = n.closest(".group").dataset.group; editing = null; renderSide();
 });
 /* Esc with the Edit open and its field not focused (keys.js): it closes, as Cancel */
 export function closeGroupEdit() { if (!editing && !renaming) return false; editing = null; renaming = null; renderSide(); return true; }

@@ -384,7 +384,7 @@ button.fc:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 .composer > .g { font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--link); }
 .composer.bash > .g { color: var(--bash); font-weight: 700; } /* bash mode (R5.13): `!` in place of `❯` */
 .composer .attach { grid-column: 2; }
-.composer textarea { width: 100%; max-width: 148ch; background: none; border: 0; resize: none; outline: none; min-height: 3lh; height: auto; max-height: 198px; padding: 0; display: block; } /* three transcript lines at least, growing as you type */
+.composer textarea { width: 100%; max-width: 148ch; background: none; border: 0; resize: none; outline: none; min-height: 3lh; height: auto; field-sizing: content; max-height: 198px; padding: 0; display: block; } /* three transcript lines at least, growing as you type with no script (docs/WKWebView and AppKit.md, "The message box grows by CSS") */
 .composer .attach { grid-row: 2; } /* the pasted images sit below the text */
 .composer .attach:not(:empty) { margin: 5.5px 0 2px; }
 

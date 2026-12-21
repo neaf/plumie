@@ -27,7 +27,7 @@ const settle = async () => { await sleep(50); if (!(await until('__plumie.acting
 // what the page shows mid-drag: the ghost, the target and where its line is
 const seen = () => ev(`(() => { const g = document.querySelector('.ghost'), t = document.querySelector('#groups [class*="drop-"]');
   const line = t && getComputedStyle(t, '::before'), dot = t && getComputedStyle(t, '::after');
-  return { ghost: g ? { group: g.classList.contains('group'), fixed: getComputedStyle(g).position === 'fixed', op: getComputedStyle(g).opacity, left: parseFloat(g.style.left), head: !!g.querySelector('.th'), rows: g.querySelectorAll('.row').length } : null,
+  return { ghost: g ? { group: g.classList.contains('group'), fixed: getComputedStyle(g).position === 'fixed', op: getComputedStyle(g).opacity, left: g.getBoundingClientRect().left, head: !!g.querySelector('.th'), rows: g.querySelectorAll('.row').length } : null,
     cls: t ? [...t.classList].find(x => x.startsWith('drop-')) : null, on: t?.dataset.group ?? null, rowTarget: !!document.querySelector('#groups .row[class*="drop-"]'),
     line: line ? { content: line.content, h: line.height, bg: line.backgroundColor } : null, dot: dot ? { w: dot.width, border: dot.borderTopColor } : null,
     gaps: document.body.classList.contains('drop-gaps') || [...document.querySelectorAll('#groups .g-gap')].some(x => getComputedStyle(x).display !== 'none'),

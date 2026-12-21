@@ -610,3 +610,29 @@ Not verified:
 - The watchdog while waiting on processes (a hung listing): only the `close` branch is tested.
 - Bundle kinds that third-party apps register with Launch Services beyond `BUNDLE_EXT` and the `Contents/Info.plist` check.
 - The other page suites (the milestone run after this phase).
+
+## Phase 22: Page: render scheduling and redraw guards (2026-12-21, base 69843c9)
+
+Main had not moved past the run branch. Done as planned, with these changes:
+- main.js: `render(...parts)` marks parts dirty and asks for one pass per animation frame, a 0 ms timeout while `document.visibilityState` is hidden (a pending frame moves to the timeout on `visibilitychange`); `renderNow()` draws at once. Pass order is conv, header, log, stream, card, rail, side: the sidebar goes last because a row's "Needs you, sign-in" comes from `signInFor`, which trouble.js sets while the log builds (web-app B8 stays; the mcp suite failed 2 checks with the sidebar first). `stream` frames are a part of the pass too. Frames whose follow-up code reads the drawn log render at once: `items` with reset, during a restore or with the `?agent=`/`?open=` hooks; `output` with prepend or reset; `term` with reset; trouble.js's Details redraw (a click).
+- New module app/web/js/patch.js (not in Touches): `patchKids(live, fresh, keep)`, a keyed DOM patch (keys `data-id`, `data-group`, `data-gap`, `data-line`, `data-agent`, `data-bg`; unkeyed by position; ticking spans compared by `still`; tween and drag classes kept; inert lines that tween.js put back never reused). sidebar.js and rail.js keep their HTML builders and a same-HTML guard (`still(html)`), then patch (B1). Row clicks and the group name's double-click are delegated listeners on `#groups` (I11).
+- rail.js `inPass`: inside a pass each session's items are scanned once and the finish grace once (I2 in part; outside a pass, as before, every call scans).
+- tween.js: puts lines in place, then reads every height, then animates (one layout); a line still running its tween is left alone; grace entries for items gone from every list are pruned (web-log B4).
+- marks.js: `animationstart` pins only the started animation (web-log B6). images.js: unsized thumbs are polled per frame for at most 2 s from when they come, then left to `load`/`error` (B7); the observer is on `#conv`, not `#log` (the log is made again with each view). path-links.js: observer on `#conv`, answers kept for the chat on screen only, a late answer for another chat dropped (B2).
+- dnd.js: the ghost moves by `transform`; drop classes change only when the target changes, one sweep at the end (B11). dnd.mjs and grouporder.mjs read the ghost's left from `getBoundingClientRect()` (they read `style.left`; outside Touches).
+- Ticker (I10): one list of ticking spans, taken again only when an observer saw nodes added or removed; it writes the text node's value.
+- composer.js: no script sets the box's height; app.css `.composer textarea` has `field-sizing: content` (hot file, one declaration). The scripted check (a WKWebView in a Swift command-line program) gave supports true, 54 / 108 / 198 px for 0 / 6 / 40 lines; the app needs macOS 26, so no mirror fallback. Recorded in docs/WKWebView and AppKit.md, with "a hidden page gets no animation frames".
+- test-api.js: `inject` and `render` draw before they return (every suite's timing stays); new `deliver` (socket timing), `settled()`, `passes()`. docs/Page checks.md lists them. resources.mjs: a burst check (a `session` frame every 2 ms for 1 s via `deliver`: passes at most frames + 1 and fewer than frames sent) and a `drawing:` line.
+- Synopia words gone from row-state.js, row-state.test.js, sidebar.js, marks.js, composer.js.
+
+Changed 19, added 1 (app/web/js/patch.js), deleted 0. The whole-HTML assignments in sidebar.js (`el.innerHTML = html`) and rail.js (`old.outerHTML = html`) are gone.
+
+Verification (load 5 to 12; another worktree's full run going):
+- `app/check.sh`: backend pass (types, 834 tests), shell pass, web pass (93 tests), merge pass.
+- Every page suite alone (`app/web/dev/cdp/run.sh <suite>`), 47 suites: all pass except preview 49/50 (the known bat colours check). mcp failed 2/57 with the sidebar drawn first; after the order fix 57/57, and 15 order-sensitive suites rerun alone all pass.
+- resources: idle 2.8 to 4.4 ms/s main thread, 0 render passes in 5 s idle; burst 251 frames, 61 passes in 62 animation frames. flicker: 30 stream frames, 0 whole-log builds. memory: heap 7.4 to 7.7 MB, nodes 4737 to 4737.
+
+Not verified:
+- `run.sh perf` (NFR-13): the machine was loaded (load 12).
+- In WKWebView: that kept rows keep hover and focus and that marks run without a jump while frames arrive; idle CPU of the WebContent process; the 0 ms timeout path with the window really hidden (the scroll suite fakes `visibilityState`, where frames still run).
+- `field-sizing` in the built app's web view (the scripted check used a plain WKWebView on this Mac's macOS 26.7).

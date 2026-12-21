@@ -287,7 +287,10 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 | `spy()` | starts recording, dropping what an earlier `spy()` recorded |
 | `sent(...types)` | frames the page sent since `spy()`, of those types (all with none) |
 | `received(...types)` | frames from the server since `spy()`, before the page applied them |
-| `inject(msg)` | hands `msg` to the page's message handler, as if the server sent it, past the schema check and the version check of `connection.js` |
+| `inject(msg)` | hands `msg` to the page's message handler, as if the server sent it, past the schema check and the version check of `connection.js`, and draws it before it returns |
+| `deliver(msg)` | the same, drawn with the next render pass, as a socket frame is (at most one pass per animation frame, `main.js` `render`) |
+| `settled()` | a promise that resolves once no render pass waits to draw |
+| `passes()` | how many render passes drew something since the page loaded |
 | `anchor()` | the log's scroll anchor: `{id, off}` (an item block's key and the pixels into it); at the end `{bottom: true, id, off}` with the last block on screen; `{bottom: true}` alone with no block |
 | `from(sid, agent)` | the oldest item id that view had loaded (sent with `view`), or null |
 | `attachments()` | the message box's pasted images: `{id, n, mediaType, url, data}`, `data` null until read |

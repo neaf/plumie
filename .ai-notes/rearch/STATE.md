@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 22 of 27 (render scheduling)
+Phase: 23 of 27 (log builders)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -21,6 +21,8 @@ Phase: 22 of 27 (render scheduling)
 
 ## Progress
 - Phase in flight: none.
+- For the author, in the built app (Phase 22 not-verified): hover, focus and the running marks' motion in WKWebView; idle CPU; the page while the window is hidden.
+- Milestone full page run on 69843c9 (2026-12-21): backend 834, shell, web 93 pass; page 47/48, 2044 checks; only the known preview bat check fails. Green otherwise.
 - For the author, in the built app (Phase 21 not-verified): the Dock badge while a menu is open; Stop All Work during a daemon start now waits up to 20 s, then asks.
 - For Stage 6: NFR-10 keeps one MCP probe per folder shared by its panels, closed 3 min after the last ask (Phase 20 default); B12 fixed in part (one menu read in flight per folder, aborted at quit; the SDK can't cancel a pending control call).
 - Milestone full page run on 4700d89 (2026-12-21): backend 770, shell, web 88 pass; page 47/48, 2044 checks; only the known preview bat check fails. Green otherwise.
@@ -59,7 +61,8 @@ Phase: 22 of 27 (render scheduling)
 - Phase 18 process table (child.ts settles every child command; one process listing per tick for resources, detached runs and leftovers; thumbs.ts added to Phase 20; one sed comment rename): fd072ca
 - Phase 19 run output and terminals (raw-cut.js shared by page and backend; at most 256 KB per frame, one frame per tick; `yes` against a paused page sends nothing until it reads, then one reset): 3614da9
 - Phase 20 SDK adapter (prompt-content.ts; sent images no longer held for the process's life; one MCP probe per folder; K1, K2, K9 plain tests): afc98a9
-- Phase 21 daemon and shell (stop watchdog, code hash no longer walks app/web every 10 s, open.ts folder fix, path cache; K5 passes; upgrade test passes): commit "rearch(phase 21)"
+- Phase 21 daemon and shell (stop watchdog, code hash no longer walks app/web every 10 s, open.ts folder fix, path cache; K5 passes; upgrade test passes): 69843c9
+- Phase 22 render scheduling (one render per animation frame, 0 ms timeout while hidden; patch.js redraws only changed sidebar and rail rows; field-sizing for the box (min macOS 26); idle 2.8-4.4 ms/s; 251 frames drew 61 times in 62 animation frames; 47 suites pass alone): commit "rearch(phase 22)"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -81,5 +84,5 @@ Phase: 22 of 27 (render scheduling)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 22 (render scheduling); the milestone full page run on the Phase 21 commit runs in its own worktree meanwhile.
+Next: Phase 23 (log builders).
 ```

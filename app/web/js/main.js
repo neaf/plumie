@@ -31,17 +31,47 @@ import { installTestApi } from "./test-api.js";
 import { applyFound } from "./find.js";
 import { installMarkTimes } from "./mark-time.js";
 
-/* render(part): side, header, log, card, rail, or conv (all of the view) */
+/* render(part): side, header, log, stream, card, rail, or conv (all of the view). Frames change the state at once
+   and mark their parts; one pass draws them, at most once per animation frame, so a burst of frames draws once.
+   A hidden page gets no animation frames (WKWebView with the window away, docs/WKWebView and AppKit.md), so there the
+   pass runs on a 0 ms timeout and the page stays current. renderNow() draws at once, for code that reads the layout
+   after its render. */
+const ORDER = ["conv", "header", "log", "stream", "card", "rail", "side"]; // the sidebar last: a row's "Needs you, sign-in" comes from the log's connection lines (trouble.js)
+const dirty = new Set();
+let frame = 0, timer = 0, passes = 0, waiters = [];
 function render(...parts) {
-  for (const p of new Set(parts)) {
-    if (p === "side") sidebar.renderSide();
-    else if (p === "conv") transcript.renderConv();
-    else if (p === "header") transcript.renderHeader();
-    else if (p === "log") transcript.renderLog();
-    else if (p === "card") renderCard();
-    else if (p === "rail") rail.renderRail();
-  }
+  for (const p of parts) dirty.add(p);
+  if (frame || timer) return;
+  if (document.visibilityState === "hidden") timer = setTimeout(renderNow, 0);
+  else frame = requestAnimationFrame(renderNow);
 }
+function renderNow() {
+  if (frame) cancelAnimationFrame(frame);
+  if (timer) clearTimeout(timer);
+  frame = timer = 0;
+  if (dirty.size) {
+    const parts = new Set(dirty); dirty.clear(); passes++;
+    if (parts.has("conv")) for (const p of ["header", "log", "stream", "card", "rail"]) parts.delete(p); // renderConv draws them
+    if (parts.has("log")) parts.delete("stream"); // the log draws the streaming reply too
+    rail.inPass(() => {
+      for (const p of ORDER) {
+        if (!parts.has(p)) continue;
+        if (p === "side") sidebar.renderSide();
+        else if (p === "conv") transcript.renderConv();
+        else if (p === "header") transcript.renderHeader();
+        else if (p === "log") transcript.renderLog();
+        else if (p === "stream") transcript.renderStream();
+        else if (p === "card") renderCard();
+        else if (p === "rail") rail.renderRail();
+      }
+    });
+  }
+  const w = waiters; waiters = []; w.forEach(f => f());
+}
+/* the page went hidden with a pass waiting on a frame that won't come */
+document.addEventListener("visibilitychange", () => { if (frame && document.visibilityState === "hidden") { cancelAnimationFrame(frame); frame = 0; timer = setTimeout(renderNow, 0); } });
+/* resolves once nothing waits to be drawn (the test API's settled()) */
+const settled = () => new Promise(r => { if (!frame && !timer) r(); else waiters.push(r); });
 
 function onMessage(m) {
   switch (m.t) {
@@ -88,6 +118,7 @@ function onMessage(m) {
       ui.resetIn(m); // the log a view switch held back renders now, once
       if (m.prepend) { transcript.renderLogKeepingPlace(); render("rail"); ui.items(m); break; } // earlier items: the card and header don't change; a report among them gives its card its reply (P3.20)
       render("log", "card", "header", "rail"); // the header drops its Now line while a new session is empty; a Bash step's card is in the panel (R7.1)
+      if (m.reset || ui.isRestoring() || hooks.agent || hooks.open) renderNow(); // a restore and the hooks below read the log drawn
       syncActs(); // the marked steps ended or went to the background
       ui.items(m); // a restored scroll waits for these
       runHooks(m);
@@ -96,8 +127,9 @@ function onMessage(m) {
     case "output": { // a shown shell's or monitor's output (R7.2)
       if (!applyOutput(m)) break;
       ui.resetIn(m);
+      if (!m.prepend && !m.reset) { render("log"); break; }
       const log = document.getElementById("log"), h = log ? log.scrollHeight : 0, top = log ? log.scrollTop : 0;
-      render("log");
+      render("log"); renderNow();
       if (m.prepend && log) log.scrollTop = top + log.scrollHeight - h; // earlier output: what you read stays in place
       ui.output(m);
       break;
@@ -106,7 +138,7 @@ function onMessage(m) {
       if (!applyTerm(m)) break;
       ui.resetIn(m);
       render("log", "header");
-      if (m.reset) ui.output(m);
+      if (m.reset) { renderNow(); ui.output(m); }
       break;
     }
     case "agents": {
@@ -126,7 +158,7 @@ function onMessage(m) {
       break;
     }
     case "stream": {
-      if (state.applyStream(m) && isViewed(m.sid, null)) transcript.renderStream(); // only the streaming reply's block
+      if (state.applyStream(m) && isViewed(m.sid, null)) render("stream"); // only the streaming reply's block
       break;
     }
     case "layout": {
@@ -197,21 +229,35 @@ transcript.onSession(sid => {
 onThemeChange(preview.previewRetheme); // bat's colours come from the backend
 installMarkTimes(); // the time a transcript row appeared, over its mark
 onGraceEnd(() => render("side", "rail")); // a finished line's grace is over: it leaves
-installTestApi({ inject: onMessage, render });
-troubleHooks({ redraw: () => render("log") }); // a line's Details opened or closed (trouble.js)
+installTestApi({ inject: onMessage, render, renderNow, settled, passes: () => passes });
+troubleHooks({ redraw: () => { render("log"); renderNow(); } }); // a line's Details opened or closed (trouble.js): your click, drawn at once
 
-/* live durations and ages tick once a second, in place */
+/* Live durations and ages tick once a second, in place. The ticking spans are listed again only when the page's
+   nodes changed since the last tick (an observer that only notes it); the ticker's own writes change a text node's
+   value, which that observer doesn't watch. */
+const TICKING = "[data-live],[data-age],[data-until]";
+let ticking = [], moved = true;
+new MutationObserver(() => { moved = true; }).observe(document.body, { childList: true, subtree: true });
 setInterval(() => {
   const now = Date.now(), was = state.nowish; state.tick(now);
   /* a run's card came due (R7.1: 3 s after its start): its panel item, and its sidebar line (R4.2: the same tree) */
   const due = state.data.filter(s => rail.cardsDue(s, was, now)), s = state.cur();
   if (due.length) render("side");
   if (s && due.some(x => x.id === s.id)) render("rail");
+  if (moved) { moved = false; ticking = [...document.querySelectorAll(TICKING)]; }
   /* a text that reads the same is left alone: no mutation, no restyle */
-  const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
-  document.querySelectorAll("[data-live]").forEach(el => put(el, format.tookLive(now - new Date(el.dataset.live))));
-  document.querySelectorAll("[data-age]").forEach(el => put(el, format.dur(+el.dataset.age)));
-  document.querySelectorAll("[data-until]").forEach(el => put(el, format.left(+el.dataset.until)));
+  const put = (el, text) => {
+    const t = el.firstChild;
+    if (t && t.nodeType === 3 && !t.nextSibling) { if (t.nodeValue !== text) t.nodeValue = text; }
+    else if (el.textContent !== text) el.textContent = text;
+  };
+  for (const el of ticking) {
+    if (!el.isConnected) continue;
+    const d = el.dataset;
+    if (d.live !== undefined) put(el, format.tookLive(now - new Date(d.live)));
+    else if (d.age !== undefined) put(el, format.dur(+d.age));
+    else put(el, format.left(+d.until));
+  }
 }, 1000);
 
 renderAll();

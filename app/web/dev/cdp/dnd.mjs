@@ -20,7 +20,7 @@ async function drag(fromP, toSel, f, during) {
   await mouse('mouseMoved', b.x, b.y + b.h * f - 5);
   await mouse('mouseMoved', b.x, b.y + b.h * f);
   const seen = await ev(`(() => { const g = document.querySelector('.ghost'); const t = document.querySelector('.drop-before,.drop-after,.drop-merge,.drop-into');
-    return { ghost: !!g, op: g && getComputedStyle(g).opacity, gl: g && parseFloat(g.style.left), cls: t ? [...t.classList].find(x => x.startsWith('drop-')) : null }; })()`);
+    return { ghost: !!g, op: g && getComputedStyle(g).opacity, gl: g && g.getBoundingClientRect().left, cls: t ? [...t.classList].find(x => x.startsWith('drop-')) : null }; })()`);
   if (during) during(seen, a, b);
   await mouse('mouseReleased', b.x, b.y + b.h * f);
   await settle();

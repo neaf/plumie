@@ -312,7 +312,8 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 
 ## Page unit tests
 
-`app/web/test/*.test.js` run the page modules' pure parts in Node: `format.test.js` (escaping, durations, clocks, the model label), `md.test.js` (markdown, answer text), `escape.test.js` (every HTML builder with hostile text), `preview.test.js` (find offsets), `transcript.test.js` (block signatures, how a turn ends), `connection.test.js` (a daemon of another protocol version, with stand-ins for the socket and the page globals), `contrast.test.js` (dark mode text keeps 4.5:1). `app/check.sh` runs them in its `web` line.
+`app/web/test/*.test.js` run the page modules' pure parts in Node: `format.test.js` (escaping, durations, clocks, the model label), `md.test.js` (markdown, answer text), `escape.test.js` (every HTML builder with hostile text), `preview.test.js` (find offsets), `transcript.test.js` (block signatures, how a turn ends), `log-golden.test.js` (the log's blocks for every fixture conversation), `no-scrollbar.test.js` (no style sheet gives the sidebar a scrollbar of its own), `connection.test.js` (a daemon of another protocol version, with stand-ins for the socket and the page globals), `contrast.test.js` (dark mode text keeps 4.5:1). `app/check.sh` runs them in its `web` line.
+- `log-golden.test.js` builds `itemsHTML`'s `[key, html]` blocks, idle and with a turn running, from the backend's item goldens (`app/backend/test/golden/items/`), and compares them with `app/web/test/golden/log/`. It builds them in a child Node with `TZ=UTC`, an `en_GB` locale, `PLUMIE_CLOCK24` on and `Date.now` fixed, because the blocks print times through `Intl` and the machine's clock. `PLUMIE_GOLDEN=update` rewrites them; read the diff. A change to what the backend reads changes both goldens.
 - `format.js` and `md.js` touch no browser global and import directly. A module that adds listeners or reads `#conv` when it loads needs `import "./stub-dom.js"` first: inert stand-ins of `document`, `window`, `location` (`?token=t`) and the rest. Static imports run in order, so the stub comes before the modules.
 - `stub-dom.js` also stands in for `matchMedia` and `localStorage` (`theme-switch.js` reads both on load). `build-proto-fixture.ts` imports `card.js` the same way, with dynamic imports after the backend's modules have loaded, so those see no `window`.
 - `dev/check-web.mjs` (the `web` line) also fails on an import cycle between page modules and on a module other than `test-api.js` that writes `window`. A module that would need one the other way gets a hook that `main.js` wires (`ui-state.js` `useLog`, `useBox`, `useCards`; `sidebar.js` `onPick`; `theme-switch.js` `onThemeChange`; `tween.js` `onGraceEnd`).
@@ -351,6 +352,29 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 - `handover.test.ts` runs on a copy of `app/backend` (`backendCopy`) whose `main.ts` each case replaces, and takes under 5 s: the test-only flags `--update-read-ms` and `--successor-ms` cut the 10 s code reading and the 20 s successor wait. Its three cases run concurrently.
 - The handover test makes work start on cue with `send` frames: it shortens its copy of the script so a message that starts a turn is worked on for 400 ms (`sdk-script.json` `onSend`, 3 s in the fixture).
 - `server.test.ts` pauses `ws`'s private `_socket` to stand for a page that doesn't read; a `ws` release that renames the field breaks that test only.
+- `items-golden.test.ts` reads every conversation of every fixture tree (`test/fixtures/claude*`) through `Tailer`, `SubagentWatcher` and `Transcript`, as `transcripts.ts` does, and compares its items, helpers and background work with `test/golden/items/<tree>/<session>.json`, byte for byte. `PLUMIE_GOLDEN=update` rewrites them; read the diff.
+
+### Budgets
+
+`test/budgets.test.ts` measures the backend's performance and memory figures, one line each: `budget <name>: <value> <unit> (bound <b> <unit>, load <l>)`. A figure above its bound fails. They are the one place a backend test asserts on time, so they are off by default and run on their own: `PLUMIE_BUDGETS=1 app/check.sh` runs them after the fast parts, alone, and prints a `budgets` line with each budget under it (about 10 s at a load average of 7). Read a figure with the load it prints.
+
+| Budget | What it measures | Bound |
+|---|---|---:|
+| 50 MB parse | a generated 50 MB transcript through `Tailer` and `Transcript`, the faster of two reads | 2,000 ms |
+| heap per 55 MB session | the live heap one 55 MB conversation holds after a read | 60 MB |
+| state.json write | the median of 20 writes with 500 chats and 10 drafts (a 0.6 MB file) | 10 ms |
+| map entries after 200 chats | the per-chat maps of `Sessions`, `Transcripts`, `Publisher` and the page's state, after 200 chats opened and closed | 400 |
+| flush on 140 helpers | the median flush of a session with 140 helpers when its main file grows by one message | 3 ms |
+| fs calls per second, 20 chats | the file-system calls of `Transcripts`' polls with 20 open chats of 2 helpers each, at one poll a second (`fs` wrapped) | 168 |
+| daemon start to ready | the scripted daemon on the fixture tree, spawn to `daemon.json`, the faster of two | 20,000 ms |
+| ack gap during a 55 MB open | the longest answer to a request sent every 10 ms, and a message's ack in another chat with its reply streaming and its result arriving, while a 55 MB transcript is read | 500 ms |
+| stream bytes for a 20 kB reply | the `stream` frames' bytes for a reply of 200 deltas 10 ms apart | 800 kB |
+
+- The generated transcripts are `test/support/big-transcript.ts`: invented, repeatable text in the fixtures' record shapes.
+- The bounds and the values measured when each was set are in `BOUNDS` at the top of the test. A change that improves a figure lowers its bound there.
+- `map entries after 200 chats` counts `Sessions`' list of Open list rows: each row the Open list or an id search showed stays (200 after the run).
+- `stream bytes` depends on timing: each `stream` frame carries the whole reply so far, so the bytes grow with the number of frames as well as the length.
+- What they do not cover: the writer's, the assessor's and the process table's maps and timers; file-system calls outside `Transcripts` (pid files, the code hash); the real Claude Code CLI's `listSessions` (the scripted SDK reads the fixture tree).
 
 ### Tests never carry a session's mark
 

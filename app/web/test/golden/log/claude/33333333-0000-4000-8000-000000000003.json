@@ -1,0 +1,42 @@
+{
+ "idle": [
+  [
+   "day:b-u1",
+   "<div class=\"done\">Fri 20 Nov</div>"
+  ],
+  [
+   "you:b-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-20T12:00:00.000Z\">❯</span><div class=\"md\"><p>Run the demo build in the background and watch the log.</p></div></div>"
+  ],
+  [
+   "run:toolu_bgsh1",
+   "<div class=\"ln tool \"><span class=\"g\" data-at=\"2026-11-20T12:00:05.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Ran a command, started 2 monitors</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_bgsh1\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Bash</span>(</span><span class=\"oneln-t\">Build the demo</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">make demo-build</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">Command running in background with ID: bash_1</span></div></div></details><details class=\"step\" data-step=\"toolu_mon1\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Monitor</span>(</span><span class=\"oneln-t\">Watch the demo log</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">command: tail -f /tmp/demo.log\ndescription: Watch the demo log\ntimeout_ms: 600000\npersistent: false</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">Monitor started</span></div></div></details><details class=\"step\" data-step=\"toolu_mon2\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Monitor</span>(</span><span class=\"oneln-t\">Watch the other log</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">command: tail -f /tmp/other.log\ndescription: Watch the other log\npersistent: true</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">Monitor started</span></div></div></details></div></details></div>"
+  ],
+  [
+   "b-a2:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-20T12:00:10.000Z\">●</span><div class=\"md\"><p>Both are running.</p></div></div>"
+  ],
+  [
+   "done:b-u1",
+   "<div class=\"ln doneln\"><span class=\"g\" data-at=\"2026-11-20T12:00:10.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.8\" stroke=\"var(--mk-1A7F37)\" stroke-width=\"1.8\"/><circle cx=\"6\" cy=\"6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div>Worked for 10s, done 12:00</div></div>"
+  ]
+ ],
+ "busy": [
+  [
+   "day:b-u1",
+   "<div class=\"done\">Fri 20 Nov</div>"
+  ],
+  [
+   "you:b-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-20T12:00:00.000Z\">❯</span><div class=\"md\"><p>Run the demo build in the background and watch the log.</p></div></div>"
+  ],
+  [
+   "run:toolu_bgsh1",
+   "<div class=\"ln tool \"><span class=\"g\" data-at=\"2026-11-20T12:00:05.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Ran a command, started 2 monitors</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_bgsh1\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Bash</span>(</span><span class=\"oneln-t\">Build the demo</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">make demo-build</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">Command running in background with ID: bash_1</span></div></div></details><details class=\"step\" data-step=\"toolu_mon1\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Monitor</span>(</span><span class=\"oneln-t\">Watch the demo log</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">command: tail -f /tmp/demo.log\ndescription: Watch the demo log\ntimeout_ms: 600000\npersistent: false</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">Monitor started</span></div></div></details><details class=\"step\" data-step=\"toolu_mon2\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Monitor</span>(</span><span class=\"oneln-t\">Watch the other log</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">command: tail -f /tmp/other.log\ndescription: Watch the other log\npersistent: true</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">Monitor started</span></div></div></details></div></details></div>"
+  ],
+  [
+   "b-a2:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-20T12:00:10.000Z\">●</span><div class=\"md\"><p>Both are running.</p></div></div>"
+  ]
+ ]
+}

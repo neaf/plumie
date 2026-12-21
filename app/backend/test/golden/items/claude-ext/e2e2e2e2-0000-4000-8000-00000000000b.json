@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "id": "x2-u1",
+      "k": "you",
+      "ts": "2026-11-24T09:00:00.000Z",
+      "text": "Plan moving the demo settings into one file.",
+      "images": 0
+    },
+    {
+      "id": "toolu_xgrep1",
+      "k": "tool",
+      "ts": "2026-11-24T09:00:20.000Z",
+      "name": "Grep",
+      "verb": "Searched",
+      "obj": "loadSettings",
+      "state": "done",
+      "input": "pattern: loadSettings",
+      "out": {
+        "text": "src/a.ts\nsrc/b.ts",
+        "lines": 2,
+        "cut": false,
+        "at": "2026-11-24T09:00:21.000Z"
+      }
+    },
+    {
+      "id": "plan:toolu_xplan1",
+      "k": "claude",
+      "ts": "2026-11-24T09:00:40.000Z",
+      "text": "## Move the settings into one file\n\n1. Add `settings.json` with the keys `a.ts` and `b.ts` read today.\n2. Replace both `loadSettings` calls with one reader.\n3. Delete the two old files and run the tests.\n\nNot in this plan: the settings screen."
+    },
+    {
+      "id": "toolu_xplan1",
+      "k": "tool",
+      "ts": "2026-11-24T09:00:40.000Z",
+      "name": "ExitPlanMode",
+      "verb": "Plan",
+      "obj": "shown for approval",
+      "state": "running"
+    }
+  ],
+  "agents": [],
+  "background": []
+}

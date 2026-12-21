@@ -1,0 +1,29 @@
+{
+  "items": [
+    {
+      "id": "e5e5e5e5-0000-4000-8000-00000000000e-u1",
+      "k": "you",
+      "ts": "2026-11-23T09:00:00.000Z",
+      "text": "Sync the open tickets with the board.",
+      "images": 0
+    },
+    {
+      "id": "e5e5e5e5-0000-4000-8000-00000000000e-a1:0",
+      "k": "claude",
+      "ts": "2026-11-23T09:00:05.000Z",
+      "text": "I'll fetch the board first."
+    },
+    {
+      "id": "toolu_e5e5",
+      "k": "tool",
+      "ts": "2026-11-23T09:00:05.000Z",
+      "name": "Bash",
+      "verb": "Ran",
+      "obj": "Linear sync",
+      "state": "running",
+      "input": "curl -s localhost:8080/board"
+    }
+  ],
+  "agents": [],
+  "background": []
+}

@@ -8,6 +8,7 @@
 #   --times (with any of them) adds each part's seconds, and each page suite's row with its seconds
 #   app/check.sh --queue     who holds the machine-wide slot for heavy page runs and who waits, one line each
 #   app/check.sh --shell     only the shell's part (typecheck, DaemonFilesTest): the CI macOS job (docs/Page checks.md "In CI")
+#   PLUMIE_BUDGETS=1 app/check.sh   also the backend's budgets, alone after the fast parts, one line each (docs/Page checks.md "Budgets")
 # A heavy page run (--page, a --changed of 6 suites or more) waits for that slot after the fast parts, and exits 75
 # when a newer run of the same branch cancels it (docs/Page checks.md "One heavy run at a time")
 set -uo pipefail
@@ -60,7 +61,8 @@ backend() {
   elif ! ${nice[@]+"${nice[@]}"} "$app/backend/node_modules/.bin/tsc" -p "$app/backend" >"$out" 2>&1; then
     echo "backend: fail (type check: $(grep -c 'error TS' "$out") errors)"; grep -E 'error TS' "$out" | head -20 | sed 's/^/  /'; return 1
   fi
-  ${nice[@]+"${nice[@]}"} node --experimental-strip-types --disable-warning=ExperimentalWarning \
+  # the budgets run on their own, after the parts (budgets below)
+  ${nice[@]+"${nice[@]}"} env -u PLUMIE_BUDGETS node --experimental-strip-types --disable-warning=ExperimentalWarning \
     --test --test-reporter=tap "${files[@]}" >"$out" 2>&1; suite=$?
   node --experimental-strip-types --disable-warning=ExperimentalWarning \
     --test --test-reporter=tap "$app"/backend/test/end/*.test.ts >"$guard" 2>&1; leaks=$?
@@ -126,6 +128,22 @@ merge() {
   return $code
 }
 
+# Budgets (docs/Page checks.md "Budgets"): with PLUMIE_BUDGETS=1, the backend's performance and memory figures, alone
+# after the other parts so nothing runs beside them, each budget's line under the part's
+budgets() {
+  local out="$tmp/budgets.out" t=$SECONDS code
+  PLUMIE_BUDGETS=1 node --experimental-strip-types --disable-warning=ExperimentalWarning \
+    --test --test-reporter=tap "$app"/backend/test/budgets.test.ts >"$out" 2>&1; code=$?
+  if [ $code -eq 0 ]; then
+    echo "budgets: pass ($(grep -c '^# budget ' "$out") budgets)$(took $t)"
+  else
+    echo "budgets: fail ($(sed -n 's/^# fail //p' "$out" | tail -1) failing)"
+    grep -E '^ *not ok ' "$out" | sed -E 's/^( *)not ok [0-9]+ - /\1  /'
+  fi
+  sed -n 's/^# \(budget .*\)/  \1/p' "$out"
+  return $code
+}
+
 if [ "$only" = shell ]; then shell; exit $?; fi
 backend >"$tmp/backend.line" 2>&1 & b=$!
 shell >"$tmp/shell.line" 2>&1 & s=$!
@@ -137,6 +155,7 @@ for part in "$b backend" "$s shell" "$w web" "$g merge"; do
   wait "${part%% *}" || failed=1
   cat "$tmp/${part#* }.line"
 done
+[ "${PLUMIE_BUDGETS:-}" = 1 ] && { budgets || failed=1; }
 
 # Page checks: headless Chrome against the scripted SDK, each in its own Chrome and backend; all of them (--page) or
 # those a change can break (--changed). run.sh prints the failing suites, then its result line

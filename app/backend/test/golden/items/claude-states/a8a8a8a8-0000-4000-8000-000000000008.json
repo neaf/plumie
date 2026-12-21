@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "id": "a8a8a8a8-0000-4000-8000-000000000008-u1",
+      "k": "you",
+      "ts": "2026-11-23T08:00:00.000Z",
+      "text": "Publish the demo branch.",
+      "images": 0,
+      "workedMs": 11000
+    },
+    {
+      "id": "toolu_a8a8",
+      "k": "tool",
+      "ts": "2026-11-23T08:00:05.000Z",
+      "name": "Bash",
+      "verb": "Ran",
+      "obj": "Push the demo branch",
+      "state": "denied",
+      "input": "git push --force origin demo",
+      "denied": "auto",
+      "out": {
+        "text": "Permission for this action was denied by the Claude Code auto mode classifier. Reason: made-up.",
+        "lines": 1,
+        "cut": false,
+        "at": "2026-11-23T08:00:06.000Z"
+      }
+    },
+    {
+      "id": "a8a8a8a8-0000-4000-8000-000000000008-a2:0",
+      "k": "claude",
+      "ts": "2026-11-23T08:00:10.000Z",
+      "text": "Auto mode blocked the force push. Say yes or run it yourself."
+    }
+  ],
+  "agents": [],
+  "background": []
+}

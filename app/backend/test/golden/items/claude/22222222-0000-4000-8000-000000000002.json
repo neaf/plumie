@@ -1,0 +1,82 @@
+{
+  "items": [
+    {
+      "id": "q-u1",
+      "k": "you",
+      "ts": "2026-11-20T11:00:00.000Z",
+      "text": "Pick a colour for the demo banner.",
+      "images": 0
+    },
+    {
+      "id": "toolu_ask1",
+      "k": "ask",
+      "ts": "2026-11-20T11:00:05.000Z",
+      "qs": [
+        {
+          "q": "Which colour?",
+          "header": "Colour",
+          "multi": false,
+          "opts": [
+            [
+              "Teal (recommended)",
+              "Matches the logo"
+            ],
+            [
+              "Orange",
+              "Louder"
+            ]
+          ]
+        },
+        {
+          "q": "Which pages?",
+          "header": "Pages",
+          "multi": true,
+          "opts": [
+            [
+              "Home",
+              "The landing page"
+            ],
+            [
+              "Docs",
+              "The help pages"
+            ]
+          ]
+        }
+      ],
+      "answer": "User has answered your questions: \"Which colour?\"=\"Teal\", \"Which pages?\"=\"Home, Docs\". You can now continue.",
+      "state": "answered"
+    },
+    {
+      "id": "q-a2:0",
+      "k": "claude",
+      "ts": "2026-11-20T11:01:10.000Z",
+      "text": "Teal on both pages it is. One more thing."
+    },
+    {
+      "id": "toolu_ask2",
+      "k": "ask",
+      "ts": "2026-11-20T11:01:10.000Z",
+      "qs": [
+        {
+          "q": "Ship it today?",
+          "header": "Ship",
+          "multi": false,
+          "opts": [
+            [
+              "Yes",
+              "Today"
+            ],
+            [
+              "No",
+              "Next week"
+            ]
+          ]
+        }
+      ],
+      "answer": null,
+      "state": "pending"
+    }
+  ],
+  "agents": [],
+  "background": []
+}

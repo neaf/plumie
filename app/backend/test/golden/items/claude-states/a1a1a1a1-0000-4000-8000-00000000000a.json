@@ -1,0 +1,29 @@
+{
+  "items": [
+    {
+      "id": "a1a1a1a1-0000-4000-8000-00000000000a-u1",
+      "k": "you",
+      "ts": "2026-11-23T09:00:00.000Z",
+      "text": "Draft the release notes from the merged work.",
+      "images": 0
+    },
+    {
+      "id": "a1a1a1a1-0000-4000-8000-00000000000a-a1:0",
+      "k": "claude",
+      "ts": "2026-11-23T09:00:05.000Z",
+      "text": "I'll list the merged pull requests first."
+    },
+    {
+      "id": "toolu_a1a1",
+      "k": "tool",
+      "ts": "2026-11-23T09:00:05.000Z",
+      "name": "Read",
+      "verb": "Read",
+      "obj": "~/dev/states/CHANGELOG.md",
+      "state": "running",
+      "input": "file_path: /Users/fixture/dev/states/CHANGELOG.md"
+    }
+  ],
+  "agents": [],
+  "background": []
+}

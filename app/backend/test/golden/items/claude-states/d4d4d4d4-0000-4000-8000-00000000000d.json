@@ -1,0 +1,29 @@
+{
+  "items": [
+    {
+      "id": "d4d4d4d4-0000-4000-8000-00000000000d-u1",
+      "k": "you",
+      "ts": "2026-11-23T09:00:00.000Z",
+      "text": "Audit the tickets of the last sprint.",
+      "images": 0
+    },
+    {
+      "id": "d4d4d4d4-0000-4000-8000-00000000000d-a1:0",
+      "k": "claude",
+      "ts": "2026-11-23T09:00:05.000Z",
+      "text": "I'll read the sprint export."
+    },
+    {
+      "id": "toolu_d4d4",
+      "k": "tool",
+      "ts": "2026-11-23T09:00:05.000Z",
+      "name": "Bash",
+      "verb": "Ran",
+      "obj": "Ticket audit",
+      "state": "running",
+      "input": "ls exports"
+    }
+  ],
+  "agents": [],
+  "background": []
+}

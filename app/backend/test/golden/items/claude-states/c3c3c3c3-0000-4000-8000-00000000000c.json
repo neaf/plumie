@@ -1,0 +1,29 @@
+{
+  "items": [
+    {
+      "id": "c3c3c3c3-0000-4000-8000-00000000000c-u1",
+      "k": "you",
+      "ts": "2026-11-23T09:00:00.000Z",
+      "text": "Check the changelog against the tags.",
+      "images": 0
+    },
+    {
+      "id": "c3c3c3c3-0000-4000-8000-00000000000c-a1:0",
+      "k": "claude",
+      "ts": "2026-11-23T09:00:05.000Z",
+      "text": "I'll read the tags first."
+    },
+    {
+      "id": "toolu_c3c3",
+      "k": "tool",
+      "ts": "2026-11-23T09:00:05.000Z",
+      "name": "Bash",
+      "verb": "Ran",
+      "obj": "Changelog check",
+      "state": "running",
+      "input": "git tag --sort=-v:refname"
+    }
+  ],
+  "agents": [],
+  "background": []
+}

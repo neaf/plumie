@@ -82,3 +82,42 @@ Not verified:
 - The CI job on GitHub with plain commits in the range (the first pull request or push after the scrub settles it; same open point as Phase 2).
 - The 10 older flagged merges dropped lines on purpose: `unverified` (docs/Merge guard.md says so).
 - `app/check.sh --page`: not run (author's rule for this run).
+
+## Phase 3: Characterization tests and budgets (2026-12-21, base a58031f)
+
+Baseline budgets (`PLUMIE_BUDGETS=1`, test/budgets.test.ts; four runs: three of the test file alone at load 6.4 to 7.8, one inside `PLUMIE_BUDGETS=1 app/check.sh` at load 21.6 to 22):
+
+| Budget | Load 6 to 8 | Load 22 | Bound |
+|---|---:|---:|---:|
+| 50 MB parse | 171 to 194 ms | 183 ms | 2,000 ms (NFR-02) |
+| heap per 55 MB session | 26 MB | 26 MB | 60 MB |
+| state.json write (500 chats, 10 drafts, 0.58 MB) | 1.7 to 1.8 ms | 1.8 ms | 10 ms |
+| map entries after 200 chats | 200 | 200 | 400 |
+| flush on 140 helpers | 0.47 to 0.52 ms | 0.5 ms | 3 ms |
+| fs calls per second, 20 chats | 84 (stat 64, readdir 20) | 84 | 168 |
+| daemon start to ready | 366 to 418 ms | 315 ms | 20,000 ms (NFR-16) |
+| ack gap during a 55 MB open | 66 to 77 ms | 87 ms | 500 ms |
+| stream bytes for a 20 kB reply | 393 kB (39 frames) | 409 kB | 800 kB |
+
+Plan problems and what changed:
+- The budgets take about 10 s and assert on time, so they are opt-in: `PLUMIE_BUDGETS=1 app/check.sh` runs them as a part of their own after the four fast parts (never beside the backend suite, which now runs with `PLUMIE_BUDGETS` unset). Without the switch the file's 9 tests are skipped. phases.md "Rules for every phase" names the command; Phase 17's Verify names the finding below.
+- Budget names follow the test (`BOUNDS`), not the plan's wording: "map sizes after 200 chats" is "map entries after 200 chats", "flush time" is "flush on 140 helpers", "stream bytes" and "ack gap during a 55 MB open" as planned.
+- Found: `Sessions.recent` keeps every row the Open list or an id search ever showed (200 after 200 chats opened by id and closed). Every other counted map (`Sessions.live`, `aliases`, `idWaits`, `Transcripts.live`, `Publisher.pubs`, `subs`, `dirty`, the page state's sessions) is back to 0. Phase 17 prunes recent rows and lowers the bound.
+- Found: each `stream` frame carries the whole reply so far: 20 kB in 39 frames sends 393 kB. Phase 15 makes it linear.
+- The generated 55 MB transcript (big long tool outputs, about 25,000 items) parses in under 200 ms and holds 26 MB of heap: far under the NFR's 2 s. A real transcript of many small records costs more per byte (`unverified`: compare with `perf/transcripts.mjs` on a real 50 MB session, outside the tests).
+- The flush budget grows the main file, not a helper's: a finished helper's file is read only every few scans (`transcripts.ts` `SLOW_SCANS`), so its growth makes no flush per poll.
+- The ack gap is measured on a big file that appears while the daemon runs (state.json lists it open, the next poll finds it), not through `openSession`: the scripted SDK's `listSessions` reads every fixture file whole, synchronously (dev code, not the CLI's), which would block the loop for the measurement's whole length.
+- The new goldens use `PLUMIE_GOLDEN=update` (protocol-golden.test.ts still reads `SYNOPIA_GOLDEN` until Phase 6, which lists it). check.sh keeps its Synopia comment lines and `SYNOPIA_TEST_*` names for Phase 6.
+- `stub-dom.js` needed no change. The log golden builds in a child Node with `TZ=UTC`, `en_GB`, the 24-hour clock and a fixed `Date.now`; it passes under `TZ=America/New_York LANG=C` too.
+
+Changed: app/check.sh (the `budgets` part; the backend suite unsets the switch), docs/Page checks.md ("Page unit tests": the two new web tests; "Backend tests": the items golden; new "Budgets"), .ai-notes/rearch/phases.md (rules, Phase 17). Added: app/backend/test/items-golden.test.ts, app/backend/test/golden/items/ (18 conversations in 5 trees), app/backend/test/budgets.test.ts, app/backend/test/support/big-transcript.ts, app/web/test/log-golden.test.js, app/web/test/golden/log/ (18), app/web/test/no-scrollbar.test.js.
+
+Verification:
+- `app/check.sh`: backend pass (types, 723 tests, none left running), shell pass, web pass (86 tests), merge pass. Load 21.
+- `PLUMIE_BUDGETS=1 app/check.sh --times`: budgets pass (9 budgets, 10 s), load 22; the backend part failed there once on the known taskpolicy test (this agent runs at background priority), passed on the rerun.
+- `node --test app/web/test/log-golden.test.js` and `no-scrollbar.test.js`: pass; the no-scrollbar check's own cases (a sidebar rule, one inside @media, an unscoped one fails; a scoped `.md .tw` one passes).
+
+Not verified:
+- The goldens and the no-scrollbar test on the Linux CI runner (the ICU locale data, `readdirSync` order: sorted in the tests).
+- Budgets other than these nine: the writer's, assessor's and process table's maps and timers, file-system calls outside `Transcripts` (pid files, the code hash), idle CPU (NFR-08).
+- `app/check.sh --page`: not run (author's rule for this run).

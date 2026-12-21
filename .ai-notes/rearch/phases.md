@@ -11,6 +11,7 @@ Plumie, 2026-12-21. Built from `architecture.md` and `requirements.md`. 27 phase
 - While working: `app/check.sh --changed`; once before the merge: `app/check.sh --page`. Heavy runs queue machine-wide.
 - "Hot" names files that feature work on main touched most since 2026-12-07 (git log): app.css 27 commits, transcript.js 15, composer.js 15, run.sh 11, chats.mjs 10, chat-head.js 9, session.ts 8, protocol.js, marks.js, main.js 6, sessions.ts 6, router.ts 5, rail.js 5, test-api.js 5. A phase with hot files merges main first and keeps its change to them small.
 - Manual checks: none (baseline.md). What automated checks cannot cover goes to deviations.md "Not verified".
+- A phase that lists a budget runs `PLUMIE_BUDGETS=1 app/check.sh` (Phase 3: the budgets run alone after the fast parts, about 10 s); the names are those in `app/backend/test/budgets.test.ts` `BOUNDS`. A phase that touches transcript.ts, transcript.js or their parts keeps the items and log goldens unchanged, or updates them with `PLUMIE_GOLDEN=update` and says why.
 - A K check from requirements.md that reproduces is committed in Phase 2 as a `todo` test naming its phase; that phase turns it into a plain test.
 
 ## Phase 1: Topic docs from audit facts
@@ -194,7 +195,7 @@ Covers: FR-STORE-01..05, FR-SES-06, FR-SES-10, FR-SES-14, FR-SES-17, NFR-04, NFR
 Touches: app/backend/src/store.ts (bound of 500 closed chats over every per-session field; compact JSON; reviewed marks and capped records without whole copies), app/backend/src/sessions.ts (reset to its own id raises nothing; placeholder peers kept; id waits, recent rows and aliases pruned), app/backend/src/writer.ts (owns `written` incl. seeding; every tag form neutralised; `last` and timers pruned on close), app/backend/src/layout.ts (words), app/backend/src/session.ts (peer report as a callback), app/backend/test/store.test.ts, app/backend/test/sessions.test.ts, app/backend/test/writer.test.ts, app/backend/test/titles.test.ts, app/backend/test/chats.test.ts, app/backend/test/layout.test.ts
 Deletes: `seedTitle` writes outside writer.ts
 Hot: sessions.ts, session.ts.
-Verify: K4 test plain (fixed here if it reproduced); budgets "state.json write time" and "map sizes after 200 chats" within bounds; `app/check.sh --page`.
+Verify: K4 test plain (fixed here if it reproduced); budgets "state.json write" and "map entries after 200 chats" within bounds (the latter is 200 today, all `Sessions.recent`: once recent rows are pruned, lower its bound in `BOUNDS`); `app/check.sh --page`.
 Manual checks: none.
 Exit: backend-session B4, B5, B7, B8, B9, backend-server B1-B3 fixed; the ownership table of architecture.md holds (one writer per field, checked by a grep in the test).
 

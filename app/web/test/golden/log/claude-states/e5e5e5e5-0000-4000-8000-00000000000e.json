@@ -1,0 +1,42 @@
+{
+ "idle": [
+  [
+   "day:e5e5e5e5-0000-4000-8000-00000000000e-u1",
+   "<div class=\"done\">Mon 23 Nov</div>"
+  ],
+  [
+   "you:e5e5e5e5-0000-4000-8000-00000000000e-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-23T09:00:00.000Z\">❯</span><div class=\"md\"><p>Sync the open tickets with the board.</p></div></div>"
+  ],
+  [
+   "e5e5e5e5-0000-4000-8000-00000000000e-a1:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-23T09:00:05.000Z\">●</span><div class=\"md\"><p>I&#39;ll fetch the board first.</p></div></div>"
+  ],
+  [
+   "run:toolu_e5e5",
+   "<div class=\"ln tool running\"><span class=\"g\" data-at=\"2026-11-23T09:00:05.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Running a command</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_e5e5\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Bash</span>(</span><span class=\"oneln-t\">Linear sync</span><span>), running</span></span></summary><div class=\"step-out running\"><div class=\"cmd\">curl -s localhost:8080/board</div><div class=\"res running\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"run\">Running</span></div></div></details></div></details></div>"
+  ],
+  [
+   "done:e5e5e5e5-0000-4000-8000-00000000000e-u1",
+   "<div class=\"ln doneln\"><span class=\"g\" data-at=\"2026-11-23T09:00:05.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.8\" stroke=\"var(--mk-1A7F37)\" stroke-width=\"1.8\"/><circle cx=\"6\" cy=\"6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div>Worked for 5s, done 09:00</div></div>"
+  ]
+ ],
+ "busy": [
+  [
+   "day:e5e5e5e5-0000-4000-8000-00000000000e-u1",
+   "<div class=\"done\">Mon 23 Nov</div>"
+  ],
+  [
+   "you:e5e5e5e5-0000-4000-8000-00000000000e-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-23T09:00:00.000Z\">❯</span><div class=\"md\"><p>Sync the open tickets with the board.</p></div></div>"
+  ],
+  [
+   "e5e5e5e5-0000-4000-8000-00000000000e-a1:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-23T09:00:05.000Z\">●</span><div class=\"md\"><p>I&#39;ll fetch the board first.</p></div></div>"
+  ],
+  [
+   "run:toolu_e5e5",
+   "<div class=\"ln tool running\"><span class=\"g\" data-at=\"2026-11-23T09:00:05.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Running a command</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_e5e5\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Bash</span>(</span><span class=\"oneln-t\">Linear sync</span><span>), running</span></span></summary><div class=\"step-out running\"><div class=\"cmd\">curl -s localhost:8080/board</div><div class=\"res running\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"run\">Running</span></div></div></details></div></details></div>"
+  ]
+ ]
+}

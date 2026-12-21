@@ -1,0 +1,105 @@
+{
+  "items": [
+    {
+      "id": "b-u1",
+      "k": "you",
+      "ts": "2026-11-20T12:00:00.000Z",
+      "text": "Run the demo build in the background and watch the log.",
+      "images": 0
+    },
+    {
+      "id": "toolu_bgsh1",
+      "k": "tool",
+      "ts": "2026-11-20T12:00:05.000Z",
+      "name": "Bash",
+      "verb": "Ran",
+      "obj": "Build the demo",
+      "state": "done",
+      "input": "make demo-build",
+      "out": {
+        "text": "Command running in background with ID: bash_1",
+        "lines": 1,
+        "cut": false,
+        "at": "2026-11-20T12:00:06.000Z"
+      }
+    },
+    {
+      "id": "toolu_mon1",
+      "k": "tool",
+      "ts": "2026-11-20T12:00:05.000Z",
+      "name": "Monitor",
+      "verb": "Watched",
+      "obj": "Watch the demo log",
+      "state": "done",
+      "input": "command: tail -f /tmp/demo.log\ndescription: Watch the demo log\ntimeout_ms: 600000\npersistent: false",
+      "out": {
+        "text": "Monitor started",
+        "lines": 1,
+        "cut": false,
+        "at": "2026-11-20T12:00:06.000Z"
+      }
+    },
+    {
+      "id": "toolu_mon2",
+      "k": "tool",
+      "ts": "2026-11-20T12:00:05.000Z",
+      "name": "Monitor",
+      "verb": "Watched",
+      "obj": "Watch the other log",
+      "state": "done",
+      "input": "command: tail -f /tmp/other.log\ndescription: Watch the other log\npersistent: true",
+      "out": {
+        "text": "Monitor started",
+        "lines": 1,
+        "cut": false,
+        "at": "2026-11-20T12:00:06.000Z"
+      }
+    },
+    {
+      "id": "b-a2:0",
+      "k": "claude",
+      "ts": "2026-11-20T12:00:10.000Z",
+      "text": "Both are running."
+    }
+  ],
+  "agents": [],
+  "background": [
+    {
+      "toolUseId": "toolu_bgsh1",
+      "taskId": "bash_1",
+      "kind": "shell",
+      "description": "Build the demo",
+      "command": "make demo-build",
+      "persistent": false,
+      "start": "2026-11-20T12:00:06.000Z",
+      "status": "completed",
+      "summary": "Build finished with 0 errors",
+      "end": "2026-11-20T12:05:00.000Z"
+    },
+    {
+      "toolUseId": "toolu_mon1",
+      "taskId": null,
+      "kind": "monitor",
+      "description": "Watch the demo log",
+      "command": "tail -f /tmp/demo.log",
+      "timeout": 600000,
+      "persistent": false,
+      "start": "2026-11-20T12:00:06.000Z",
+      "status": "failed",
+      "summary": "",
+      "end": "2026-11-20T12:06:00.000Z"
+    },
+    {
+      "toolUseId": "toolu_mon2",
+      "taskId": null,
+      "kind": "monitor",
+      "description": "Watch the other log",
+      "command": "tail -f /tmp/other.log",
+      "persistent": true,
+      "start": "2026-11-20T12:00:06.000Z",
+      "status": "running",
+      "summary": "",
+      "end": null
+    }
+  ]
+}

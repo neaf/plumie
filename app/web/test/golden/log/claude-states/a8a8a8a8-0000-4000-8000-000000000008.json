@@ -1,0 +1,42 @@
+{
+ "idle": [
+  [
+   "day:a8a8a8a8-0000-4000-8000-000000000008-u1",
+   "<div class=\"done\">Mon 23 Nov</div>"
+  ],
+  [
+   "you:a8a8a8a8-0000-4000-8000-000000000008-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-23T08:00:00.000Z\">❯</span><div class=\"md\"><p>Publish the demo branch.</p></div></div>"
+  ],
+  [
+   "run:toolu_a8a8",
+   "<div class=\"ln tool denied\"><span class=\"g\" data-at=\"2026-11-23T08:00:05.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Ran a command</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_a8a8\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Bash</span>(</span><span class=\"oneln-t\">Push the demo branch</span><span>), blocked by auto mode</span></span></summary><div class=\"step-out\"><div class=\"cmd\">git push --force origin demo</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">Permission for this action was denied by the Claude Code auto mode classifier. Reason: made-up.</span></div></div></details></div></details></div>"
+  ],
+  [
+   "a8a8a8a8-0000-4000-8000-000000000008-a2:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-23T08:00:10.000Z\">●</span><div class=\"md\"><p>Auto mode blocked the force push. Say yes or run it yourself.</p></div></div>"
+  ],
+  [
+   "done:a8a8a8a8-0000-4000-8000-000000000008-u1",
+   "<div class=\"ln doneln\"><span class=\"g\" data-at=\"2026-11-23T08:00:10.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.8\" stroke=\"var(--mk-1A7F37)\" stroke-width=\"1.8\"/><circle cx=\"6\" cy=\"6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div>Worked for 11s, done 08:00</div></div>"
+  ]
+ ],
+ "busy": [
+  [
+   "day:a8a8a8a8-0000-4000-8000-000000000008-u1",
+   "<div class=\"done\">Mon 23 Nov</div>"
+  ],
+  [
+   "you:a8a8a8a8-0000-4000-8000-000000000008-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-23T08:00:00.000Z\">❯</span><div class=\"md\"><p>Publish the demo branch.</p></div></div>"
+  ],
+  [
+   "run:toolu_a8a8",
+   "<div class=\"ln tool denied\"><span class=\"g\" data-at=\"2026-11-23T08:00:05.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Ran a command</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_a8a8\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Bash</span>(</span><span class=\"oneln-t\">Push the demo branch</span><span>), blocked by auto mode</span></span></summary><div class=\"step-out\"><div class=\"cmd\">git push --force origin demo</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">Permission for this action was denied by the Claude Code auto mode classifier. Reason: made-up.</span></div></div></details></div></details></div>"
+  ],
+  [
+   "a8a8a8a8-0000-4000-8000-000000000008-a2:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-23T08:00:10.000Z\">●</span><div class=\"md\"><p>Auto mode blocked the force push. Say yes or run it yourself.</p></div></div>"
+  ]
+ ]
+}

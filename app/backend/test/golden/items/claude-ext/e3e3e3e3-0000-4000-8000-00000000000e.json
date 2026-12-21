@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "id": "x3-u1",
+      "k": "you",
+      "ts": "2026-11-24T09:00:00.000Z",
+      "text": "Name the demo's next version.",
+      "images": 0
+    },
+    {
+      "id": "toolu_xask3",
+      "k": "ask",
+      "ts": "2026-11-24T09:00:40.000Z",
+      "qs": [
+        {
+          "q": "Which version number?",
+          "header": "Version",
+          "multi": false,
+          "opts": [
+            [
+              "2.0",
+              "A major release"
+            ],
+            [
+              "1.9",
+              "A minor release"
+            ]
+          ]
+        }
+      ],
+      "answer": null,
+      "state": "pending"
+    }
+  ],
+  "agents": [],
+  "background": []
+}

@@ -1,0 +1,46 @@
+{
+ "idle": [
+  [
+   "day:x2-u1",
+   "<div class=\"done\">Tue 24 Nov</div>"
+  ],
+  [
+   "you:x2-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-24T09:00:00.000Z\">❯</span><div class=\"md\"><p>Plan moving the demo settings into one file.</p></div></div>"
+  ],
+  [
+   "run:toolu_xgrep1",
+   "<div class=\"ln tool \"><span class=\"g\" data-at=\"2026-11-24T09:00:20.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Searched once</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_xgrep1\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Grep</span>(</span><span class=\"oneln-t\">loadSettings</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">pattern: loadSettings</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">src/a.ts\nsrc/b.ts</span></div></div></details></div></details></div>"
+  ],
+  [
+   "done:x2-u1",
+   "<div class=\"ln doneln\"><span class=\"g\" data-at=\"2026-11-24T09:00:20.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.8\" stroke=\"var(--mk-1A7F37)\" stroke-width=\"1.8\"/><circle cx=\"6\" cy=\"6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div>Worked for 20s, done 09:00</div></div>"
+  ],
+  [
+   "ans:toolu_xplan1",
+   "<div class=\"ans-card ask answered plan\" aria-label=\"Claude's ask, answered\"><div class=\"nd-head plain\"><b><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" aria-hidden=\"true\"><rect x=\"2.3\" y=\"2.3\" width=\"7.4\" height=\"7.4\" rx=\"1.1\" fill=\"var(--ink-3)\"/></svg></span> Claude wrote</b> <span class=\"why\">a plan</span></div><div class=\"qbody plan\"><div class=\"plan-h\">Claude's plan<span class=\"plan-more\"></span></div><div class=\"plan-wrap\"><div class=\"plan-box md\" tabindex=\"0\" aria-label=\"Claude's plan\" data-item=\"plan:toolu_xplan1\"><h4>Move the settings into one file</h4><ol><li>Add <code data-pc=\"settings.json\">settings.json</code> with the keys <code data-pc=\"a.ts\">a.ts</code> and <code data-pc=\"b.ts\">b.ts</code> read today.</li><li>Replace both <code>loadSettings</code> calls with one reader.</li><li>Delete the two old files and run the tests.</li></ol><p>Not in this plan: the settings screen.</p></div><div class=\"track\" aria-hidden=\"true\"><div class=\"thumb\"></div></div></div></div><div class=\"nd-foot answered\"><span class=\"fb\"><span class=\"at\">Not answered (Plumie quit)</span></span></div></div>"
+  ]
+ ],
+ "busy": [
+  [
+   "day:x2-u1",
+   "<div class=\"done\">Tue 24 Nov</div>"
+  ],
+  [
+   "you:x2-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-24T09:00:00.000Z\">❯</span><div class=\"md\"><p>Plan moving the demo settings into one file.</p></div></div>"
+  ],
+  [
+   "run:toolu_xgrep1",
+   "<div class=\"ln tool \"><span class=\"g\" data-at=\"2026-11-24T09:00:20.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Searched once</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_xgrep1\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Grep</span>(</span><span class=\"oneln-t\">loadSettings</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">pattern: loadSettings</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">src/a.ts\nsrc/b.ts</span></div></div></details></div></details></div>"
+  ],
+  [
+   "plan:toolu_xplan1",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-24T09:00:40.000Z\">●</span><div class=\"md\"><h4>Move the settings into one file</h4><ol><li>Add <code data-pc=\"settings.json\">settings.json</code> with the keys <code data-pc=\"a.ts\">a.ts</code> and <code data-pc=\"b.ts\">b.ts</code> read today.</li><li>Replace both <code>loadSettings</code> calls with one reader.</li><li>Delete the two old files and run the tests.</li></ol><p>Not in this plan: the settings screen.</p></div></div>"
+  ],
+  [
+   "run:toolu_xplan1",
+   "<div class=\"ln tool running\"><span class=\"g\" data-at=\"2026-11-24T09:00:40.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Showing a plan</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><div class=\"res \" data-item=\"toolu_xplan1\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">ExitPlanMode</span>(</span><span class=\"oneln-t\">shown for approval</span><span>), running</span></span></div></div></details></div>"
+  ]
+ ]
+}

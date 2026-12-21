@@ -1,0 +1,147 @@
+{
+  "items": [
+    {
+      "id": "m-u1",
+      "k": "you",
+      "ts": "2026-11-23T11:00:00.000Z",
+      "text": "Run the release checks, with a helper for the notes.",
+      "images": 0
+    },
+    {
+      "id": "toolu_mrm",
+      "k": "tool",
+      "ts": "2026-11-23T11:00:05.000Z",
+      "name": "Bash",
+      "verb": "Ran",
+      "obj": "Clear the old build",
+      "state": "stopped",
+      "input": "rm -rf dist",
+      "out": {
+        "text": "The user doesn't want to proceed with this tool use.",
+        "lines": 1,
+        "cut": false,
+        "at": "2026-11-23T11:00:20.000Z"
+      }
+    },
+    {
+      "id": "m-u3",
+      "k": "you",
+      "ts": "2026-11-23T11:00:20.000Z",
+      "text": "[Request interrupted by user for tool use]",
+      "images": 0,
+      "turnedDown": true
+    },
+    {
+      "id": "m-a2:0",
+      "k": "claude",
+      "ts": "2026-11-23T11:00:30.000Z",
+      "text": "I'll keep the old build and start the checks."
+    },
+    {
+      "id": "toolu_msh",
+      "k": "tool",
+      "ts": "2026-11-23T11:00:30.000Z",
+      "name": "Bash",
+      "verb": "Ran",
+      "obj": "Build in the background",
+      "state": "done",
+      "input": "npm run build -- --watch",
+      "out": {
+        "text": "Command running in background with ID: bsh1",
+        "lines": 1,
+        "cut": false,
+        "at": "2026-11-23T11:00:31.000Z"
+      }
+    },
+    {
+      "id": "toolu_mmo",
+      "k": "tool",
+      "ts": "2026-11-23T11:00:30.000Z",
+      "name": "Monitor",
+      "verb": "Watched",
+      "obj": "Watch the build log",
+      "state": "done",
+      "input": "command: tail -f build.log\ndescription: Watch the build log",
+      "out": {
+        "text": "Monitor started with ID: bmo1",
+        "lines": 1,
+        "cut": false,
+        "at": "2026-11-23T11:00:31.000Z"
+      }
+    },
+    {
+      "id": "toolu_mag",
+      "k": "tool",
+      "ts": "2026-11-23T11:00:30.000Z",
+      "name": "Agent",
+      "verb": "Subagent",
+      "obj": "Draft the release notes",
+      "state": "running",
+      "toolUseId": "toolu_mag",
+      "input": "description: Draft the release notes\nsubagent_type: general-purpose\nprompt: made-up\nrun_in_background: true",
+      "bg": true,
+      "out": {
+        "text": "Async agent launched successfully.",
+        "lines": 1,
+        "cut": false,
+        "at": "2026-11-23T11:00:31.000Z"
+      }
+    },
+    {
+      "id": "toolu_mfg",
+      "k": "tool",
+      "ts": "2026-11-23T11:00:40.000Z",
+      "name": "Bash",
+      "verb": "Ran",
+      "obj": "Run the tests",
+      "state": "running",
+      "input": "npm test"
+    }
+  ],
+  "agents": [
+    {
+      "id": "f7a10001",
+      "type": "general-purpose",
+      "fork": false,
+      "description": "Draft the release notes",
+      "toolUseId": "toolu_mag",
+      "model": null,
+      "depth": 1,
+      "finished": false,
+      "running": true,
+      "review": false,
+      "stopped": false,
+      "waiting": false,
+      "start": "2026-11-23T11:00:32.000Z",
+      "end": "2026-11-23T11:01:00.000Z",
+      "total": 2,
+      "prompt": "Draft the release notes."
+    }
+  ],
+  "background": [
+    {
+      "toolUseId": "toolu_msh",
+      "taskId": "bsh1",
+      "kind": "shell",
+      "description": "Build in the background",
+      "command": "npm run build -- --watch",
+      "persistent": false,
+      "start": "2026-11-23T11:00:31.000Z",
+      "status": "running",
+      "summary": "",
+      "end": null
+    },
+    {
+      "toolUseId": "toolu_mmo",
+      "taskId": null,
+      "kind": "monitor",
+      "description": "Watch the build log",
+      "command": "tail -f build.log",
+      "persistent": false,
+      "start": "2026-11-23T11:00:31.000Z",
+      "status": "running",
+      "summary": "",
+      "end": null
+    }
+  ]
+}

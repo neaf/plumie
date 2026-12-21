@@ -1,0 +1,50 @@
+{
+ "idle": [
+  [
+   "day:q-u1",
+   "<div class=\"done\">Fri 20 Nov</div>"
+  ],
+  [
+   "you:q-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-20T11:00:00.000Z\">❯</span><div class=\"md\"><p>Pick a colour for the demo banner.</p></div></div>"
+  ],
+  [
+   "ans:toolu_ask1",
+   "<div class=\"ans-card ask answered questions\" aria-label=\"Claude's ask, answered\"><div class=\"nd-head plain\"><b><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><i class=\"chk\"></i></span> Claude asked</b> <span class=\"why\">2 questions</span></div><div class=\"qbody\"><details class=\"acc-d\"><summary class=\"acc\" data-line=\"0\"><span class=\"am ok\">✓</span><span class=\"hd\">Colour</span><span class=\"ans\">Teal<span class=\"more\"> (click to expand)</span></span></summary><div class=\"acc-b\"><div class=\"qt md\"><p>Which colour?</p></div><div class=\"opts\"><div class=\"o ro\"><span class=\"radio\"></span><span class=\"l\">Teal<span class=\"rc-t\">Recommended</span></span><span class=\"d\">Matches the logo</span></div><div class=\"o ro\"><span class=\"radio\"></span><span class=\"l\">Orange</span><span class=\"d\">Louder</span></div><div class=\"o other ro on\"><span class=\"pen\"></span><span class=\"l\">Something else…</span><span class=\"d\"><span class=\"field ro\">Teal</span></span></div></div><div class=\"note-row\"><span class=\"btn sm quiet nb\">No note</span></div></div></details><div class=\"acc-open\"><div class=\"acc\"><span class=\"am ok\">✓</span><span class=\"hd\">Pages</span></div><div class=\"acc-b\"><div class=\"qt md\"><p>Which pages?</p> <span class=\"hint\">Pick any.</span></div><div class=\"opts\"><div class=\"o on ro\"><span class=\"box\"></span><span class=\"l\">Home</span><span class=\"d\">The landing page</span></div><div class=\"o on ro\"><span class=\"box\"></span><span class=\"l\">Docs</span><span class=\"d\">The help pages</span></div><div class=\"o other ro\"><span class=\"pen\"></span><span class=\"l\">Something else…</span><span class=\"d\"></span></div></div><div class=\"note-row\"><span class=\"btn sm quiet nb\">No note</span></div></div></div></div><div class=\"nd-foot answered\"><span class=\"fb\"><span class=\"at\">Answered 11:01</span></span></div></div>"
+  ],
+  [
+   "q-a2:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-20T11:01:10.000Z\">●</span><div class=\"md\"><p>Teal on both pages it is. One more thing.</p></div></div>"
+  ],
+  [
+   "done:ans:toolu_ask1",
+   "<div class=\"ln doneln\"><span class=\"g\" data-at=\"2026-11-20T11:01:10.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.8\" stroke=\"var(--mk-1A7F37)\" stroke-width=\"1.8\"/><circle cx=\"6\" cy=\"6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div>Worked for 1m, done 11:01</div></div>"
+  ],
+  [
+   "ans:toolu_ask2",
+   "<div class=\"ans-card ask answered questions\" aria-label=\"Claude's ask, answered\"><div class=\"nd-head plain\"><b><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" aria-hidden=\"true\"><rect x=\"2.3\" y=\"2.3\" width=\"7.4\" height=\"7.4\" rx=\"1.1\" fill=\"var(--ink-3)\"/></svg></span> Claude asked</b> <span class=\"why\">a question</span></div><div class=\"qbody\"><div class=\"acc-open solo\"><div class=\"acc-b\"><div class=\"qt md\"><p>Ship it today?</p></div><div class=\"opts\"><div class=\"o ro\"><span class=\"radio\"></span><span class=\"l\">Yes</span><span class=\"d\">Today</span></div><div class=\"o ro\"><span class=\"radio\"></span><span class=\"l\">No</span><span class=\"d\">Next week</span></div><div class=\"o other ro\"><span class=\"pen\"></span><span class=\"l\">Something else…</span><span class=\"d\"></span></div></div></div></div></div><div class=\"nd-foot answered\"><span class=\"fb\"><span class=\"at\">Not answered (Plumie quit)</span></span></div></div>"
+  ]
+ ],
+ "busy": [
+  [
+   "day:q-u1",
+   "<div class=\"done\">Fri 20 Nov</div>"
+  ],
+  [
+   "you:q-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-20T11:00:00.000Z\">❯</span><div class=\"md\"><p>Pick a colour for the demo banner.</p></div></div>"
+  ],
+  [
+   "ans:toolu_ask1",
+   "<div class=\"ans-card ask answered questions\" aria-label=\"Claude's ask, answered\"><div class=\"nd-head plain\"><b><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><i class=\"chk\"></i></span> Claude asked</b> <span class=\"why\">2 questions</span></div><div class=\"qbody\"><details class=\"acc-d\"><summary class=\"acc\" data-line=\"0\"><span class=\"am ok\">✓</span><span class=\"hd\">Colour</span><span class=\"ans\">Teal<span class=\"more\"> (click to expand)</span></span></summary><div class=\"acc-b\"><div class=\"qt md\"><p>Which colour?</p></div><div class=\"opts\"><div class=\"o ro\"><span class=\"radio\"></span><span class=\"l\">Teal<span class=\"rc-t\">Recommended</span></span><span class=\"d\">Matches the logo</span></div><div class=\"o ro\"><span class=\"radio\"></span><span class=\"l\">Orange</span><span class=\"d\">Louder</span></div><div class=\"o other ro on\"><span class=\"pen\"></span><span class=\"l\">Something else…</span><span class=\"d\"><span class=\"field ro\">Teal</span></span></div></div><div class=\"note-row\"><span class=\"btn sm quiet nb\">No note</span></div></div></details><div class=\"acc-open\"><div class=\"acc\"><span class=\"am ok\">✓</span><span class=\"hd\">Pages</span></div><div class=\"acc-b\"><div class=\"qt md\"><p>Which pages?</p> <span class=\"hint\">Pick any.</span></div><div class=\"opts\"><div class=\"o on ro\"><span class=\"box\"></span><span class=\"l\">Home</span><span class=\"d\">The landing page</span></div><div class=\"o on ro\"><span class=\"box\"></span><span class=\"l\">Docs</span><span class=\"d\">The help pages</span></div><div class=\"o other ro\"><span class=\"pen\"></span><span class=\"l\">Something else…</span><span class=\"d\"></span></div></div><div class=\"note-row\"><span class=\"btn sm quiet nb\">No note</span></div></div></div></div><div class=\"nd-foot answered\"><span class=\"fb\"><span class=\"at\">Answered 11:01</span></span></div></div>"
+  ],
+  [
+   "q-a2:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-20T11:01:10.000Z\">●</span><div class=\"md\"><p>Teal on both pages it is. One more thing.</p></div></div>"
+  ],
+  [
+   "wait:toolu_ask2",
+   "<div class=\"ln waitln\"><span class=\"g\" data-at=\"2026-11-20T11:01:10.000Z\"><span class=\"ind v-seesaw\" role=\"img\" aria-hidden=\"true\"><span class=\"bars\"><i></i><i></i></span></span></span><div><b>Waiting for you:</b> <span class=\"dim\">a question from Claude</span></div></div>"
+  ]
+ ]
+}

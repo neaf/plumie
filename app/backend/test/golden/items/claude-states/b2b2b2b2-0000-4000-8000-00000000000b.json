@@ -1,0 +1,29 @@
+{
+  "items": [
+    {
+      "id": "b2b2b2b2-0000-4000-8000-00000000000b-u1",
+      "k": "you",
+      "ts": "2026-11-23T09:00:00.000Z",
+      "text": "Split the parser into small modules.",
+      "images": 0
+    },
+    {
+      "id": "b2b2b2b2-0000-4000-8000-00000000000b-a1:0",
+      "k": "claude",
+      "ts": "2026-11-23T09:00:05.000Z",
+      "text": "I'll map the parser before moving anything."
+    },
+    {
+      "id": "toolu_b2b2",
+      "k": "tool",
+      "ts": "2026-11-23T09:00:05.000Z",
+      "name": "Bash",
+      "verb": "Ran",
+      "obj": "Big refactor",
+      "state": "running",
+      "input": "wc -l src/parser/*.ts"
+    }
+  ],
+  "agents": [],
+  "background": []
+}

@@ -1,0 +1,50 @@
+{
+ "idle": [
+  [
+   "day:s-u1",
+   "<div class=\"done\">Fri 20 Nov</div>"
+  ],
+  [
+   "you:s-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-20T13:00:00.000Z\">❯</span><div class=\"md\"><p>Split the demo work over a few subagents.</p></div></div>"
+  ],
+  [
+   "wave:toolu_ag1",
+   "<div class=\"ln agent wave\"><span class=\"g\"></span><div><span class=\"name\">5 helpers at once</span>\n    <div class=\"wgrid\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span><button class=\"alink\" data-agent=\"aaaa0001\" data-item=\"toolu_ag1\" title=\"Show this helper's steps\">Find the demo config</button><span class=\"adur\">2m</span><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/></svg><svg class=\"k rot\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" style=\"--d:var(--mark-period)\"><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span><button class=\"alink\" data-agent=\"aaaa0002\" data-item=\"toolu_ag2\" title=\"Show this helper's steps\">Rewrite the demo tests</button><span class=\"adur\"><span data-live=\"2026-11-20T13:00:07.000Z\">22h 59m</span></span><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-E2D6F8)\" stroke-width=\"1.4\"/><circle cx=\"2.9\" cy=\"2.9\" r=\"1.6\" fill=\"var(--mk-8250DF)\"/><circle cx=\"9.1\" cy=\"2.9\" r=\"1.6\" fill=\"var(--mk-8250DF)\"/></svg></span><button class=\"alink\" data-agent=\"aaaa0003\" data-item=\"toolu_ag3\" title=\"Show this helper's steps\">Try the other approach</button><span class=\"adur\">10m</span><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><i class=\"badge\"></i><i class=\"badge-chk\"></i></span><button class=\"alink\" data-agent=\"aaaa0004\" data-item=\"toolu_ag4\" title=\"Show this helper's steps\">Draft the demo release notes</button><span class=\"adur\">12m</span><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span><button class=\"alink\" data-agent=\"aaaa0006\" data-item=\"toolu_ag6\" title=\"Show this helper's steps\">Count the demo files</button><span class=\"adur\">1m</span></div></div></div>"
+  ],
+  [
+   "s-u4",
+   "<div class=\"ln agent\"><span class=\"g\" data-at=\"2026-11-20T13:12:00.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><i class=\"badge\"></i><i class=\"badge-chk\"></i></span></span><details class=\"fold\"><summary><span class=\"name\">Report from Draft the demo release notes</span> <span class=\"dim\">12m</span> <span class=\"hint\">(click to read)</span></summary><div class=\"body md quote\"><h4>Release notes</h4><ul><li><p>Teal banner</p><ul><li>nested point</li></ul></li></ul></div><p><button class=\"alink\" data-agent=\"aaaa0004\">Show its steps</button></p></details></div>"
+  ],
+  [
+   "s-a2:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-20T13:12:30.000Z\">●</span><div><div class=\"about\">On the report from <button class=\"alink\" data-to-report=\"s-u4\">Draft the demo release notes</button></div><div class=\"md\"><p>The release notes are ready for you to review.</p></div></div></div>"
+  ],
+  [
+   "done:s-u1",
+   "<div class=\"ln doneln\"><span class=\"g\" data-at=\"2026-11-20T13:12:30.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.8\" stroke=\"var(--mk-1A7F37)\" stroke-width=\"1.8\"/><circle cx=\"6\" cy=\"6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div>Worked for 13m, done 13:12</div></div>"
+  ]
+ ],
+ "busy": [
+  [
+   "day:s-u1",
+   "<div class=\"done\">Fri 20 Nov</div>"
+  ],
+  [
+   "you:s-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-20T13:00:00.000Z\">❯</span><div class=\"md\"><p>Split the demo work over a few subagents.</p></div></div>"
+  ],
+  [
+   "wave:toolu_ag1",
+   "<div class=\"ln agent wave\"><span class=\"g\"></span><div><span class=\"name\">5 helpers at once</span>\n    <div class=\"wgrid\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span><button class=\"alink\" data-agent=\"aaaa0001\" data-item=\"toolu_ag1\" title=\"Show this helper's steps\">Find the demo config</button><span class=\"adur\">2m</span><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/></svg><svg class=\"k rot\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" style=\"--d:var(--mark-period)\"><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span><button class=\"alink\" data-agent=\"aaaa0002\" data-item=\"toolu_ag2\" title=\"Show this helper's steps\">Rewrite the demo tests</button><span class=\"adur\"><span data-live=\"2026-11-20T13:00:07.000Z\">22h 59m</span></span><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-E2D6F8)\" stroke-width=\"1.4\"/><circle cx=\"2.9\" cy=\"2.9\" r=\"1.6\" fill=\"var(--mk-8250DF)\"/><circle cx=\"9.1\" cy=\"2.9\" r=\"1.6\" fill=\"var(--mk-8250DF)\"/></svg></span><button class=\"alink\" data-agent=\"aaaa0003\" data-item=\"toolu_ag3\" title=\"Show this helper's steps\">Try the other approach</button><span class=\"adur\">10m</span><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><i class=\"badge\"></i><i class=\"badge-chk\"></i></span><button class=\"alink\" data-agent=\"aaaa0004\" data-item=\"toolu_ag4\" title=\"Show this helper's steps\">Draft the demo release notes</button><span class=\"adur\">12m</span><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span><button class=\"alink\" data-agent=\"aaaa0006\" data-item=\"toolu_ag6\" title=\"Show this helper's steps\">Count the demo files</button><span class=\"adur\">1m</span></div></div></div>"
+  ],
+  [
+   "s-u4",
+   "<div class=\"ln agent\"><span class=\"g\" data-at=\"2026-11-20T13:12:00.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><i class=\"badge\"></i><i class=\"badge-chk\"></i></span></span><details class=\"fold\"><summary><span class=\"name\">Report from Draft the demo release notes</span> <span class=\"dim\">12m</span> <span class=\"hint\">(click to read)</span></summary><div class=\"body md quote\"><h4>Release notes</h4><ul><li><p>Teal banner</p><ul><li>nested point</li></ul></li></ul></div><p><button class=\"alink\" data-agent=\"aaaa0004\">Show its steps</button></p></details></div>"
+  ],
+  [
+   "s-a2:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-20T13:12:30.000Z\">●</span><div class=\"md\"><p>The release notes are ready for you to review.</p></div></div>"
+  ]
+ ]
+}

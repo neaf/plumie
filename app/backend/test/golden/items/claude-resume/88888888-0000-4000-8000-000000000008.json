@@ -1,0 +1,156 @@
+{
+  "items": [
+    {
+      "id": "m1",
+      "k": "you",
+      "ts": "2026-11-24T09:00:00.000Z",
+      "text": "Check the two importers.",
+      "images": 0,
+      "workedMs": 5000
+    },
+    {
+      "id": "toolu_ra1",
+      "k": "tool",
+      "ts": "2026-11-24T09:00:05.000Z",
+      "name": "Agent",
+      "verb": "Subagent",
+      "obj": "Check the CSV importer",
+      "state": "done",
+      "toolUseId": "toolu_ra1",
+      "input": "description: Check the CSV importer\nsubagent_type: general-purpose\nprompt: Invented.\nrun_in_background: true",
+      "out": {
+        "text": "Async agent launched successfully.",
+        "lines": 1,
+        "cut": false,
+        "at": "2026-11-24T09:00:07.000Z"
+      }
+    },
+    {
+      "id": "toolu_ra2",
+      "k": "tool",
+      "ts": "2026-11-24T09:00:06.000Z",
+      "name": "Agent",
+      "verb": "Subagent",
+      "obj": "Check the bank importer",
+      "state": "done",
+      "toolUseId": "toolu_ra2",
+      "input": "description: Check the bank importer\nsubagent_type: general-purpose\nprompt: Invented.\nrun_in_background: true",
+      "out": {
+        "text": "Async agent launched successfully.",
+        "lines": 1,
+        "cut": false,
+        "at": "2026-11-24T09:00:08.000Z"
+      }
+    },
+    {
+      "id": "m6:0",
+      "k": "claude",
+      "ts": "2026-11-24T09:00:09.000Z",
+      "text": "Both checks run in the background."
+    },
+    {
+      "id": "report:rrrr0001",
+      "k": "report",
+      "ts": "2026-11-24T09:02:00.000Z",
+      "agent": "rrrr0001",
+      "text": "The CSV importer is fine."
+    },
+    {
+      "id": "report:rrrr0002",
+      "k": "report",
+      "ts": "2026-11-24T09:03:00.000Z",
+      "agent": "rrrr0002",
+      "text": "Blocked on the migration."
+    },
+    {
+      "id": "m10:0",
+      "k": "claude",
+      "ts": "2026-11-24T09:03:05.000Z",
+      "text": "The bank check could not run the migration. Shall I run it?"
+    },
+    {
+      "id": "m12",
+      "k": "you",
+      "ts": "2026-11-24T09:05:00.000Z",
+      "text": "Not now. Have the CSV check look at dates too.",
+      "images": 0,
+      "workedMs": 5000
+    },
+    {
+      "id": "toolu_rs1",
+      "k": "tool",
+      "ts": "2026-11-24T09:05:02.000Z",
+      "name": "SendMessage",
+      "verb": "Sent a message",
+      "obj": "Dates too",
+      "state": "done",
+      "to": "rrrr0001",
+      "input": "Check the date columns too.",
+      "out": {
+        "text": "{\"success\":true,\"message\":\"Resuming agent rrrr0001 in the background.\",\"resumedAgentId\":\"rrrr0001\",\"revivedAgentId\":\"rrrr0001\",\"pin\":{\"id\":\"rrrr0001\",\"name\":\"csv\",\"ref\":\"invented\"}}",
+        "lines": 1,
+        "cut": false,
+        "at": "2026-11-24T09:05:03.000Z"
+      }
+    },
+    {
+      "id": "m15:0",
+      "k": "claude",
+      "ts": "2026-11-24T09:05:04.000Z",
+      "text": "The CSV check is looking at dates."
+    }
+  ],
+  "agents": [
+    {
+      "id": "rrrr0001",
+      "type": "general-purpose",
+      "fork": false,
+      "description": "Check the CSV importer",
+      "toolUseId": "toolu_ra1",
+      "model": null,
+      "depth": 1,
+      "finished": true,
+      "running": false,
+      "review": false,
+      "stopped": false,
+      "waiting": false,
+      "start": "2026-11-24T09:00:07.000Z",
+      "end": "2026-11-24T09:06:00.000Z",
+      "total": 5,
+      "prompt": "Check the CSV importer."
+    },
+    {
+      "id": "rrrr0002",
+      "type": "general-purpose",
+      "fork": false,
+      "description": "Check the bank importer",
+      "toolUseId": "toolu_ra2",
+      "model": null,
+      "depth": 1,
+      "finished": true,
+      "running": false,
+      "review": false,
+      "stopped": false,
+      "waiting": false,
+      "start": "2026-11-24T09:00:08.000Z",
+      "end": "2026-11-24T09:02:55.000Z",
+      "total": 3,
+      "prompt": "Check the bank importer."
+    }
+  ],
+  "background": [
+    {
+      "toolUseId": "toolu_c2",
+      "taskId": "bc1",
+      "kind": "shell",
+      "description": "Watch the importer",
+      "command": "npm run watch",
+      "persistent": false,
+      "start": "2026-11-24T09:00:31.000Z",
+      "status": "completed",
+      "summary": "Ended before its subagent finished",
+      "end": "2026-11-24T09:02:00.000Z",
+      "agentId": "rrrr0001"
+    }
+  ]
+}

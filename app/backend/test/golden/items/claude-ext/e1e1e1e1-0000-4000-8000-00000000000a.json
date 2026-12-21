@@ -1,0 +1,102 @@
+{
+  "items": [
+    {
+      "id": "x1-u1",
+      "k": "you",
+      "ts": "2026-11-24T09:00:00.000Z",
+      "text": "Write the release checklist for the demo app.",
+      "images": 0
+    },
+    {
+      "id": "x1-a1:0",
+      "k": "claude",
+      "ts": "2026-11-24T09:00:20.000Z",
+      "text": "I read the release notes. Two things before I write the checklist."
+    },
+    {
+      "id": "toolu_xread1",
+      "k": "tool",
+      "ts": "2026-11-24T09:00:20.000Z",
+      "name": "Read",
+      "verb": "Read",
+      "obj": "~/dev/demo/RELEASE.md",
+      "state": "done",
+      "input": "file_path: /Users/fixture/dev/demo/RELEASE.md",
+      "out": {
+        "text": "# Release\n\nShip from main.",
+        "lines": 3,
+        "cut": false,
+        "at": "2026-11-24T09:00:21.000Z"
+      }
+    },
+    {
+      "id": "toolu_xask1",
+      "k": "ask",
+      "ts": "2026-11-24T09:00:40.000Z",
+      "qs": [
+        {
+          "q": "Which release channel should the checklist target?",
+          "header": "Channel",
+          "multi": false,
+          "opts": [
+            [
+              "Beta (Recommended)",
+              "Testers get it first, through the beta feed"
+            ],
+            [
+              "Stable",
+              "Everyone gets it with the next update"
+            ],
+            [
+              "Nightly",
+              "Built every night from main"
+            ]
+          ]
+        },
+        {
+          "q": "Which checks should run before the release?",
+          "header": "Checks",
+          "multi": true,
+          "opts": [
+            [
+              "Unit tests",
+              "The backend's node tests, about a minute"
+            ],
+            [
+              "Page checks",
+              "Headless Chrome over CDP"
+            ],
+            [
+              "Screenshots",
+              "Compare the port with the prototype"
+            ],
+            [
+              "Signing",
+              "Notarise the app bundle"
+            ]
+          ]
+        }
+      ],
+      "answer": null,
+      "state": "pending"
+    },
+    {
+      "id": "toolu_xread2",
+      "k": "tool",
+      "ts": "2026-11-24T09:00:40.000Z",
+      "name": "Read",
+      "verb": "Read",
+      "obj": "~/dev/demo/CHECKS.md",
+      "state": "done",
+      "input": "file_path: /Users/fixture/dev/demo/CHECKS.md",
+      "out": {
+        "text": "# Checks\n\nUnit, then browser.",
+        "lines": 3,
+        "cut": false,
+        "at": "2026-11-24T09:00:40.000Z"
+      }
+    }
+  ],
+  "agents": [],
+  "background": []
+}

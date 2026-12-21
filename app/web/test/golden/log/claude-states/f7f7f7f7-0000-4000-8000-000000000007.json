@@ -1,0 +1,74 @@
+{
+ "idle": [
+  [
+   "day:m-u1",
+   "<div class=\"done\">Mon 23 Nov</div>"
+  ],
+  [
+   "you:m-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-23T11:00:00.000Z\">❯</span><div class=\"md\"><p>Run the release checks, with a helper for the notes.</p></div></div>"
+  ],
+  [
+   "run:toolu_mrm",
+   "<div class=\"ln tool stopped\"><span class=\"g\" data-at=\"2026-11-23T11:00:05.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Ran a command</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_mrm\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Bash</span>(</span><span class=\"oneln-t\">Clear the old build</span><span>), stopped</span></span></summary><div class=\"step-out\"><div class=\"cmd\">rm -rf dist</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">The user doesn&#39;t want to proceed with this tool use.</span></div></div></details></div></details></div>"
+  ],
+  [
+   "done:m-u1",
+   "<div class=\"ln doneln\"><span class=\"g\" data-at=\"2026-11-23T11:00:05.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.8\" stroke=\"var(--mk-1A7F37)\" stroke-width=\"1.8\"/><circle cx=\"6\" cy=\"6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div>Worked for 5s, done 11:00</div></div>"
+  ],
+  [
+   "you:m-u3",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-23T11:00:20.000Z\">❯</span><div class=\"md\"><p>[Request interrupted by user for tool use]</p></div></div>"
+  ],
+  [
+   "m-a2:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-23T11:00:30.000Z\">●</span><div class=\"md\"><p>I&#39;ll keep the old build and start the checks.</p></div></div>"
+  ],
+  [
+   "run:toolu_msh",
+   "<div class=\"ln tool \"><span class=\"g\" data-at=\"2026-11-23T11:00:30.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Ran 2 commands, started a monitor</span></span><span> <span style=\"color:var(--green)\">1 running</span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_msh\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Bash</span>(</span><span class=\"oneln-t\">Build in the background</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">npm run build -- --watch</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">Command running in background with ID: bsh1</span></div></div></details><details class=\"step\" data-step=\"toolu_mmo\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Monitor</span>(</span><span class=\"oneln-t\">Watch the build log</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">command: tail -f build.log\ndescription: Watch the build log</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">Monitor started with ID: bmo1</span></div></div></details><details class=\"step\" data-step=\"toolu_mfg\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Bash</span>(</span><span class=\"oneln-t\">Run the tests</span><span>), running</span></span></summary><div class=\"step-out running\"><div class=\"cmd\">npm test</div><div class=\"res running\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"run\">Running</span></div></div></details></div></details></div>"
+  ],
+  [
+   "wave:toolu_mag",
+   "<div class=\"ln agent one\"><span class=\"g\" data-at=\"2026-11-23T11:00:30.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/></svg><svg class=\"k rot\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" style=\"--d:var(--mark-period)\"><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div><button class=\"alink\" data-agent=\"f7a10001\" data-item=\"toolu_mag\" title=\"Show this helper's steps\">Draft the release notes</button> <span class=\"adur\"><span data-live=\"2026-11-23T11:00:32.000Z\">0s</span></span></div></div>"
+  ],
+  [
+   "done:m-u3",
+   "<div class=\"ln doneln\"><span class=\"g\" data-at=\"2026-11-23T11:00:40.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.8\" stroke=\"var(--mk-1A7F37)\" stroke-width=\"1.8\"/><circle cx=\"6\" cy=\"6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div>Worked for 20s, done 11:00</div></div>"
+  ]
+ ],
+ "busy": [
+  [
+   "day:m-u1",
+   "<div class=\"done\">Mon 23 Nov</div>"
+  ],
+  [
+   "you:m-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-23T11:00:00.000Z\">❯</span><div class=\"md\"><p>Run the release checks, with a helper for the notes.</p></div></div>"
+  ],
+  [
+   "run:toolu_mrm",
+   "<div class=\"ln tool stopped\"><span class=\"g\" data-at=\"2026-11-23T11:00:05.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Ran a command</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_mrm\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Bash</span>(</span><span class=\"oneln-t\">Clear the old build</span><span>), stopped</span></span></summary><div class=\"step-out\"><div class=\"cmd\">rm -rf dist</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">The user doesn&#39;t want to proceed with this tool use.</span></div></div></details></div></details></div>"
+  ],
+  [
+   "done:m-u1",
+   "<div class=\"ln doneln\"><span class=\"g\" data-at=\"2026-11-23T11:00:05.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.8\" stroke=\"var(--mk-1A7F37)\" stroke-width=\"1.8\"/><circle cx=\"6\" cy=\"6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div>Worked for 5s, done 11:00</div></div>"
+  ],
+  [
+   "you:m-u3",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-23T11:00:20.000Z\">❯</span><div class=\"md\"><p>[Request interrupted by user for tool use]</p></div></div>"
+  ],
+  [
+   "m-a2:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-23T11:00:30.000Z\">●</span><div class=\"md\"><p>I&#39;ll keep the old build and start the checks.</p></div></div>"
+  ],
+  [
+   "run:toolu_msh",
+   "<div class=\"ln tool \"><span class=\"g\" data-at=\"2026-11-23T11:00:30.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Ran 2 commands, started a monitor</span></span><span> <span style=\"color:var(--green)\">1 running</span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_msh\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Bash</span>(</span><span class=\"oneln-t\">Build in the background</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">npm run build -- --watch</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">Command running in background with ID: bsh1</span></div></div></details><details class=\"step\" data-step=\"toolu_mmo\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Monitor</span>(</span><span class=\"oneln-t\">Watch the build log</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">command: tail -f build.log\ndescription: Watch the build log</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\">Monitor started with ID: bmo1</span></div></div></details><details class=\"step\" data-step=\"toolu_mfg\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Bash</span>(</span><span class=\"oneln-t\">Run the tests</span><span>), running</span></span></summary><div class=\"step-out running\"><div class=\"cmd\">npm test</div><div class=\"res running\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"run\">Running</span></div></div></details></div></details></div>"
+  ],
+  [
+   "wave:toolu_mag",
+   "<div class=\"ln agent one\"><span class=\"g\" data-at=\"2026-11-23T11:00:30.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/></svg><svg class=\"k rot\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" style=\"--d:var(--mark-period)\"><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div><button class=\"alink\" data-agent=\"f7a10001\" data-item=\"toolu_mag\" title=\"Show this helper's steps\">Draft the release notes</button> <span class=\"adur\"><span data-live=\"2026-11-23T11:00:32.000Z\">0s</span></span></div></div>"
+  ]
+ ]
+}

@@ -1,0 +1,98 @@
+{
+ "idle": [
+  [
+   "day:m1",
+   "<div class=\"done\">Tue 24 Nov</div>"
+  ],
+  [
+   "you:m1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-24T09:00:00.000Z\">❯</span><div class=\"md\"><p>Check the two importers.</p></div></div>"
+  ],
+  [
+   "wave:toolu_ra1",
+   "<div class=\"ln agent wave\"><span class=\"g\"></span><div><span class=\"name\">2 helpers at once</span>\n    <div class=\"wgrid\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span><button class=\"alink\" data-agent=\"rrrr0001\" data-item=\"toolu_ra1\" title=\"Show this helper's steps\">Check the CSV importer</button><span class=\"adur\">6m</span><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span><button class=\"alink\" data-agent=\"rrrr0002\" data-item=\"toolu_ra2\" title=\"Show this helper's steps\">Check the bank importer</button><span class=\"adur\">3m</span></div></div></div>"
+  ],
+  [
+   "m6:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-24T09:00:09.000Z\">●</span><div class=\"md\"><p>Both checks run in the background.</p></div></div>"
+  ],
+  [
+   "report:rrrr0001",
+   "<div class=\"ln agent\"><span class=\"g\" data-at=\"2026-11-24T09:02:00.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><details class=\"fold\"><summary><span class=\"name\">Report from Check the CSV importer</span> <span class=\"dim\">6m</span> <span class=\"hint\">(click to read)</span></summary><div class=\"body md quote\"><p>The CSV importer is fine.</p></div><p><button class=\"alink\" data-agent=\"rrrr0001\">Show its steps</button></p></details></div>"
+  ],
+  [
+   "report:rrrr0002",
+   "<div class=\"ln agent\"><span class=\"g\" data-at=\"2026-11-24T09:03:00.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><details class=\"fold\"><summary><span class=\"name\">Report from Check the bank importer</span> <span class=\"dim\">3m</span> <span class=\"hint\">(click to read)</span></summary><div class=\"body md quote\"><p>Blocked on the migration.</p></div><p><button class=\"alink\" data-agent=\"rrrr0002\">Show its steps</button></p></details></div>"
+  ],
+  [
+   "m10:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-24T09:03:05.000Z\">●</span><div><div class=\"about\">On the reports from <button class=\"alink\" data-to-report=\"report:rrrr0001\">Check the CSV importer</button> and <button class=\"alink\" data-to-report=\"report:rrrr0002\">Check the bank importer</button></div><div class=\"md\"><p>The bank check could not run the migration. Shall I run it?</p></div></div></div>"
+  ],
+  [
+   "done:m1",
+   "<div class=\"ln doneln\"><span class=\"g\" data-at=\"2026-11-24T09:03:05.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.8\" stroke=\"var(--mk-1A7F37)\" stroke-width=\"1.8\"/><circle cx=\"6\" cy=\"6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div>Worked for 5s, done 09:03</div></div>"
+  ],
+  [
+   "you:m12",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-24T09:05:00.000Z\">❯</span><div class=\"md\"><p>Not now. Have the CSV check look at dates too.</p></div></div>"
+  ],
+  [
+   "run:toolu_rs1",
+   "<div class=\"ln tool \"><span class=\"g\" data-at=\"2026-11-24T09:05:02.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Sent a message to <span class=\"theirs\">rrrr0001</span></span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_rs1\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">SendMessage</span>(</span><span class=\"oneln-t\">to “rrrr0001”: Dates too</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"res sent\"><span class=\"lcorner\" aria-hidden=\"true\"></span><div class=\"md\"><p>Check the date columns too.</p></div></div></div></details></div></details></div>"
+  ],
+  [
+   "m15:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-24T09:05:04.000Z\">●</span><div class=\"md\"><p>The CSV check is looking at dates.</p></div></div>"
+  ],
+  [
+   "done:m12",
+   "<div class=\"ln doneln\"><span class=\"g\" data-at=\"2026-11-24T09:05:04.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.8\" stroke=\"var(--mk-1A7F37)\" stroke-width=\"1.8\"/><circle cx=\"6\" cy=\"6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div>Worked for 5s, done 09:05</div></div>"
+  ]
+ ],
+ "busy": [
+  [
+   "day:m1",
+   "<div class=\"done\">Tue 24 Nov</div>"
+  ],
+  [
+   "you:m1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-24T09:00:00.000Z\">❯</span><div class=\"md\"><p>Check the two importers.</p></div></div>"
+  ],
+  [
+   "wave:toolu_ra1",
+   "<div class=\"ln agent wave\"><span class=\"g\"></span><div><span class=\"name\">2 helpers at once</span>\n    <div class=\"wgrid\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span><button class=\"alink\" data-agent=\"rrrr0001\" data-item=\"toolu_ra1\" title=\"Show this helper's steps\">Check the CSV importer</button><span class=\"adur\">6m</span><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span><button class=\"alink\" data-agent=\"rrrr0002\" data-item=\"toolu_ra2\" title=\"Show this helper's steps\">Check the bank importer</button><span class=\"adur\">3m</span></div></div></div>"
+  ],
+  [
+   "m6:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-24T09:00:09.000Z\">●</span><div class=\"md\"><p>Both checks run in the background.</p></div></div>"
+  ],
+  [
+   "report:rrrr0001",
+   "<div class=\"ln agent\"><span class=\"g\" data-at=\"2026-11-24T09:02:00.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><details class=\"fold\"><summary><span class=\"name\">Report from Check the CSV importer</span> <span class=\"dim\">6m</span> <span class=\"hint\">(click to read)</span></summary><div class=\"body md quote\"><p>The CSV importer is fine.</p></div><p><button class=\"alink\" data-agent=\"rrrr0001\">Show its steps</button></p></details></div>"
+  ],
+  [
+   "report:rrrr0002",
+   "<div class=\"ln agent\"><span class=\"g\" data-at=\"2026-11-24T09:03:00.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.4\" stroke=\"var(--mk-7CC48F)\" stroke-width=\"1.6\"/><circle cx=\"6\" cy=\"1.6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><details class=\"fold\"><summary><span class=\"name\">Report from Check the bank importer</span> <span class=\"dim\">3m</span> <span class=\"hint\">(click to read)</span></summary><div class=\"body md quote\"><p>Blocked on the migration.</p></div><p><button class=\"alink\" data-agent=\"rrrr0002\">Show its steps</button></p></details></div>"
+  ],
+  [
+   "m10:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-24T09:03:05.000Z\">●</span><div><div class=\"about\">On the reports from <button class=\"alink\" data-to-report=\"report:rrrr0001\">Check the CSV importer</button> and <button class=\"alink\" data-to-report=\"report:rrrr0002\">Check the bank importer</button></div><div class=\"md\"><p>The bank check could not run the migration. Shall I run it?</p></div></div></div>"
+  ],
+  [
+   "done:m1",
+   "<div class=\"ln doneln\"><span class=\"g\" data-at=\"2026-11-24T09:03:05.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.8\" stroke=\"var(--mk-1A7F37)\" stroke-width=\"1.8\"/><circle cx=\"6\" cy=\"6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div>Worked for 5s, done 09:03</div></div>"
+  ],
+  [
+   "you:m12",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-24T09:05:00.000Z\">❯</span><div class=\"md\"><p>Not now. Have the CSV check look at dates too.</p></div></div>"
+  ],
+  [
+   "run:toolu_rs1",
+   "<div class=\"ln tool \"><span class=\"g\" data-at=\"2026-11-24T09:05:02.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Sent a message to <span class=\"theirs\">rrrr0001</span></span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_rs1\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">SendMessage</span>(</span><span class=\"oneln-t\">to “rrrr0001”: Dates too</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"res sent\"><span class=\"lcorner\" aria-hidden=\"true\"></span><div class=\"md\"><p>Check the date columns too.</p></div></div></div></details></div></details></div>"
+  ],
+  [
+   "m15:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-24T09:05:04.000Z\">●</span><div class=\"md\"><p>The CSV check is looking at dates.</p></div></div>"
+  ]
+ ]
+}

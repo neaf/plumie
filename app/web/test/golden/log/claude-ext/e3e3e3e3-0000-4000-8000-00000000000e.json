@@ -1,0 +1,30 @@
+{
+ "idle": [
+  [
+   "day:x3-u1",
+   "<div class=\"done\">Tue 24 Nov</div>"
+  ],
+  [
+   "you:x3-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-24T09:00:00.000Z\">❯</span><div class=\"md\"><p>Name the demo&#39;s next version.</p></div></div>"
+  ],
+  [
+   "ans:toolu_xask3",
+   "<div class=\"ans-card ask answered questions\" aria-label=\"Claude's ask, answered\"><div class=\"nd-head plain\"><b><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" aria-hidden=\"true\"><rect x=\"2.3\" y=\"2.3\" width=\"7.4\" height=\"7.4\" rx=\"1.1\" fill=\"var(--ink-3)\"/></svg></span> Claude asked</b> <span class=\"why\">a question</span></div><div class=\"qbody\"><div class=\"acc-open solo\"><div class=\"acc-b\"><div class=\"qt md\"><p>Which version number?</p></div><div class=\"opts\"><div class=\"o ro\"><span class=\"radio\"></span><span class=\"l\">2.0</span><span class=\"d\">A major release</span></div><div class=\"o ro\"><span class=\"radio\"></span><span class=\"l\">1.9</span><span class=\"d\">A minor release</span></div><div class=\"o other ro\"><span class=\"pen\"></span><span class=\"l\">Something else…</span><span class=\"d\"></span></div></div></div></div></div><div class=\"nd-foot answered\"><span class=\"fb\"><span class=\"at\">Not answered (Plumie quit)</span></span></div></div>"
+  ]
+ ],
+ "busy": [
+  [
+   "day:x3-u1",
+   "<div class=\"done\">Tue 24 Nov</div>"
+  ],
+  [
+   "you:x3-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-24T09:00:00.000Z\">❯</span><div class=\"md\"><p>Name the demo&#39;s next version.</p></div></div>"
+  ],
+  [
+   "wait:toolu_xask3",
+   "<div class=\"ln waitln\"><span class=\"g\" data-at=\"2026-11-24T09:00:40.000Z\"><span class=\"ind v-seesaw\" role=\"img\" aria-hidden=\"true\"><span class=\"bars\"><i></i><i></i></span></span></span><div><b>Waiting for you:</b> <span class=\"dim\">a question from Claude</span></div></div>"
+  ]
+ ]
+}

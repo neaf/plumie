@@ -1,0 +1,58 @@
+{
+ "idle": [
+  [
+   "day:x1-u1",
+   "<div class=\"done\">Tue 24 Nov</div>"
+  ],
+  [
+   "you:x1-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-24T09:00:00.000Z\">❯</span><div class=\"md\"><p>Write the release checklist for the demo app.</p></div></div>"
+  ],
+  [
+   "x1-a1:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-24T09:00:20.000Z\">●</span><div class=\"md\"><p>I read the release notes. Two things before I write the checklist.</p></div></div>"
+  ],
+  [
+   "run:toolu_xread1",
+   "<div class=\"ln tool \"><span class=\"g\" data-at=\"2026-11-24T09:00:20.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Read 1 file</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_xread1\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Read</span>(</span><span class=\"oneln-t\">~/dev/demo/RELEASE.md</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">file_path: /Users/fixture/dev/demo/RELEASE.md</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\"># Release\n\nShip from main.</span></div></div></details></div></details></div>"
+  ],
+  [
+   "done:x1-u1",
+   "<div class=\"ln doneln\"><span class=\"g\" data-at=\"2026-11-24T09:00:20.000Z\"><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.8\" stroke=\"var(--mk-1A7F37)\" stroke-width=\"1.8\"/><circle cx=\"6\" cy=\"6\" r=\"1.8\" fill=\"var(--mk-1A7F37)\"/></svg></span></span><div>Worked for 20s, done 09:00</div></div>"
+  ],
+  [
+   "ans:toolu_xask1",
+   "<div class=\"ans-card ask answered questions\" aria-label=\"Claude's ask, answered\"><div class=\"nd-head plain\"><b><span class=\"ind \" role=\"img\" aria-hidden=\"true\"><svg class=\"k\" viewBox=\"0 0 12 12\" aria-hidden=\"true\"><rect x=\"2.3\" y=\"2.3\" width=\"7.4\" height=\"7.4\" rx=\"1.1\" fill=\"var(--ink-3)\"/></svg></span> Claude asked</b> <span class=\"why\">2 questions</span></div><div class=\"qbody\"><details class=\"acc-d\"><summary class=\"acc\" data-line=\"0\"><span class=\"am\">○</span><span class=\"hd\">Channel</span><span class=\"miss\">Not answered<span class=\"more\"> (click to expand)</span></span></summary><div class=\"acc-b\"><div class=\"qt md\"><p>Which release channel should the checklist target?</p></div><div class=\"opts\"><div class=\"o ro\"><span class=\"radio\"></span><span class=\"l\">Beta<span class=\"rc-t\">Recommended</span></span><span class=\"d\">Testers get it first, through the beta feed</span></div><div class=\"o ro\"><span class=\"radio\"></span><span class=\"l\">Stable</span><span class=\"d\">Everyone gets it with the next update</span></div><div class=\"o ro\"><span class=\"radio\"></span><span class=\"l\">Nightly</span><span class=\"d\">Built every night from main</span></div><div class=\"o other ro\"><span class=\"pen\"></span><span class=\"l\">Something else…</span><span class=\"d\"></span></div></div></div></details><div class=\"acc-open\"><div class=\"acc\"><span class=\"am\">○</span><span class=\"hd\">Checks</span></div><div class=\"acc-b\"><div class=\"qt md\"><p>Which checks should run before the release?</p> <span class=\"hint\">Pick any.</span></div><div class=\"opts\"><div class=\"o ro\"><span class=\"box\"></span><span class=\"l\">Unit tests</span><span class=\"d\">The backend&#39;s node tests, about a minute</span></div><div class=\"o ro\"><span class=\"box\"></span><span class=\"l\">Page checks</span><span class=\"d\">Headless Chrome over CDP</span></div><div class=\"o ro\"><span class=\"box\"></span><span class=\"l\">Screenshots</span><span class=\"d\">Compare the port with the prototype</span></div><div class=\"o ro\"><span class=\"box\"></span><span class=\"l\">Signing</span><span class=\"d\">Notarise the app bundle</span></div><div class=\"o other ro\"><span class=\"pen\"></span><span class=\"l\">Something else…</span><span class=\"d\"></span></div></div></div></div></div><div class=\"nd-foot answered\"><span class=\"fb\"><span class=\"at\">Not answered (Plumie quit)</span></span></div></div>"
+  ],
+  [
+   "run:toolu_xread2",
+   "<div class=\"ln tool \"><span class=\"g\" data-at=\"2026-11-24T09:00:40.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Read 1 file</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_xread2\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Read</span>(</span><span class=\"oneln-t\">~/dev/demo/CHECKS.md</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">file_path: /Users/fixture/dev/demo/CHECKS.md</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\"># Checks\n\nUnit, then browser.</span></div></div></details></div></details></div>"
+  ]
+ ],
+ "busy": [
+  [
+   "day:x1-u1",
+   "<div class=\"done\">Tue 24 Nov</div>"
+  ],
+  [
+   "you:x1-u1",
+   "<div class=\"prompt\"><span class=\"g\" data-at=\"2026-11-24T09:00:00.000Z\">❯</span><div class=\"md\"><p>Write the release checklist for the demo app.</p></div></div>"
+  ],
+  [
+   "x1-a1:0",
+   "<div class=\"ln claude\"><span class=\"g\" data-at=\"2026-11-24T09:00:20.000Z\">●</span><div class=\"md\"><p>I read the release notes. Two things before I write the checklist.</p></div></div>"
+  ],
+  [
+   "run:toolu_xread1",
+   "<div class=\"ln tool \"><span class=\"g\" data-at=\"2026-11-24T09:00:20.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Read 1 file</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_xread1\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Read</span>(</span><span class=\"oneln-t\">~/dev/demo/RELEASE.md</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">file_path: /Users/fixture/dev/demo/RELEASE.md</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\"># Release\n\nShip from main.</span></div></div></details></div></details></div>"
+  ],
+  [
+   "wait:toolu_xask1",
+   "<div class=\"ln waitln\"><span class=\"g\" data-at=\"2026-11-24T09:00:40.000Z\"><span class=\"ind v-seesaw\" role=\"img\" aria-hidden=\"true\"><span class=\"bars\"><i></i><i></i></span></span></span><div><b>Waiting for you:</b> <span class=\"dim\">2 questions from Claude</span></div></div>"
+  ],
+  [
+   "run:toolu_xread2",
+   "<div class=\"ln tool \"><span class=\"g\" data-at=\"2026-11-24T09:00:40.000Z\">●</span><details class=\"fold\"><summary><span class=\"oneln\"><span class=\"oneln-t\"><span class=\"name\">Read 1 file</span></span><span> <span class=\"hint\">(click to expand)</span></span></span></summary>\n    <div class=\"body\"><details class=\"step\" data-step=\"toolu_xread2\"><summary class=\"res \"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"oneln\"><span><span class=\"name\" style=\"font-weight:400;color:inherit\">Read</span>(</span><span class=\"oneln-t\">~/dev/demo/CHECKS.md</span><span>)</span></span></summary><div class=\"step-out\"><div class=\"cmd\">file_path: /Users/fixture/dev/demo/CHECKS.md</div><div class=\"res\"><span class=\"lcorner\" aria-hidden=\"true\"></span><span class=\"out\"># Checks\n\nUnit, then browser.</span></div></div></details></div></details></div>"
+  ]
+ ]
+}

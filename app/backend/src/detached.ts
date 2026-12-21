@@ -1,12 +1,10 @@
-// Detached runs (R7.1, R7.2, FR-BG-08, FR-BG-09; 2026-11-30, reworked 2026-12-01): the work one Bash call left
-// running after it returned (`nohup … &`, `setsid`, a double fork), found again on every scan, so it shows in the
-// session's background panel while it runs and survives Plumie's and Claude's restarts. 2026-12-01, the user, on
-// seven cards named by a Playwright browser's and node's paths, each living seconds: "Doesn't it show some
-// subprocesses of whatever is run? I don't think all those commands come explicitly from an agent."
+// Detached runs: the work one Bash call left running after it returned (`nohup … &`, `setsid`, a double fork),
+// found again on every scan, so it shows in the session's background panel while it runs and survives Plumie's
+// and Claude's restarts. Only what one Bash call left counts, not every subprocess of what it ran.
 // - Every Claude Code process Plumie starts for a session carries MARK=<session id> in its environment
 //   (sdk.ts buildOptions); its children inherit it, and `nohup` and `&` keep it.
 // - Each scan (SCAN_MS while Bash calls run, SLOW_SCAN_MS otherwise, below) lists the user's processes with the mark
-//   (macos.ts procsWithEnv) and finds, for each marked one, its top: the ancestor whose parent is launchd (pid 1),
+//   (macos.ts procTable.withEnv) and finds, for each marked one, its top: the ancestor whose parent is launchd (pid 1),
 //   reached through marked processes and ones whose environment `ps` hides (shells, docs/macOS.md). Through this
 //   daemon (the session's Claude Code, its Bash calls' shells, background shells and monitors are all under it), or
 //   a process that shows an environment without the mark, it has none. An orphaned Claude Code is left out too.
@@ -24,26 +22,28 @@
 //   after the call's end (rule 3), so a test run's helpers that live seconds never show and never reach Past.
 // - A run lasts while any member does (by pid and start); a later top tied to it joins it. Its exit code is never
 //   known (it isn't Plumie's child), so it "ended". After a restart the same call gives the same id.
-// - Its view (R7.2) is a read-only terminal (terms.ts, no pty) with the tail of the file its top member's stdout
+// - Its view is a read-only terminal (terms.ts, no pty) with the tail of the file its top member's stdout
 //   goes to (macos.ts stdoutOf), growing each FILE_MS while it runs. /dev/null, a pipe or a terminal is said instead.
-// - Stop (R9.4): SIGTERM to every member and its children of the last scan, SIGKILL after STOP_KILL_MS to those
-//   whose start is still the same.
+// - Stop: SIGTERM to every member and its children in a fresh listing, SIGKILL after STOP_KILL_MS to those whose
+//   start is still the same and to what they started since; the daemon waits for that before it exits (reap.ts track).
+// - A closed session's runs go at the next scan.
 // The owner of the runs; the publisher reads them (`of`) into the session's meta.
 import { APP } from './identity.ts';
-import { alive as isAlive, procsWithEnv, procStart, sameStart, signal as sendSignal, startMs, stdoutOf } from './macos.ts';
-import type { Proc, Stdout } from './macos.ts';
+import { procTable, sameStart, signal as sendSignal, startMs, stdoutOf } from './macos.ts';
+import type { Proc, ProcTable, Stdout } from './macos.ts';
+import { kidsOf, reaper, treeOf } from './reap.ts';
 import { outputSize, readOutput } from './task-output.ts';
 import type { BashCall } from './transcript-types.ts';
 import type { Term, Terms } from './terms.ts';
 import type { Log } from './log.ts';
 
 export const MARK = APP.mark;
-// The scan (2026-11-30, the resource plan, option A): every SCAN_MS while a session's Bash call started or ended
-// in the last BUSY_MS, and at once on each (`bash`), as jobs start from Bash calls; else every SLOW_SCAN_MS.
+// The scan: every SCAN_MS while a session's Bash call started or ended in the last BUSY_MS, and at once on each
+// (`bash`), as jobs start from Bash calls; else every SLOW_SCAN_MS.
 export const SCAN_MS = 3000;
 export const SLOW_SCAN_MS = 15_000;
 export const BUSY_MS = 60_000;
-// How long a leftover must outlive its Bash call to be a run (2026-12-01). A test run's browser, driver and workers
+// How long a leftover must outlive its Bash call to be a run. A test run's browser, driver and workers
 // exit within a few seconds of the run, when their parent's pipe closes or their own idle timer fires; a job that
 // was meant to outlive the call (a server, a long measurement) runs for minutes. 30 s sits well past the first and
 // costs the second one delay, inside BUSY_MS, so the fast scan shows it 30 to 33 s after the call ended.
@@ -64,13 +64,16 @@ export type DetachedMeta = { id: string; pid: number; pids: number[]; descriptio
 type Member = { pid: number; pgid: number; start: string };
 type Run = Omit<DetachedMeta, 'pids'> & { sid: string; members: Member[]; term: Term | null; pos: number; reading: boolean };
 
+type Listed = { pid: number; ppid: number; start: string };
+
 export type DetachedOptions = {
   list?: (name: string) => Promise<Proc[] | null>;
+  rows?: () => Promise<Listed[] | null>; // a fresh listing, for a stop
+  table?: ProcTable; // default the daemon's (macos.ts procTable)
   calls?: (sid: string) => BashCall[]; // a session's Bash calls (Transcript.bashCalls)
   stdout?: (pid: number) => Promise<Stdout | null>;
-  startOf?: (pid: number) => Promise<string | null>;
-  alive?: (pid: number) => boolean;
   signal?: (pid: number, sig: NodeJS.Signals) => void;
+  track?: (p: Promise<void>) => Promise<void>; // an end the daemon waits for before it exits (reap.ts)
   now?: () => number;
   terms?: Terms;
   resolve?: (sid: string) => string; // an id the mark may hold (a placeholder's, a fork's old one) to the session's
@@ -86,10 +89,10 @@ export type DetachedOptions = {
 export class Detached {
   private o: DetachedOptions;
   private runs = new Map<string, Run>(); // by id, in the order found
-  private last: Proc[] = [];
   private shells = new Map<number, string>(); // process group -> the start of the Bash call's shell that leads it, seen while it ran
   private timers: NodeJS.Timeout[] = [];
   private scanning: Promise<void> | null = null;
+  private again = false; // a Bash call started or ended during a scan: one more after it
   private next: NodeJS.Timeout | null = null; // the next scan
   private bashAt = -Infinity; // when a Bash call last started or ended
   private running = false;
@@ -117,7 +120,7 @@ export class Detached {
   bash(): void {
     this.bashAt = (this.o.now ?? Date.now)();
     if (!this.running) return;
-    void this.scan().finally(() => this.schedule());
+    void this.scan(true).finally(() => this.schedule());
   }
 
   // How long until the next scan: fast while a Bash call was seen lately, else slow.
@@ -140,16 +143,25 @@ export class Detached {
     return [...this.runs.values()].filter((r) => r.sid === sid).map(metaOf);
   }
 
-  // One look at the processes; scans don't overlap.
-  scan(): Promise<void> {
-    if (!this.scanning) this.scanning = this.scanOnce().finally(() => { this.scanning = null; });
+  // One look at the processes; scans don't overlap. `fresh`: a call during a scan gets one more after it, since
+  // the running one may have listed before what it asks about.
+  scan(fresh = false): Promise<void> {
+    if (this.scanning) {
+      if (fresh) this.again = true;
+      return this.scanning;
+    }
+    this.scanning = (async () => {
+      do {
+        this.again = false;
+        await this.scanOnce();
+      } while (this.again);
+    })().finally(() => { this.scanning = null; });
     return this.scanning;
   }
 
   private async scanOnce(): Promise<void> {
-    const procs = await (this.o.list ?? ((n) => procsWithEnv(n)))(MARK);
+    const procs = await (this.o.list ?? ((n) => (this.o.table ?? procTable).withEnv(n)))(MARK);
     if (procs === null) return; // unknown: the next scan asks again
-    this.last = procs;
     const now = (this.o.now ?? Date.now)();
     const byPid = new Map(procs.map((p) => [p.pid, p]));
     const self = this.o.self ?? process.pid;
@@ -223,6 +235,15 @@ export class Detached {
       this.o.log?.('detached.ended', { sid: r.sid, pid: r.pid, stopped: r.stopped });
       void this.endTerm(r);
     }
+    // a closed session's runs go; a live one's terminal ends, so Terms keeps it only among the ended ones
+    if (this.o.wanted) {
+      for (const r of [...this.runs.values()]) {
+        if (this.o.wanted(r.sid)) continue;
+        this.runs.delete(r.id);
+        if (r.term?.live) r.term.end();
+        touched.delete(r.sid);
+      }
+    }
     this.prune(touched);
     for (const sid of touched) this.o.changed?.(sid);
   }
@@ -278,40 +299,48 @@ export class Detached {
     }
   }
 
-  // x, x in its view: SIGTERM to every member and its children (by the last scan), then SIGKILL after STOP_KILL_MS
-  // to those still there with the same start. Checked first: each member's pid still names that process.
+  // x, x in its view: SIGTERM to every member and its children in a listing taken now, then SIGKILL after
+  // STOP_KILL_MS to those still there with the same start and to what they started since. Checked first: each
+  // member's pid still names that process. The daemon waits for the SIGKILL before it exits.
   async stopRun(sid: string, id: string): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
     const r = this.runs.get(id);
     const gone = { ok: false as const, error: 'That process isn\'t running any more.' };
     if (!r || r.sid !== sid || r.end !== null) return gone;
-    const startOf = this.o.startOf ?? ((pid: number) => procStart(pid));
-    const starts = await Promise.all(r.members.map((m) => startOf(m.pid)));
-    if (starts.some((s) => s === null)) return { ok: false, error: `${APP.name} couldn't check that process. Try again in a moment.` };
-    const live = r.members.filter((m, i) => sameStart(starts[i] as string, m.start));
+    const list = this.o.rows ?? (() => (this.o.table ?? procTable).snapshot(0));
+    const rows = await list();
+    if (!rows) return { ok: false, error: `${APP.name} couldn't check that process. Try again in a moment.` };
+    const live = r.members.filter((m) => rows.some((p) => p.pid === m.pid && sameStart(p.start, m.start)));
     if (!live.length) return gone;
-    const tree = [...new Map(live.flatMap((m) => [{ pid: m.pid, start: m.start }, ...descendants(this.last, m.pid)]).map((k) => [k.pid, k])).values()];
-    const sig = this.o.signal ?? sendSignal, alive = this.o.alive ?? isAlive;
+    const tree = familyOf(rows, live);
+    const sig = this.o.signal ?? sendSignal;
     let sent = 0;
     for (const k of tree) { try { sig(k.pid, 'SIGTERM'); sent++; } catch { /* gone already */ } }
     if (!sent) return gone;
     r.stopped = true;
     this.o.log?.('detached.stop', { sid, pid: r.pid, members: live.length, processes: tree.length });
     this.o.changed?.(sid);
-    const kill = async () => {
-      for (const k of tree) {
-        if (!alive(k.pid)) continue;
-        const now = await startOf(k.pid);
-        if (now && sameStart(now, k.start)) { try { sig(k.pid, 'SIGKILL'); } catch { /* gone */ } }
-      }
-      void this.scan();
-    };
     const ms = this.o.killMs ?? STOP_KILL_MS;
-    const h = setTimeout(() => void kill(), ms);
-    h.unref?.();
+    const kill = async () => {
+      await new Promise((done) => setTimeout(done, ms)); // not unref'd: a quit within it waits (track)
+      const now = await list();
+      if (now) {
+        const left = tree.filter((k) => now.some((p) => p.pid === k.pid && sameStart(p.start, k.start)));
+        for (const k of familyOf(now, left)) { try { sig(k.pid, 'SIGKILL'); } catch { /* gone */ } }
+      }
+      if (this.running) void this.scan();
+    };
+    void (this.o.track ?? ((p) => reaper.track(p)))(kill());
     const look = setTimeout(() => void this.scan(), Math.min(300, ms));
     look.unref?.();
     return { ok: true, sid };
   }
+}
+
+// The processes and everything below them in a listing, each once, in that order.
+function familyOf(rows: Listed[], tops: { pid: number; start: string }[]): { pid: number; start: string }[] {
+  const kids = kidsOf(rows);
+  const all = tops.flatMap((m) => [{ pid: m.pid, start: m.start }, ...treeOf(rows, m.pid, false, kids).map((k) => ({ pid: k.pid, start: k.start }))]);
+  return [...new Map(all.map((k) => [k.pid, k])).values()];
 }
 
 const metaOf = (r: Run): DetachedMeta => ({ id: r.id, pid: r.pid, pids: r.members.map((m) => m.pid), description: r.description, cmd: r.cmd, at: r.at, end: r.end, stopped: r.stopped, out: r.out, path: r.path });
@@ -328,12 +357,6 @@ export function windowCall(calls: BashCall[], at: number): BashCall | null {
 }
 
 // The processes below `pid` in a listing, by their parents.
-export function descendants(procs: Proc[], pid: number): { pid: number; start: string }[] {
-  const out: { pid: number; start: string }[] = [];
-  const todo = [pid];
-  while (todo.length) {
-    const p = todo.shift() as number;
-    for (const c of procs) if (c.ppid === p && c.pid !== pid && !out.some((x) => x.pid === c.pid)) { out.push({ pid: c.pid, start: c.start }); todo.push(c.pid); }
-  }
-  return out;
+export function descendants(procs: Listed[], pid: number): { pid: number; start: string }[] {
+  return treeOf(procs, pid, false).map((k) => ({ pid: k.pid, start: k.start }));
 }

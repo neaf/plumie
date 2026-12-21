@@ -8,7 +8,7 @@
 // must never mark its processes as that session's (docs/macOS.md "Processes by an environment variable").
 import { after } from 'node:test';
 import fs from 'node:fs';
-import { procRows, sameStart } from '../../src/macos.ts';
+import { procTable, sameStart } from '../../src/macos.ts';
 import type { Row } from '../../src/macos.ts';
 import { treeOf } from '../../src/reap.ts';
 
@@ -27,7 +27,7 @@ export function own(members: { pid: number; start: string }[]): void {
 // Owns a process by pid alone: its start is read now. For a child this test just spawned.
 export async function ownPid(pid: number | undefined): Promise<void> {
   if (!pid) return;
-  const r = (await procRows())?.find((x) => x.pid === pid);
+  const r = (await procTable.snapshot(0))?.find((x) => x.pid === pid);
   if (r) own([r]);
 }
 
@@ -46,7 +46,7 @@ export function endRows(rows: Row[], members: Map<number, string>): number {
 // Ends every owned process still there (a test's `finally`, and this file's `after`).
 export async function endOwned(): Promise<number> {
   if (!owned.size) return 0;
-  const rows = await procRows();
+  const rows = await procTable.snapshot(0);
   const n = rows ? endRows(rows, owned) : 0;
   owned.clear();
   return n;

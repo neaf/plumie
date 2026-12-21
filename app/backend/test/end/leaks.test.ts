@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { procCommands, procRows, procsWithEnv, sameStart } from '../../src/macos.ts';
+import { procTable, procsWithEnv, sameStart } from '../../src/macos.ts';
 import { endRows } from '../support/procs.ts';
 
 const run = process.env.PLUMIE_TEST_RUN, ledger = process.env.PLUMIE_TEST_LEDGER;
@@ -17,14 +17,14 @@ test('no process the backend suite started is still alive', { skip: !run && !led
   let found = await leftAlive();
   for (const end = Date.now() + 5000; found.alive.length && Date.now() < end; found = await leftAlive()) await new Promise((r) => setTimeout(r, 200));
   const { rows, alive } = found;
-  const cmds = new Map(((await procCommands()) ?? []).map((c) => [c.pid, c.command]));
+  const cmds = new Map(rows.map((c) => [c.pid, c.command]));
   const names = alive.map(([pid]) => `${pid} ${cmds.get(pid) ?? '?'}`);
   if (alive.length) endRows(rows, new Map(alive));
   assert.deepEqual(names, [], 'left alive by the suite (now ended)');
 });
 
 async function leftAlive() {
-  const rows = await procRows();
+  const rows = await procTable.snapshot(0);
   assert.ok(rows, 'ps listed the processes');
   const by = new Map(rows.map((r) => [r.pid, r]));
   // this guard and what runs it carry the tag too

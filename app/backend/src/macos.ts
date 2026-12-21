@@ -1,28 +1,21 @@
-// Process facts from macOS, all async: nothing here blocks the event loop (NFR-06). `ps` runs as
-// `/bin/ps -o <field>= -p <pid>` under `LC_ALL=C TZ=UTC`; see docs/macOS.md#ps.
+// Process facts from macOS, all async through child.ts: nothing here blocks the event loop but the crash exit's
+// one listing. `ps` runs as `/bin/ps -o <field>= -p <pid>` under `LC_ALL=C TZ=UTC`; see docs/macOS.md#ps.
 // Each probe tells a failure (timeout, spawn error: `null`) from "no such process" (`''` or 0), so a
 // caller can try again instead of remembering a transient failure as a fact.
-import { execFile, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { runChild } from './child.ts';
 
 export const PS = '/bin/ps';
 export const PS_TIMEOUT_MS = 2000;
+const C_ENV = { LC_ALL: 'C', TZ: 'UTC' };
 
 export type PsOptions = { bin?: string; timeoutMs?: number };
 
 // One `ps` field of one process: its text (trimmed), '' when no such process, null when `ps` failed.
-export function ps(field: 'lstart' | 'tty' | 'ppid', pid: number, o: PsOptions = {}): Promise<string | null> {
-  return new Promise((done) => {
-    execFile(o.bin ?? PS, ['-o', `${field}=`, '-p', String(pid)], {
-      env: { LC_ALL: 'C', TZ: 'UTC' }, encoding: 'utf8', timeout: o.timeoutMs ?? PS_TIMEOUT_MS,
-    }, (err, stdout) => {
-      const out = String(stdout ?? '').trim();
-      if (!err) return done(out);
-      // ps exits 1 with nothing on stdout when the pid doesn't exist; a kill (timeout) or a spawn error is a failure.
-      const e = err as Omit<NodeJS.ErrnoException, 'code'> & { code?: number | string | null; killed?: boolean; signal?: string | null };
-      done(e.code === 1 && !e.killed && !e.signal && out === '' ? '' : null);
-    });
-  });
+export async function ps(field: 'lstart' | 'tty' | 'ppid', pid: number, o: PsOptions = {}): Promise<string | null> {
+  const out = await listing(o.bin ?? PS, ['-o', `${field}=`, '-p', String(pid)], o.timeoutMs ?? PS_TIMEOUT_MS);
+  return out === null ? null : out.trim();
 }
 
 // A process's start time as `ps -o lstart=` prints it in the C locale and UTC
@@ -70,90 +63,47 @@ export function signalGroup(pid: number, sig: NodeJS.Signals): void {
   }
 }
 
-// ---------- processes by an environment variable (detached.ts, 2026-11-30) ----------
+// ---------- the process table: one listing shared by every reader ----------
 
 export const LSOF = '/usr/sbin/lsof';
 const LIST_MAX = 64 * 1024 * 1024; // a listing with every environment is about 0.5 MB for 300 processes
 
 // One run of a listing tool: its stdout, '' when it exits 1 with nothing on stdout (nothing matched),
-// null on a timeout, a spawn error or any other exit.
-function listing(bin: string, args: string[], timeoutMs: number): Promise<string | null> {
-  return new Promise((done) => {
-    execFile(bin, args, { env: { LC_ALL: 'C', TZ: 'UTC' }, encoding: 'utf8', timeout: timeoutMs, maxBuffer: LIST_MAX }, (err, stdout) => {
-      const out = String(stdout ?? '');
-      if (!err) return done(out);
-      const e = err as Omit<NodeJS.ErrnoException, 'code'> & { code?: number | string | null; killed?: boolean; signal?: string | null };
-      done(e.code === 1 && !e.killed && !e.signal && out.trim() === '' ? '' : null);
-    });
-  });
+// null on a timeout, a spawn error, any other exit or output past LIST_MAX (a listing cut short would miss processes).
+async function listing(bin: string, args: string[], timeoutMs: number): Promise<string | null> {
+  const r = await runChild(bin, args, { env: C_ENV, timeoutMs, maxBytes: LIST_MAX });
+  if (r.error || r.timedOut || r.cut) return null;
+  if (r.code === 0) return r.out;
+  return r.code === 1 && r.out.trim() === '' ? '' : null;
 }
-
-// A process of this user. `start`: `ps -o lstart=` as printed (C locale, UTC); `command`: its arguments
-// as `ps` shows them (a byte it can't print as `\ooo`); `env`: whether `ps -E` showed its environment
-// (it shows none for a shell, docs/macOS.md); `value`: what `NAME=` is set to in it, null when unset or hidden;
-// `pgid`: its process group (a Bash call's shell leads one, and what it starts stays in it, docs/macOS.md).
-export type Proc = { pid: number; ppid: number; pgid: number; start: string; command: string; env: boolean; value: string | null };
-export type ListOptions = { bin?: string; timeoutMs?: number; uid?: number };
-
-const ENV_LINE = /^\s*(\d+) (.*)$/;
-const PROC_LINE = /^\s*(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+\d{4})\s+(.*)$/;
-const PG_LINE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+\d{4})\s+(.*)$/;
-
-// Every process of this user, with what `name` is set to in its environment as it was at its exec: two `ps`
-// runs (docs/macOS.md, "Processes by an environment variable"). `ps -wwxE -U <uid> -o pid=,command=` prints
-// each process's arguments, then its environment, space-separated; `ps -wwx -U <uid> -o pid=,ppid=,pgid=,lstart=,command=`
-// its parent, process group, start and arguments alone, so the variable is looked for only in what follows them. A process
-// gone between the two runs has no environment. null when a run failed: unknown, ask again later.
-export async function procsWithEnv(name: string, o: ListOptions = {}): Promise<Proc[] | null> {
-  const bin = o.bin ?? PS, t = o.timeoutMs ?? PS_TIMEOUT_MS, uid = String(o.uid ?? process.getuid?.() ?? 0);
-  const env = await listing(bin, ['-wwxE', '-U', uid, '-o', 'pid=,command='], t);
-  if (env === null) return null;
-  const plain = await listing(bin, ['-wwx', '-U', uid, '-o', 'pid=,ppid=,pgid=,lstart=,command='], t);
-  if (plain === null) return null;
-  const lines = new Map<number, string>();
-  for (const l of env.split('\n')) {
-    const m = ENV_LINE.exec(l);
-    if (m) lines.set(Number(m[1]), m[2]);
-  }
-  const out: Proc[] = [];
-  const re = new RegExp(`(?:^|\\s)${name.replace(/[^\w]/g, '')}=(\\S+)`);
-  for (const l of plain.split('\n')) {
-    const m = PG_LINE.exec(l);
-    if (!m) continue;
-    const pid = Number(m[1]), command = m[5], full = lines.get(pid);
-    const rest = full !== undefined && full.startsWith(command) ? full.slice(command.length) : '';
-    out.push({ pid, ppid: Number(m[2]), pgid: Number(m[3]), start: m[4], command, env: rest.trim() !== '', value: re.exec(rest)?.[1] ?? null });
-  }
-  return out;
-}
-
-// A process of this user with its arguments as `ps` shows them (a byte it can't print as `\ooo`, unvis).
-export type CmdRow = { pid: number; ppid: number; start: string; command: string };
-
-// Every process of this user with its parent, start and arguments: one `ps -wwx -U <uid> -o pid=,ppid=,lstart=,command=`
-// (leftovers.ts matches a background task to its process by these). null when it failed (unknown).
-export async function procCommands(o: ListOptions = {}): Promise<CmdRow[] | null> {
-  const uid = String(o.uid ?? process.getuid?.() ?? 0);
-  const out = await listing(o.bin ?? PS, ['-wwx', '-U', uid, '-o', 'pid=,ppid=,lstart=,command='], o.timeoutMs ?? PS_TIMEOUT_MS);
-  return out === null ? null : parseCommands(out);
-}
-
-export function parseCommands(out: string): CmdRow[] {
-  const rows: CmdRow[] = [];
-  for (const l of out.split('\n')) {
-    const m = PROC_LINE.exec(l);
-    if (m) rows.push({ pid: Number(m[1]), ppid: Number(m[2]), start: m[3], command: m[4] });
-  }
-  return rows;
-}
-
-// ---------- process trees (reap.ts, 2026-11-30) ----------
 
 // A process of this user as the tree listing gives it: `stat` is `ps -o stat=` (its first letter the state:
 // `T` stopped, `Z` a zombie, docs/macOS.md "Process trees"), `start` its lstart as printed.
 export type Row = { pid: number; ppid: number; stat: string; start: string };
-const ROW_LINE = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\w{3}\s+\w{3}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+\d{4})\s*$/;
-const treeArgs = (uid?: number) => ['-x', '-U', String(uid ?? process.getuid?.() ?? 0), '-o', 'pid=,ppid=,stat=,lstart='];
+// A row of the process table: also `pgid`, its process group (a Bash call's shell leads one, and what it starts
+// stays in it, docs/macOS.md), and `command`, its arguments as `ps` shows them (a byte it can't print as `\ooo`, unvis).
+export type ProcRow = Row & { pgid: number; command: string };
+// A process of the environment listing: `env` whether `ps -E` showed its environment (it shows none for a shell,
+// docs/macOS.md); `value` what `NAME=` is set to in it, null when unset or hidden.
+export type Proc = { pid: number; ppid: number; pgid: number; start: string; command: string; env: boolean; value: string | null };
+export type ListOptions = { bin?: string; timeoutMs?: number; uid?: number };
+
+const LSTART = String.raw`\w{3}\s+\w{3}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+\d{4}`;
+const ENV_LINE = /^\s*(\d+) (.*)$/;
+const TABLE_LINE = new RegExp(String.raw`^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(${LSTART})(?:\s+(.*))?$`);
+const ROW_LINE = new RegExp(String.raw`^\s*(\d+)\s+(\d+)\s+(\S+)\s+(${LSTART})\s*$`);
+const uidOf = (uid?: number) => String(uid ?? process.getuid?.() ?? 0);
+export const tableArgs = (uid?: number) => ['-wwx', '-U', uidOf(uid), '-o', 'pid=,ppid=,pgid=,stat=,lstart=,command='];
+const treeArgs = (uid?: number) => ['-x', '-U', uidOf(uid), '-o', 'pid=,ppid=,stat=,lstart='];
+
+export function parseTable(out: string): ProcRow[] {
+  const rows: ProcRow[] = [];
+  for (const l of out.split('\n')) {
+    const m = TABLE_LINE.exec(l);
+    if (m) rows.push({ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), stat: m[4], start: m[5], command: m[6] ?? '' });
+  }
+  return rows;
+}
 
 export function parseRows(out: string): Row[] {
   const rows: Row[] = [];
@@ -164,17 +114,83 @@ export function parseRows(out: string): Row[] {
   return rows;
 }
 
-// Every process of this user with its parent, state and start: one `ps -x -U <uid> -o pid=,ppid=,stat=,lstart=`.
-// null when it failed (unknown).
-export async function procRows(o: ListOptions = {}): Promise<Row[] | null> {
-  const out = await listing(o.bin ?? PS, treeArgs(o.uid), o.timeoutMs ?? PS_TIMEOUT_MS);
-  return out === null ? null : parseRows(out);
+export type TableOptions = ListOptions & {
+  run?: (args: string[]) => Promise<string | null>; // one listing's stdout (tests); default `ps` through child.ts
+  now?: () => number;
+};
+
+// Every process of this user, from one `ps -wwx -U <uid> -o pid=,ppid=,pgid=,stat=,lstart=,command=`, shared:
+// resources.ts, detached.ts, leftovers.ts and reap.ts each ask for a listing no older than they can use, and a
+// listing started within that age (finished or still running) serves them all (docs/macOS.md "The process table").
+export class ProcTable {
+  private o: TableOptions;
+  private last: { at: number; rows: ProcRow[] } | null = null;
+  private flight: { at: number; p: Promise<ProcRow[] | null> } | null = null;
+  listings = 0; // `ps` runs so far (tests count them)
+
+  constructor(o: TableOptions = {}) {
+    this.o = o;
+  }
+
+  private now(): number {
+    return (this.o.now ?? Date.now)();
+  }
+
+  // A listing started at most `maxAgeMs` ago, or a new one; null when it failed (unknown: not kept, asked again).
+  snapshot(maxAgeMs = 0): Promise<ProcRow[] | null> {
+    const since = this.now() - maxAgeMs;
+    if (this.flight && this.flight.at >= since) return this.flight.p;
+    if (this.last && this.last.at >= since) return Promise.resolve(this.last.rows);
+    const at = this.now();
+    this.listings++;
+    const run = this.o.run ?? ((args) => listing(this.o.bin ?? PS, args, this.o.timeoutMs ?? PS_TIMEOUT_MS));
+    const p = run(tableArgs(this.o.uid)).then((out) => {
+      const rows = out === null ? null : parseTable(out);
+      if (rows && (!this.last || this.last.at <= at)) this.last = { at, rows };
+      return rows;
+    }).finally(() => { if (this.flight?.p === p) this.flight = null; });
+    this.flight = { at, p };
+    return p;
+  }
+
+  // Every process with what `name` is set to in its environment as it was at its exec: an environment listing,
+  // `ps -wwxE -U <uid> -o pid=,command=` (each process's arguments, then its environment, space-separated), and
+  // the table, taken no earlier than it (docs/macOS.md "Processes by an environment variable"). The variable
+  // is looked for only in what follows a process's arguments. A process in only one of the two has no
+  // environment. Only the detached scan and the orphans at start need it. null when a run failed.
+  async withEnv(name: string): Promise<Proc[] | null> {
+    const t0 = this.now();
+    const run = this.o.run ?? ((args) => listing(this.o.bin ?? PS, args, this.o.timeoutMs ?? PS_TIMEOUT_MS));
+    const env = await run(['-wwxE', '-U', uidOf(this.o.uid), '-o', 'pid=,command=']);
+    if (env === null) return null;
+    const plain = await this.snapshot(this.now() - t0);
+    if (plain === null) return null;
+    const lines = new Map<number, string>();
+    for (const l of env.split('\n')) {
+      const m = ENV_LINE.exec(l);
+      if (m) lines.set(Number(m[1]), m[2]);
+    }
+    const re = new RegExp(`(?:^|\\s)${name.replace(/[^\w]/g, '')}=(\\S+)`);
+    return plain.map(({ pid, ppid, pgid, start, command }) => {
+      const full = lines.get(pid);
+      const rest = full !== undefined && full.startsWith(command) ? full.slice(command.length) : '';
+      return { pid, ppid, pgid, start, command, env: rest.trim() !== '', value: re.exec(rest)?.[1] ?? null };
+    });
+  }
 }
 
-// The same, blocking: only for the crash exit, which has no event loop left to wait on.
+// The daemon's one table.
+export const procTable = new ProcTable();
+
+// `procTable.withEnv`, or with another `ps` (tests).
+export function procsWithEnv(name: string, o?: ListOptions): Promise<Proc[] | null> {
+  return (o ? new ProcTable(o) : procTable).withEnv(name);
+}
+
+// The tree listing, blocking: only for the crash exit, which has no event loop left to wait on.
 export function procRowsSync(): Row[] | null {
   try {
-    return parseRows(execFileSync(PS, treeArgs(), { env: { LC_ALL: 'C', TZ: 'UTC' }, encoding: 'utf8', timeout: PS_TIMEOUT_MS, maxBuffer: LIST_MAX }));
+    return parseRows(execFileSync(PS, treeArgs(), { env: C_ENV, encoding: 'utf8', timeout: PS_TIMEOUT_MS, maxBuffer: LIST_MAX }));
   } catch {
     return null;
   }
@@ -213,21 +229,16 @@ export function parseStdout(out: string): Stdout {
   return { kind: 'other', path: n };
 }
 
-// ---------- memory and priority of processes (resources.ts, 2026-11-30) ----------
+// ---------- memory and priority of processes (resources.ts) ----------
 
 export const FOOTPRINT = '/usr/bin/footprint';
 export const TASKPOLICY = '/usr/sbin/taskpolicy';
 const FOOTPRINT_TIMEOUT_MS = 5000;
 
-// One run of a tool whose output Synopia doesn't read: its exit code, or null on a timeout or a spawn error.
-function exitOf(bin: string, args: string[], timeoutMs: number): Promise<number | null> {
-  return new Promise((done) => {
-    execFile(bin, args, { env: { LC_ALL: 'C', TZ: 'UTC' }, encoding: 'utf8', timeout: timeoutMs, maxBuffer: LIST_MAX }, (err) => {
-      if (!err) return done(0);
-      const e = err as Omit<NodeJS.ErrnoException, 'code'> & { code?: number | string | null; killed?: boolean; signal?: string | null };
-      done(typeof e.code === 'number' && !e.killed && !e.signal ? e.code : null);
-    });
-  });
+// One run of a tool whose output Plumie doesn't read: its exit code, or null on a timeout, a signal or a spawn error.
+async function exitOf(bin: string, args: string[], timeoutMs: number): Promise<number | null> {
+  const r = await runChild(bin, args, { env: C_ENV, timeoutMs, maxBytes: 64 * 1024 });
+  return r.error || r.timedOut || r.signal ? null : r.code;
 }
 
 // The physical footprint of each pid, in bytes (docs/macOS.md "Memory of a process"): one
@@ -299,7 +310,7 @@ let osVersionSeen: string | null | undefined;
 export function osVersion(): string | null {
   if (osVersionSeen === undefined) {
     osVersionSeen = null;
-    execFile(SW_VERS, ['-productVersion'], { timeout: PS_TIMEOUT_MS }, (err, out) => { if (!err && /^[\d.]+$/.test(String(out).trim())) osVersionSeen = String(out).trim(); });
+    void runChild(SW_VERS, ['-productVersion'], { timeoutMs: PS_TIMEOUT_MS, maxBytes: 1024 }).then((r) => { if (r.code === 0 && /^[\d.]+$/.test(r.out.trim())) osVersionSeen = r.out.trim(); });
   }
   return osVersionSeen;
 }

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -264,6 +264,68 @@ test('terminals: scans run one at a time; one asked during a scan runs after it'
   assert.equal(a, b, 'the second call joins the running scan');
   await a;
   assert.equal(reg.holder(SID)?.pid, 4242);
+});
+
+test('terminals: a scan reads only the pid files that changed, and forgets the gone ones', async () => {
+  const { reg, write, procs, dir } = setup();
+  procs.set(4242, { start: START, parent: 1 });
+  procs.set(4243, { start: START, parent: 1 });
+  write(4242);
+  write(4243, { sessionId: '99999999-2222-4333-8444-555555555555' });
+  const reads: string[] = [];
+  const original = fs.readFileSync as (...x: unknown[]) => unknown;
+  const spy = mock.method(fs, 'readFileSync', function (this: unknown, ...a: unknown[]) {
+    if (String(a[0]).startsWith(dir)) reads.push(path.basename(String(a[0])));
+    return original.apply(this, a);
+  });
+  try {
+    await reg.scan();
+    assert.deepEqual(reads.sort(), ['4242.json', '4243.json']);
+    reads.length = 0;
+    await reg.scan();
+    assert.deepEqual(reads, [], 'nothing changed: nothing read');
+    write(4242, { status: 'busy', statusUpdatedAt: 11 });
+    await reg.scan();
+    assert.deepEqual(reads, ['4242.json'], 'only the file that changed');
+    assert.equal(reg.holder(SID)?.status, 'busy');
+    fs.rmSync(path.join(dir, '4243.json'));
+    await reg.scan();
+    assert.equal((reg as unknown as { read: Map<string, unknown> }).read.size, 1, 'the gone file forgotten');
+  } finally {
+    spy.mock.restore();
+  }
+});
+
+test('terminals: a pid whose file went keeps no verification', async () => {
+  const { reg, write, procs, dir } = setup();
+  for (const pid of [4242, 4243, 4244]) { procs.set(pid, { start: START, parent: 1 }); write(pid); }
+  await reg.scan();
+  const verified = (reg as unknown as { verified: Map<string, boolean> }).verified;
+  assert.equal(verified.size, 3);
+  fs.rmSync(path.join(dir, '4243.json'));
+  procs.delete(4244); // died, its file left behind
+  await reg.scan();
+  assert.deepEqual([...verified.keys()].map((k) => k.split('|')[0]), ['4242']);
+});
+
+test('terminals: the folder watch scans at most once per minimum interval', async () => {
+  const { write, procs, dir } = setup();
+  procs.set(4242, { start: START, parent: 1 });
+  write(4242);
+  let looks = 0;
+  const probe: Probe = { alive: (pid) => { looks++; return procs.has(pid); }, startOf: async (pid) => procs.get(pid)?.start ?? '', parentOf: async () => 1 };
+  const reg = new CliTerminals({ dir, probe, self: 500, pollMs: 0, minScanMs: 300 });
+  reg.start();
+  try {
+    const t0 = Date.now();
+    for (let i = 0; Date.now() - t0 < 600; i++) { write(4242, { statusUpdatedAt: 100 + i }); await new Promise((r) => setTimeout(r, 10)); }
+    await new Promise((r) => setTimeout(r, 400));
+    assert.ok(looks >= 2, `the watch scanned (${looks})`);
+    assert.ok(looks <= 5, `${looks} scans for about 60 writes in 0.6 s`);
+    assert.equal(reg.holder(SID)?.statusUpdatedAt !== undefined, true);
+  } finally {
+    reg.stop();
+  }
 });
 
 // ---------- ending a terminal's CLI ----------

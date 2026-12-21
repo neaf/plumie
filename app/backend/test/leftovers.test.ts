@@ -1,22 +1,22 @@
-// leftovers.ts: a subagent's leftover shells and monitors matched to processes in the session's tree (2026-12-01).
+// leftovers.ts: a subagent's leftover shells and monitors matched to processes in the session's tree.
 // The `ps` lines have the shape a live check showed (docs/Claude Code transcripts.md, "A subagent left with work the
 // CLI still lists"): the CLI's shell with the command inside `eval '…'`, its quotes escaped, a tab or newline as \ooo.
 // Invented commands, pids and times.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCommands } from '../src/macos.ts';
-import { Leftovers, QUIET_MS, START_SLACK_MS, allEnded, flat, processOf } from '../src/leftovers.ts';
+import { parseTable } from '../src/macos.ts';
+import { Leftovers, QUIET_MS, START_SLACK_MS, allEnded, flat, processOf, runs } from '../src/leftovers.ts';
 import type { Leftover } from '../src/leftovers.ts';
 import type { Background } from '../src/transcript-types.ts';
 
 const PS = [
-  '  700     1 Tue Dec  1 08:00:00 2026     /usr/local/bin/claude --resume',
-  '  701   700 Tue Dec  1 08:10:04 2026     /bin/zsh -c source /tmp/snap.sh 2>/dev/null || true && eval \'sleep 900; echo \'"\'"\'bench done\'"\'"\'\' < /dev/null && pwd -P >| /tmp/claude-1a2b-cwd',
-  '  702   701 Tue Dec  1 08:10:04 2026     sleep 900',
-  '  703   700 Tue Dec  1 08:10:20 2026     /bin/zsh -c source /tmp/snap.sh 2>/dev/null || true && eval \'until test -f out.txt\\012do sleep 5\\011# wait\\012done\' < /dev/null && pwd -P >| /tmp/claude-3c4d-cwd',
-  '  800     1 Tue Dec  1 08:10:04 2026     /bin/zsh -c eval \'tail -f run.log\'', // another session's: not in the tree
+  '  700     1   700 Ss   Tue Dec  1 08:00:00 2026     /usr/local/bin/claude --resume',
+  '  701   700   701 Ss   Tue Dec  1 08:10:04 2026     /bin/zsh -c source /tmp/snap.sh 2>/dev/null || true && eval \'sleep 900; echo \'"\'"\'bench done\'"\'"\'\' < /dev/null && pwd -P >| /tmp/claude-1a2b-cwd',
+  '  702   701   701 S    Tue Dec  1 08:10:04 2026     sleep 900',
+  '  703   700   703 Ss   Tue Dec  1 08:10:20 2026     /bin/zsh -c source /tmp/snap.sh 2>/dev/null || true && eval \'until test -f out.txt\\012do sleep 5\\011# wait\\012done\' < /dev/null && pwd -P >| /tmp/claude-3c4d-cwd',
+  '  800     1   800 Ss   Tue Dec  1 08:10:04 2026     /bin/zsh -c eval \'tail -f run.log\'', // another session's: not in the tree
 ].join('\n');
-const rows = parseCommands(PS);
+const rows = parseTable(PS);
 const members = rows.filter((r) => r.pid !== 700 && r.pid !== 800);
 const task = (toolUseId: string, command: string, start: string, kind: 'shell' | 'monitor' = 'shell'): Background => ({
   toolUseId, taskId: null, kind, description: '', command, timeout: null, persistent: false, start, status: 'running', summary: '', end: null, agentId: 'aaaa0001',
@@ -34,6 +34,21 @@ test('a task matches its process by command (quotes and \\ooo as ps shows them) 
   assert.equal(processOf(task('t5', "sleep 900; echo 'bench done'", '2026-12-01T09:00:01.000Z'), twice)?.pid, 704);
   assert.equal(processOf(task('t6', "sleep 900; echo 'bench done'", '2026-12-01T12:00:00.000Z'), members)?.pid, 701);
   assert.ok(START_SLACK_MS >= 1000, 'lstart has whole seconds');
+});
+
+test('a task matches by its whole command: `sleep 5` is not a live `sleep 50`', () => {
+  const live = parseTable([
+    '  710   700   710 Ss   Tue Dec  1 08:20:00 2026     /bin/zsh -c source /tmp/snap.sh 2>/dev/null || true && eval \'sleep 50\' < /dev/null && pwd -P >| /tmp/claude-5e6f-cwd',
+    '  711   710   710 S    Tue Dec  1 08:20:00 2026     sleep 50',
+  ].join('\n'));
+  assert.equal(processOf(task('t7', 'sleep 5', '2026-12-01T08:20:00.000Z'), live), null);
+  assert.equal(processOf(task('t8', 'sleep 50', '2026-12-01T08:20:00.000Z'), live)?.pid, 710);
+  assert.equal(runs('sleep 50', 'sleep 50'), true, 'the command itself');
+  assert.equal(runs('zsh -c eval sleep 5 < /dev/null', 'sleep 5'), true);
+  assert.equal(runs('zsh -c eval sleep 5', 'sleep 5'), true, 'at the end');
+  assert.equal(runs('zsh -c eval sleep 50 < /dev/null', 'sleep 5'), false);
+  assert.equal(runs('zsh -c medieval sleep 5', 'sleep 5'), false, 'eval as a word');
+  assert.equal(runs('sleep 5', 'sleep 50'), false);
 });
 
 test('all ended: no matching process, or with no match possible, quiet for QUIET_MS since its report', () => {

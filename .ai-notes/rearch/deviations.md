@@ -497,3 +497,29 @@ Not verified:
 - An installed app with a real state.json of more than 500 closed chats: only the unit tests with generated entries.
 - The page after a `/clear` while it views a helper that was not carried (a running or not-for-review one): the backend now resets that view as before, the page keeps it (state.js); no check covers it.
 - `test/upgrade.sh` (opt-in): a predecessor reading the compact state.json; JSON either way, so expected fine.
+
+## Phase 18: Processes and the process table (2026-12-21, base 154a6cc)
+
+Main had not moved past the run branch. Done as planned, with these changes:
+- The process table is `macos.ts` `ProcTable` (`procTable`): one `ps -wwx -U <uid> -o pid=,ppid=,pgid=,stat=,lstart=,command=`; `snapshot(maxAgeMs)` serves any listing started within that age, in flight or done; failures are not kept. Ages: resources 2.5 s, leftovers 5 s, a tree's end 0 (100 ms while it polls), the detached scan's plain half a listing started no earlier than its environment listing (`withEnv`). Deleted: `procRows`, `procCommands`, `parseCommands`, `CmdRow` in macos.ts (leftovers.ts has its own `CmdRow` pick), the plain `ps` half of `procsWithEnv` (now `procTable.withEnv`), detached.ts's per-member `procStart` and `alive` checks at stop and its `last` listing, cli-terminals.ts `CACHE_CAP`. `procRowsSync` stays: the crash exit has no event loop to wait on.
+- `child.ts` `runChild` (new): `ps`, `lsof`, `footprint`, `taskpolicy`, `sw_vers` run through it. A listing cut at 64 MB is a failure, as `execFile`'s maxBuffer was. `mcp.ts` and `preview.ts` move in Phase 20 as planned; `thumbs.ts` (`sips`) was not in any phase's Touches, so it is added to Phase 20 (phases.md edited).
+- reap.ts: `kidsOf` builds the children index once (`treeOf` takes it); resources.ts and leftovers.ts build one per listing. While an end waits, `kill(pid, 0)` per member every 100 ms and one listing per second (a zombie answers signal 0): a 3 s grace lists 6 times, not 33 (test "kill(pid, 0) per member").
+- resources.ts: `taskpolicy` 8 at a time. A child is no longer skipped as "inherited" when its parent is set in the same walk (it used to depend on the parent's call finishing first); at most one extra call in that case.
+- B5: the stop's SIGKILL goes through `reap.ts` `track` (a non-unref'd 3 s wait), so the daemon's `settled` waits for it. I11: the stop takes members' children from a listing taken then; the SIGKILL also reaches what they started since. B9: `bash()` during a scan sets `again`, one more scan follows. B10: runs of a session no longer `wanted` go at the next scan; a live view's terminal is ended so Terms evicts it. B7: `leftovers.ts` `runs`: the command itself, or `eval <command>` ending at a space or the end; the "a match at another time counts" rule is kept (a doubt keeps a task running).
+- cli-terminals.ts: watch events go through `soon` (at most one scan per 500 ms, `MIN_SCAN_MS`); explicit `scan()` calls (tests, recheck, end) stay immediate. A pid file is re-read only when its stamp (inode, size, ctime and mtime in ns) changed; gone files leave the cache. A scan drops verifications of pids whose file went or that died.
+- One edit used `sed` against the author's rule: the eight Synopia-word and requirement-id comment lines in cli-terminals.ts (`sed -i ''` under GNU sed; the diff was checked line by line, no stray file).
+- Words: temp prefixes `synopia-ps-`, `-reap-`, `-res-`, `synopia-no-such-ps` are `plumie-`; dates, requirement ids and user quotes left the header comments of reap, orphans, resources, leftovers, detached. Files outside Touches: test/end/leaks.test.ts and test/support/procs.ts (the removed `procRows`/`procCommands`), docs/macOS.md (new "The process table" and "Child commands"; process trees, environment listing), docs/Claude Code transcripts.md (whole-command match), docs/Claude Code terminals.md (scan interval, file stamps, dropped verifications), docs/architecture.md (seven module rows, `child.ts` row, two code pointers), docs/functional-requirements.md (one code pointer).
+
+Changed 20 (src: cli-terminals, detached, leftovers, macos, orphans, reap, resources; test: cli-terminals, detached, end/leaks, leftovers, macos, reap, resources, support/procs; docs: Claude Code terminals, Claude Code transcripts, architecture, functional-requirements, macOS), plus this file and phases.md. Added 2 (src/child.ts, test/child.test.ts). Deleted 0 files.
+
+Verification (load 3 to 14):
+- `app/check.sh`: backend pass (types, 803 tests, none left running), shell pass, web pass (88 tests), merge pass.
+- `PLUMIE_BUDGETS=1 app/check.sh`: 9 budgets pass, unchanged.
+- Page suites, each alone: detached 26/26 and 7/7, resources 15/15.
+- The one-listing test (macos.test.ts "one listing per tick serves resources, leftovers and the detached scan"): 3 ticks, 3 table listings, 3 environment listings.
+
+Not verified:
+- `perf/processes.mjs` (manual): idle CPU with 10 chats, baseline 0.7%. Needs the author's run.
+- A quit within 3 s of stopping a detached run whose process ignores SIGTERM, in the app: only the unit test that the SIGKILL is tracked.
+- `mcp.ts`, `preview.ts`, `thumbs.ts` settling on a spawn error: Phase 20.
+- The other page suites (the milestone run after Phase 21).

@@ -1,6 +1,6 @@
-// Detached runs (detached.ts, 2026-11-30, 2026-12-01): the `ps` and `lsof` shapes (macos.ts procsWithEnv, stdoutOf),
-// which processes count, one run per Bash call and its minimum life, their end, a restart, their view's file and the
-// stop; the Bash calls a transcript gives (Transcript.bashCalls). Invented processes only.
+// Detached runs (detached.ts): the `ps` and `lsof` shapes (macos.ts procsWithEnv, stdoutOf), which processes
+// count, one run per Bash call and its minimum life, their end, a restart, their view's file, the stop and a closed
+// session's runs; the Bash calls a transcript gives (Transcript.bashCalls). Invented processes only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -37,12 +37,12 @@ test('procsWithEnv: two ps runs; the variable only after the arguments; a shell 
     '  330 vim notes.md PATH=/usr/bin',
   ].join('\n') + '\n';
   const plain = [
-    '    1     0     1 Mon Nov 30 08:00:00 2026     /sbin/launchd',
-    '  310     1   305 Mon Nov 30 12:35:29 2026     sh -c sleep 300; echo done', // its group: the Bash call's shell, gone
-    '  311   310   305 Wed Nov  4 09:00:00 2026     sleep 300',
-    `  320   200   200 Mon Nov 30 12:35:30 2026     env ${MARK}=${S2} grep x`,
-    '  330   200   200 Mon Nov 30 12:35:31 2026     vim notes.md',
-    '  340   200   200 Mon Nov 30 12:35:32 2026     new since the first run',
+    '    1     0     1 Ss   Mon Nov 30 08:00:00 2026     /sbin/launchd',
+    '  310     1   305 S    Mon Nov 30 12:35:29 2026     sh -c sleep 300; echo done', // its group: the Bash call's shell, gone
+    '  311   310   305 S    Wed Nov  4 09:00:00 2026     sleep 300',
+    `  320   200   200 S+   Mon Nov 30 12:35:30 2026     env ${MARK}=${S2} grep x`,
+    '  330   200   200 T    Mon Nov 30 12:35:31 2026     vim notes.md',
+    '  340   200   200 R    Mon Nov 30 12:35:32 2026     new since the first run',
   ].join('\n') + '\n';
   const ps = fakePs(env, plain);
   const got = await procsWithEnv(MARK, { bin: ps.bin, uid: 501 });
@@ -54,7 +54,7 @@ test('procsWithEnv: two ps runs; the variable only after the arguments; a shell 
     { pid: 330, ppid: 200, pgid: 200, start: 'Mon Nov 30 12:35:31 2026', command: 'vim notes.md', env: true, value: null },
     { pid: 340, ppid: 200, pgid: 200, start: 'Mon Nov 30 12:35:32 2026', command: 'new since the first run', env: false, value: null },
   ]);
-  assert.deepEqual(ps.calls(), ['-wwxE -U 501 -o pid=,command=', '-wwx -U 501 -o pid=,ppid=,pgid=,lstart=,command=']);
+  assert.deepEqual(ps.calls(), ['-wwxE -U 501 -o pid=,command=', '-wwx -U 501 -o pid=,ppid=,pgid=,stat=,lstart=,command=']);
 });
 
 test('procsWithEnv: a failure or a timeout is null', async () => {
@@ -106,17 +106,17 @@ const SHELL = 399;
 const MEASURE = call('toolu_meas', T(12, 0, 0) - 500, T(12, 0, 1), 'Start the long measurement', 'nohup python3 measure.py > m.log 2>&1 &');
 
 function harness(list: () => Proc[] | null, o: { calls?: Record<string, BashCall[]>; stdout?: Record<number, { kind: 'file' | 'null' | 'pipe' | 'tty' | 'other' | 'none'; path: string }>; terms?: Terms; open?: string[]; now?: number } = {}) {
-  const changed: string[] = [], signals: [number, string][] = [];
+  const changed: string[] = [], signals: [number, string][] = [], tracked: Promise<void>[] = [];
   let now = o.now ?? T(13, 0, 0);
   const calls = o.calls ?? { [S1]: [MEASURE] };
+  const open = o.open ?? [S1, S2];
   const d = new Detached({
-    list: async () => list(), calls: (sid) => calls[sid] ?? [], stdout: async (pid) => o.stdout?.[pid] ?? { kind: 'null', path: '/dev/null' },
-    startOf: async (pid) => list()?.find((p) => p.pid === pid)?.start ?? '', alive: (pid) => !!list()?.some((p) => p.pid === pid),
-    signal: (pid, sig) => { signals.push([pid, sig]); },
-    now: () => now, terms: o.terms, wanted: (sid) => (o.open ?? [S1, S2]).includes(sid), changed: (sid) => changed.push(sid),
+    list: async () => list(), rows: async () => list(), calls: (sid) => calls[sid] ?? [], stdout: async (pid) => o.stdout?.[pid] ?? { kind: 'null', path: '/dev/null' },
+    signal: (pid, sig) => { signals.push([pid, sig]); }, track: (p) => { tracked.push(p); return p; },
+    now: () => now, terms: o.terms, wanted: (sid) => open.includes(sid), changed: (sid) => changed.push(sid),
     isClaude: (c) => c.includes('claude-agent-sdk'), self: DAEMON, scanMs: 0, fileMs: 0, killMs: 20,
   });
-  return { d, changed, signals, calls, at: (ms: number) => { now = ms; }, later: (ms: number) => { now += ms; } };
+  return { d, changed, signals, calls, open, tracked, at: (ms: number) => { now = ms; }, later: (ms: number) => { now += ms; } };
 }
 const settle = () => new Promise((r) => setTimeout(r, 30));
 // the file reads run on their own (a scan starts them, never awaits them): waited for by what they leave, not a sleep
@@ -286,8 +286,64 @@ test('Detached: stop sends SIGTERM to every member and its children, SIGKILL to 
   assert.deepEqual(await h.d.stopRun(S1, id), { ok: true, sid: S1 });
   assert.deepEqual(h.signals, [[400, 'SIGTERM'], [401, 'SIGTERM'], [402, 'SIGTERM'], [406, 'SIGTERM']]);
   assert.equal(h.d.of(S1)[0].stopped, true);
-  await settle(); // past killMs: all four still listed, so all get SIGKILL
+  assert.equal(h.tracked.length, 1, 'the daemon waits for the SIGKILL');
+  await h.tracked[0]; // past killMs: all four still listed, so all get SIGKILL
   assert.deepEqual(h.signals.slice(4), [[400, 'SIGKILL'], [401, 'SIGKILL'], [402, 'SIGKILL'], [406, 'SIGKILL']]);
+});
+
+test('Detached: stop takes its members\' children from a listing taken then, not from the last scan', async () => {
+  let procs = [...base, proc(400, 1, 'hidden', 'nohup sh -c ./long.sh', START, SHELL), proc(401, 400, S1, 'sleep 600', START, SHELL)];
+  const h = harness(() => procs);
+  await h.d.scan();
+  procs = [...procs, proc(403, 400, S1, 'node child-since.js', ps(12, 40, 0), SHELL)]; // started after the scan
+  assert.equal((await h.d.stopRun(S1, h.d.of(S1)[0].id)).ok, true);
+  assert.deepEqual(h.signals, [[400, 'SIGTERM'], [401, 'SIGTERM'], [403, 'SIGTERM']]);
+  procs = [...procs.filter((p) => p.pid !== 401), proc(404, 403, S1, 'node grandchild.js', ps(12, 41, 0), SHELL)];
+  await h.tracked[0];
+  assert.deepEqual(h.signals.slice(3), [[400, 'SIGKILL'], [403, 'SIGKILL'], [404, 'SIGKILL']], 'still there with its start, and what it started since');
+});
+
+test('Detached: a stop whose listing fails says so and signals nothing', async () => {
+  let procs: Proc[] | null = [...base, proc(400, 1, S1, 'sleep 1', START, SHELL)];
+  const h = harness(() => procs);
+  await h.d.scan();
+  procs = null;
+  const r = await h.d.stopRun(S1, h.d.of(S1)[0].id);
+  assert.equal(r.ok, false);
+  assert.match((r as { error: string }).error, /couldn't check that process/);
+  assert.deepEqual(h.signals, []);
+});
+
+test('Detached: a closed session\'s runs go at the next scan, their terminal ended', async () => {
+  const dir = tmp(), file = path.join(dir, 'out.log');
+  fs.writeFileSync(file, 'x\n');
+  const procs = [...base, proc(400, 1, S1, 'python3 measure.py', START, SHELL)];
+  const terms = new Terms({ tickMs: 1 });
+  const h = harness(() => procs, { terms, stdout: { 400: { kind: 'file', path: file } } });
+  await h.d.scan();
+  await until(() => !!terms.get(h.d.of(S1)[0]?.id ?? '')?.snapshot().data, 'its terminal');
+  const term = terms.get(h.d.of(S1)[0].id);
+  h.open.splice(h.open.indexOf(S1), 1); // closed
+  await h.d.scan();
+  assert.deepEqual(h.d.of(S1), []);
+  assert.equal(term?.live, false);
+});
+
+test('Detached: a Bash call that ends during a scan gets one more scan after it', async () => {
+  let looks = 0, release: () => void = () => {};
+  const d = new Detached({
+    list: async () => { looks++; if (looks === 1) await new Promise<void>((r) => { release = r; }); return base; },
+    scanMs: 0, fileMs: 0,
+  });
+  d.start(); // the first scan, held
+  await new Promise((r) => setTimeout(r, 10));
+  d.bash();
+  d.bash(); // two during one scan: one more
+  release();
+  await d.scan();
+  await new Promise((r) => setTimeout(r, 10));
+  d.stop();
+  assert.equal(looks, 2);
 });
 
 test('Detached: a pid that now names another process is not stopped', async () => {

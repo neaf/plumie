@@ -1,4 +1,4 @@
-// A previous backend's Claude Code left running (FR-PRC-04, 2026-11-30): a backend that was SIGKILLed, that
+// A previous backend's Claude Code left running: a backend that was SIGKILLed, that
 // crashed (its crash exit sends SIGTERM only, reap.ts endAllSync), or whose SIGTERM a stopped CLI didn't act on.
 // Once at start, before any session's process: every process of this user whose parent is launchd (pid 1),
 // whose command is the bundled CLI (sdk.ts bundledCli) and whose environment carries the session mark

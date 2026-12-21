@@ -1,37 +1,38 @@
-// What the sessions cost the Mac, and what Synopia does about it (2026-11-30, the resource plan, options B and C;
-// the user: "First let's optimize what we can in Synopia itself"). The one owner of:
-// - the session in view (`inView`): the one the page viewed last (router.ts `view`), still when Synopia isn't the
+// What the sessions cost the Mac, and what Plumie does about it. The one owner of:
+// - the session in view (`inView`): the one the page viewed last (router.ts `view`), still when Plumie isn't the
 //   front app, since you often wait on it from another app;
 // - each session's processes: its Claude Code's tree (the pid sdk.ts spawned) and the trees of the detached jobs it
-//   left (detached.ts), read with reap.ts's one tree reader (macos.ts procRows, treeOf) every TREE_MS;
+//   left (detached.ts), read from the shared process table (macos.ts procTable, reap.ts treeOf) every TREE_MS;
 // - each session's memory: the physical footprint of those processes summed (macos.ts footprints, one call over
 //   every pid, every MEM_MS), in the session frame as `mem`, rounded to what the page shows;
 // - memory pressure (`pressed`): the kernel's warning or critical level, which the shell reports (a dispatch
 //   source), or the sessions together above half of the Mac's memory, since the kernel's level can come late;
 //   the warning line's `memory` frame to every page;
-// - pressure that forces even a peer chat's idle end (`forced`, 2026-12-09, Plumie decision 54): the kernel's
-//   critical level, or the sessions above SHARE; the kernel's warning alone is not, as it lasted for hours that day;
+// - pressure that forces even a peer chat's idle end (`forced`): the kernel's
+//   critical level, or the sessions above SHARE; the kernel's warning alone is not, as it can last for hours;
 // - background priority: `taskpolicy -b` for each process of a session not in view, `-B` for the one in view
-//   (macos.ts setBackground), per pid, a new one too. At the shell's serious or critical thermal state while
-//   Synopia isn't the front app, the session viewed last goes to the background as well: nobody looks at it,
+//   (macos.ts setBackground), per pid, a new one too, BATCH calls at a time. At the shell's serious or critical
+//   thermal state while Plumie isn't the front app, the session viewed last goes to the background as well: nobody looks at it,
 //   and the fan says the Mac is hot.
 // Under pressure the idle end shortens (idle.ts idleTime); under `forced` the writer waits (writer.ts
 // setPressure); main.ts wires them to `onPressure`, `onForced` and `onView`. Logs changes only.
 import os from 'node:os';
 import path from 'node:path';
-import { footprints, procRows, sameStart, setBackground } from './macos.ts';
-import type { Row } from './macos.ts';
-import { treeOf } from './reap.ts';
+import { footprints, procTable, sameStart, setBackground } from './macos.ts';
+import type { ProcTable, Row } from './macos.ts';
+import { kidsOf, treeOf } from './reap.ts';
 import type { Log } from './log.ts';
 
 export const TREE_MS = 5000;
+export const FRESH_MS = 2500; // the oldest process table a walk uses: a detached scan's or the leftovers' serves
+export const BATCH = 8; // taskpolicy calls in flight at once
 export const MEM_MS = 15_000;
 export const SHARE = 0.5; // the sessions above this share of the Mac's memory count as pressure
 
 export type Kernel = 'normal' | 'warning' | 'critical';
 export type Thermal = 'nominal' | 'fair' | 'serious' | 'critical';
 // What the shell reports with each badge poll (server.ts): the kernel's memory pressure, the thermal state, and
-// whether Synopia is the front app. A backend run in a browser (dev.sh) has no shell: normal, nominal, front.
+// whether Plumie is the front app. A backend run in a browser (dev.sh) has no shell: normal, nominal, front.
 export type Host = { pressure: Kernel; thermal: Thermal; front: boolean };
 // The shell's report from the badge poll's query (server.ts): only the words it may send; the rest is left as it was.
 export function hostOf(q: URLSearchParams): Partial<Host> {
@@ -47,6 +48,7 @@ export type MemoryFrame ={ t: 'memory'; low: boolean; total: number; sid: string
 export type ResourceOptions = {
   roots: () => { sid: string; pids: number[] }[]; // per open session: its Claude Code's pid and its live detached jobs'
   rows?: () => Promise<Row[] | null>;
+  table?: ProcTable; // default the daemon's (macos.ts procTable)
   footprint?: (pids: number[]) => Promise<Map<number, number> | null>;
   background?: (pid: number, on: boolean) => Promise<boolean | null>;
   stateDir: string; // footprint's JSON goes to a file here
@@ -154,7 +156,7 @@ export class Resources {
     return { t: 'memory', low: this.low, total: shown(this.total), sid: this.low ? sid : null, bytes: this.low ? bytes : null };
   }
 
-  // A session that is background: every one but the one in view; that one too while Synopia isn't in front and the Mac is hot.
+  // A session that is background: every one but the one in view; that one too while Plumie isn't in front and the Mac is hot.
   private background(sid: string): boolean {
     const hot = this.hostNow.thermal === 'serious' || this.hostNow.thermal === 'critical';
     return sid !== this.inView || (hot && !this.hostNow.front);
@@ -167,12 +169,13 @@ export class Resources {
   }
 
   private async walkOnce(): Promise<void> {
-    const rows = await (this.o.rows ?? (() => procRows()))();
+    const rows = await (this.o.rows ?? (() => (this.o.table ?? procTable).snapshot(FRESH_MS)))();
     if (!rows) return; // unknown: the next walk asks again
     const trees = new Map<string, Row[]>();
+    const kids = kidsOf(rows);
     for (const { sid, pids } of this.o.roots()) {
       const seen = new Map<number, Row>();
-      for (const pid of pids) for (const m of treeOf(rows, pid)) seen.set(m.pid, m);
+      for (const pid of pids) for (const m of treeOf(rows, pid, true, kids)) seen.set(m.pid, m);
       if (seen.size) trees.set(sid, [...seen.values()].filter((r) => !r.stat.startsWith('Z')));
     }
     this.trees = trees;
@@ -181,7 +184,8 @@ export class Resources {
 
   private async prioritise(trees: Map<string, Row[]>): Promise<void> {
     const set = this.o.background ?? ((pid, on) => setBackground(pid, on));
-    const live = new Set<number>(), now = new Set<number>(); // in the trees; set in this walk
+    const live = new Set<number>(), planned = new Set<number>(); // in the trees; to be set in this walk
+    const todo: { r: Row; bg: boolean }[] = [];
     let changed = 0, failed = 0;
     for (const [sid, members] of trees) {
       const bg = this.background(sid);
@@ -193,13 +197,20 @@ export class Resources {
         // a process new since the last walk, under a parent set to the same state before it: it inherited that
         // state at its fork (docs/macOS.md "Background priority")
         const parent = this.applied.get(r.ppid);
-        if (!same && parent && parent.bg === bg && live.has(r.ppid) && !now.has(r.ppid)) { this.applied.set(r.pid, { start: r.start, bg, ppid: r.ppid }); continue; }
-        const ok = await set(r.pid, bg);
-        if (ok === null) { failed++; continue; } // asked again at the next walk
+        if (!same && parent && parent.bg === bg && live.has(r.ppid) && !planned.has(r.ppid)) { this.applied.set(r.pid, { start: r.start, bg, ppid: r.ppid }); continue; }
+        planned.add(r.pid);
+        todo.push({ r, bg });
+      }
+    }
+    for (let i = 0; i < todo.length; i += BATCH) {
+      const part = todo.slice(i, i + BATCH);
+      const oks = await Promise.all(part.map(({ r, bg }) => set(r.pid, bg)));
+      part.forEach(({ r, bg }, j) => {
+        if (oks[j] === null) { failed++; return; } // asked again at the next walk
         // false: gone, or not ours to change; kept so it isn't asked again
         this.applied.set(r.pid, { start: r.start, bg, ppid: r.ppid });
-        if (ok) { now.add(r.pid); changed++; }
-      }
+        if (oks[j]) changed++;
+      });
     }
     for (const pid of [...this.applied.keys()]) if (!live.has(pid)) this.applied.delete(pid);
     if (changed || failed) this.o.log?.('resources.priority', { changed, failed });

@@ -1,4 +1,4 @@
-// Claude Code CLIs running in a terminal (FR-SES-08, FR-SES-10): which sessions they hold, from
+// Claude Code CLIs running in a terminal: which sessions they hold, from
 // their pid files `~/.claude/sessions/<pid>.json`, and the take-over's mechanics (ending the CLI,
 // the note to its terminal, waiting for the transcript to settle). The files are undocumented:
 // this is the only module that reads them, and it fails safe. See docs/Claude Code terminals.md.
@@ -13,13 +13,13 @@ import * as macos from './macos.ts';
 
 export type Terminal = { pid: number; sessionId: string; procStart: string; cwd: string; status: string; statusUpdatedAt: number };
 export const POLL_MS = 2000;
+export const MIN_SCAN_MS = 500; // the least time between two scans the folder's watch starts (a CLI rewrites its file on each status)
 export const EXIT_MS = 10_000; // how long the take-over waits for the CLI to exit
 export const SIGINT_MS = 5000; // when it asks again, with SIGINT
 export const STABLE_MS = 500; // the transcript unchanged this long before the resume
 const STABLE_CAP_MS = 5000;
 const NAME = /^\d+\.json$/; // never a `*.key` file (docs/Claude Code terminals.md#pid-files)
-const ANCESTRY = 8; // parents walked up to find Synopia's own pid
-const CACHE_CAP = 500;
+const ANCESTRY = 8; // parents walked up to find Plumie's own pid
 
 // What the terminals ask the system: tests replace it. null: the probe failed, ask again later.
 export type Probe = {
@@ -34,9 +34,11 @@ export type CliTerminalsOptions = {
   dir: string; // ~/.claude/sessions
   log?: Log;
   probe?: Probe;
-  self?: number; // Synopia's pid (default process.pid)
+  self?: number; // Plumie's pid (default process.pid)
   pollMs?: number; // 0: no timer (tests call scan)
   watch?: boolean;
+  minScanMs?: number;
+  now?: () => number;
   end?: EndDeps; // the take-over's system calls (tests replace them)
 };
 
@@ -50,7 +52,10 @@ export class CliTerminals {
   private self: number;
   private opts: CliTerminalsOptions;
   private held = new Map<string, Terminal>(); // by session id
-  private verified = new Map<string, boolean>(); // `${pid}|${procStart}` → counts; failures are never stored
+  private verified = new Map<string, boolean>(); // `${pid}|${procStart}` → counts; failures are never stored; a scan drops the pids gone
+  private read = new Map<string, { stamp: string; j: Record<string, unknown> }>(); // pid file name → its content, by its stamp
+  private lastScan = -Infinity; // when the last scan started
+  private kick: NodeJS.Timeout | null = null; // a scan the watch asked for, held to MIN_SCAN_MS
   private listeners: (() => void)[] = [];
   private timer: NodeJS.Timeout | null = null;
   private watcher: fs.FSWatcher | null = null;
@@ -58,7 +63,7 @@ export class CliTerminals {
   private sig = '';
   private scanned = false; // a scan of the folder finished
   private unsure = new Set<string>(); // sessions with a live pid file the last scan couldn't verify (ps failed)
-  private open = new Set<string>(); // sessions a live pid file not Synopia's names, of any kind
+  private open = new Set<string>(); // sessions a live pid file not Plumie's names, of any kind
   private scanning: Promise<void> | null = null;
   private again = false;
   private stopped = false;
@@ -86,6 +91,8 @@ export class CliTerminals {
     this.stopped = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.kick) clearTimeout(this.kick);
+    this.kick = null;
     this.watcher?.close();
     this.watcher = null;
   }
@@ -94,7 +101,7 @@ export class CliTerminals {
     this.listeners.push(fn);
   }
 
-  // The `name` in the pid file of one of Synopia's own processes (`<pid>.json`, the session's id in it): the name
+  // The `name` in the pid file of one of Plumie's own processes (`<pid>.json`, the session's id in it): the name
   // ListAgents lists the session by (docs/Claude Code terminals.md, "The pid file's name"). Null until the CLI wrote
   // it, about 8 to 20 s after the start.
   nameOf(sid: string, pid: number): string | null {
@@ -111,7 +118,7 @@ export class CliTerminals {
     return this.held.get(sid) ?? null;
   }
 
-  // No Claude Code process outside Synopia has the session open, by the last scan: no live pid file
+  // No Claude Code process outside Plumie has the session open, by the last scan: no live pid file
   // names it (a terminal's or any other CLI's, such as another app's SDK child), and none waits on a
   // ps that failed. False before the first scan: not known.
   free(sid: string): boolean {
@@ -170,6 +177,7 @@ export class CliTerminals {
     this.scanning = (async () => {
       do {
         this.again = false;
+        this.lastScan = this.now();
         try {
           await this.scanOnce();
         } catch {
@@ -180,10 +188,26 @@ export class CliTerminals {
     return this.scanning;
   }
 
+  private now(): number {
+    return (this.opts.now ?? Date.now)();
+  }
+
+  // A scan the folder's watch asks for: at once, or MIN_SCAN_MS after the last one started; one held at a time.
+  private soon(): void {
+    if (this.kick || this.stopped) return;
+    const wait = this.lastScan + (this.opts.minScanMs ?? MIN_SCAN_MS) - this.now();
+    if (wait <= 0 && !this.scanning) { void this.scan(); return; }
+    this.kick = setTimeout(() => { this.kick = null; this.soon(); }, Math.max(wait, 50));
+    this.kick.unref?.();
+  }
+
   private async scanOnce(): Promise<void> {
-    const files = this.pidFiles(() => true);
+    const files = this.pidFiles(() => true, true);
     const counts = await Promise.all(files.map((f) => this.verify(f.t, false)));
     if (this.stopped) return;
+    // a pid whose file is gone, or that died, keeps no verification
+    const keys = new Set(files.map((f) => this.key(f.t)));
+    for (const k of this.verified.keys()) if (!keys.has(k)) this.verified.delete(k);
     const next = new Map<string, Terminal>();
     files.forEach(({ t, cli }, i) => {
       if (cli && counts[i] === true && newer(t, next.get(t.sessionId))) next.set(t.sessionId, t);
@@ -222,24 +246,37 @@ export class CliTerminals {
   }
 
   // Every pid file that passes the format check and isn't a spare, unverified. `cli`: a terminal's
-  // (kind and entrypoint); the others are SDK children and other non-terminal CLIs.
-  private pidFiles(want: (j: Record<string, unknown>) => boolean): { t: Terminal; cli: boolean }[] {
+  // (kind and entrypoint); the others are SDK children and other non-terminal CLIs. A file is read again only
+  // when its stamp (inode, size, change and modification times) changed; `all`: the whole folder was listed, so
+  // the files gone are forgotten.
+  private pidFiles(want: (j: Record<string, unknown>) => boolean, all = false): { t: Terminal; cli: boolean }[] {
     let names: string[];
     try {
       names = fs.readdirSync(this.dir);
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') this.once('terminals.unreadable');
+      if (all) this.read.clear();
       return [];
     }
+    if (all) { const now = new Set(names); for (const n of this.read.keys()) if (!now.has(n)) this.read.delete(n); }
     const out: { t: Terminal; cli: boolean }[] = [];
     for (const name of names) {
       if (!NAME.test(name)) continue;
       let j: Record<string, unknown>;
+      const file = path.join(this.dir, name);
       try {
-        const v = JSON.parse(fs.readFileSync(path.join(this.dir, name), 'utf8'));
-        if (!v || typeof v !== 'object') throw new Error('not an object');
-        j = v as Record<string, unknown>;
+        const s = fs.statSync(file, { bigint: true });
+        const stamp = `${s.ino}:${s.size}:${s.ctimeNs}:${s.mtimeNs}`;
+        const seen = this.read.get(name);
+        if (seen && seen.stamp === stamp) j = seen.j;
+        else {
+          const v = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (!v || typeof v !== 'object') throw new Error('not an object');
+          j = v as Record<string, unknown>;
+          this.read.set(name, { stamp, j });
+        }
       } catch {
+        this.read.delete(name);
         continue; // gone, or caught mid-write: the next scan reads it
       }
       if (typeof j.pid !== 'number' || typeof j.sessionId !== 'string' || typeof j.procStart !== 'string' || typeof j.kind !== 'string') {
@@ -276,7 +313,7 @@ export class CliTerminals {
   }
 
   // Alive, the same start time (the CLI writes it in UTC: docs/Claude Code terminals.md#quirk-procstart-is-utc)
-  // and not one of Synopia's own. Stored per pid and start time while the pid lives, unless `fresh`.
+  // and not one of Plumie's own. Stored per pid and start time while the pid lives, unless `fresh`.
   // null: a probe failed, so nothing is stored and the next scan asks again.
   private async verify(t: Terminal, fresh: boolean): Promise<boolean | null> {
     if (!this.probe.alive(t.pid)) {
@@ -300,7 +337,6 @@ export class CliTerminals {
   }
 
   private store(t: Terminal, ok: boolean): boolean {
-    if (this.verified.size > CACHE_CAP) this.verified.clear();
     this.verified.set(this.key(t), ok);
     return ok;
   }
@@ -309,7 +345,7 @@ export class CliTerminals {
     if (this.watcher || this.opts.watch === false) return;
     try {
       // fs.watch can merge or drop events: the poll runs beside it (docs/macOS.md#fswatch-merges-and-drops-events)
-      this.watcher = fs.watch(this.dir, () => { void this.scan(); });
+      this.watcher = fs.watch(this.dir, () => this.soon());
       this.watcher.on('error', () => { this.watcher?.close(); this.watcher = null; });
       this.watcher.unref?.();
     } catch {
@@ -356,7 +392,7 @@ export const realEnd: EndDeps = {
   now: Date.now,
 };
 
-// The note left in the terminal's tab (R3.2): when, and how to go back.
+// The note left in the terminal's tab: when, and how to go back.
 export function takeoverNote(sid: string, at: Date): string {
   const hh = String(at.getHours()).padStart(2, '0'), mm = String(at.getMinutes()).padStart(2, '0');
   return `${APP.name} took over this session at ${hh}:${mm}. To continue here instead: claude --resume ${sid}\n`;

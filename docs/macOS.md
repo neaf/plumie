@@ -37,7 +37,7 @@ Facts about macOS itself that Plumie's backend, shell and tools depend on. AppKi
 
 ## `ps`
 
-Every `ps` call for one process is `/bin/ps -o <field>= -p <pid>` with env `LC_ALL=C TZ=UTC`, run async with a 2 s timeout, so it never blocks the event loop. The two listings of all the user's processes are under "Processes by an environment variable". Code: `macos.ts` `ps`. Test: `macos.test.ts`.
+Every `ps` call for one process is `/bin/ps -o <field>= -p <pid>` with env `LC_ALL=C TZ=UTC`, run async with a 2 s timeout ("Child commands"), so it never blocks the event loop. The listings of all the user's processes are under "The process table" and "Processes by an environment variable". Code: `macos.ts` `ps`. Test: `macos.test.ts`.
 
 | Outcome | `ps` does | `macos.ts` gives |
 |---|---|---|
@@ -58,22 +58,46 @@ Every `ps` call for one process is `/bin/ps -o <field>= -p <pid>` with env `LC_A
 
 ## Process trees
 
-`reap.ts` ends every tree Plumie starts: a session's Claude Code with everything under it, and the command of a `!` run or the credential refresh. Code: `reap.ts`, `macos.ts` `procRows`, `parseRows`. Test: `reap.test.ts`.
+`reap.ts` ends every tree Plumie starts: a session's Claude Code with everything under it, and the command of a `!` run. It reads the process table ("The process table" below). Code: `reap.ts`, `macos.ts` `procTable`, `parseTable`. Test: `reap.test.ts`.
 
 | Call | Prints |
 |---|---|
-| `ps -x -U <uid> -o pid=,ppid=,stat=,lstart=` (env `LC_ALL=C TZ=UTC`, 2 s timeout) | per process of this user: pid, parent pid, state (`Ss`, `S+`, `R`, `T`, `Z`…), start (`Mon Nov 30 13:36:21 2026`, a single-digit day padded), then trailing spaces. About 340 lines, well under 0.1 s |
+| `ps -x -U <uid> -o pid=,ppid=,stat=,lstart=` (env `LC_ALL=C TZ=UTC`, 2 s timeout) | the crash exit's blocking listing (`procRowsSync`, `parseRows`): per process of this user, pid, parent pid, state, start, then trailing spaces. About 340 lines, well under 0.1 s |
 
 - The state's first letter: `T` stopped (SIGSTOP, Ctrl-Z, SIGTTIN), `Z` a zombie (ended, not yet waited for: counts as gone). An `s` after it marks a session leader.
 - The tree is walked by parent pid, never by process group: the CLI starts each Bash tool command as a session leader with its own group ([Claude Code terminals](Claude%20Code%20terminals.md#process-groups-of-a-sessions-process)), and a `nohup … &` job stays in its tool call's group, so a group signal would miss the first and hit the second.
 - The tree is taken while its root lives. Once a parent ends, macOS gives its children launchd (pid 1) as parent ("A detached job's parent" below), and they can no longer be told from a detached job; taken before, they are still known by pid and start.
 - Before any signal the listing is read again, and only members with the same pid and start are signalled: a pid that ended meanwhile may belong to another process.
-- Order: SIGCONT to every member in state `T` ("Quirk: a stopped process with a handler ignores SIGTERM"), then SIGTERM deepest first (a test runner's workers before the runner, the runner before its shell, the root last), so no parent sees a child die and starts another. Every 100 ms the listing is read again; after 3 s SIGKILL goes to each member still there with its start, and to what it started since.
+- Order: SIGCONT to every member in state `T` ("Quirk: a stopped process with a handler ignores SIGTERM"), then SIGTERM deepest first (a test runner's workers before the runner, the runner before its shell, the root last), so no parent sees a child die and starts another. Every 100 ms `kill(pid, 0)` asks each member that is left, and every second the table is read again: a zombie still answers signal 0, and a pid may be another process by then. After 3 s SIGKILL goes to each member still there with its start, and to what it started since.
+- The tree is built in one pass over the listing (a children index per parent), so launchd's thousands of children cost no more than one walk.
 - The daemon waits for every end in flight before it exits (`Reaper.settled`, at most the 3 s grace and a listing). The crash exit can't wait: one blocking listing (`procRowsSync`), then SIGCONT and SIGTERM to each tree it owns (`endAllSync`); what is left the next backend ends at its start (`orphans.ts`).
 - A previous backend's Claude Code, found at start: a process of this user whose parent is launchd, whose command is the bundled CLI, and whose environment carries the session mark (`PLUMIE_SESSION`, the identity's `mark`) with a session of this state folder's open list (`procsWithEnv`, "Processes by an environment variable"). A live backend's Claude Code is that backend's child, never launchd's. Logged as `orphans.ended cli=N n=N continued=N killed=N`. Code: `orphans.ts`. Test: `reap.test.ts` "orphans: …".
 - Exempt: a detached job (`detached.ts`) left the tree before it was taken (its Bash call's shell ended, launchd adopted it), so it is never in one.
 - Known gap: when a session's Claude Code ends by itself without Plumie asking (a crash of the CLI), its tree wasn't taken; a tool call's shell it leaves running is adopted by launchd and shows as a detached run in the session's panel, where x, x stops it: the call has no result, so it counts as over at the process's end (`Transcript.bashCalls`) and shows 30 s later.
-- `resources.ts` reads the same listing every 5 s for each session's memory and priority (below): one tree reader.
+- `resources.ts` reads the same table every 5 s for each session's memory and priority (below): one tree reader.
+
+## The process table
+
+One listing of all the user's processes serves every reader. Code: `macos.ts` `ProcTable`, `procTable`, `parseTable`. Test: `macos.test.ts` "process table: …".
+
+| Call | Prints |
+|---|---|
+| `ps -wwx -U <uid> -o pid=,ppid=,pgid=,stat=,lstart=,command=` (env `LC_ALL=C TZ=UTC`, 2 s timeout, 64 MB cap) | per process of this user: pid, parent pid, process group, state (`Ss`, `S+`, `R`, `T`, `Z`…), start (`Mon Nov 30 13:36:21 2026`, a single-digit day padded, whole seconds), its arguments (none for a zombie) |
+
+- `procTable.snapshot(maxAgeMs)` gives a listing started at most `maxAgeMs` ago, still running or done; only when there is none does it run `ps`. A failed listing is not kept.
+- The ages: a resources walk takes 2.5 s, a leftovers check 5 s, a detached scan a listing started no earlier than its environment listing, a tree's end 0 (a fresh one) and 100 ms while it polls. Readers on one tick share one `ps`.
+- A listing cut at the cap, timed out or with any exit but 0 is a failure (`null`): a partial listing would miss processes.
+- `-ww`: no width limit. `-x`: processes with no terminal too. `-U`: the real user id, so only this user's processes. A byte `ps` can't print shows as `\` and three octal digits (vis(3); a newline in `sh -c` arguments is `\012`); `unvis` turns it back.
+
+## Child commands
+
+Every child command the backend runs, except the Claude Code CLI (the SDK's spawn) and a `!` run's pty, goes through `child.ts` `runChild`, so none waits for ever. Code: `child.ts`. Test: `child.test.ts`.
+
+- A spawn that fails (a missing file) resolves with the error: Node emits `error` without `close` then.
+- Past its timeout the child gets SIGTERM, then SIGKILL after a grace (1 s by default); a child that ignores SIGTERM still ends.
+- A child that exited while a process it started still holds its stdout resolves a grace after its exit: Node's `close` waits for every holder of the pipe.
+- Each stream keeps at most its cap (64 MB by default), checked per chunk; a cut sets `cut`.
+- `macos.ts` runs `ps`, `lsof`, `footprint`, `taskpolicy` and `sw_vers` through it. `mcp.ts`, `preview.ts` and `thumbs.ts` still use their own spawn or `execFile`; that each settles on a spawn error is unverified (check: run each with a missing binary in its module's test).
 
 ## Memory of a process
 
@@ -137,16 +161,15 @@ The backend can't read the kernel's memory-pressure events or the thermal state 
 
 ## Processes by an environment variable
 
-`detached.ts` finds the jobs a session left running by the mark `PLUMIE_SESSION=<session id>` in their environment (the identity's `mark`). Every listing runs async with env `LC_ALL=C TZ=UTC`, a 2 s timeout and a 64 MB output cap. Code: `macos.ts` `procsWithEnv`, `stdoutOf`. Test: `detached.test.ts`. Source: one scripted check (`nohup` jobs started with the variable set, then the commands below).
+`detached.ts` finds the jobs a session left running by the mark `PLUMIE_SESSION=<session id>` in their environment (the identity's `mark`); `orphans.ts` uses the same listing once at start. Every listing runs async with env `LC_ALL=C TZ=UTC`, a 2 s timeout and a 64 MB output cap. Code: `macos.ts` `ProcTable.withEnv`, `procsWithEnv`, `stdoutOf`. Test: `detached.test.ts`. Source: one scripted check (`nohup` jobs started with the variable set, then the commands below).
 
 | Call | Prints |
 |---|---|
 | `ps -wwxE -U <uid> -o pid=,command=` | per process: the pid, a space, its arguments joined by spaces, then its environment as `NAME=value` words. About 0.5 MB for 300 processes, 0.25 s |
-| `ps -wwx -U <uid> -o pid=,ppid=,pgid=,lstart=,command=` | per process: pid, parent pid, process group, start (`Mon Nov 30 12:35:29 2026`, a single-digit day padded, whole seconds), its arguments alone |
+| the process table ("The process table") | per process: pid, parent pid, process group, state, start, its arguments alone; a listing started no earlier than the first |
 | `lsof -p <pid> -a -d 1 -Ftn` | field lines `p<pid>`, `f1`, `t<type>`, `n<name>`; exit 1 with nothing when there is no such process |
 
-- `procsWithEnv` takes the environment as what follows the arguments of the second listing in the first, so a variable named in the arguments (`env NAME=… cmd`) doesn't count. A process in only one listing has no environment.
-- `-ww`: no width limit. `-x`: processes with no terminal too. `-U`: the real user id, so only this user's processes. A byte `ps` can't print shows as `\` and three octal digits (vis(3); a newline in `sh -c` arguments is `\012`); `unvis` turns it back.
+- `withEnv` takes the environment as what follows the arguments of the table's row in the first listing, so a variable named in the arguments (`env NAME=… cmd`) doesn't count. A process in only one listing has no environment.
 - The environment is the one at the process's exec, not what it set later.
 - When `ps -E` shows no environment at all (a sandboxed shell, a change of `ps`), no process carries a mark: no detached runs are found, and nothing else in Plumie depends on it.
 - How the test suites keep their own processes free of a session's mark is in [Page checks](Page%20checks.md#tests-never-carry-a-sessions-mark).

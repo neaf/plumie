@@ -456,17 +456,17 @@ Seen 2026-12-01 in a live session (described here in invented terms): a backgrou
 - Symptom: a left-over task that still runs would read ended, or one that ended would read running.
 - Cause: nothing in the transcript or the SDK says whether a task's process lives; only `ps` shows it, by the shape of the CLI's command line above, which the CLI can change.
 - Workaround: the matching below, with a doubt keeping a task running; a change of the shape finds no match, so leftover tasks then read ended. `leftovers.test.ts` pins the shape.
-- Code: `macos.ts` `procCommands`; `leftovers.ts` `flat`, `processOf`. Test: `leftovers.test.ts`.
+- Code: `macos.ts` `procTable`; `leftovers.ts` `flat`, `runs`, `processOf`. Test: `leftovers.test.ts`.
 
 Rules Plumie uses:
 
 - Left over: a background subagent that handed its report back (a SubagentHandback result that isn't an error, else its report message in the main file), that has called no tool and wasn't resumed since, whose latest notification says "waiting", and that has shells or monitors of its own with no end.
-- `leftovers.ts` looks every 15 s while one exists: one `ps -wwx -o pid=,ppid=,lstart=,command=`, the session's Claude Code's tree (`reap.ts` `treeOf`). A task's process is a member whose command holds the task's (quotes, backslashes and runs of white space taken out, `\ooo` read as the byte), the one started within 10 s of the task's start first; a command match at another time counts too, so a doubt keeps it running.
+- `leftovers.ts` looks every 15 s while one exists: the process table (one `ps -wwx` listing at most 5 s old, shared with the other readers, [macOS](macOS.md#the-process-table)), the session's Claude Code's tree (`reap.ts` `treeOf`). A task's process is a member that runs the task's whole command, compared with quotes, backslashes and runs of white space taken out and `\ooo` read as the byte: its arguments are the command, or hold `eval <command>` with the command ending at a space or at their end (so `sleep 5` is not a live `sleep 50`). The one started within 10 s of the task's start first; a command match at another time counts too, so a doubt keeps it running.
 - A task that can't be matched (no command; no process known for the session; `ps` failed) ends only when the report went back 30 minutes ago and nothing happened since (no tool call, no monitor event in either file). 30 minutes is the Monitor tool's longest deadline ("Tool limits"): no monitor still runs on its own deadline then.
 - With none of its tasks running it is done (not stopped), and its tasks read `ended` with `leftover: true`, their end the report's time (their own end is unknown). `stopTask` still takes them: the stop is what closes the CLI's bookkeeping. A found process, a tool call, a resume or a real end notification undoes it.
 - Its repeated "waiting" notifications are one quiet item per subagent (`waitnote:<agent id>`, at the first, with `n` and the latest time `last`). A text-only reply in a turn that a repeat opened between turns is `folded` into it; a tool use in that turn unfolds the turn's text.
 
-Code: `transcript-agents.ts` `handedBack`, `leftoverOf`, `leftovers`, `setLeftover`, `subBackground`; `transcript.ts` `note` (the `waitnote` item), `unfold`; `leftovers.ts`; `macos.ts` `procCommands`. Test: `transcript-agents.test.ts` "a subagent left with work the CLI still lists …" (two), `leftovers.test.ts`, page check `rail`.
+Code: `transcript-agents.ts` `handedBack`, `leftoverOf`, `leftovers`, `setLeftover`, `subBackground`; `transcript.ts` `note` (the `waitnote` item), `unfold`; `leftovers.ts`; `macos.ts` `procTable`. Test: `transcript-agents.test.ts` "a subagent left with work the CLI still lists …" (two), `leftovers.test.ts`, page check `rail`.
 
 ### A subagent that ended without a word
 

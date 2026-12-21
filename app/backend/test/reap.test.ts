@@ -1,4 +1,4 @@
-// The end of a process tree (reap.ts, FR-PRC-01..04): with fake processes the order (SIGCONT to the stopped,
+// The end of a process tree (reap.ts): with fake processes the order (SIGCONT to the stopped,
 // SIGTERM leaves first, SIGKILL after the grace to what kept its start), a pid used again, the crash exit and
 // the orphans of a previous backend; with real processes the macOS facts (docs/macOS.md "Process trees") and
 // a session's process whose stopped tree ends with it. Every real signal goes to a process this test started.
@@ -9,9 +9,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
-import { Reaper, treeOf } from '../src/reap.ts';
+import { Reaper, kidsOf, treeOf } from '../src/reap.ts';
 import type { Member } from '../src/reap.ts';
-import { parseRows, procRows } from '../src/macos.ts';
+import { parseRows, procTable } from '../src/macos.ts';
 import type { Proc, Row } from '../src/macos.ts';
 import { orphansIn, endOrphans } from '../src/orphans.ts';
 import { SessionProcess } from '../src/sdk.ts';
@@ -27,8 +27,10 @@ function machine(rows: Row[], o: { ignoresTerm?: number[]; respawn?: { parent: n
   const table = new Map(rows.map((r) => [r.pid, { ...r }]));
   const sent: [number, string][] = [];
   const pending = new Set<number>();
+  let lists = 0;
   const io = {
-    list: async () => [...table.values()].map((r) => ({ ...r })),
+    list: async () => { lists++; return [...table.values()].map((r) => ({ ...r })); },
+    alive: (pid: number) => table.has(pid),
     listSync: () => [...table.values()].map((r) => ({ ...r })),
     signal: (pid: number, sig: NodeJS.Signals) => {
       sent.push([pid, sig]);
@@ -46,7 +48,7 @@ function machine(rows: Row[], o: { ignoresTerm?: number[]; respawn?: { parent: n
       if (o.respawn && table.has(o.respawn.parent) && !table.has(o.respawn.child.pid)) table.set(o.respawn.child.pid, { ...o.respawn.child });
     },
   };
-  return { io, sent, table };
+  return { io, sent, table, lists: () => lists };
 }
 
 // cli 10 > zsh 20 (a tool call's session leader) > yarn 30 > jest 40 > workers 41, 42; cli 10 > zsh 21 > sleep 50
@@ -57,6 +59,23 @@ test('reap: treeOf walks by parent, root first, depth by depth; a missing root i
   assert.deepEqual(t.map((m) => [m.pid, m.depth]), [[10, 0], [20, 1], [21, 1], [30, 2], [50, 2], [40, 3], [41, 4], [42, 4]]);
   assert.deepEqual(treeOf(TREE, 10, false).map((m) => m.pid), [20, 21, 30, 50, 40, 41, 42]);
   assert.deepEqual(treeOf(TREE, 77), []);
+  const kids = kidsOf(TREE);
+  assert.deepEqual(treeOf(TREE, 21, true, kids).map((m) => m.pid), [21, 50], 'one children index serves every root');
+});
+
+test('reap: treeOf is linear: launchd with 20,000 children and a deep chain', () => {
+  const rows = [row(1, 0), ...Array.from({ length: 20_000 }, (_, i) => row(1000 + i, 1)), ...Array.from({ length: 2000 }, (_, i) => row(30_000 + i, i ? 30_000 + i - 1 : 1))];
+  const t0 = performance.now();
+  assert.equal(treeOf(rows, 1).length, rows.length);
+  assert.equal(treeOf(rows, 30_000, false).length, 1999);
+  assert.ok(performance.now() - t0 < 500, `took ${Math.round(performance.now() - t0)} ms`);
+});
+
+test('reap: while it waits, kill(pid, 0) per member, a listing only every second', async () => {
+  const m = machine(TREE, { ignoresTerm: [40] });
+  const r = new Reaper(m.io, 3000);
+  await r.endTree(10);
+  assert.ok(m.lists() <= 6, `${m.lists()} listings for a 3 s grace (100 ms polls)`);
 });
 
 test('reap: SIGCONT to the stopped first, then SIGTERM leaves first, the root last; nothing left, no SIGKILL', async () => {
@@ -154,10 +173,10 @@ test('orphans: each one\'s tree ends as a session\'s does, logged with counts on
 
 // ---------- real processes (docs/macOS.md "Process trees") ----------
 
-const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-reap-')));
+const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-reap-')));
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 // gone, or a zombie its new parent (launchd) hasn't reaped yet
-const gone = async (pid: number) => !alive(pid) || ((await procRows())?.find((x) => x.pid === pid)?.stat.startsWith('Z') ?? true);
+const gone = async (pid: number) => !alive(pid) || ((await procTable.snapshot(0))?.find((x) => x.pid === pid)?.stat.startsWith('Z') ?? true);
 const until = async (ok: () => boolean | Promise<boolean>, what: string, ms = 10_000) => {
   const end = Date.now() + ms;
   while (!(await ok())) {
@@ -169,7 +188,7 @@ const until = async (ok: () => boolean | Promise<boolean>, what: string, ms = 10
 test('macOS: ps shows a stopped process as T; SIGTERM ends it at once without a handler, and only once continued with one', async () => {
   assert.deepEqual(parseRows('  589     1 Ss   Mon Nov 30 13:36:21 2026    \n 6003  589 T+   Mon Nov  2 07:01:02 2026\nnoise\n'),
     [{ pid: 589, ppid: 1, stat: 'Ss', start: 'Mon Nov 30 13:36:21 2026' }, { pid: 6003, ppid: 589, stat: 'T+', start: 'Mon Nov  2 07:01:02 2026' }]);
-  const stopped = async (pid: number) => (await procRows())?.find((r) => r.pid === pid)?.stat.startsWith('T') ?? false;
+  const stopped = async (pid: number) => (await procTable.snapshot(0))?.find((r) => r.pid === pid)?.stat.startsWith('T') ?? false;
   try {
     // the default action: the kernel ends a stopped process on SIGTERM
     const plain = spawn('/bin/sleep', ['30'], { stdio: 'ignore' });

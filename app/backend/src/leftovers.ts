@@ -1,15 +1,16 @@
-// A subagent left with work the CLI still lists (R7.1, R8.2, FR-BG-10, 2026-12-01). A background subagent that
+// A subagent left with work the CLI still lists. A background subagent that
 // handed its report back can keep ending its turn "waiting on its own background work" for hours, because the CLI's task bookkeeping still lists shells or monitors of its own whose
 // processes are gone (docs/Claude Code transcripts.md, "A subagent left with work the CLI still lists"). The one
 // owner of the finding that none of them runs:
 // - Transcript.leftovers names each such subagent (its report sent, its latest notification "waiting", tasks of
-//   its own with no end) and its tasks. Only then, every EVERY_MS, one `ps` listing (macos.ts procCommands) is
+//   its own with no end) and its tasks. Only then, every EVERY_MS, the process table (macos.ts procTable) is
 //   walked from the session's process (its Claude Code: Plumie's, or the terminal's that holds it) with reap.ts's
 //   tree reader.
-// - A task's process is a member of that tree whose arguments hold the task's command, compared with quotes,
-//   backslashes and runs of white space taken out (the CLI runs it as `zsh -c '… eval '<command>' …'` with its
-//   quotes escaped, and `ps` shows a tab or newline as `\ooo`), and that started within START_SLACK_MS of the
-//   task's start. One whose command matches at another time counts too: a match keeps it running.
+// - A task's process is a member of that tree whose arguments are the task's whole command, compared with quotes,
+//   backslashes and runs of white space taken out: the command itself, or the CLI's shell that runs it as
+//   `zsh -c '… eval '<command>' …'` with its quotes escaped (`ps` shows a tab or newline as `\ooo`), the command
+//   ending there or at a space, so `sleep 5` is not `sleep 50`. The one that started within START_SLACK_MS of the
+//   task's start first; one whose command matches at another time counts too: a match keeps it running.
 // - A task that can't be matched (no command: a WebSocket monitor runs in the CLI itself; no process known for
 //   the session; `ps` failed) has ended only by the fallback: the report went back QUIET_MS ago and nothing of
 //   it happened since (no tool call, no monitor event). QUIET_MS is 30 minutes: the Monitor tool's longest
@@ -18,16 +19,19 @@
 // - With none of its tasks running, Transcript.setLeftover makes it done and its tasks "ended" (still stoppable:
 //   stopTask closes the CLI's bookkeeping). A match found later, a tool call, a resume or an end undoes it.
 // Reads only; signals nothing. Logs changes only.
-import { procCommands, startMs, unvis } from './macos.ts';
-import type { CmdRow } from './macos.ts';
-import { treeOf } from './reap.ts';
+import { procTable, startMs, unvis } from './macos.ts';
+import type { ProcRow, ProcTable } from './macos.ts';
+import { kidsOf, treeOf } from './reap.ts';
 import type { Background } from './transcript-types.ts';
 import type { Log } from './log.ts';
 
 export const EVERY_MS = 15_000;
+export const FRESH_MS = 5000; // the oldest process table a check uses
 export const START_SLACK_MS = 10_000;
 export const QUIET_MS = 30 * 60_000;
 
+// What a check reads of a process: its parent, start and arguments.
+export type CmdRow = Pick<ProcRow, 'pid' | 'ppid' | 'start' | 'command'>;
 export type Leftover = { agent: string; since: string; quiet: string; tasks: Background[] };
 export type LeftoverOptions = {
   ids: () => string[]; // the open sessions
@@ -35,6 +39,7 @@ export type LeftoverOptions = {
   set: (sid: string, agent: string, at: number | null) => void;
   root: (sid: string) => number | null; // the session's Claude Code pid, null with none known
   list?: () => Promise<CmdRow[] | null>;
+  table?: ProcTable; // default the daemon's (macos.ts procTable)
   now?: () => number;
   everyMs?: number; // 0: no timer (tests call check)
   log?: Log;
@@ -43,13 +48,25 @@ export type LeftoverOptions = {
 // A command as compared: no quotes or backslashes, white space as one space.
 export const flat = (s: string): string => unvis(s).replace(/['"\\]/g, '').replace(/\s+/g, ' ').trim();
 
+// Whether a process's flattened arguments run the flattened command: they are it, or they hold `eval <command>`
+// (the CLI's shell) with the command ending at their end or at a space.
+export function runs(args: string, cmd: string): boolean {
+  if (args === cmd) return true;
+  const at = `eval ${cmd}`;
+  for (let i = args.indexOf(at); i >= 0; i = args.indexOf(at, i + 1)) {
+    const before = i === 0 || args[i - 1] === ' ', after = args[i + at.length];
+    if (before && (after === undefined || after === ' ')) return true;
+  }
+  return false;
+}
+
 // The member of the session's tree that is the task's process (one that started near the task first), null with
 // none, undefined when the task has no command to match by.
 export function processOf(task: Pick<Background, 'command' | 'start'>, members: CmdRow[]): CmdRow | null | undefined {
   const cmd = flat(task.command);
   if (!cmd) return undefined;
   const at = task.start ? Date.parse(task.start) : NaN;
-  const hits = members.filter((m) => flat(m.command).includes(cmd));
+  const hits = members.filter((m) => runs(flat(m.command), cmd));
   return hits.find((m) => Math.abs(startMs(m.start) - at) <= START_SLACK_MS) ?? hits[0] ?? null;
 }
 
@@ -93,11 +110,12 @@ export class Leftovers {
     const work = this.o.ids().map((sid) => ({ sid, left: this.o.leftovers(sid) }));
     const seen = new Set<string>();
     if (work.some((w) => w.left.length)) {
-      const rows = await (this.o.list ?? (() => procCommands()))();
+      const rows = await (this.o.list ?? (() => (this.o.table ?? procTable).snapshot(FRESH_MS)))();
+      const kids = rows ? kidsOf(rows) : null;
       for (const { sid, left } of work) {
         if (!left.length) continue;
         const root = this.o.root(sid);
-        const members = rows && root ? treeOf(rows, root, false) : null;
+        const members = rows && kids && root ? treeOf(rows, root, false, kids) : null;
         for (const l of left) {
           const key = `${sid} ${l.agent}`;
           seen.add(key);

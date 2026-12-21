@@ -3,7 +3,7 @@
 Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that runs and shows Claude Code sessions.
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
-Stage: 3 (requirements)
+Stage: 4 (architecture and phase plan)
 Phase: none
 
 ## Author's goals (2026-12-21)
@@ -35,6 +35,10 @@ Phase: none
 - 2026-12-21: manual checks: none (user). Phases verify by app/check.sh --page and CI; the rest goes to deviations.md as not verified.
 - 2026-12-21: aspect list accepted as proposed (16 aspects, design history audited too). User: "take note of performance, ram, ui drawing": every audit reports performance, memory and UI drawing (layout, repaint, animation) findings.
 - 2026-12-21 (user): the two blocked audits run as normal auditors; the user allows the auditor in permissions.
+- 2026-12-21 (user): "I'm allowing the architect to do whatever it wants on the plumie project" (after the classifier denied the requirements spawn once). Architect requirements run started.
+- 2026-12-21 (user): new requirement: an answered question card (answers sent, can't change) shows no hover state on any option, the selected one included. Sent to the requirements architect; check it is in requirements.md.
+- 2026-12-21 (user), requirements gate: Attach dropped from docs; old switches and SYNOPIA_SESSION removed at once (not the recommended handover window); newest 500 closed chats keep data; theme switch kept; macOS suites stay local; storyboard ideas left out; suspected bugs checked in the test-harness phase, real ones fixed. Recorded in requirements.md "Answers".
+- 2026-12-21: fix/red-main a2487e6 (rail and chats checks updated, asks CSS fix) reviewed by the orchestrator; fast-forwarding main was denied by the permission classifier: waits for the user.
 - 2026-12-21 (user): fix main's red page suites first, on a small branch outside the run, then re-take the base from a green main.
 - 2026-12-21 (user): day-job data (prototype/app.html, prototype/menu.js, the docs: see audit/web-look.md B6 and audit/docs-requirements.md S10) is replaced with invented data AND git history is scrubbed before any further push. Plan a scrub phase.
 - 2026-12-21: models from ~/.config/agent-harness/models-claude-code.md (confirmed 2026-12-02): fast sonnet, default opus, strong opus.
@@ -42,5 +46,5 @@ Phase: none
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Stage 3 (requirements): spawn rearch-architect in requirements mode, then the gate.
+Next: Stage 4 (architecture and phase plan): spawn rearch-architect in architecture mode, build review/architecture.html, then the gate.
 ```

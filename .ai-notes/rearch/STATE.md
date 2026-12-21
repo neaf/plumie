@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 20 of 27 (SDK adapter)
+Phase: 21 of 27 (daemon and shell)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -21,6 +21,7 @@ Phase: 20 of 27 (SDK adapter)
 
 ## Progress
 - Phase in flight: none.
+- For Stage 6: NFR-10 keeps one MCP probe per folder shared by its panels, closed 3 min after the last ask (Phase 20 default); B12 fixed in part (one menu read in flight per folder, aborted at quit; the SDK can't cancel a pending control call).
 - Milestone full page run on 4700d89 (2026-12-21): backend 770, shell, web 88 pass; page 47/48, 2044 checks; only the known preview bat check fails. Green otherwise.
 - For Stage 6: FR-STAT-04 keeps the badge `ready` count while DROP-03 drops `files.ready`; settle the wording (Phase 14 kept the count).
 - Milestone full page run on 5a7c09d (2026-12-21): backend 715, shell, web pass; page 47/48, 2044 checks; only the known preview bat check fails. Green otherwise.
@@ -55,7 +56,8 @@ Phase: 20 of 27 (SDK adapter)
 - Phase 16 session split part 2 (bash-mode, takeover, controls; session.ts 1416 to 1119, target 850 missed; B1, B3, B11 fixed; quit dropping queued and held messages matches the base, checked by the orchestrator in 753aadc session.ts stop()): 4700d89
 - Phase 17 state ownership (one writer per state.json field, pinned by a grep test; newest 500 closed chats keep entries, pruned at start and close, older ones also leave the Open list; per-chat maps empty after close; K4 passes): 154a6cc
 - Phase 18 process table (child.ts settles every child command; one process listing per tick for resources, detached runs and leftovers; thumbs.ts added to Phase 20; one sed comment rename): fd072ca
-- Phase 19 run output and terminals (raw-cut.js shared by page and backend; at most 256 KB per frame, one frame per tick; `yes` against a paused page sends nothing until it reads, then one reset): commit "rearch(phase 19)"
+- Phase 19 run output and terminals (raw-cut.js shared by page and backend; at most 256 KB per frame, one frame per tick; `yes` against a paused page sends nothing until it reads, then one reset): 3614da9
+- Phase 20 SDK adapter (prompt-content.ts; sent images no longer held for the process's life; one MCP probe per folder; K1, K2, K9 plain tests): commit "rearch(phase 20)"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -77,5 +79,5 @@ Phase: 20 of 27 (SDK adapter)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 20 (SDK adapter).
+Next: Phase 21 (daemon and shell), then the milestone full page run.
 ```

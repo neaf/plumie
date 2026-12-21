@@ -14,7 +14,8 @@
 import { randomUUID } from 'node:crypto';
 import { APP } from './identity.ts';
 import type { SlashCommand } from '@anthropic-ai/claude-agent-sdk';
-import { SessionProcess, imageError, imagesIn, pluginErrorsOf, userContent } from './sdk.ts';
+import { SessionProcess, pluginErrorsOf } from './sdk.ts';
+import { imageError, imagesIn, userContent } from './prompt-content.ts';
 import type { Content, Cron, Image, InterruptResult, McpControl, MenuSource, Plugin, PluginError, Returned, Sdk, StartOptions } from './sdk.ts';
 import type { Append } from './bundle.ts';
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
@@ -352,7 +353,7 @@ export class Session {
     if (bad) return { ok: false, error: bad };
     const content: Content = userContent(text, images); // the text, then the images whose tags it holds
     if (typeof content === 'string' && !text.trim()) return { ok: false, error: 'Nothing to send.' };
-    const m: Prompt = { kind: 'prompt', content, uuid: uuid && UUID.test(uuid) ? uuid : randomUUID(), text, images: imagesIn(content, images), by, ...(now ? { now } : {}) };
+    const m: Prompt = { kind: 'prompt', content, uuid: uuid && UUID.test(uuid) ? uuid : randomUUID(), text, images: imagesIn(text, images), by, ...(now ? { now } : {}) };
     if (this.takeover.terminal) return this.takeover.queue(m);
     const queues = queuesBehind(this.status.status); // a turn runs: it shows queued until it lands
     const r = this.deliver(m);
@@ -392,11 +393,13 @@ export class Session {
     }
     const proc = this.proc;
     if (!proc) return;
+    const refused: Input[] = []; // its input ended under us: kept for the next process, as while ending
     for (const m of list) {
-      if (m.kind === 'prompt') proc.push(m.content, m.uuid, m.images, m.now);
-      else if (m.kind === 'bang') proc.pushBang(m.text, m.uuid);
-      else proc.pushQuiet(m.text, m.uuid);
+      const took = m.kind === 'prompt' ? proc.push(m.content, m.uuid, m.images, m.now)
+        : m.kind === 'bang' ? proc.pushBang(m.text, m.uuid) : proc.pushQuiet(m.text, m.uuid);
+      if (!took) refused.push(m);
     }
+    if (refused.length) { this.queue.push(...refused); this.d.log('sessions.queued', { sid: this.id, state: 'ended', n: refused.length }); }
     if (prompt) {
       this.contextOnly = false;
       this.idle.clear();

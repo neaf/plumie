@@ -71,3 +71,7 @@ test('sipsShrink: macOS sips scales a PNG and a JPEG to the height asked, the sh
   assert.deepEqual(imageSize('image/jpeg', j!.body.toString('base64')), { w: 40, h: 60 });
   assert.equal(await shrink({ type: 'image/png', body: Buffer.from('not an image') }, THUMB_H), null);
 });
+
+test('sipsShrink: a sips that can\'t start is no thumbnail, never a wait (through child.ts)', async () => {
+  assert.equal(await sipsShrink('/nonexistent/plumie-thumbs/sips')(pngImg(400, 600), THUMB_H), null);
+});

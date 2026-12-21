@@ -14,7 +14,7 @@ import { IDLE_AWAY_MS, IDLE_MS, IDLE_PRESSED_MS, idleTime } from '../src/idle.ts
 import type { IdleClass } from '../src/idle.ts';
 import { resolveModel } from '../src/session-types.ts';
 import type { Terminal } from '../src/cli-terminals.ts';
-import { MAX_TOTAL_IMAGE_BYTES, imageError } from '../src/sdk.ts';
+import { MAX_TOTAL_IMAGE_BYTES, imageError } from '../src/prompt-content.ts';
 import { emit, fakeQuery, until, fakeClock, advance } from './support/fake-query.ts';
 import { openStore } from '../src/store.ts';
 import type { Client } from '../src/server.ts';

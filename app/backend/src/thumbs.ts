@@ -8,7 +8,7 @@
 // then the image goes as it is. A transcript image's thumbnail is also found by where the image sits
 // (Transcripts.imageKey), so a repeat request needs no read of its record and no hash; those keys are kept per
 // chat and go when it closes (main.ts).
-import { execFile } from 'node:child_process';
+import { runChild } from './child.ts';
 import { APP } from './identity.ts';
 import { createHash } from 'node:crypto';
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
@@ -26,7 +26,8 @@ export type Shrink = (img: Img, h: number) => Promise<Img | null>;
 export type ImageAt = { sid: string; key: string };
 
 const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
-// `sips -s format <png|jpeg> --resampleHeight <h> <in> --out <out>`, in a temp folder of its own; a WebP comes out a PNG
+// `sips -s format <png|jpeg> --resampleHeight <h> <in> --out <out>`, in a temp folder of its own; a WebP comes out a PNG.
+// Through child.ts: a sips that can't start, hangs or fails is no thumbnail, never a wait.
 export function sipsShrink(bin = '/usr/bin/sips'): Shrink {
   return async (img, h) => {
     const ext = EXT[img.type]; if (!ext) return null;
@@ -34,7 +35,8 @@ export function sipsShrink(bin = '/usr/bin/sips'): Shrink {
     const jpeg = img.type === 'image/jpeg', src = path.join(dir, `in.${ext}`), out = path.join(dir, jpeg ? 'out.jpg' : 'out.png');
     try {
       await writeFile(src, img.body);
-      const ok = await new Promise<boolean>((r) => execFile(bin, ['-s', 'format', jpeg ? 'jpeg' : 'png', '--resampleHeight', String(h), src, '--out', out], { timeout: SIPS_MS }, (e) => r(!e)));
+      const r = await runChild(bin, ['-s', 'format', jpeg ? 'jpeg' : 'png', '--resampleHeight', String(h), src, '--out', out], { timeoutMs: SIPS_MS, maxBytes: 64 * 1024 });
+      const ok = !r.error && !r.timedOut && r.code === 0;
       return ok ? { type: jpeg ? 'image/jpeg' : 'image/png', body: await readFile(out) } : null;
     } catch {
       return null;

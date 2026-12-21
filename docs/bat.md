@@ -9,7 +9,8 @@ How the file preview uses [bat](https://github.com/sharkdp/bat) to highlight a f
 | `bat --no-config --list-languages --color=never` | once, at the backend's start | `Name:ext,ext` lines, keyed by lower-case extension or file name (`parseLanguages`) |
 | `bat --no-config --color=always --theme=<theme> --style=plain --paging=never --wrap=never [--line-range=:<MAX_LINES>] --file-name=<base> -` | each preview, the text on stdin | ANSI SGR colour codes, turned into spans by `ansiToHtml` |
 
-- Every call goes through `execFile` with no shell, a 5 s limit (`BAT_TIMEOUT_MS`) and, for the highlight, a 256 MB output buffer.
+- Every call goes through `child.ts` `runChild` ([macOS](macOS.md#child-commands)) with no shell, a 5 s limit (`BAT_TIMEOUT_MS`, then SIGTERM and SIGKILL) and, for the highlight, a 256 MB output cap. A bat that can't start settles with its error.
+- The file is read off the event loop before bat runs (`preview.ts` `readHead`), at most 2 MB.
 - `--no-config` keeps the user's bat config out, so the output depends only on these flags.
 - `--file-name` picks the syntax from the name; the text itself comes on stdin.
 - Code: `preview.ts` `loadBat`, `parseLanguages`, `batArgs`, `runBat`, `render`. Test: `preview.test.ts`.
@@ -26,7 +27,7 @@ How the file preview uses [bat](https://github.com/sharkdp/bat) to highlight a f
 - Symptom: the same file highlights with other colours depending on how the backend was started.
 - Cause: bat picks 24-bit colour or an 8-bit palette from `COLORTERM`, which an app started from the Dock and a terminal set differently.
 - Workaround: every highlight call runs with `COLORTERM=truecolor`, so the output is always 24-bit, which `ansiToHtml` maps exactly.
-- Code: `preview.ts` `batEnv`.
+- Code: `preview.ts` `batEnv`. Test: `preview.test.ts` ("bat always runs with COLORTERM=truecolor").
 
 ## Quirk: bat is not on an app's PATH
 
@@ -46,8 +47,8 @@ How the file preview uses [bat](https://github.com/sharkdp/bat) to highlight a f
 
 - Symptom: the preview shows plain text, and the page check `preview` fails "highlighted with several bat theme colours", while `which bat` finds one.
 - Cause: the `bat` found does not run. On the author's Mac on 2026-12-21, Homebrew's bat exited at start because the dynamic loader could not find a library one of its dependencies links (`dyld: Library not loaded: …/libllhttp…`). The `--list-languages` call at start then fails.
-- Workaround: none in code, by design: a failed start logs `preview.noBat` and every preview is plain text; a failed highlight logs `preview.batFailed` and that preview is plain text. Fix the install (`bat --version` must print a version), then restart the backend.
-- Code: `preview.ts` `loadBat`, `render`. Source: `bat --version` on that machine.
+- Workaround: none in code, by design: a failed start logs `preview.noBat` and every preview is plain text; a failed highlight logs `preview.batFailed` with its exit code. That preview is plain text, unless bat wrote a line for every line of the text before it failed (`batUsable`): then its colours are kept (`kept: true`). A timeout, a cut output or no start is always plain. Fix the install (`bat --version` must print a version), then restart the backend.
+- Code: `preview.ts` `loadBat`, `render`, `batUsable`. Test: `preview.test.ts` ("bat output is converted …", "bat runs through child.ts …"). Source: `bat --version` on that machine.
 
 ## Escaping
 

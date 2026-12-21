@@ -14,6 +14,8 @@
 //   and counted in the log, never repaired. At most 12 conflicts.
 // - Name clashes need no call: a bundled skill or agent name with a copy of your own in `<claude dir>` or the
 //   folder's `.claude/`, unless the copy links into the bundle or has the same text.
+// - Every file is read off the event loop and kept by size and change time (SmallFiles); the name clashes of the
+//   MAX_FOLDERS folders last viewed or started are kept.
 // - The page gets one `harness` frame per folder (viewed, and to every page after any change); a decision
 //   (`decide`) is stored by the hash of both quotes and goes into the append of processes started after it
 //   (decidedLines, bundle.ts appendFor), while both quotes are still in their files; a stored decision of a
@@ -41,6 +43,7 @@ export const MAX_CONFLICTS = 12;
 export const MAX_OVERLAPS = 12;
 export const MAX_EFFECTS = 5;
 export const MAX_MERGED = 600;
+export const MAX_FOLDERS = 32; // folders whose name clashes are kept, and get a frame on each change
 
 // user: your CLAUDE.md, the one file compared
 export type Kind = 'user';
@@ -64,47 +67,71 @@ const sha = (s: string): string => createHash('sha256').update(s).digest('hex');
 // A conflict's key: the hash of both quotes, so a decision holds while both are found (FR-HAR-06).
 export const conflictKey = (ours: string, theirs: string): string => sha(`${ours}\0${theirs}`).slice(0, 16);
 
-function readSmall(file: string): string | null {
-  try {
-    const st = fs.statSync(file);
+// The small files the assessor reads (your CLAUDE.md, your skill and agent copies, the bundle's), off the event
+// loop and kept by size and change time: a file read again unchanged costs one stat. At most MAX_KEPT files;
+// the oldest goes first.
+const MAX_KEPT = 512;
+export class SmallFiles {
+  private kept = new Map<string, { size: number; mtimeMs: number; text: string | null }>();
+
+  // Its text, or null: none, not a regular file, over MAX_FILE, or unreadable.
+  async read(file: string): Promise<string | null> {
+    let st: fs.Stats;
+    try {
+      st = await fs.promises.stat(file);
+    } catch {
+      this.kept.delete(file);
+      return null;
+    }
     if (!st.isFile() || st.size > MAX_FILE) return null;
-    return fs.readFileSync(file, 'utf8');
-  } catch {
-    return null;
+    const had = this.kept.get(file);
+    if (had && had.size === st.size && had.mtimeMs === st.mtimeMs) return had.text;
+    let text: string | null;
+    try {
+      text = await fs.promises.readFile(file, 'utf8');
+    } catch {
+      text = null;
+    }
+    this.kept.delete(file);
+    this.kept.set(file, { size: st.size, mtimeMs: st.mtimeMs, text });
+    if (this.kept.size > MAX_KEPT) this.kept.delete(this.kept.keys().next().value as string);
+    return text;
   }
+
+  get size(): number { return this.kept.size; }
 }
-const real = (p: string): string => { try { return fs.realpathSync(p); } catch { return p; } };
+const real = async (p: string): Promise<string> => { try { return await fs.promises.realpath(p); } catch { return p; } };
 
 // Your CLAUDE.md as a source, or null: none, empty, too large, or holding the rules (nothing to compare).
-export function userSource(claudeDir: string, b: Bundle): Source | null {
+export async function userSource(claudeDir: string, b: Bundle, files = new SmallFiles()): Promise<Source | null> {
   const file = path.join(claudeDir, 'CLAUDE.md');
-  const text = readSmall(file);
+  const text = await files.read(file);
   if (!text?.trim() || holdsRules(text, b.rules)) return null;
   return { scope: USER, kind: 'user', name: 'CLAUDE.md', path: file, text, hash: sha(text) };
 }
 
 // Name clashes (5.4): a bundled skill or agent name with your own copy, in `<claude dir>` or the folder's
 // `.claude/`. A copy that links into the bundle, or whose text is the bundle's, is none (an install.py install).
-export function clashesOf(b: Bundle, claudeDir: string, cwd: string, home: string): Clash[] {
-  const bundleDir = real(b.dir);
-  const same = (copy: string, ours: string | undefined): boolean => {
-    const r = real(copy);
+export async function clashesOf(b: Bundle, claudeDir: string, cwd: string, home: string, files = new SmallFiles()): Promise<Clash[]> {
+  const bundleDir = await real(b.dir);
+  const same = async (copy: string, ours: string | undefined): Promise<boolean> => {
+    const r = await real(copy);
     if (r === bundleDir || r.startsWith(bundleDir + path.sep)) return true;
-    const a = readSmall(copy), o = ours ? readSmall(ours) : null;
+    const a = await files.read(copy), o = ours ? await files.read(ours) : null;
     return a !== null && a === o;
   };
   const bases: [string, Clash['where']][] = [[claudeDir, 'user']];
   const local = path.join(cwd, '.claude');
-  if (real(local) !== real(claudeDir) && !isProtected(cwd, home)) bases.push([local, 'folder']);
+  if (await real(local) !== await real(claudeDir) && !isProtected(cwd, home)) bases.push([local, 'folder']);
   const out: Clash[] = [];
   for (const [base, where] of bases) {
     for (const s of b.skills) {
       const copy = path.join(base, 'skills', s, 'SKILL.md');
-      if (readSmall(copy) !== null && !same(path.join(base, 'skills', s), undefined) && !same(copy, path.join(b.dir, 'skills', s, 'SKILL.md'))) out.push({ what: 'skill', name: s, where });
+      if (await files.read(copy) !== null && !await same(path.join(base, 'skills', s), undefined) && !await same(copy, path.join(b.dir, 'skills', s, 'SKILL.md'))) out.push({ what: 'skill', name: s, where });
     }
     for (const a of b.agents) {
       const copy = path.join(base, 'agents', `${a}.md`);
-      if (readSmall(copy) !== null && !same(copy, b.agentFiles[a])) out.push({ what: 'agent', name: a, where });
+      if (await files.read(copy) !== null && !await same(copy, b.agentFiles[a])) out.push({ what: 'agent', name: a, where });
     }
   }
   return out;
@@ -144,18 +171,40 @@ const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 export type Parsed = Findings & { offered: number; dropped: number };
 
+// The end of the JSON object that opens at `start` (its closing brace's index), by depth outside strings; -1 when
+// it doesn't close.
+function objectEnd(s: string, start: number): number {
+  let depth = 0, inString = false;
+  for (let i = start; i < s.length; i++) {
+    const c = s[i];
+    if (inString) {
+      if (c === '\\') i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+// The first JSON object in a reply, prose before or after it (with braces of its own) left out; null for none.
+export function firstObject(reply: string): Record<string, unknown> | null {
+  for (let start = reply.indexOf('{'), tries = 0; start !== -1 && tries < 50; start = reply.indexOf('{', start + 1), tries++) {
+    const end = objectEnd(reply, start);
+    if (end === -1) continue;
+    try {
+      const v: unknown = JSON.parse(reply.slice(start, end + 1));
+      if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
+    } catch { /* not JSON: the next brace */ }
+  }
+  return null;
+}
+
 // The reply: the first JSON object in it. Each finding whose quotes aren't verbatim substrings of their
 // files is dropped and counted; the rest are cut to the limits. Null for no JSON object.
 export function parseReply(reply: string, rules: string, file: string): Parsed | null {
-  const start = reply.indexOf('{'), end = reply.lastIndexOf('}');
-  if (start === -1 || end <= start) return null;
-  let v: unknown;
-  try {
-    v = JSON.parse(reply.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const v = firstObject(reply);
+  if (!v) return null;
   const o = v as Record<string, unknown>;
   const list = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x.filter((e) => e && typeof e === 'object') as Record<string, unknown>[] : []);
   const found = (ours: string, theirs: string) => ours !== '' && theirs !== '' && rules.includes(ours) && file.includes(theirs);
@@ -202,8 +251,11 @@ export class Assessor {
   private queue: Source[] = []; // one call at a time
   private running: Source | null = null;
   private failed = new Map<string, { reason: 'call' | 'reply' | 'quotes'; hash: string }>();
-  private folders = new Map<string, Clash[]>(); // each folder's name clashes by cwd, as last read
+  // each folder's name clashes by cwd, as last read; the MAX_FOLDERS last viewed or started, oldest first
+  private folders = new Map<string, Clash[]>();
+  private files = new SmallFiles();
   private user: Source | null = null;
+  private mine: string | null = null; // your CLAUDE.md as last read, for decidedLines
   private stopped = false;
   private abort: AbortController | null = null;
   private idle: (() => void)[] = [];
@@ -217,21 +269,21 @@ export class Assessor {
   private get state() { return this.o.store.state.harness; }
 
   // Daemon start: your CLAUDE.md, retried if its last call failed.
-  start(): void {
-    this.user = userSource(this.o.claudeDir, this.o.bundle);
+  async start(): Promise<void> {
+    await this.readUser();
     if (this.user) this.consider(this.user, true);
   }
 
   // A process of a session in `cwd` starts: your CLAUDE.md as it is now, and the folder's name clashes.
   async folderStarted(cwd: string): Promise<void> {
-    this.read(cwd);
+    await this.read(cwd);
     if (this.user) this.consider(this.user, false);
     this.broadcastAll();
   }
 
   // A page views a session in `cwd`: the folder's frame, the files read afresh. No call.
   async viewed(cwd: string): Promise<HarnessFrame> {
-    this.read(cwd);
+    await this.read(cwd);
     return this.frame(cwd);
   }
 
@@ -250,10 +302,10 @@ export class Assessor {
   }
 
   // The lines of the decisions that hold for a process (bundle.ts appendFor): both quotes still in their
-  // files. Only your CLAUDE.md's: store.ts drops a project file's from an older state.json.
-  decidedLines(): string[] {
+  // files. Only your CLAUDE.md's: store.ts drops a project file's from an older state.json. `mine`: your
+  // CLAUDE.md as the process start read it (appendFor passes it); else as this assessor last read it.
+  decidedLines(mine: string | null = this.mine): string[] {
     const out: string[] = [];
-    const mine = readSmall(path.join(this.o.claudeDir, 'CLAUDE.md'));
     for (const d of Object.values(this.state.decisions)) {
       if (d.scope !== USER || !this.o.bundle.rules.includes(d.ours) || !mine?.includes(d.theirs)) continue;
       const label = 'the user\'s `~/.claude/CLAUDE.md`';
@@ -268,15 +320,19 @@ export class Assessor {
   // longer show (`seen` matches the rules' hash), a call on the old rules is dropped, your CLAUDE.md is
   // compared with the new ones, the folders' name clashes are read again and every page gets its frame.
   // A decision whose `ours` is gone from the new rules leaves the append (decidedLines), as on any change.
-  rulesChanged(b: Bundle): void {
+  async rulesChanged(b: Bundle): Promise<void> {
     if (this.stopped) return;
     this.o = { ...this.o, bundle: b };
     this.failed.clear();
     this.queue = [];
     this.abort?.abort(); // its result is not stored (assess)
-    this.user = userSource(this.o.claudeDir, b);
-    for (const cwd of this.folders.keys()) this.folders.set(cwd, clashesOf(b, this.o.claudeDir, cwd, this.o.home));
-    if (this.user && !this.seen(this.user)) this.queue.push(this.user); // next() runs it, now or once the dropped call ends
+    await this.readUser();
+    for (const cwd of [...this.folders.keys()]) {
+      const clashes = await clashesOf(b, this.o.claudeDir, cwd, this.o.home, this.files);
+      if (this.folders.has(cwd)) this.folders.set(cwd, clashes);
+    }
+    if (this.stopped || this.o.bundle !== b) return; // stopped, or a newer bundle meanwhile
+    if (this.user && !this.seen(this.user) && !this.queue.some((q) => q.scope === this.user?.scope)) this.queue.push(this.user); // next() runs it, now or once the dropped call ends
     this.next();
     this.broadcastAll();
   }
@@ -294,10 +350,21 @@ export class Assessor {
 
   // ---------- inside ----------
 
-  // Your CLAUDE.md and a folder's name clashes, as they are now.
-  private read(cwd: string): void {
-    this.user = userSource(this.o.claudeDir, this.o.bundle);
-    this.folders.set(cwd, clashesOf(this.o.bundle, this.o.claudeDir, cwd, this.o.home));
+  // Your CLAUDE.md, as it is now.
+  private async readUser(): Promise<void> {
+    const b = this.o.bundle;
+    const mine = await this.files.read(path.join(this.o.claudeDir, 'CLAUDE.md'));
+    this.mine = mine;
+    this.user = await userSource(this.o.claudeDir, b, this.files);
+  }
+
+  // Your CLAUDE.md and a folder's name clashes, as they are now. The folder goes last in the kept ones.
+  private async read(cwd: string): Promise<void> {
+    await this.readUser();
+    const clashes = await clashesOf(this.o.bundle, this.o.claudeDir, cwd, this.o.home, this.files);
+    this.folders.delete(cwd);
+    this.folders.set(cwd, clashes);
+    while (this.folders.size > MAX_FOLDERS) this.folders.delete(this.folders.keys().next().value as string);
   }
 
   private seen(src: Source): Assessed | null {
@@ -312,8 +379,8 @@ export class Assessor {
     const f = this.failed.get(src.scope);
     if (f && f.hash === src.hash && !retry) return;
     const i = this.queue.findIndex((q) => q.scope === src.scope);
-    if (i >= 0) { this.queue[i] = src; return; }
-    this.queue.push(src);
+    if (i >= 0) this.queue[i] = src; // the newer text, in the older one's place
+    else this.queue.push(src);
     this.next();
   }
 
@@ -338,7 +405,7 @@ export class Assessor {
   private async assess(src: Source): Promise<void> {
     const cwd = path.join(this.o.stateDir, 'assess');
     try {
-      fs.mkdirSync(cwd, { recursive: true });
+      await fs.promises.mkdir(cwd, { recursive: true });
     } catch (e) {
       this.fail(src, 'call', { error: (e as NodeJS.ErrnoException).code ?? 'mkdir' });
       return;

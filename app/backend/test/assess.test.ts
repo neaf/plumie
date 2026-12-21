@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  Assessor, MAX_CONFLICTS, SYSTEM_PROMPT, USER, buildPrompt, clashesOf, conflictKey, parseReply, userSource,
+  Assessor, MAX_CONFLICTS, MAX_FILE, MAX_FOLDERS, SYSTEM_PROMPT, SmallFiles, USER, buildPrompt, clashesOf, conflictKey, firstObject, parseReply, userSource,
 } from '../src/assess.ts';
 import type { HarnessFrame } from '../src/assess.ts';
 import { DECIDED_HEADING, appendFor, load } from '../src/bundle.ts';
@@ -77,9 +77,22 @@ test('assess: verbatim quotes kept with their line, a misquote dropped and count
   assert.equal(parseReply(reply(many), b.rules, file)?.conflicts.length, MAX_CONFLICTS);
 });
 
+test('assess: a reply with prose after its JSON, braces and all, still parses (B10)', async () => {
+  const b = await bundle();
+  const json = reply([conflict]);
+  for (const text of [`${json}\n\nI hope this helps {as asked}.`, `Sure {here}:\n${json}\nDone }`, `\`\`\`json\n${json}\n\`\`\``]) {
+    assert.equal(parseReply(text, b.rules, MINE)?.conflicts.length, 1, text);
+  }
+  // a brace inside a quoted value doesn't end the object
+  const braced = reply([{ ...conflict, why: 'One wants } and the other {.' }]);
+  assert.equal(parseReply(`${braced} trailing }`, b.rules, MINE)?.conflicts[0].why, 'One wants } and the other {.');
+  assert.equal(firstObject('{not json} {"a": 1}')?.a, 1, 'a brace pair that isn\'t JSON is skipped');
+  assert.equal(firstObject('{"open": 1'), null);
+});
+
 test('assess: the prompt holds both files as data, and the call has no tools and no plugin', async () => {
   const t = await setup();
-  t.a.start();
+  await t.a.start();
   await t.a.settled();
   assert.equal(t.q.calls.length, 1);
   const { options, prompt } = t.q.calls[0];
@@ -88,16 +101,16 @@ test('assess: the prompt holds both files as data, and the call has no tools and
   assert.deepEqual(options.tools, []);
   assert.equal(options.plugins, undefined);
   assert.equal(options.persistSession, false);
-  assert.equal(prompt, buildPrompt(t.b.rules, userSource(t.claude, t.b)!));
+  assert.equal(prompt, buildPrompt(t.b.rules, (await userSource(t.claude, t.b))!));
   assert.match(prompt, /<plumie>\n# Invented working rules[\s\S]*<\/plumie>\n\n<theirs file="CLAUDE.md">\n# Mine/);
 });
 
 test('assess: an unseen pair costs one call, a seen one none; a changed file one more; a failure is retried at the next start', async () => {
   let fail = false;
   const t = await setup({ reply: () => (fail ? null : reply([conflict])) });
-  t.a.start();
+  await t.a.start();
   await t.a.settled();
-  t.a.start();
+  await t.a.start();
   await t.a.folderStarted(t.home);
   await t.a.settled();
   assert.equal(t.q.calls.length, 1, 'seen');
@@ -112,7 +125,7 @@ test('assess: an unseen pair costs one call, a seen one none; a changed file one
   await t.a.settled();
   assert.equal(t.q.calls.length, 2, 'a failed user file waits for the next daemon start');
   fail = false;
-  t.a.start();
+  await t.a.start();
   await t.a.settled();
   assert.equal(t.q.calls.length, 3, 'retried at start');
   assert.ok(t.lines.some((l) => /^assess\.done kind=user file=CLAUDE.md conflicts=1 overlaps=0 effects=0 dropped=0/.test(l)), t.lines.join('\n'));
@@ -120,7 +133,7 @@ test('assess: an unseen pair costs one call, a seen one none; a changed file one
 
 test('assess: a reply whose every quote is wrong fails as quotes, and nothing is stored', async () => {
   const t = await setup({ reply: () => reply([{ ...conflict, theirs: 'Not in the file.' }]) });
-  t.a.start();
+  await t.a.start();
   await t.a.settled();
   assert.equal(t.store.state.harness.assessed[USER], undefined);
   await t.a.viewed(t.home);
@@ -130,12 +143,12 @@ test('assess: a reply whose every quote is wrong fails as quotes, and nothing is
 test('assess: your CLAUDE.md is skipped when it holds the rules, or is missing', async () => {
   const b = await bundle();
   const t = await setup({ mine: `# Mine\n\n${b.rules}` });
-  assert.equal(userSource(t.claude, b), null);
-  t.a.start();
+  assert.equal(await userSource(t.claude, b), null);
+  await t.a.start();
   await t.a.settled();
   assert.equal(t.q.calls.length, 0);
   fs.rmSync(path.join(t.claude, 'CLAUDE.md'));
-  assert.equal(userSource(t.claude, b), null);
+  assert.equal(await userSource(t.claude, b), null);
 });
 
 test('assess: a project\'s CLAUDE.md, .claude/CLAUDE.md and AGENTS.md are not compared (2026-12-01)', async () => {
@@ -162,7 +175,7 @@ test('assess: name clashes from the file system: your own copy clashes, a link i
   skill(path.join(cwd, '.claude'), 'kit-common', 'Different.\n');
   fs.mkdirSync(path.join(cwd, '.claude', 'agents'), { recursive: true });
   fs.writeFileSync(path.join(cwd, '.claude', 'agents', 'helper.md'), 'Mine.\n');
-  assert.deepEqual(clashesOf(b, claude, cwd, home), [
+  assert.deepEqual(await clashesOf(b, claude, cwd, home), [
     { what: 'skill', name: 'greet', where: 'user' },
     { what: 'skill', name: 'kit-common', where: 'folder' },
     { what: 'agent', name: 'helper', where: 'folder' },
@@ -171,7 +184,7 @@ test('assess: name clashes from the file system: your own copy clashes, a link i
 
 test('assess: a decision is stored by both quotes, goes into the append, and lapses when its quote is gone', async () => {
   const t = await setup();
-  t.a.start();
+  await t.a.start();
   await t.a.settled();
   await t.a.viewed(t.home);
   const f = t.a.frame(t.home);
@@ -194,13 +207,67 @@ test('assess: a decision is stored by both quotes, goes into the append, and lap
   assert.match(t.a.decidedLines()[0], /^Where the user's `~\/.claude\/CLAUDE.md` says "Answer at length, with examples.", follow this rule instead: "Answer in one line."$/);
   t.a.decide(c.key, 'mine');
   assert.match(t.a.decidedLines()[0], /^Where these rules say "Answer in one line.", follow the user's/);
-  // your CLAUDE.md takes in the rules and keeps your line: the decision still goes in, without the rules
+  // your CLAUDE.md takes in the rules and keeps your line: the decision still goes in, without the rules.
+  // A process start passes the CLAUDE.md it read, so an edit since the last view counts at once.
   fs.writeFileSync(path.join(t.claude, 'CLAUDE.md'), `${MINE}\n${t.b.rules}`);
-  const held = appendFor(t.b, t.claude, t.a.decidedLines());
+  const held = appendFor(t.b, t.claude, (mine) => t.a.decidedLines(mine));
   assert.deepEqual([held.rules, held.decisions], [false, 1]);
   assert.ok(held.text.endsWith(`${DECIDED_HEADING}\n- ${t.a.decidedLines()[0]}`), held.text);
   fs.writeFileSync(path.join(t.claude, 'CLAUDE.md'), '# Mine\n\n- Use tabs.\n');
-  assert.deepEqual(t.a.decidedLines(), [], 'its quote is gone');
+  assert.equal(appendFor(t.b, t.claude, (mine) => t.a.decidedLines(mine)).decisions, 0, 'its quote is gone');
+  await t.a.viewed(t.home);
+  assert.deepEqual(t.a.decidedLines(), [], 'and so it is for the assessor\'s own reading once it read the file again');
+});
+
+test('assess: files are read off the loop and kept by change time; folders are bounded; a replaced queue entry still runs (I1, I2, B11)', async () => {
+  const dir = tmp('small');
+  const f = path.join(dir, 'a.md');
+  fs.writeFileSync(f, 'one');
+  const files = new SmallFiles();
+  assert.equal(await files.read(f), 'one');
+  fs.writeFileSync(f, 'two!');
+  assert.equal(await files.read(f), 'two!', 'a change is seen');
+  fs.rmSync(f);
+  assert.equal(await files.read(f), null);
+  assert.equal(files.size, 0, 'a gone file is not kept');
+  fs.writeFileSync(f, 'x'.repeat(MAX_FILE + 1));
+  assert.equal(await files.read(f), null, 'too large');
+  // the folders of the frames: the MAX_FOLDERS last viewed
+  const t = await setup({ mine: null });
+  for (let i = 0; i < MAX_FOLDERS + 5; i++) {
+    const cwd = path.join(t.root, `f${i}`);
+    fs.mkdirSync(cwd);
+    await t.a.viewed(cwd);
+  }
+  t.frames.length = 0;
+  t.a.decide('nope', 'mine'); // no change: no frame
+  await t.a.folderStarted(t.home);
+  assert.equal(t.frames.length, MAX_FOLDERS, 'one frame per kept folder');
+  assert.ok(!t.frames.some((x) => x.cwd === path.join(t.root, 'f0')), 'the oldest went');
+  // a newer text replaces a queued one and runs
+  let release = () => {};
+  const gate = new Promise<void>((r) => { release = r; });
+  const u = await setup();
+  const slow = u.q.sdk.query;
+  (u.a as unknown as { o: { sdk: { query: QueryFn } } }).o.sdk = { query: ((p: Parameters<QueryFn>[0]) => ({ async *[Symbol.asyncIterator]() { await gate; yield* slow(p); } })) as unknown as QueryFn };
+  await u.a.start(); // runs, held at the gate
+  const consider = (u.a as unknown as { consider: (s: unknown, retry: boolean) => void }).consider.bind(u.a);
+  const src = (text: string) => ({ scope: 'other', kind: 'user', name: 'x', path: 'x', text, hash: text });
+  consider(src('first'), false);
+  consider(src('second'), false);
+  assert.deepEqual((u.a as unknown as { queue: { text: string }[] }).queue.map((q) => q.text), ['second'], 'one entry per scope, the newer text');
+  release();
+  await u.a.settled();
+  assert.equal(u.q.calls.length, 2, 'the replaced entry ran after the first call');
+});
+
+test('assess, preview: no synchronous read of a user file on the event loop (NFR-01)', () => {
+  for (const f of ['assess.ts', 'preview.ts']) {
+    const src = fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /\b(readFileSync|readSync|openSync|realpathSync)\b/, f);
+  }
+  const assess = fs.readFileSync(new URL('../src/assess.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(assess, /\bstatSync\b/);
 });
 
 test('assess: the frame says what is being compared while the call runs', async () => {
@@ -210,7 +277,7 @@ test('assess: the frame says what is being compared while the call runs', async 
   const slow = t.q.sdk.query;
   (t.a as unknown as { o: { sdk: { query: QueryFn } } }).o.sdk = { query: ((p: Parameters<QueryFn>[0]) => ({ async *[Symbol.asyncIterator]() { await gate; yield* slow(p); } })) as unknown as QueryFn };
   await t.a.viewed(t.home);
-  t.a.start();
+  await t.a.start();
   assert.deepEqual(t.frames.at(-1)?.comparing, [{ kind: 'user', name: 'CLAUDE.md' }]);
   release();
   await t.a.settled();

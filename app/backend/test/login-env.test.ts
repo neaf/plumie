@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { allowed, fallbackPath, loadLoginEnv, mergeEnv, parseEnv0, LOGIN_ENV_FLAG } from '../src/login-env.ts';
-import { batEnv } from '../src/preview.ts';
 import { APP } from '../src/identity.ts';
 
 // Made-up `env -0` output, with noise a login shell may print before the marker.
@@ -68,9 +67,4 @@ test('login env: load merges, falls back on failure, and runs once', async () =>
   assert.equal(await loadLoginEnv({ env: bare, log, capture: async () => null, nodeDir: '/n/bin' }), 'fallback');
   assert.match(bare.PATH ?? '', /^\/opt\/homebrew\/bin:\/usr\/local\/bin:.*\/\.asdf\/shims:\/n\/bin:\/usr\/bin:\/bin$/);
   assert.deepEqual(events, ['env.login login', 'env.login fallback']);
-});
-
-test('preview: bat always runs with COLORTERM=truecolor', () => {
-  assert.equal(batEnv({ PATH: '/x' }).COLORTERM, 'truecolor');
-  assert.equal(batEnv({ COLORTERM: '' }).COLORTERM, 'truecolor');
 });

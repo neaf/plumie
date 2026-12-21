@@ -139,10 +139,10 @@ const assessor = bundleWatch && new Assessor({
   store, bundle: bundleWatch.current, claudeDir, home, stateDir, log, sdk,
   broadcast: (frame) => publisher.broadcast(frame),
 });
-if (bundleWatch && assessor) bundleWatch.onChange = (b) => { plugin = pluginOf(b); assessor.rulesChanged(b); };
+if (bundleWatch && assessor) bundleWatch.onChange = (b) => { plugin = pluginOf(b); void assessor.rulesChanged(b); };
 const harness = bundleWatch && assessor ? (cwd: string) => {
   void assessor.folderStarted(cwd);
-  return { plugin: pluginOf(bundleWatch.current), append: appendFor(bundleWatch.current, claudeDir, assessor.decidedLines()) };
+  return { plugin: pluginOf(bundleWatch.current), append: appendFor(bundleWatch.current, claudeDir, (mine) => assessor.decidedLines(mine)) };
 } : undefined;
 const token = randomBytes(32).toString('hex');
 
@@ -373,6 +373,6 @@ sessions.start();
 detached.start();
 leftovers.start();
 resources.start();
-assessor?.start(); // your CLAUDE.md, once per daemon
+void assessor?.start(); // your CLAUDE.md, once per daemon
 bundleWatch?.start(ms('update-read-ms')); // a changed bundle, read every 10 s as the code is (a check's shorter reading too)
 scripted?.attach(sessions); // the scripted sessions' processes start

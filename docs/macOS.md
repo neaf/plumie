@@ -94,10 +94,10 @@ One listing of all the user's processes serves every reader. Code: `macos.ts` `P
 Every child command the backend runs, except the Claude Code CLI (the SDK's spawn) and a `!` run's pty, goes through `child.ts` `runChild`, so none waits for ever. Code: `child.ts`. Test: `child.test.ts`.
 
 - A spawn that fails (a missing file) resolves with the error: Node emits `error` without `close` then.
-- Past its timeout the child gets SIGTERM, then SIGKILL after a grace (1 s by default); a child that ignores SIGTERM still ends.
+- Past its timeout, or when its abort signal fires (a Cancel), the child gets SIGTERM, then SIGKILL after a grace (1 s by default); a child that ignores SIGTERM still ends.
 - A child that exited while a process it started still holds its stdout resolves a grace after its exit: Node's `close` waits for every holder of the pipe.
 - Each stream keeps at most its cap (64 MB by default), checked per chunk; a cut sets `cut`.
-- `macos.ts` runs `ps`, `lsof`, `footprint`, `taskpolicy` and `sw_vers` through it. `mcp.ts`, `preview.ts` and `thumbs.ts` still use their own spawn or `execFile`; that each settles on a spawn error is unverified (check: run each with a missing binary in its module's test).
+- `macos.ts` runs `ps`, `lsof`, `footprint`, `taskpolicy` and `sw_vers` through it; `mcp.ts` `claude mcp login|logout` (under `script` for a sign-in), `preview.ts` bat, `thumbs.ts` `sips`. Each settles on a missing binary: `mcp.test.ts` ("the CLI runner settles …"), `preview.test.ts` ("bat runs through child.ts …"), `child.test.ts`.
 
 ## Memory of a process
 
@@ -213,10 +213,10 @@ Plumie gets a pty from macOS's `/usr/bin/script` instead of a native module. How
 
 ### Quirk: `script` writes `^D` when its stdin ends
 
-- Symptom: the output of a command under `script` ends with a stray `^D`.
-- Cause: at the end of its stdin, `script` echoes `^D` to the pty.
-- Workaround: the error sentence of a sign-in drops it; a waiting CLI ignores it. `pty.ts` never gets it: Node ends `cat`'s input only after `script` wrote `end N`, so `script`'s stdin is still open while it runs (one scripted batch under `shellPty`, macOS 26.6: `echo hi` gives `hi\r\n` and nothing more).
-- Code: `mcp.ts` `sentence`.
+- Symptom: the output of a command under `script` with stdin `/dev/null` starts with a stray `^D` and two backspaces: `script -q /dev/null /bin/echo hi < /dev/null` prints `^D\b\bhi\r\n` (one scripted check, macOS 26.6).
+- Cause: at the end of its stdin, `script` writes Ctrl-D to the pty, which echoes it as a typed one (below).
+- Workaround: the error sentence of a sign-in drops `^D` with its two backspaces, as `pty.ts` does; a literal `^D` in what the CLI says stays. A waiting CLI ignores it. `pty.ts` never gets it: Node ends `cat`'s input only after `script` wrote `end N`, so `script`'s stdin is still open while it runs (one scripted batch under `shellPty`, macOS 26.6: `echo hi` gives `hi\r\n` and nothing more).
+- Code: `mcp.ts` `sentence`. Test: `mcp.test.ts` ("one sentence from what the CLI said").
 
 ### Quirk: the echo of a typed Ctrl-D
 

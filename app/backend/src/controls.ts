@@ -2,8 +2,9 @@
 // background shell's view (stopTask), and f, f ("send queued messages now"). Esc, Esc (interrupt) stays in
 // session.ts: it ends cards and gives held messages back, which the input hub owns.
 import { APP } from './identity.ts';
-import { imageError } from './sdk.ts';
-import type { Image, SessionProcess } from './sdk.ts';
+import { imageError } from './prompt-content.ts';
+import type { Image } from './prompt-content.ts';
+import type { SessionProcess } from './sdk.ts';
 import type { SessionStatus } from './status.ts';
 import type { Transcripts } from './transcripts.ts';
 import type { Log } from './log.ts';

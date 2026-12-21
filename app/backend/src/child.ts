@@ -1,6 +1,6 @@
 // Runs one child command to a settled end, so no caller waits for ever (docs/macOS.md "Child commands"):
 // - a spawn that fails (a missing file) resolves with `error`;
-// - past `timeoutMs` the child gets SIGTERM, then SIGKILL after `graceMs`;
+// - past `timeoutMs`, or when `signal` aborts, the child gets SIGTERM, then SIGKILL after `graceMs`;
 // - a child that exited while something it started still holds its stdout open resolves `graceMs` after its exit;
 // - each stream keeps at most `maxBytes`, checked per chunk; what is cut sets `cut`.
 // Every child the backend runs goes through here except the CLI (sdk.ts) and the pty (pty.ts).
@@ -17,6 +17,7 @@ export type ChildOptions = {
   graceMs?: number;
   maxBytes?: number; // per stream
   input?: string; // written to stdin, which then closes; stdin is ignored without it
+  signal?: AbortSignal; // ends the child as the timeout does (a Cancel)
 };
 
 // `code` the exit code, `signal` the signal that ended it (null each when it never ran or never ended);
@@ -32,10 +33,19 @@ export function runChild(bin: string, args: string[], o: ChildOptions = {}): Pro
     const timers: NodeJS.Timeout[] = [];
     const later = (ms: number, f: () => void) => { const h = setTimeout(f, ms); h.unref?.(); timers.push(h); };
     let p: ChildProcess;
+    let stopping = false;
+    const stop = () => {
+      if (stopping || settled) return;
+      stopping = true;
+      kill(p, 'SIGTERM');
+      later(grace, () => { kill(p, 'SIGKILL'); later(grace, () => finish(null)); });
+    };
+    const onAbort = () => stop();
     const finish = (error: string | null) => {
       if (settled) return;
       settled = true;
       for (const h of timers) clearTimeout(h);
+      o.signal?.removeEventListener('abort', onAbort);
       p?.stdout?.destroy();
       p?.stderr?.destroy();
       done({ code, signal, out: Buffer.concat(out).toString('utf8'), err: Buffer.concat(err).toString('utf8'), error, timedOut, cut });
@@ -60,13 +70,9 @@ export function runChild(bin: string, args: string[], o: ChildOptions = {}): Pro
     p.on('close', (c, s) => { code = c ?? code; signal = s ?? signal; finish(null); });
     if (o.input !== undefined) { p.stdin?.on('error', () => {}); p.stdin?.end(o.input); }
     const t = o.timeoutMs ?? 0;
-    if (t > 0) {
-      later(t, () => {
-        timedOut = true;
-        kill(p, 'SIGTERM');
-        later(grace, () => { kill(p, 'SIGKILL'); later(grace, () => finish(null)); });
-      });
-    }
+    if (t > 0) later(t, () => { timedOut = true; stop(); });
+    if (o.signal?.aborted) stop();
+    else o.signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
 

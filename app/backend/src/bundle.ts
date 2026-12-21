@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { APP } from './identity.ts';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { basename, join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import type { Log } from './log.ts';
 
 export type Bundle = {
@@ -21,6 +21,7 @@ export type Bundle = {
   agentFiles: Record<string, string>; // each agent's file, absolute (assess.ts compares your own copy with it)
   rules: string; // instructions/global.md
   rulesHash: string; // sha256 hex of `rules`
+  filesHash: string; // sha256 hex of every agent file's and SKILL.md's text: an in-place edit changes it
 };
 
 const MANIFEST = join('.claude-plugin', 'plugin.json');
@@ -37,24 +38,24 @@ async function text(dir: string, file: string, what: string): Promise<string> {
   }
 }
 
-async function skillsOf(dir: string): Promise<string[]> {
+// The skills, sorted, each with its SKILL.md's text.
+async function skillsOf(dir: string): Promise<[string, string][]> {
   let entries;
   try {
     entries = await readdir(join(dir, 'skills'), { withFileTypes: true });
   } catch {
     throw new Missing('no skills folder');
   }
-  const names: string[] = [];
+  const out: [string, string][] = [];
   for (const e of entries) {
     if (!e.isDirectory()) continue;
     try {
-      await readFile(join(dir, 'skills', e.name, 'SKILL.md'));
-      names.push(e.name);
+      out.push([e.name, await readFile(join(dir, 'skills', e.name, 'SKILL.md'), 'utf8')]);
     } catch {
       // a folder without SKILL.md is not a skill
     }
   }
-  return names.sort();
+  return out.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 }
 
 // plugin.json `agents`: paths relative to the plugin root, the files every install.py run renders
@@ -70,15 +71,17 @@ function manifestOf(manifest: string): { name?: unknown; agents?: unknown } {
   return parsed as { name?: unknown; agents?: unknown };
 }
 
-async function agentsOf(dir: string, parsed: { agents?: unknown }): Promise<Record<string, string>> {
+// Each agent's file and the texts in plugin.json's order.
+async function agentsOf(dir: string, parsed: { agents?: unknown }): Promise<{ files: Record<string, string>; texts: string[] }> {
   const list = parsed.agents ?? [];
   if (!Array.isArray(list) || !list.every((p) => typeof p === 'string')) throw new Missing('plugin.json agents is not a list of paths');
   const files: Record<string, string> = {};
+  const texts: string[] = [];
   for (const p of list as string[]) {
-    await text(dir, p, 'an agent plugin.json names is missing');
+    texts.push(await text(dir, p, 'an agent plugin.json names is missing'));
     files[basename(p, '.md')] = join(dir, p);
   }
-  return files;
+  return { files, texts };
 }
 
 export async function load(dir: string, log: Log): Promise<Bundle | null> {
@@ -86,13 +89,15 @@ export async function load(dir: string, log: Log): Promise<Bundle | null> {
     const manifest = manifestOf(await text(dir, MANIFEST, 'no .claude-plugin/plugin.json'));
     const name = manifest.name;
     if (typeof name !== 'string' || !PLUGIN_NAME.test(name)) throw new Missing('plugin.json has no name');
-    const agentFiles = await agentsOf(dir, manifest);
+    const { files: agentFiles, texts } = await agentsOf(dir, manifest);
     const agents = Object.keys(agentFiles).sort();
-    const skills = await skillsOf(dir);
+    const found = await skillsOf(dir);
+    const skills = found.map(([s]) => s);
     const rules = await text(dir, RULES, 'no instructions/global.md');
     const rulesHash = createHash('sha256').update(rules).digest('hex');
+    const filesHash = createHash('sha256').update(JSON.stringify([texts, found])).digest('hex');
     log('harness.loaded', { skills: skills.length, agents: agents.length, rules: rulesHash.slice(0, 12) });
-    return { dir, name, skills, agents, agentFiles, rules, rulesHash };
+    return { dir, name, skills, agents, agentFiles, rules, rulesHash, filesHash };
   } catch (e) {
     log('harness.missing', { reason: e instanceof Missing ? e.message : 'unreadable' });
     return null;
@@ -107,11 +112,14 @@ export async function load(dir: string, log: Log): Promise<Bundle | null> {
 // process at its start and the assessment's call, so nothing that runs is touched, and a daemon whose
 // sessions are rarely all idle still gets it. Each reading stats the files a load reads (plugin.json,
 // global.md, the skills and agents folders: a rewrite, an added or removed entry or a swapped-in folder
-// changes one); a new stamp counts once two readings in a row agree (no load halfway through a copy).
-// A stamp whose load fails or reads the same bundle keeps the current one until the next change.
+// changes one), and each agent file and SKILL.md of the current bundle (an edit in place changes no folder);
+// a new stamp counts once two readings in a row agree (no load halfway through a copy).
+// A stamp whose load fails or reads the same bundle keeps the current one until the next change. The first
+// stamp is taken before the first load, without the files, so the first readings load once more, the same bundle.
 const STAMPED = [MANIFEST, RULES, 'skills', join('build', 'agents')];
-async function stampOf(dir: string): Promise<string> {
-  const parts = await Promise.all(STAMPED.map(async (f) => {
+const filesOf = (b: Bundle): string[] => [...Object.values(b.agentFiles).map((f) => relative(b.dir, f)), ...b.skills.map((s) => join('skills', s, 'SKILL.md'))];
+async function stampOf(dir: string, b?: Bundle): Promise<string> {
+  const parts = await Promise.all([...STAMPED, ...(b ? filesOf(b) : [])].map(async (f) => {
     try {
       const st = await stat(join(dir, f));
       return `${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`;
@@ -121,7 +129,7 @@ async function stampOf(dir: string): Promise<string> {
   }));
   return parts.join('|');
 }
-const sameBundle = (a: Bundle, b: Bundle): boolean => a.name === b.name && a.rulesHash === b.rulesHash
+const sameBundle = (a: Bundle, b: Bundle): boolean => a.name === b.name && a.rulesHash === b.rulesHash && a.filesHash === b.filesHash
   && a.skills.join('\0') === b.skills.join('\0') && JSON.stringify(a.agentFiles) === JSON.stringify(b.agentFiles);
 
 export const BUNDLE_READ_MS = 10_000;
@@ -155,7 +163,7 @@ export class BundleWatch {
     if (this.reading) return false;
     this.reading = true;
     try {
-      const stamp = await stampOf(this.current.dir);
+      const stamp = await stampOf(this.current.dir, this.current);
       const steady = stamp === this.last;
       this.last = stamp;
       if (!steady || stamp === this.loaded || stamp === this.tried) return false;
@@ -191,7 +199,7 @@ export class BundleWatch {
 export type Append = { text: string; rules: boolean; decisions: number };
 
 // The rules name skills and agents by their bare names ("follow the `handoff` skill"), which a
-// Synopia session hides (sdk.ts): this line points the model at the plugin's names. It goes in even
+// Plumie session hides (sdk.ts): this line points the model at the plugin's names. It goes in even
 // when the rules themselves are skipped.
 export function nameLine(b: Bundle): string {
   return `Skills and agents these rules name are the \`${b.name}\` plugin's: \`<name>\` is \`${b.name}:<name>\`.`;
@@ -211,16 +219,18 @@ export function holdsRules(claudeMd: string, rules: string): boolean {
 // Built at each process start, so a CLAUDE.md edited meanwhile counts: the name line, then the
 // rules unless `<claude dir>/CLAUDE.md` holds them. `claudeDir` is --claude-dir, so a check never
 // reads your own. `decided`: the lines of the conflicts you decided (assess.ts decidedLines), last,
-// under their own heading, with or without the rules (2026-12-01: a choice holds on every machine).
+// under their own heading, with or without the rules (2026-12-01: a choice holds on every machine). Given as
+// a function, `decided` gets the CLAUDE.md this start read (null: none), so both see one reading.
 export const DECIDED_HEADING = `Decided for ${APP.name} sessions, where these rules and the user's own files disagree:`;
-export function appendFor(b: Bundle, claudeDir: string, decided: string[] = []): Append {
-  let mine = '';
+export function appendFor(b: Bundle, claudeDir: string, decidedBy: string[] | ((mine: string | null) => string[]) = []): Append {
+  let mine: string | null = null;
   try {
     mine = readFileSync(join(claudeDir, 'CLAUDE.md'), 'utf8');
   } catch {
     // no CLAUDE.md of yours: the rules go in
   }
-  const rules = !holdsRules(mine, b.rules);
+  const decided = typeof decidedBy === 'function' ? decidedBy(mine) : decidedBy;
+  const rules = !holdsRules(mine ?? '', b.rules);
   const parts = [nameLine(b), ...(rules ? [b.rules.trimEnd()] : []), ...(decided.length ? [`${DECIDED_HEADING}\n${decided.map((l) => `- ${l}`).join('\n')}`] : [])];
   return { text: parts.join('\n\n'), rules, decisions: decided.length };
 }

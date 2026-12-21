@@ -6,12 +6,13 @@
 //   in memory (the last 20 lines) for the failure toast, never logged.
 // - The menu: commands and models from a running process or an idle probe, filtered and unescaped.
 // - The writer's one-shot call, and listSessions().
-// - The content of a message you send, with its `[Image #N]` tags and images.
 // - Plumie's in-process tool server for its sessions (agent-tools.ts defines the tools).
 // - The MCP control calls (mcpServerStatus, reconnectMcpServer, toggleMcpServer) of a process or of an
 //   idle probe, and the path of the bundled CLI that mcp.ts runs `claude mcp login|logout` with.
 // - The permission modes a folder's settings allow, and the one a process starts in there (resolveSettings, 2026-12-09).
 // `query` and `listSessions` are injectable as one Sdk pair: tests pass a fake, dev a script.
+// Nothing here throws outside a start: a CLI that can't be spawned is a failed start (its reason in the
+// stderr tail), a push after the input ended is refused. The content of a message you send is prompt-content.ts's.
 import { query as sdkQuery, listSessions as sdkListSessions, renameSession as sdkRenameSession, createSdkMcpServer, tool as sdkTool, resolveSettings, filterEscalatingDefaultMode } from '@anthropic-ai/claude-agent-sdk';
 import type {
   CanUseTool, EffortLevel, ListSessionsOptions, McpSdkServerConfigWithInstance, McpServerStatus, ModelInfo, Options, PermissionMode, PermissionUpdate,
@@ -25,7 +26,9 @@ import { dirname, join } from 'node:path';
 import { MARK } from './detached.ts';
 import { reaper as theReaper } from './reap.ts';
 import type { Ended, Member, Reaper } from './reap.ts';
-import { MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES, IMAGE_TYPES } from '../../web/js/protocol.js';
+import type { Content, Image } from './prompt-content.ts';
+
+export type { Content, Image };
 
 // The part of the SDK's Query that Plumie uses. `interrupt` takes `{cancelQueued}`, which the
 // typings don't list (docs/Agent SDK.md, "Quirk: interrupt() takes no argument in the typings").
@@ -51,7 +54,6 @@ export type RenameFn = (sessionId: string, title: string, opts?: { dir?: string 
 // modeSettings: what a folder's settings say about the permission modes (modeSettingsOf); a fake or the scripted
 // SDK may leave it out, and NO_MODE_SETTINGS applies.
 export type Sdk = { query: QueryFn; listSessions: ListFn; rename?: RenameFn; modeSettings?: (cwd: string) => Promise<ModeSettings> };
-export type Content = SDKUserMessage['message']['content'];
 
 // The real SDK. The cast is the untyped `interrupt({cancelQueued})` of QueryLike.
 export const realSdk: Sdk = { query: sdkQuery as unknown as QueryFn, listSessions: sdkListSessions, rename: sdkRenameSession, modeSettings: (cwd) => modeSettingsOf(cwd) };
@@ -59,6 +61,7 @@ export const realSdk: Sdk = { query: sdkQuery as unknown as QueryFn, listSession
 // docs/Agent SDK.md, "State events need an undocumented flag".
 export const STATE_FLAG = 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS';
 export const STDERR_LINES = 20;
+export const STDERR_LINE_CHARS = 2000; // each kept line, the one still without its newline too
 export const CANCEL_QUEUED = 'interrupt_cancel_queued_v1';
 const KEEP_SENT = 100; // texts kept by uuid, so cancelled messages can go back to the box
 export const EFFORTS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -160,11 +163,17 @@ export class InputQueue implements AsyncIterable<SDKUserMessage> {
   private wake: (() => void) | null = null;
   private done = false;
 
-  push(m: SDKUserMessage): void {
-    if (this.done) return;
+  // False once end() ran: the message is not taken.
+  push(m: SDKUserMessage): boolean {
+    if (this.done) return false;
     this.buf.push(m);
     this.wake?.();
     this.wake = null;
+    return true;
+  }
+
+  get ended(): boolean {
+    return this.done;
   }
 
   end(): void {
@@ -194,7 +203,7 @@ export function userMessage(content: Content, uuid: string): SDKUserMessage {
 // started without it never gets it (docs/Agent SDK.md, "Live run PL-2", e). `onCrons`: a Stop hook that
 // reads the scheduled tasks at each main turn's end and lets the turn end as it would (docs/Agent SDK.md,
 // "Scheduled tasks"); with it the CLI writes a `stop_hook_summary` record at each turn's end.
-// `spawn`: the process's start (cliSpawner), so Plumie knows its pid and ends its tree.
+// `spawnCli`: the process's start (cliSpawner), so Plumie knows its pid and ends its tree.
 export function buildOptions(o: StartOptions, canUseTool: CanUseTool, stderr: (data: string) => void, onCrons?: (crons: Cron[]) => void, spawnCli?: Options['spawnClaudeCodeProcess']): Options {
   const opts: Options = {
     cwd: o.cwd,
@@ -238,10 +247,13 @@ export function buildOptions(o: StartOptions, canUseTool: CanUseTool, stderr: (d
 // (aborted only after the SDK's stdin-EOF grace, so its force-kill comes after the graceful chance). stderr is
 // piped to `stderr`: the SDK reads none from a process it didn't spawn. `detached`: the CLI leads its own
 // process group, so a Ctrl-C to dev.sh's terminal reaches the daemon only, which ends each tree in order.
-// `started` and `exited` get its pid.
+// `started` and `exited` get its pid. A spawn that fails (a missing or unrunnable CLI) emits `error`: the
+// SDK's own listener ends the query with an error, so it is a failed start (docs/Agent SDK.md, "A CLI that
+// can't start"), and its reason goes into the stderr tail for the toast.
 export function cliSpawner(started: (pid: number) => void, exited: (pid: number) => void, stderr: (data: string) => void): NonNullable<Options['spawnClaudeCodeProcess']> {
   return (o) => {
     const p = spawn(o.command, o.args, { cwd: o.cwd, env: o.env, stdio: ['pipe', 'pipe', 'pipe'], detached: true, signal: o.signal });
+    p.on('error', (e) => { if (p.pid === undefined && e.name !== 'AbortError') stderr(`Claude Code couldn't start: ${e.message}\n`); });
     p.stderr.setEncoding('utf8').on('data', (d: string) => stderr(d));
     const pid = p.pid;
     if (pid) {
@@ -294,30 +306,33 @@ export class SessionProcess {
   // `images`: the pasted images the content carries, as the page sent them (an interrupt gives them back).
   // `now`: f, f with nothing queued (R9.8): `priority: 'now'` with a human origin, so the CLI moves
   // what can go to the background, or interrupts the reply (docs/Agent SDK.md, "Sending queued messages now").
-  push(content: Content, uuid: string, images: Image[] = [], now = false): void {
+  // False once the input ended (end or close): nothing is kept or counted as queued, and the caller keeps it.
+  push(content: Content, uuid: string, images: Image[] = [], now = false): boolean {
+    if (!this.input.push(now ? { ...userMessage(content, uuid), priority: 'now', origin: { kind: 'human' } } : userMessage(content, uuid))) return false;
     const text = typeof content === 'string' ? content
       : content.map((b) => (b.type === 'text' ? b.text : '')).filter(Boolean).join('\n');
     this.sent.set(uuid, { text, images, uuid });
     if (this.sent.size > KEEP_SENT) this.sent.delete(this.sent.keys().next().value as string);
-    this.input.push(now ? { ...userMessage(content, uuid), priority: 'now', origin: { kind: 'human' } } : userMessage(content, uuid));
     this.events.onPush?.(uuid);
+    return true;
   }
 
   // Bash mode (R5.13, 2026-11-27): a `!` command's input and output as one message that starts a turn,
   // or waits in the running one's queue as your message does (counted as queued). `client_composed`: the
   // CLI takes its text as written, with no `@path` expansion and no slash command (docs/Agent SDK.md, "A
   // `!` command's end as a turn"). An interrupt hands a cancelled one back in `bangs`, never to the box.
-  pushBang(text: string, uuid: string): void {
+  pushBang(text: string, uuid: string): boolean {
+    if (!this.input.push({ ...userMessage(text, uuid), client_composed: true })) return false;
     this.bangSent.set(uuid, text);
     if (this.bangSent.size > KEEP_SENT) this.bangSent.delete(this.bangSent.keys().next().value as string);
-    this.input.push({ ...userMessage(text, uuid), client_composed: true });
     this.events.onPush?.(uuid);
+    return true;
   }
 
   // Context for Claude that starts no turn (docs/Agent SDK.md, "Streaming input and control calls":
   // `shouldQuery: false`). Not counted as queued, and an interrupt has nothing of it to give back.
-  pushQuiet(text: string, uuid: string): void {
-    this.input.push({ ...userMessage(text, uuid), shouldQuery: false });
+  pushQuiet(text: string, uuid: string): boolean {
+    return this.input.push({ ...userMessage(text, uuid), shouldQuery: false });
   }
 
   // Interrupts the foreground turn (perTaskStopAffordance spares background work). With the
@@ -395,10 +410,11 @@ export class SessionProcess {
     return this.partial ? [...this.stderr, this.partial].slice(-STDERR_LINES) : [...this.stderr];
   }
 
+  // Each line is cut at STDERR_LINE_CHARS, so a CLI that writes a long line with no newline holds no more.
   private keepStderr(data: string): void {
     const lines = (this.partial + data).split('\n');
-    this.partial = lines.pop() ?? '';
-    for (const l of lines) if (l.trim()) this.stderr.push(l);
+    this.partial = (lines.pop() ?? '').slice(0, STDERR_LINE_CHARS);
+    for (const l of lines) if (l.trim()) this.stderr.push(l.slice(0, STDERR_LINE_CHARS));
     if (this.stderr.length > STDERR_LINES) this.stderr.splice(0, this.stderr.length - STDERR_LINES);
   }
 
@@ -440,8 +456,7 @@ export class SessionProcess {
     return this.done ? null : mcpControlOf(this.q);
   }
 
-  // The model for the next responses (undefined: the default), and the effort (null: the model's
-  // default), through the typed setModel and applyFlagSettings.
+  // The model for the next responses (undefined: the default), through the typed setModel.
   async setModel(model: string | undefined): Promise<void> {
     if (this.done || !this.q.setModel) throw new Error('no running process');
     await this.q.setModel(model);
@@ -455,6 +470,7 @@ export class SessionProcess {
     await this.q.setPermissionMode(mode as PermissionMode);
   }
 
+  // The effort (null: the model's default), through the typed applyFlagSettings.
   async setEffort(effort: string | null): Promise<void> {
     if (this.done || !this.q.applyFlagSettings) throw new Error('no running process');
     await this.q.applyFlagSettings({ effortLevel: effort && EFFORTS.includes(effort) ? effort as EffortLevel : null });
@@ -580,7 +596,9 @@ export function toModels(list: ModelInfo[]): MenuModel[] {
   }));
 }
 
-// Rejects with Error('timeout') after `timeoutMs`, or Error('aborted') when `signal` aborts.
+// Rejects with Error('timeout') after `timeoutMs`, or Error('aborted') when `signal` aborts. The SDK has no
+// cancel for a control call: one still unanswered stays pending until the process answers or ends, so a
+// caller keeps one read of a process in flight at a time (menu.ts).
 export async function readMenu(src: MenuSource, timeoutMs: number, signal?: AbortSignal, plugin?: Plugin | null): Promise<FolderMenu> {
   let timer: NodeJS.Timeout | undefined;
   let onAbort = () => {};
@@ -657,26 +675,33 @@ export function mcpProbe(query: QueryFn, cwd: string): { control: McpControl | n
 }
 
 // The CLI the SDK runs, from its platform package (the SDK's optional dependency for this
-// machine), for `claude mcp login|logout`. Null when it isn't installed.
+// machine), for `claude mcp login|logout`. Null when it isn't installed. Found once: the installed packages
+// don't change under a running backend (a new install is a new backend).
+let cliPath: string | null | undefined;
 export function bundledCli(): string | null {
+  if (cliPath !== undefined) return cliPath;
   try {
-    return createRequire(import.meta.url).resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`);
+    cliPath = createRequire(import.meta.url).resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`);
   } catch {
-    return null;
+    cliPath = null;
   }
+  return cliPath;
 }
 
 // The Claude Code version the pinned SDK runs: its package.json's `claudeCodeVersion` (a published field of the
-// SDK package, read as data). Null when it can't be read. For the recent events' versions (events.ts).
+// SDK package, read as data). Null when it can't be read. For the recent events' versions (events.ts). Read once.
+let cliVersion: string | null | undefined;
 export function claudeCodeVersion(): string | null {
+  if (cliVersion !== undefined) return cliVersion;
   try {
     // the package's exports hide its package.json: it sits next to the entry file
     const entry = createRequire(import.meta.url).resolve('@anthropic-ai/claude-agent-sdk');
     const pkg = JSON.parse(readFileSync(join(dirname(entry), 'package.json'), 'utf8')) as { claudeCodeVersion?: unknown };
-    return typeof pkg.claudeCodeVersion === 'string' ? pkg.claudeCodeVersion : null;
+    cliVersion = typeof pkg.claudeCodeVersion === 'string' ? pkg.claudeCodeVersion : null;
   } catch {
-    return null;
+    cliVersion = null;
   }
+  return cliVersion;
 }
 
 // ---------- permission modes ----------
@@ -748,58 +773,4 @@ export async function oneShot(query: QueryFn, text: string, options: Options): P
     }
   }
   return out;
-}
-
-// ---------- the content of a message you send ----------
-
-export type Image = { mediaType: string; data: string; n?: number };
-
-// the caps (each image, and all of one message together) are the page's too (protocol.js)
-export { MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES, IMAGE_TYPES };
-const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
-
-// Why these images can't be sent, or null. The page sends base64 from a data URL: empty or broken
-// data is refused here, before the CLI would fail the whole message.
-export function imageError(images: Image[]): string | null {
-  let total = 0;
-  for (const im of images) {
-    if (!IMAGE_TYPES.includes(im.mediaType)) return 'Only PNG and JPEG images can be sent.';
-    if (!im.data || im.data.length % 4 !== 0 || !BASE64.test(im.data)) return 'An image is empty or damaged. Paste it again.';
-    const bytes = Buffer.byteLength(im.data, 'base64');
-    if (bytes > MAX_IMAGE_BYTES) return 'An image is over 5 MB. Send a smaller one.';
-    total += bytes;
-  }
-  if (total > MAX_TOTAL_IMAGE_BYTES) return `These images are ${Math.ceil(total / 1048576)} MB together, over ${MAX_TOTAL_IMAGE_BYTES / 1048576} MB. Send fewer at a time.`;
-  return null;
-}
-
-const tagOf = (n: number) => `[Image #${n}]`;
-
-// The images of `images` that `content` (userContent's) carries: an image whose tag was deleted isn't.
-export function imagesIn(content: Content, images: Image[]): Image[] {
-  if (typeof content === 'string') return [];
-  const sent = new Set(content.flatMap((b) => (b.type === 'image' && b.source.type === 'base64' ? [b.source.data] : [])));
-  return images.filter((im) => sent.has(im.data));
-}
-
-// The text and the pasted images (R5.13), in the shape the Claude Code CLI writes for a prompt with
-// pasted images: one text block with an `[Image #N]` tag at the caret of each paste, then the images
-// in the order their tags appear (docs/Claude Code transcripts.md). An image whose tag is no longer
-// in the text was deleted with it and is not sent; an image without a number (sent by an older page)
-// goes after the tagged ones.
-export function userContent(text: string, images: Image[]): Content {
-  const at = new Map<Image, number>();
-  for (const im of images) {
-    const n = im.n;
-    if (n === undefined) { at.set(im, text.length); continue; }
-    if (!Number.isInteger(n) || n < 1) continue;
-    const i = text.indexOf(tagOf(n));
-    if (i >= 0 && ![...at.values()].includes(i)) at.set(im, i); // one image per tag
-  }
-  const sent = images.filter((im) => at.has(im)).sort((a, b) => (at.get(a) as number) - (at.get(b) as number));
-  if (!sent.length) return text;
-  return [
-    ...(text.trim() ? [{ type: 'text' as const, text }] : []),
-    ...sent.map((im) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: im.mediaType as 'image/png', data: im.data } })),
-  ];
 }

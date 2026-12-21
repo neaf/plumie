@@ -1,14 +1,15 @@
-// /mcp (R5.15): the MCP servers of a session Synopia runs, and what you can do to one: sign in,
+// /mcp (R5.15): the MCP servers of a session Plumie runs, and what you can do to one: sign in,
 // sign out, reconnect, enable or disable. The backend owns the panel's state: each session's rows,
 // the action that runs on a server, and the last action's error, sent whole as one `mcp` frame to
 // every page (protocol.js). The status and the control calls come from the session's process, or,
-// while none runs, from an idle probe in its folder (sdk.ts mcpProbe), closed after a quiet while.
+// while none runs, from an idle probe in its folder (sdk.ts mcpProbe): one per folder, shared by the
+// panels of every session there, closed after a quiet while (NFR-10).
 // Sign-in and sign-out run the bundled CLI's `claude mcp login|logout <name>` in the session's
 // folder, as server config can be project-scoped. A sign-in runs under a pseudo-terminal (the CLI
 // refuses one without a TTY); it opens your browser itself and ends when its flow does, or when the
 // panel's Cancel kills it. Facts: docs/Agent SDK.md, "MCP servers: status, sign-in" (live runs MC-1, MC-2), and
 // docs/Claude Code terminals.md, "claude mcp login and logout".
-import { spawn } from 'node:child_process';
+import { runChild } from './child.ts';
 import { APP } from './identity.ts';
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk';
 import type { McpControl } from './sdk.ts';
@@ -70,12 +71,12 @@ type Panel = {
   error: string | null;
   note: string | null;
   reading: boolean;
-  probe: { control: McpControl | null; close: () => void } | null;
-  probeCwd: string;
-  idle: NodeJS.Timeout | null;
+  probeCwd: string | null; // the folder whose shared probe this panel uses
   fresh: boolean; // the source is new: an empty first answer is read again (MC-1)
   seq: number;
 };
+// A folder's idle probe and the sessions whose panels use it; it closes PROBE_IDLE_MS after the last ask.
+type Probe = { probe: { control: McpControl | null; close: () => void }; users: Set<string>; idle: NodeJS.Timeout | null };
 
 const REMOTE: readonly Kind[] = ['http', 'sse', 'claudeai-proxy'];
 
@@ -104,10 +105,11 @@ export function scrub(text: string): string {
 }
 
 // One sentence from what a CLI or a control call said: its last line, the first sentence of it, with
-// no URL (a sign-in prints its authorization URL; the panel never shows one) and no echoed ^D
-// (script(1) sends one when its stdin, /dev/null, ends).
+// no URL (a sign-in prints its authorization URL; the panel never shows one) and no echoed Ctrl-D: script(1)
+// sends one when its stdin, /dev/null, ends, which the pty echoes as `^D` and two backspaces (docs/macOS.md).
+// A literal "^D" in what the CLI says stays.
 export function sentence(text: string): string {
-  const lines = text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/[\x00-\x08\x0b-\x1f]/g, '').replace(/\^D/g, '').replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const lines = text.replace(/\^D\x08\x08/g, '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/[\x00-\x08\x0b-\x1f]/g, '').replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, '').split('\n').map((l) => l.trim()).filter(Boolean);
   const last = lines.pop() ?? '';
   const m = /^(.+?[.!?])(\s|$)/.exec(last);
   const s = (m ? m[1] : last).slice(0, 200);
@@ -121,6 +123,7 @@ export class Mcp {
   private d: McpDeps;
   private log: Log;
   private panels = new Map<string, Panel>();
+  private probes = new Map<string, Probe>(); // by folder
   private aborts = new Set<AbortController>();
 
   constructor(d: McpDeps) {
@@ -184,13 +187,14 @@ export class Mcp {
   forget(sid: string): void {
     const p = this.panels.get(sid);
     if (!p) return;
-    this.closeProbe(p);
+    this.leaveProbe(sid, p);
     this.panels.delete(sid);
   }
 
   stop(): void {
     for (const a of this.aborts) a.abort();
     for (const sid of [...this.panels.keys()]) this.forget(sid);
+    for (const cwd of [...this.probes.keys()]) this.closeProbe(cwd);
   }
 
   // what the page is sent
@@ -205,34 +209,52 @@ export class Mcp {
 
   private panel(sid: string): Panel {
     let p = this.panels.get(sid);
-    if (!p) this.panels.set(sid, p = { rows: [], busy: new Map(), runs: new Map(), fails: new Map(), seen: new Map(), error: null, note: null, reading: false, probe: null, probeCwd: '', idle: null, fresh: true, seq: 0 });
+    if (!p) this.panels.set(sid, p = { rows: [], busy: new Map(), runs: new Map(), fails: new Map(), seen: new Map(), error: null, note: null, reading: false, probeCwd: null, fresh: true, seq: 0 });
     return p;
   }
 
-  // The session's own process, else this panel's probe in its folder.
+  // The session's own process, else the probe of its folder, which panels of other sessions there share.
   private control(t: McpTarget, p: Panel): McpControl | null {
     const own = t.control();
     if (own) {
-      if (p.probe) { this.closeProbe(p); p.fresh = true; }
+      if (p.probeCwd !== null) { this.leaveProbe(t.id, p); p.fresh = true; }
       return own;
     }
-    if (!p.probe || p.probeCwd !== t.cwd) {
-      this.closeProbe(p);
-      p.probe = this.d.probe(t.cwd);
+    if (p.probeCwd !== t.cwd) {
+      this.leaveProbe(t.id, p);
       p.probeCwd = t.cwd;
       p.fresh = true;
     }
-    if (p.idle) clearTimeout(p.idle);
-    p.idle = setTimeout(() => { p.idle = null; this.closeProbe(p); }, this.d.probeIdleMs ?? PROBE_IDLE_MS);
-    p.idle.unref?.();
-    return p.probe.control;
+    let e = this.probes.get(t.cwd);
+    if (!e) this.probes.set(t.cwd, e = { probe: this.d.probe(t.cwd), users: new Set(), idle: null });
+    e.users.add(t.id);
+    if (e.idle) clearTimeout(e.idle);
+    const cwd = t.cwd, entry = e;
+    e.idle = setTimeout(() => { entry.idle = null; this.closeProbe(cwd); }, this.d.probeIdleMs ?? PROBE_IDLE_MS);
+    e.idle.unref?.();
+    return e.probe.control;
   }
 
-  private closeProbe(p: Panel): void {
-    if (p.idle) clearTimeout(p.idle);
-    p.idle = null;
-    p.probe?.close();
-    p.probe = null;
+  // This panel no longer uses its folder's probe; the last panel to leave closes it.
+  private leaveProbe(sid: string, p: Panel): void {
+    const cwd = p.probeCwd;
+    p.probeCwd = null;
+    if (cwd === null) return;
+    const e = this.probes.get(cwd);
+    if (!e) return;
+    e.users.delete(sid);
+    if (!e.users.size) this.closeProbe(cwd);
+  }
+
+  // The probe of `cwd` closes; a panel that used it reads from a fresh one next time.
+  private closeProbe(cwd: string): void {
+    const e = this.probes.get(cwd);
+    if (!e) return;
+    this.probes.delete(cwd);
+    if (e.idle) clearTimeout(e.idle);
+    e.idle = null;
+    for (const sid of e.users) { const p = this.panels.get(sid); if (p?.probeCwd === cwd) { p.probeCwd = null; p.fresh = true; } }
+    e.probe.close();
   }
 
   // Reads the status; again while a server connects, or while a fresh source answers with none yet.
@@ -321,19 +343,16 @@ export class Mcp {
 // The real runner: the bundled CLI, its output kept in memory for the error sentence and never
 // logged (a sign-in's holds its authorization URL). With `pty` it runs under macOS's script(1)
 // (`script -q /dev/null <cli> …`: a pseudo-terminal, the child's exit code as its own; its stdin
-// /dev/null, as script refuses a socket there), else with no TTY. Killed at the timeout or on abort:
-// script's end hangs the pty up, which ends the CLI (MC-2).
-export const cliRunner: McpRunner = (args, o) => new Promise((resolve) => {
-  const cli = bundledCli();
-  if (!cli) { resolve({ code: 127, stdout: '', stderr: `${APP.name} can't find the Claude Code CLI that came with the Agent SDK.` }); return; }
-  let stdout = '', stderr = '', timedOut = false;
-  const [cmd, argv] = o.pty ? [SCRIPT, ['-q', '/dev/null', cli, ...args]] : [cli, args];
-  const p = spawn(cmd, argv, { cwd: o.cwd, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
-  p.stdout.on('data', (d) => { if (stdout.length < OUT_CAP) stdout += d; });
-  p.stderr.on('data', (d) => { if (stderr.length < OUT_CAP) stderr += d; });
-  const kill = () => { try { p.kill('SIGTERM'); } catch { /* gone */ } };
-  const timer = setTimeout(() => { timedOut = true; kill(); }, o.timeoutMs);
-  o.signal.addEventListener('abort', kill, { once: true });
-  p.on('error', (e) => { stderr += String(e.message); });
-  p.on('close', (code) => { clearTimeout(timer); o.signal.removeEventListener('abort', kill); resolve({ code, stdout, stderr, timedOut }); });
-});
+// /dev/null, as script refuses a socket there), else with no TTY. Through child.ts: ended at the timeout or
+// on abort with SIGTERM, then SIGKILL; script's end hangs the pty up, which ends the CLI (MC-2). A spawn that
+// fails (no script, no CLI) settles with its error as stderr; each stream keeps OUT_CAP bytes.
+export function cliRunnerWith(cli: () => string | null, script = SCRIPT): McpRunner {
+  return async (args, o) => {
+    const file = cli();
+    if (!file) return { code: 127, stdout: '', stderr: `${APP.name} can't find the Claude Code CLI that came with the Agent SDK.` };
+    const [cmd, argv] = o.pty ? [script, ['-q', '/dev/null', file, ...args]] : [file, args];
+    const r = await runChild(cmd, argv, { cwd: o.cwd, timeoutMs: o.timeoutMs, signal: o.signal, maxBytes: OUT_CAP });
+    return { code: r.code, stdout: r.out, stderr: r.error ? `${r.err}${r.error}` : r.err, timedOut: r.timedOut };
+  };
+}
+export const cliRunner: McpRunner = cliRunnerWith(bundledCli);

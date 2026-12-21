@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   ansiToHtml, planPreview, capText, looksText, color256, themeOf, findBat, parseLanguages, langOf, batArgs, render, previewFile,
-  MAX_LINES, MAX_BYTES,
+  batEnv, batUsable, loadBat, MAX_LINES, MAX_BYTES,
 } from '../src/preview.ts';
-import type { RunBat, PreviewReply, PreviewOpened } from '../src/preview.ts';
+import type { BatRun, RunBat, PreviewReply, PreviewOpened } from '../src/preview.ts';
 
-const dir = mkdtempSync(join(tmpdir(), 'synopia-preview-'));
+const dir = mkdtempSync(join(tmpdir(), 'plumie-preview-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
 const file = (name: string, body: string | Buffer = 'x\n', mode = 0o644): string => {
   const p = join(dir, name);
@@ -62,38 +62,41 @@ test('ansi: spans close at the end of each line, and colour carries to the next'
   assert.equal(ansiToHtml(`${E}2Kx\x07\ry\x1b`), 'xy');
 });
 
-test('preview: path checks', () => {
-  assert.equal(planPreview('rel/x.ts').ok, false);
-  assert.match((planPreview('rel/x.ts') as { error: string }).error, /not absolute/);
-  assert.match((planPreview(join(dir, 'gone.ts')) as { error: string }).error, /no longer exists/);
-  assert.equal(planPreview(undefined).ok, false);
+const how = async (p: unknown) => (await planPreview(p) as { how?: string }).how;
+const why = async (p: unknown) => (await planPreview(p) as { error?: string }).error ?? '';
+
+test('preview: path checks', async () => {
+  assert.equal((await planPreview('rel/x.ts')).ok, false);
+  assert.match(await why('rel/x.ts'), /not absolute/);
+  assert.match(await why(join(dir, 'gone.ts')), /no longer exists/);
+  assert.equal((await planPreview(undefined)).ok, false);
   const ts = file('a.ts', 'const a = 1;\n');
-  assert.deepEqual(planPreview(ts), { ok: true, how: 'preview', real: realpathSync(ts), size: 13 });
-  assert.equal((planPreview(file('Makefile', 'all:\n')) as { how: string }).how, 'preview');
-  assert.equal((planPreview(file('page.html', '<p>\n')) as { how: string }).how, 'preview'); // the page decides when
+  assert.deepEqual(await planPreview(ts), { ok: true, how: 'preview', real: realpathSync(ts), size: 13 });
+  assert.equal(await how(file('Makefile', 'all:\n')), 'preview');
+  assert.equal(await how(file('page.html', '<p>\n')), 'preview'); // the page decides when
   // images and PDFs open as before; viewing runs nothing, so scripts and executables preview
   for (const p of [file('pic.png'), file('doc.pdf')]) {
-    assert.equal((planPreview(p) as { how: string }).how, 'open', p);
+    assert.equal(await how(p), 'open', p);
   }
   for (const p of [file('run.sh', 'echo hi\n'), file('tool.ts', 'x', 0o755), file('build.py', 'print(1)\n')]) {
-    assert.equal((planPreview(p) as { how: string }).how, 'preview', p);
+    assert.equal(await how(p), 'preview', p);
   }
   const folder = join(dir, 'folder');
   mkdirSync(folder);
-  assert.equal((planPreview(folder) as { how: string }).how, 'open');
+  assert.equal(await how(folder), 'open');
   // a text name that links to an image is judged by both names
   const link = join(dir, 'notes.txt');
   symlinkSync(file('thing.png', 'x'), link);
-  assert.equal((planPreview(link) as { how: string }).how, 'open');
+  assert.equal(await how(link), 'open');
 });
 
-test('preview: binary detection', () => {
+test('preview: binary detection', async () => {
   assert.equal(looksText(Buffer.from('hello\n')), true);
   assert.equal(looksText(Buffer.from([0x68, 0x00, 0x69])), false);
-  assert.equal((planPreview(file('blob', Buffer.from([1, 2, 0, 3]))) as { how: string }).how, 'open');
-  assert.equal((planPreview(file('data.json', Buffer.concat([Buffer.from('{}'), Buffer.alloc(4)]))) as { how: string }).how, 'open');
+  assert.equal(await how(file('blob', Buffer.from([1, 2, 0, 3]))), 'open');
+  assert.equal(await how(file('data.json', Buffer.concat([Buffer.from('{}'), Buffer.alloc(4)]))), 'open');
   // a NUL after the first 8 KB is not looked at
-  assert.equal((planPreview(file('late', Buffer.concat([Buffer.alloc(9000, 0x61), Buffer.alloc(1)]))) as { how: string }).how, 'preview');
+  assert.equal(await how(file('late', Buffer.concat([Buffer.alloc(9000, 0x61), Buffer.alloc(1)]))), 'preview');
 });
 
 test('preview: truncation at 5,000 lines and 2 MB', () => {
@@ -127,15 +130,40 @@ test('preview: bat output is converted, and a failing bat falls back to plain', 
   assert.equal(langOf('/a/Makefile', { file: '/b', langs }), 'Makefile');
   assert.equal(langOf('/a/x.TS', { file: '/b', langs }), 'TypeScript');
   let seen: string[] = [], input = '';
-  const ok: RunBat = (_f, args, inp, done) => { seen = args; input = inp; done(null, `${E}38;2;1;2;3mx${E}0m &lt;y>\n`); };
+  const ran = (o: Partial<BatRun>): BatRun => ({ code: 0, out: '', timedOut: false, cut: false, error: null, ...o });
+  const ok: RunBat = async (_f, args, inp) => { seen = args; input = inp; return ran({ out: `${E}38;2;1;2;3mx${E}0m &lt;y>\n` }); };
   const r = await render(p, p, 6, { bat: { file: '/bin/bat', langs }, run: ok, display: (s) => s.replace(dir, '~') });
   assert.equal(r.html, '<span style="color:#010203">x</span> &amp;lt;y&gt;');
   assert.equal(r.lang, 'TypeScript');
   assert.equal(r.display, '~/c.ts');
   assert.equal(input, 'x <y>');
   assert.ok(seen.includes('--theme=GitHub') && seen.includes('--file-name=c.ts') && seen.includes('--paging=never'));
-  const bad: RunBat = (_f, _a, _i, done) => done(Object.assign(new Error('timeout'), { killed: true }), '');
-  assert.equal((await render(p, p, 6, { bat: { file: '/bin/bat', langs }, run: bad })).html, 'x &lt;y&gt;');
+  const bat = { file: '/bin/bat', langs };
+  const plain = 'x &lt;y&gt;';
+  assert.equal((await render(p, p, 6, { bat, run: async () => ran({ code: null, timedOut: true }) })).html, plain, 'a timeout');
+  assert.equal((await render(p, p, 6, { bat, run: async () => ran({ code: null, error: 'spawn /bin/bat ENOENT' }) })).html, plain, 'no start');
+  // a failure after the whole output keeps the colours, and the log says so with the code
+  const logs: string[] = [];
+  const log = (e: string, f: Record<string, unknown> = {}) => logs.push(`${e} ${JSON.stringify(f)}`);
+  const late = await render(p, p, 6, { bat, log, run: async () => ran({ code: 1, out: `${E}38;2;1;2;3mx${E}0m &lt;y>\n` }) });
+  assert.equal(late.html, '<span style="color:#010203">x</span> &amp;lt;y&gt;');
+  assert.deepEqual(logs, ['preview.batFailed {"code":1,"killed":false,"kept":true}']);
+  const two = file('two.ts', 'a\nb\n');
+  assert.equal((await render(two, two, 4, { bat, run: async () => ran({ code: 1, out: `${E}31ma${E}0m\n` }) })).html, 'a\nb', 'a part of the lines: plain');
+  assert.equal(batUsable(ran({ code: 1, out: 'a\nb\n' }), 2), true);
+  assert.equal(batUsable(ran({ code: 0, out: 'a\n', cut: true }), 1), false);
+});
+
+test('preview: bat runs through child.ts: one that can\'t start leaves the preview plain', async () => {
+  const p = file('f.ts', 'const f = 1;\n');
+  const r = await render(p, p, 13, { bat: { file: join(dir, 'no-such-bat'), langs: new Map() } });
+  assert.equal(r.html, 'const f = 1;');
+  assert.equal(await loadBat({ file: join(dir, 'no-such-bat') }), null);
+});
+
+test('preview: bat always runs with COLORTERM=truecolor', () => {
+  assert.equal(batEnv({ PATH: '/x' }).COLORTERM, 'truecolor');
+  assert.equal(batEnv({ COLORTERM: '' }).COLORTERM, 'truecolor');
 });
 
 test('preview: the message replies, opens what is not text, or toasts', async () => {

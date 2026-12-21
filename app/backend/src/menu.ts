@@ -3,13 +3,13 @@
 // sdk.ts's idle probe, which makes no model call but runs the folder's SessionStart hooks. A failed
 // probe waits before the next try, longer after each failure, so views don't re-run the hooks each
 // time. A page gets `menu` for a folder the first time it views a session there (once per
-// connection); `hello` carries the cache.
+// connection); `hello` carries the cache. The model lists go to `menu-cache.json` off the event loop,
+// SAVE_MS after the last change (atomically: a temp file, then rename), and at once at quit.
 import fs from 'node:fs';
 import type { SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import type { Client } from './server.ts';
 import type { Log } from './log.ts';
 import { nullLog } from './log.ts';
-import { isDir } from './paths.ts';
 import { menuOf, probeMenu, readMenu, realSdk } from './sdk.ts';
 import type { FolderMenu, MenuModel, MenuSource, Plugin, Sdk } from './sdk.ts';
 
@@ -18,6 +18,15 @@ export type { FolderMenu, MenuCommand, MenuModel, MenuSource } from './sdk.ts';
 export const PROCESS_TIMEOUT_MS = 10_000; // a running process answers at once; a hung control call ends here
 export const RETRY_MS = 60_000; // the wait after a failed probe, doubled per failure in a row
 export const RETRY_MAX_MS = 30 * 60_000;
+export const SAVE_MS = 1000; // the cache file is written this long after the last change
+
+const isDir = async (p: string): Promise<boolean> => {
+  try {
+    return (await fs.promises.stat(p)).isDirectory();
+  } catch {
+    return false;
+  }
+};
 
 export type MenusOptions = {
   clients: () => Set<Client>;
@@ -27,6 +36,7 @@ export type MenusOptions = {
   timeoutMs?: number; // the idle probe's (sdk.ts PROBE_TIMEOUT_MS)
   processTimeoutMs?: number;
   retryMs?: number;
+  saveMs?: number;
   now?: () => number;
   // The last model list of each folder, kept across launches, so `hello` names a session's
   // model ("Haiku 5.5") before the folder's menu is read again.
@@ -68,6 +78,13 @@ export class Menus {
   private aborts = new Set<AbortController>(); // the idle probes running, aborted at quit
   private seed: Map<string, MenuModel[]>; // the model lists of the last launch (cacheFile)
   private probed = new Set<string>(); // folders an idle probe read (a cache entry without models may lack one)
+  // A running process's read per folder while it runs: the SDK can't cancel a control call, so a view
+  // waits for the one in flight instead of asking again (readMenu).
+  private reading = new Map<string, Promise<void>>();
+  private saveTimer: NodeJS.Timeout | null = null;
+  private writing: Promise<void> = Promise.resolve(); // the last write, so two never overlap
+  private stopped = false;
+  private readAborts = new Set<AbortController>(); // the process reads waiting, ended at quit
 
   constructor(opts: MenusOptions) {
     this.opts = opts;
@@ -76,24 +93,57 @@ export class Menus {
     this.seed = opts.cacheFile ? loadModels(opts.cacheFile) : new Map();
   }
 
-  // Keeps every folder's last model list (atomically: a temp file, then rename).
-  private save(): void {
-    const file = this.opts.cacheFile;
-    if (!file) return;
+  // What the cache file holds: every folder's last model list.
+  private snapshot(): string {
     const models: Record<string, MenuModel[]> = Object.fromEntries(this.seed);
     for (const [folder, m] of this.cache) if (m.models.length) models[folder] = m.models;
-    try {
-      fs.writeFileSync(file + '.tmp', JSON.stringify({ models }));
-      fs.renameSync(file + '.tmp', file);
-    } catch {
-      this.log('menu.saveFailed', {});
-    }
+    return JSON.stringify({ models });
   }
 
-  // Quit: the idle probes still reading end with the backend.
+  // A model list changed: the file is written once the changes stop for SAVE_MS.
+  private save(): void {
+    if (!this.opts.cacheFile) return;
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.flush(); }, this.opts.saveMs ?? SAVE_MS);
+    this.saveTimer.unref?.();
+  }
+
+  // Writes the cache file now, off the event loop, after any write still going. Resolves once it is written.
+  flush(): Promise<void> {
+    const file = this.opts.cacheFile;
+    if (!file) return Promise.resolve();
+    if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; }
+    const text = this.snapshot();
+    this.writing = this.writing.then(async () => {
+      try {
+        await fs.promises.writeFile(file + '.tmp', text);
+        if (this.stopped) return; // stop() wrote the newer lists
+        await fs.promises.rename(file + '.tmp', file);
+      } catch {
+        this.log('menu.saveFailed', {});
+      }
+    });
+    return this.writing;
+  }
+
+  // Quit: the idle probes still reading end with the backend, and a change not yet written is written now
+  // (synchronously: the backend is about to exit).
   stop(): void {
     for (const ac of this.aborts) ac.abort();
     this.aborts.clear();
+    for (const ac of this.readAborts) ac.abort();
+    this.readAborts.clear();
+    const file = this.opts.cacheFile;
+    if (!this.saveTimer || !file) return;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.stopped = true;
+    try {
+      fs.writeFileSync(file + '.quit', this.snapshot());
+      fs.renameSync(file + '.quit', file);
+    } catch {
+      this.log('menu.saveFailed', {});
+    }
   }
 
   // For `hello`: every folder's menu so far. The page then holds them all.
@@ -111,13 +161,7 @@ export class Menus {
   // menu comes from it (and refreshes the folder's); else from the cache, filled once by an idle
   // probe. The page gets `menu` when it hasn't got this folder's yet, or when it changed.
   async viewed(client: Client, folder: string, abs: string, proc: MenuSource | null): Promise<void> {
-    if (proc) {
-      try {
-        this.put(folder, await readMenu(proc, this.opts.processTimeoutMs ?? PROCESS_TIMEOUT_MS, undefined, this.opts.plugin?.()));
-      } catch (e) {
-        this.log('menu.processFailed', { error: (e as Error)?.message === 'timeout' ? 'timeout' : 'error' });
-      }
-    }
+    if (proc) await this.fromProcess(folder, proc);
     // no menu yet, or only commands (commands_changed before any view): the idle probe reads it
     const had = this.cache.get(folder);
     if (!had || (!had.models.length && !this.probed.has(folder))) await this.fill(folder, abs);
@@ -128,6 +172,27 @@ export class Menus {
       sent.add(folder);
       this.opts.reply(client, { t: 'menu', cwd: folder, ...m });
     }
+  }
+
+  // The menu of a running process, one read per folder at a time; a view while one runs waits for it.
+  private fromProcess(folder: string, proc: MenuSource): Promise<void> {
+    const busy = this.reading.get(folder);
+    if (busy) return busy;
+    const ac = new AbortController();
+    this.readAborts.add(ac);
+    const p = (async () => {
+      try {
+        this.put(folder, await readMenu(proc, this.opts.processTimeoutMs ?? PROCESS_TIMEOUT_MS, ac.signal, this.opts.plugin?.()));
+      } catch (e) {
+        const why = (e as Error)?.message;
+        this.log('menu.processFailed', { error: why === 'timeout' || why === 'aborted' ? why : 'error' });
+      } finally {
+        this.readAborts.delete(ac);
+        this.reading.delete(folder);
+      }
+    })();
+    this.reading.set(folder, p);
+    return p;
   }
 
   // commands_changed from a running process: the folder's commands are replaced. The models stay
@@ -179,7 +244,7 @@ export class Menus {
 
   // The folder's menu, null when there is no folder (no probe ran), undefined when the probe failed.
   private async idle(abs: string): Promise<FolderMenu | null | undefined> {
-    if (!isDir(abs)) return null;
+    if (!await isDir(abs)) return null;
     const started = this.now();
     const ac = new AbortController();
     this.aborts.add(ac);

@@ -111,6 +111,7 @@ export function loadScript(file: string | null): Script {
 export function fixtureSessions(claudeDir: string): { id: string; path: string }[] {
   const projects = path.join(claudeDir, 'projects');
   const out: { id: string; path: string }[] = [];
+  const seen = new Set<string>();
   let dirs: string[] = [];
   try {
     dirs = fs.readdirSync(projects).sort();
@@ -126,13 +127,26 @@ export function fixtureSessions(claudeDir: string): { id: string; path: string }
     }
     for (const n of names) {
       const m = /^(.+)\.jsonl$/.exec(n);
-      if (m && !out.some((s) => s.id === m[1])) out.push({ id: m[1], path: path.join(projects, d, n) });
+      if (m && !seen.has(m[1])) { seen.add(m[1]); out.push({ id: m[1], path: path.join(projects, d, n) }); }
     }
   }
   return out.sort((a, b) => a.id.localeCompare(b.id));
 }
 
+// A transcript's records, parsed once per change of the file (its size and change time), so a turn that asks
+// whether each queued message landed reads the file once. At most KEPT_FILES files, the oldest first out.
+const KEPT_FILES = 64;
+const parsed = new Map<string, { size: number; mtimeMs: number; recs: Record<string, unknown>[] }>();
 function records(file: string): Record<string, unknown>[] {
+  let st: fs.Stats;
+  try {
+    st = fs.statSync(file);
+  } catch {
+    parsed.delete(file);
+    return [];
+  }
+  const had = parsed.get(file);
+  if (had && had.size === st.size && had.mtimeMs === st.mtimeMs) return had.recs;
   let text = '';
   try {
     text = fs.readFileSync(file, 'utf8');
@@ -144,6 +158,9 @@ function records(file: string): Record<string, unknown>[] {
     if (!l.trim()) continue;
     try { out.push(JSON.parse(l)); } catch { /* a partial line */ }
   }
+  parsed.delete(file);
+  parsed.set(file, { size: st.size, mtimeMs: st.mtimeMs, recs: out });
+  if (parsed.size > KEPT_FILES) parsed.delete(parsed.keys().next().value as string);
   return out;
 }
 

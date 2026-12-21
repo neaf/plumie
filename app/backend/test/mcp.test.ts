@@ -1,8 +1,11 @@
 // mcp.ts (R5.15): the panel's rows and actions over an injected SDK control and CLI runner; no real CLI.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk';
-import { Mcp, rowOf, sentence, TERMINAL_NOTE, NO_CONTROL } from '../src/mcp.ts';
+import { Mcp, cliRunnerWith, rowOf, sentence, TERMINAL_NOTE, NO_CONTROL } from '../src/mcp.ts';
 import type { McpRunner, McpTarget } from '../src/mcp.ts';
 import type { McpControl } from '../src/sdk.ts';
 
@@ -47,8 +50,60 @@ test('mcp: one sentence from what the CLI said', () => {
   assert.equal(sentence('Opening browser\nNo MCP server named "x". Run `claude mcp add` to add one.\n'), 'No MCP server named "x".');
   assert.equal(sentence('\x1b[31merror: refused\x1b[0m'), 'error: refused.');
   assert.equal(sentence(''), '');
-  // a sign-in under a pty: carriage returns, an echoed ^D, the authorization URL; none of it reaches the panel
-  assert.equal(sentence('^D\x04Starting…\r\nVisit: https://auth.example.test/authorize?state=x\r\nAuthentication failed: see https://example.test/help for more.\r\n'), 'Authentication failed: see  for more.');
+  // a sign-in under a pty: carriage returns, script's echoed Ctrl-D (`^D` and two backspaces, docs/macOS.md), the
+  // authorization URL; none of it reaches the panel
+  assert.equal(sentence('^D\b\bStarting…\r\nVisit: https://auth.example.test/authorize?state=x\r\nAuthentication failed: see https://example.test/help for more.\r\n'), 'Authentication failed: see  for more.');
+  assert.equal(sentence('^D\b\bNo server named x.\r\n'), 'No server named x.');
+  assert.equal(sentence('Press ^D to stop the sign-in.\n'), 'Press ^D to stop the sign-in.', 'a literal ^D stays');
+});
+
+test('mcp: panels of two sessions in one folder share one probe; it closes when the last leaves (NFR-10)', async () => {
+  const s = setup();
+  const u: McpTarget = { ...s.t, id: 'U' };
+  await s.mcp.list(s.t);
+  await s.mcp.list(u);
+  assert.equal(s.probes(), 1, 'one idle CLI for the folder');
+  s.mcp.forget('S');
+  assert.equal(s.closed(), 0, 'the other panel still uses it');
+  s.mcp.forget('U');
+  assert.equal(s.closed(), 1);
+  await s.mcp.list({ ...s.t, cwd: '/work/other' });
+  assert.equal(s.probes(), 2, 'another folder, another probe');
+  s.mcp.stop();
+  assert.equal(s.closed(), 2);
+});
+
+test('mcp: a probe closes a quiet while after the last ask, and the next ask starts a fresh one', async () => {
+  let probes = 0, closed = 0;
+  const { control } = fakeControl([http('figma', 'connected')], new Set());
+  const mcp = new Mcp({ runner: async () => ({ code: 0, stdout: '', stderr: '' }), send: () => {}, settleMs: 2, probeIdleMs: 20, probe: () => { probes++; return { control, close: () => { closed++; } }; } });
+  const t: McpTarget = { id: 'S', cwd: '/w', terminal: false, control: () => null };
+  await mcp.list(t);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(closed, 1);
+  await mcp.list(t);
+  assert.equal(probes, 2);
+  mcp.stop();
+});
+
+test('mcp: the CLI runner settles through child.ts: no script, or a CLI that ignores SIGTERM on Cancel', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'plumie-mcp-'));
+  const missing = cliRunnerWith(() => '/bin/sh', join(dir, 'no-script'));
+  const r = await missing(['mcp', 'login', 'x'], { cwd: dir, timeoutMs: 5000, signal: new AbortController().signal, pty: true });
+  assert.equal(r.code, null);
+  assert.match(r.stderr, /ENOENT/);
+  assert.equal((await cliRunnerWith(() => null)(['mcp', 'logout', 'x'], { cwd: dir, timeoutMs: 5000, signal: new AbortController().signal, pty: false })).code, 127);
+  // `sh -c '…'` as the CLI: it ignores SIGTERM, so Cancel's SIGTERM is followed by SIGKILL
+  const stubborn = cliRunnerWith(() => '/bin/sh');
+  const ac = new AbortController();
+  const t0 = Date.now();
+  const run = stubborn(['-c', 'trap "" TERM; echo waiting; exec sleep 30'], { cwd: dir, timeoutMs: 60_000, signal: ac.signal, pty: false });
+  await new Promise((res) => setTimeout(res, 200));
+  ac.abort();
+  const done = await run;
+  assert.ok(Date.now() - t0 < 10_000, 'it ended');
+  assert.match(done.stdout, /waiting/);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test('mcp: list reads the status, through a probe when no process runs', async () => {

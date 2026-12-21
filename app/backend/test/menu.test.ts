@@ -31,7 +31,7 @@ function client() {
 const idleFake = (commands: () => Promise<SlashCommand[]> = async () => CMDS) => fakeQuery({ commands, models: async () => MODELS });
 const fail = async (): Promise<SlashCommand[]> => { throw new Error('no'); };
 const never = () => new Promise<SlashCommand[]>(() => {});
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-menu-'));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-menu-'));
 
 test('menu: descriptions are unescaped, one row per name (Claude Code\'s own wins), __ and server-only rows dropped', () => {
   assert.equal(unescapeHtml('&lt;a&gt; &amp;lt; &quot;x&quot; &#39;y&#39;'), '<a> &lt; "x" \'y\'');
@@ -169,6 +169,7 @@ test('menu: the model lists are kept across launches, so hello names the model a
   const a = client();
   const first = new Menus({ reply: (c, m) => c.send(m), clients: () => new Set([a.c]), sdk: idleFake().sdk, cacheFile });
   await first.viewed(a.c, '~/x', dir, null);
+  first.stop(); // quit writes what waits
   // the next launch, before any view
   const q = idleFake();
   const next = new Menus({ reply: (c, m) => c.send(m), clients: () => new Set([a.c]), sdk: q.sdk, cacheFile });
@@ -188,7 +189,9 @@ test('menu: commands_changed before any view keeps the models, and the first vie
   const dir = tmp();
   const cacheFile = path.join(tmp(), 'menu-cache.json');
   const a = client();
-  await new Menus({ reply: (c, m) => c.send(m), clients: () => new Set([a.c]), sdk: idleFake().sdk, cacheFile }).viewed(a.c, '~/x', dir, null);
+  const before = new Menus({ reply: (c, m) => c.send(m), clients: () => new Set([a.c]), sdk: idleFake().sdk, cacheFile });
+  await before.viewed(a.c, '~/x', dir, null);
+  await before.flush();
   // the next launch: a resumed process pushes its commands before any page views it
   const seeded = new Menus({ reply: (c, m) => c.send(m), clients: () => new Set(), sdk: idleFake().sdk, cacheFile });
   seeded.commandsChanged('~/x', CMDS);
@@ -207,4 +210,32 @@ test('menu: commands_changed before any view keeps the models, and the first vie
   assert.equal(sent.commands.length, 2, 'the commands the process sent, not the probe\'s empty list');
   await fresh.viewed(a.c, '~/y', dir, null);
   assert.equal(q.calls.length, 1, 'once');
+});
+
+test('menu: the cache file is written off the loop once the changes stop, atomically', async () => {
+  const dir = tmp(), other = tmp();
+  const cacheFile = path.join(tmp(), 'menu-cache.json');
+  const a = client();
+  const m = new Menus({ reply: (c, msg) => c.send(msg), clients: () => new Set([a.c]), sdk: idleFake().sdk, cacheFile, saveMs: 200 });
+  await m.viewed(a.c, '~/x', dir, null);
+  await m.viewed(a.c, '~/y', other, null);
+  assert.equal(fs.existsSync(cacheFile), false, 'not at once');
+  for (let i = 0; i < 300 && !fs.existsSync(cacheFile); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).models), ['~/x', '~/y'], 'one write for both');
+  assert.equal(fs.existsSync(cacheFile + '.tmp'), false, 'the temp file was renamed');
+  m.stop();
+});
+
+test('menu: one read of a running process per folder at a time; a hung one doesn\'t pile calls up (B12)', async () => {
+  const dir = tmp();
+  const a = client(), b = client();
+  let asked = 0;
+  const hung = { supportedCommands: () => { asked++; return never(); }, supportedModels: async () => MODELS };
+  const m = new Menus({ reply: (c, msg) => c.send(msg), clients: () => new Set([a.c, b.c]), sdk: idleFake().sdk, processTimeoutMs: 40 });
+  await Promise.all([m.viewed(a.c, '~/x', dir, hung), m.viewed(b.c, '~/x', dir, hung), m.viewed(a.c, '~/x', dir, hung)]);
+  assert.equal(asked, 1, 'the views shared one read');
+  const late = m.viewed(a.c, '~/x', dir, hung);
+  m.stop(); // quit ends the read waiting
+  await late;
+  assert.equal(asked, 2);
 });

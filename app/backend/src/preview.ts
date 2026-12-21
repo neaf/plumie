@@ -2,12 +2,12 @@
 // `preview {path, display, lang, html, lines, truncated, size}`, the file highlighted by `bat` (GitHub
 // theme, or the dark one for `theme: "dark"`) and turned from ANSI colours into escaped HTML spans. Any regular file that looks like text
 // (no NUL byte in the first 8 KB) is shown, whatever its extension or execute bit, except images and
-// PDFs. Anything else gets today's `open` (the caller's fallback). bat runs through execFile,
-// never a shell, on what this module read (at most 2 MB and 5,000 lines) over stdin, 5 s at most.
-// Without bat the text is shown plain.
+// PDFs. Anything else gets today's `open` (the caller's fallback). bat runs through child.ts, never a
+// shell, on what this module read (at most 2 MB and 5,000 lines) over stdin, 5 s at most. Without bat
+// the text is shown plain. The file is read off the event loop (a hung mount stalls only its preview).
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { runChild } from './child.ts';
 import type { Log } from './log.ts';
 import { nullLog } from './log.ts';
 
@@ -29,26 +29,27 @@ export function looksText(head: Buffer): boolean {
   return !head.includes(0);
 }
 
-function readHead(p: string, n: number): Buffer {
-  const fd = fs.openSync(p, 'r');
+// The first `n` bytes of a file (fewer when it is shorter), read off the event loop.
+async function readHead(p: string, n: number): Promise<Buffer> {
+  const fh = await fs.promises.open(p, 'r');
   try {
     const buf = Buffer.alloc(n);
-    const got = fs.readSync(fd, buf, 0, n, 0);
-    return buf.subarray(0, got);
+    const { bytesRead } = await fh.read(buf, 0, n, 0);
+    return buf.subarray(0, bytesRead);
   } finally {
-    fs.closeSync(fd);
+    await fh.close();
   }
 }
 
 // What a `preview` request gets: the preview, today's `open`, or why neither.
-export function planPreview(p: unknown): PreviewPlan {
+export async function planPreview(p: unknown): Promise<PreviewPlan> {
   if (typeof p !== 'string' || !p) return { ok: false, error: 'Nothing to preview.' };
   if (!path.isAbsolute(p)) return { ok: false, error: `Can't open ${p}: the path is not absolute.` };
   let st: fs.Stats;
   let real: string;
   try {
-    st = fs.statSync(p);
-    real = fs.realpathSync(p);
+    st = await fs.promises.stat(p);
+    real = await fs.promises.realpath(p);
   } catch {
     return { ok: false, error: `Can't open ${p}: it no longer exists.` };
   }
@@ -57,7 +58,7 @@ export function planPreview(p: unknown): PreviewPlan {
   if (!st.isFile() || MEDIA.has(extOf(p)) || MEDIA.has(extOf(real))) return { ok: true, how: 'open' };
   let head: Buffer;
   try {
-    head = readHead(real, SNIFF_BYTES);
+    head = await readHead(real, SNIFF_BYTES);
   } catch {
     return { ok: false, error: `Can't read ${p}.` };
   }
@@ -180,18 +181,28 @@ export function ansiToHtml(input: string, theme: Theme = 'light'): string {
 
 /* ---------- bat ---------- */
 export type Bat = { file: string; langs: Map<string, string> } | null;
-export type RunBat = (file: string, args: string[], input: string, done: (err: Error | null, out: string) => void) => void;
+// One bat run: its exit code (null: it never ran or was killed), stdout, whether it ran past its time,
+// whether stdout passed its cap, and the spawn's error.
+export type BatRun = { code: number | null; out: string; timedOut: boolean; cut: boolean; error: string | null };
+export type RunBat = (file: string, args: string[], input: string) => Promise<BatRun>;
+const BAT_MAX_BYTES = 256 * 1024 * 1024;
 
 // COLORTERM=truecolor always: bat's colours (24-bit, which ansiToHtml maps exactly) don't depend on
 // the environment the daemon started in.
 export const batEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({ ...env, COLORTERM: 'truecolor' });
 
-const runBat: RunBat = (file, args, input, done) => {
-  const child = execFile(file, args, { shell: false, timeout: BAT_TIMEOUT_MS, maxBuffer: 256 * 1024 * 1024, encoding: 'utf8', env: batEnv() },
-    (err, stdout) => done(err, String(stdout)));
-  child.stdin?.on('error', () => {}); // bat gone early: its exit reports it
-  child.stdin?.end(input);
+const runBat: RunBat = async (file, args, input) => {
+  const r = await runChild(file, args, { input, env: batEnv(), timeoutMs: BAT_TIMEOUT_MS, maxBytes: BAT_MAX_BYTES });
+  return { code: r.code, out: r.out, timedOut: r.timedOut, cut: r.cut, error: r.error };
 };
+
+// Whether bat's output can be shown: it exited 0, or it exited with an error after writing a line for every
+// line of the text (bat can fail on its way out with the output whole). Not after a timeout, a cut or no start.
+export function batUsable(r: BatRun, lines: number): boolean {
+  if (r.error || r.timedOut || r.cut || !r.out) return false;
+  if (r.code === 0) return true;
+  return r.out.replace(/\n$/, '').split('\n').length >= lines;
+}
 
 // bat on PATH, then Homebrew's folders (an app started from the Dock has a short PATH), or null.
 export function findBat(env: NodeJS.ProcessEnv = process.env, extra = ['/opt/homebrew/bin', '/usr/local/bin']): string | null {
@@ -219,16 +230,13 @@ export function parseLanguages(text: string): Map<string, string> {
 }
 
 // Finds bat and reads its language names once, at startup.
-export function loadBat(opts: { log?: Log; file?: string | null } = {}): Promise<Bat> {
+export async function loadBat(opts: { log?: Log; file?: string | null } = {}): Promise<Bat> {
   const log = opts.log ?? nullLog;
   const file = opts.file === undefined ? findBat() : opts.file;
-  if (!file) { log('preview.noBat', {}); return Promise.resolve(null); }
-  return new Promise((resolve) => {
-    execFile(file, ['--no-config', '--list-languages', '--color=never'], { shell: false, timeout: BAT_TIMEOUT_MS, encoding: 'utf8' }, (err, out) => {
-      if (err) { log('preview.noBat', {}); resolve(null); return; }
-      resolve({ file, langs: parseLanguages(String(out)) });
-    });
-  });
+  if (!file) { log('preview.noBat', {}); return null; }
+  const r = await runChild(file, ['--no-config', '--list-languages', '--color=never'], { timeoutMs: BAT_TIMEOUT_MS });
+  if (r.error || r.timedOut || r.code !== 0) { log('preview.noBat', {}); return null; }
+  return { file, langs: parseLanguages(r.out) };
 }
 
 export function langOf(p: string, bat: Bat): string {
@@ -244,31 +252,22 @@ export function batArgs(p: string, truncated: boolean, theme: Theme = 'light'): 
 export type PreviewReply = { t: 'preview'; path: string; display: string; lang: string; html: string; lines: number; truncated: boolean; size: number };
 export type PreviewOpened = { t: 'preview'; path: string; opened: true };
 
-// Reads, caps and highlights a planned file. Plain escaped text when bat is missing, fails or times out.
-export function render(
+// Reads, caps and highlights a planned file. Plain escaped text when bat is missing, times out, or fails
+// without its whole output (batUsable); a failure is logged with its exit code either way.
+export async function render(
   p: string, real: string, size: number,
   opts: { bat: Bat; theme?: Theme; display?: (p: string) => string; run?: RunBat; log?: Log },
 ): Promise<PreviewReply> {
   const log = opts.log ?? nullLog;
-  const fd = fs.openSync(real, 'r');
-  let buf: Buffer;
-  try {
-    buf = Buffer.alloc(Math.min(size, MAX_BYTES));
-    buf = buf.subarray(0, fs.readSync(fd, buf, 0, buf.length, 0));
-  } finally {
-    fs.closeSync(fd);
-  }
+  const buf = await readHead(real, Math.min(size, MAX_BYTES));
   const { text, lines, truncated } = capText(buf, size);
   const base = { t: 'preview' as const, path: p, display: opts.display ? opts.display(p) : p, lang: langOf(p, opts.bat), lines, truncated, size };
   const plainReply = (): PreviewReply => ({ ...base, html: escapeHtml(text).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '') });
-  if (!opts.bat) return Promise.resolve(plainReply());
-  const bat = opts.bat;
-  return new Promise((resolve) => {
-    (opts.run ?? runBat)(bat.file, batArgs(p, truncated, opts.theme), text, (err, out) => {
-      if (err) { log('preview.batFailed', { killed: Boolean((err as { killed?: boolean }).killed) }); resolve(plainReply()); return; }
-      resolve({ ...base, html: ansiToHtml(out.replace(/\n$/, ''), opts.theme) });
-    });
-  });
+  if (!opts.bat) return plainReply();
+  const r = await (opts.run ?? runBat)(opts.bat.file, batArgs(p, truncated, opts.theme), text);
+  const usable = batUsable(r, lines);
+  if (r.code !== 0) log('preview.batFailed', { code: r.code, killed: r.timedOut, kept: usable });
+  return usable ? { ...base, html: ansiToHtml(r.out.replace(/\n$/, ''), opts.theme) } : plainReply();
 }
 
 // The `preview` message: a preview reply; a file that isn't text is opened as `open` would, and the reply
@@ -278,7 +277,7 @@ export async function previewFile(
   opts: { bat: Bat; theme?: Theme; display?: (p: string) => string; run?: RunBat; log?: Log; open: (p: string) => void; reply: (msg: PreviewReply | PreviewOpened) => void; toast: (text: string) => void },
 ): Promise<void> {
   const log = opts.log ?? nullLog;
-  const plan = planPreview(p);
+  const plan = await planPreview(p);
   if (!plan.ok) { log('preview.refused', {}); opts.toast(plan.error); return; }
   if (plan.how === 'open') { log('preview.open', {}); opts.open(p as string); opts.reply({ t: 'preview', path: p as string, opened: true }); return; }
   try {

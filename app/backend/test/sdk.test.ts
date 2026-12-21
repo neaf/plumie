@@ -1,10 +1,11 @@
 // The SDK adapter (sdk.ts): the options it passes, the untyped extensions, the menu probe, the
-// writer's one-shot call and the content of a sent message. All over the shared fake query.
+// writer's one-shot call, and that nothing throws outside a start. All over the shared fake query.
+// The content of a sent message is prompt-content.test.ts's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CANCEL_QUEUED, STATE_FLAG, SessionProcess, buildOptions, cronsOf, imageError, mcpProbe, menuOf, oneShot, planApproval, pluginErrorsOf, probeMenu, readMenu,
-  toCommands, userContent, writerOptions,
+  CANCEL_QUEUED, STATE_FLAG, STDERR_LINE_CHARS, SessionProcess, buildOptions, bundledCli, claudeCodeVersion, cronsOf, mcpProbe, menuOf, oneShot, planApproval,
+  pluginErrorsOf, probeMenu, readMenu, toCommands, writerOptions,
 } from '../src/sdk.ts';
 import type { ModelInfo, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { emit, fakeQuery, result } from './support/fake-query.ts';
@@ -98,7 +99,7 @@ test('sdk: a session\'s process is started through spawnClaudeCodeProcess, detac
   const p = new SessionProcess({ cwd: '/w' }, { onMessage: () => {}, onExit: () => {}, canUseTool: noAsk }, q.fn);
   const spawnCli = q.calls[0].options.spawnClaudeCodeProcess;
   assert.equal(typeof spawnCli, 'function');
-  // the SDK calls no Options.stderr for a process it didn't spawn (docs/Agent SDK.md, "Synopia starts the CLI")
+  // the SDK calls no Options.stderr for a process it didn't spawn (docs/Agent SDK.md, "Plumie starts the CLI")
   const child = (spawnCli as NonNullable<typeof spawnCli>)({ command: '/bin/sh', args: ['-c', 'echo made-up line >&2; echo "pgid=$(ps -o pgid= -p $$ | tr -d " ")"; echo "pid=$$"'], cwd: '/tmp', env: { ...process.env }, signal: new AbortController().signal });
   let out = '';
   child.stdout.on('data', (d) => { out += String(d); });
@@ -236,54 +237,49 @@ test('sdk: a one-shot call tells a reply from an error result', async () => {
   assert.equal((await oneShot(fakeQuery().fn, 'hi', {})).failure, 'noResult');
 });
 
-// ---------- the content of a sent message (from content.test.ts) ----------
+// ---------- nothing throws outside a start (FR-SDK-03) ----------
 
-const im = (n: number | undefined, data = `d${n}`, mediaType = 'image/png') => ({ mediaType, data, ...(n === undefined ? {} : { n }) });
-const shape = (c: ReturnType<typeof userContent>) => typeof c === 'string' ? c
-  : c.map((b) => b.type === 'text' ? `text:${b.text}` : b.type === 'image' && b.source.type === 'base64' ? `image:${b.source.data}:${b.source.media_type}` : b.type);
-
-test('content: no images is the plain text', () => {
-  assert.equal(userContent('hello', []), 'hello');
+test('sdk: a push after the input ended is refused and not counted as queued', async () => {
+  const q = fakeQuery();
+  const pushed: string[] = [];
+  const p = new SessionProcess({ cwd: '/w' }, { onMessage: () => {}, onExit: () => {}, canUseTool: noAsk, onPush: (u) => pushed.push(u) }, q.fn);
+  assert.equal(p.push('first', 'u1'), true);
+  p.end();
+  assert.equal(p.push('late', 'u2'), false);
+  assert.equal(p.pushBang('ls', 'u3'), false);
+  assert.equal(p.pushQuiet('note', 'u4'), false);
+  assert.deepEqual(pushed, ['u1'], 'only the message that went in counts');
+  await tick();
+  assert.deepEqual(q.calls[0].inputs.map((m) => m.uuid), ['u1']);
+  q.calls[0].reply = { still_queued: [], cancelled: ['u1', 'u2'] };
+  assert.deepEqual((await p.interrupt()).restored.map((r) => r.uuid), ['u1'], 'a refused message has nothing to give back');
+  p.close();
 });
 
-test('content: one text block with the tags kept, then the image block', () => {
-  const c = userContent('left [Image #1] right', [im(1)]);
-  assert.deepEqual(c, [
-    { type: 'text', text: 'left [Image #1] right' },
-    { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'd1' } },
-  ]);
+test('sdk: each stderr line is cut, the one with no newline yet too', () => {
+  const q = fakeQuery();
+  const p = new SessionProcess({ cwd: '/w' }, { onMessage: () => {}, onExit: () => {}, canUseTool: noAsk }, q.fn);
+  const stderr = q.calls[0].options.stderr as (d: string) => void;
+  stderr('x'.repeat(STDERR_LINE_CHARS + 10) + '\n');
+  for (let i = 0; i < 50; i++) stderr('y'.repeat(100_000)); // a CLI writing on with no newline
+  const tail = p.stderrTail();
+  assert.deepEqual(tail.map((l) => l.length), [STDERR_LINE_CHARS, STDERR_LINE_CHARS]);
+  p.close();
 });
 
-test('content: several images go in the order of their tags in the text, not of pasting', () => {
-  const c = userContent('a [Image #3] b [Image #1] c [Image #2]', [im(1), im(2, 'd2', 'image/jpeg'), im(3)]);
-  assert.deepEqual(shape(c), ['text:a [Image #3] b [Image #1] c [Image #2]', 'image:d3:image/png', 'image:d1:image/png', 'image:d2:image/jpeg']);
+test('sdk: a CLI that can\'t be spawned is a failed start, its reason in the stderr tail', async () => {
+  const q = fakeQuery();
+  const p = new SessionProcess({ cwd: '/w' }, { onMessage: () => {}, onExit: () => {}, canUseTool: noAsk }, q.fn);
+  const spawnCli = q.calls[0].options.spawnClaudeCodeProcess as NonNullable<Parameters<typeof buildOptions>[4]>;
+  const child = spawnCli({ command: '/nonexistent/plumie-sdk-test/claude', args: [], cwd: '/tmp', env: { ...process.env }, signal: new AbortController().signal });
+  await new Promise<void>((r) => child.once('error', () => r()));
+  assert.match(p.stderrTail().at(-1) ?? '', /^Claude Code couldn't start: spawn \/nonexistent\/plumie-sdk-test\/claude ENOENT$/);
+  assert.equal(p.cliPid, null, 'no pid, nothing to reap');
+  p.close();
 });
 
-test('content: a tag at the start or the end; the text block still comes first', () => {
-  assert.deepEqual(shape(userContent('[Image #1] what is this', [im(1)])), ['text:[Image #1] what is this', 'image:d1:image/png']);
-  assert.deepEqual(shape(userContent('compare [Image #1]', [im(1)])), ['text:compare [Image #1]', 'image:d1:image/png']);
-  assert.deepEqual(shape(userContent('[Image #2][Image #1]', [im(1), im(2)])), ['text:[Image #2][Image #1]', 'image:d2:image/png', 'image:d1:image/png']);
-});
-
-test('content: an image whose tag is gone from the text is not sent', () => {
-  assert.deepEqual(shape(userContent('only [Image #2]', [im(1), im(2)])), ['text:only [Image #2]', 'image:d2:image/png']);
-  assert.equal(userContent('no tags left', [im(1)]), 'no tags left', 'no image left: the plain text');
-  assert.equal(userContent('[Image #10]', [im(1)]), '[Image #10]', '#1 is not inside #10');
-  assert.deepEqual(shape(userContent('twice [Image #1] [Image #1]', [im(1), { ...im(1), data: 'other' }])), ['text:twice [Image #1] [Image #1]', 'image:d1:image/png'], 'one image per tag');
-  assert.equal(userContent('[Image #0]', [im(0)]), '[Image #0]', 'a number below 1 is no tag');
-});
-
-test('content: an image without a number (an older page) goes after the tagged ones', () => {
-  assert.deepEqual(shape(userContent('x [Image #1]', [im(undefined, 'old'), im(1)])), ['text:x [Image #1]', 'image:d1:image/png', 'image:old:image/png']);
-  assert.deepEqual(shape(userContent('', [im(undefined, 'old')])), ['image:old:image/png'], 'images only: no empty text block');
-});
-
-test('content: empty or broken image data is refused, as are other types and images over 5 MB', () => {
-  const png = Buffer.from('png').toString('base64');
-  assert.equal(imageError([{ mediaType: 'image/png', data: png }, { mediaType: 'image/jpeg', data: png }]), null);
-  assert.match(String(imageError([{ mediaType: 'image/png', data: '' }])), /empty or damaged/);
-  assert.match(String(imageError([{ mediaType: 'image/png', data: 'not base64!' }])), /empty or damaged/);
-  assert.match(String(imageError([{ mediaType: 'image/png', data: 'abc' }])), /empty or damaged/, 'a length that is no base64');
-  assert.match(String(imageError([{ mediaType: 'image/gif', data: png }])), /PNG and JPEG/);
-  assert.match(String(imageError([{ mediaType: 'image/png', data: Buffer.alloc(5 * 1024 * 1024 + 1).toString('base64') }])), /over 5 MB/);
+test('sdk: the CLI path and version are read once', () => {
+  const v = claudeCodeVersion();
+  assert.equal(claudeCodeVersion(), v);
+  assert.equal(bundledCli(), bundledCli());
 });

@@ -148,9 +148,10 @@ test('K5: close() cuts off a page that never answers, then returns', async () =>
   fs.rmSync(web, { recursive: true, force: true });
 });
 
-// K9: BundleWatch stamps the agents folder, not its files (bundle.ts STAMPED), and the bundle keeps each
-// agent's path, not its text. An agent file edited in place changes neither, so no reload comes. Phase 20.
-test('K9: an in-place edit of a bundled agent file is seen by the bundle watch', { todo: 'Phase 20' }, async () => {
+// K9: BundleWatch stamped the agents folder, not its files, and compared agent paths, not texts: an agent file
+// edited in place changed neither, so no reload came. Since Phase 20 it stamps each agent file and SKILL.md
+// too, and compares their texts (bundle.ts filesHash).
+test('K9: an in-place edit of a bundled agent file is seen by the bundle watch', async () => {
   const dir = path.join(scratch('bundle'), 'harness');
   fs.cpSync(path.join(import.meta.dirname, 'fixtures', 'harness'), dir, { recursive: true });
   const w = await BundleWatch.open(dir, () => {});

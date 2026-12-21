@@ -44,8 +44,22 @@ What `cliSpawner` passes: `stdio: ['pipe', 'pipe', 'pipe']`, `detached: true` (t
 
 - Symptom: the CLI's stderr is lost once Plumie spawns it.
 - Cause: with a custom `spawnClaudeCodeProcess` the SDK never calls `Options.stderr`, as the typings' `SpawnedProcess` implies (it has no stderr).
-- Workaround: `cliSpawner` pipes the child's stderr into the same `keepStderr` itself.
-- Code: `sdk.ts` `cliSpawner`, `SessionProcess` `keepStderr`. Source: typings and the scripted check above.
+- Workaround: `cliSpawner` pipes the child's stderr into the same `keepStderr` itself. The tail keeps the last 20 lines, each cut at 2,000 characters, the line still without its newline too, so a CLI that writes on with no newline holds no more.
+- Code: `sdk.ts` `cliSpawner`, `SessionProcess` `keepStderr`, `STDERR_LINES`, `STDERR_LINE_CHARS`. Test: `sdk.test.ts` ("each stderr line is cut …"). Source: typings and the scripted check above.
+
+### A CLI that can't start
+
+- Symptom: a bundled CLI that is missing or can't run (ENOENT, EACCES) makes Node's `spawn` emit `error` on the child, with no pid.
+- Cause: Node reports an async spawn failure as an `error` event, which throws when nothing listens. The SDK listens itself: the query ends with an error and nothing reaches `uncaughtException` (K1).
+- Workaround: none needed for the throw. `cliSpawner` also listens, and puts "Claude Code couldn't start: <reason>" into the stderr tail, so the failed start's toast says why (`session.ts` `onExit`). An `AbortError` (the SDK's signal) adds nothing.
+- Code: `sdk.ts` `cliSpawner`. Test: `k-checks.test.ts` K1, `sdk.test.ts` ("a CLI that can't be spawned …").
+
+### A push after the input ended
+
+- Symptom: a message pushed in the moment between the input's end (the idle end, `close()`, or the stream's end) and the process's exit would never reach the CLI.
+- Cause: the input queue ends once; the SDK reads nothing after that.
+- Workaround: `InputQueue.push` and `SessionProcess.push`, `pushBang`, `pushQuiet` return false then, keep nothing for an interrupt's give-back and don't call `onPush`, so status counts no queued message; `session.ts` `input` keeps the message for the next process, as it does while a process ends.
+- Code: `sdk.ts` `InputQueue.push`, `SessionProcess.push`; `session.ts` `input`. Test: `sdk.test.ts` ("a push after the input ended …").
 
 ### Quirk: the SDK's signal aborts late
 
@@ -58,7 +72,7 @@ What `cliSpawner` passes: `stdio: ['pipe', 'pipe', 'pipe']`, `detached: true` (t
 
 - Symptom: `require('@anthropic-ai/claude-agent-sdk/package.json')` fails, and nothing in the typings names the CLI's path or version.
 - Cause: the package's `exports` map doesn't list its `package.json`. The CLI binary is in the SDK's optional platform package, `@anthropic-ai/claude-agent-sdk-<platform>-<arch>`, as `claude`.
-- Workaround: `bundledCli()` resolves `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`; `claudeCodeVersion()` reads the `package.json` next to the SDK's entry file and its published `claudeCodeVersion` field. Both give `null` when the file isn't there.
+- Workaround: `bundledCli()` resolves `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`; `claudeCodeVersion()` reads the `package.json` next to the SDK's entry file and its published `claudeCodeVersion` field. Both give `null` when the file isn't there. Each is found once per backend: the installed packages don't change under a running backend.
 - Code: `sdk.ts` `bundledCli`, `claudeCodeVersion`. Test: `sdk.test.ts`.
 
 ## State events need an undocumented flag
@@ -274,7 +288,7 @@ One scripted check, 2026-12-09 (SDK 0.3.330 with its bundled CLI; `app/backend/p
 
 ## Menu: commands and models
 
-- `supportedCommands()` and `supportedModels()` need a running `query()`. For a folder with no running process, `sdk.ts` `probeMenu` starts one idle query whose prompt never yields: the process starts, answers the control calls and makes no model call. It took 5.6 s and gave 57 commands and 11 models. It runs SessionStart hooks. Timeout 30 s; closed once read. After a failed probe `menu.ts` waits 1 min before the next, doubled per failure in a row up to 30 min, so views don't re-run the hooks each time. A running process's menu calls time out after 10 s, then the probe or the cache answers. Code: `sdk.ts` `probeMenu`, `readMenu`, `PROBE_TIMEOUT_MS`; `menu.ts` `RETRY_MS`, `PROCESS_TIMEOUT_MS`. Test: `menu.test.ts`.
+- `supportedCommands()` and `supportedModels()` need a running `query()`. For a folder with no running process, `sdk.ts` `probeMenu` starts one idle query whose prompt never yields: the process starts, answers the control calls and makes no model call. It took 5.6 s and gave 57 commands and 11 models. It runs SessionStart hooks. Timeout 30 s; closed once read. After a failed probe `menu.ts` waits 1 min before the next, doubled per failure in a row up to 30 min, so views don't re-run the hooks each time. A running process's menu calls time out after 10 s, then the probe or the cache answers. The SDK has no cancel for a control call: one that times out stays pending until the process answers or ends, so `menu.ts` keeps one read of a running process per folder in flight, and a view meanwhile waits for it. Quit aborts the reads waiting. The model lists go to `menu-cache.json` 1 s after the last change, off the event loop (a temp file, then rename), and at once at quit. Code: `sdk.ts` `probeMenu`, `readMenu`, `PROBE_TIMEOUT_MS`; `menu.ts` `RETRY_MS`, `PROCESS_TIMEOUT_MS`. Test: `menu.test.ts`.
 - `commands_changed` replaces the commands, not the models. Code: `menu.ts`.
 
 ### Quirk: command descriptions come HTML-escaped
@@ -543,9 +557,10 @@ Check them on a machine with an OAuth MCP server: sign in, read `mcpServerStatus
 
 ### What Plumie does with it
 
-- `mcp.ts` reads the status of the session's process (`SessionProcess.mcpControl`), or of an idle probe in the session's folder while no process runs (`sdk.ts` `mcpProbe`, closed 3 min after the panel last asked).
+- `mcp.ts` reads the status of the session's process (`SessionProcess.mcpControl`), or of an idle probe in the session's folder while no process runs (`sdk.ts` `mcpProbe`). One probe per folder, shared by the panels of every session there; it closes 3 min after a panel last asked, or when the last panel using it goes (NFR-10).
 - Sign in runs `claude mcp login` under a pseudo-terminal ([Claude Code terminals](Claude%20Code%20terminals.md#quirk-claude-mcp-login-needs-a-terminal)). While it waits the row reads "Waiting for the browser…" and has one action, Cancel, which kills the run; a cancelled sign-in shows no error and doesn't reconnect.
 - Sign in and Sign out reconnect the server afterwards; a failed reconnect after a sign-in is its own sentence. Error sentences carry no URL.
+- `claude mcp login` and `logout` run through `child.ts` ([macOS](macOS.md#child-commands)): a spawn that fails settles with its reason, and Cancel or the timeout send SIGTERM, then SIGKILL.
 - Code: `mcp.ts`, `sdk.ts` `mcpControlOf`, `mcpProbe`, `bundledCli`. Test: `mcp.test.ts`, `scripted-sdk.test.ts`.
 
 ## Sessions: list, resume, fork
@@ -616,7 +631,7 @@ One call, 2026-11-27, SDK 0.3.330, `sonnet`, invented rules (four lines) against
 | Keys | exactly the ones asked: `conflicts[]` with `topic, ours, theirs, why, merged`; `overlaps[]` with `ours, theirs, both`; `effects[]` strings |
 | Quotes | every `ours` and `theirs` a verbatim substring of its file (0 dropped); list marks left out as asked |
 
-What Plumie does: `parseReply` takes the first `{` to the last `}` all the same, and checks every quote; a quote that fails is dropped and counted (`assess.done dropped=`), a reply whose every quote fails is a failed call (`assess.failed reason=quotes`). The scripted SDK tells the call apart from the writer's by its system prompt and answers with the script's `assess` reply. A scored comparison of `sonnet` and `haiku` on invented pairs has not run.
+What Plumie does: `parseReply` takes the first whole JSON object in the reply all the same (`firstObject`: braces counted outside strings, so prose before or after it, braces and all, is left out), and checks every quote; a quote that fails is dropped and counted (`assess.done dropped=`), a reply whose every quote fails is a failed call (`assess.failed reason=quotes`). The scripted SDK tells the call apart from the writer's by its system prompt and answers with the script's `assess` reply. A scored comparison of `sonnet` and `haiku` on invented pairs has not run.
 
 Code: `assess.ts` `buildPrompt`, `parseReply`, `Assessor.assess`. Test: `assess.test.ts`; page check `harness`.
 

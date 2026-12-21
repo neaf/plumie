@@ -33,7 +33,7 @@ export type FakeCall = {
   closed: boolean;
   interrupts: unknown[]; // the argument of each interrupt() call
   reply: { still_queued: string[]; cancelled?: string[] } | undefined; // what interrupt() returns
-  controls: [string, unknown][]; // setModel, applyFlagSettings, backgroundTasks
+  controls: [string, unknown][]; // setModel, setPermissionMode, applyFlagSettings, backgroundTasks
   inputClosed?: boolean; // the process read its input to the end (an idle end closed it)
   exit?: Promise<unknown>; // set by a test: once the input closed, the process ends only when this settles
   background?: boolean | Error; // what backgroundTasks() returns or throws (default true)

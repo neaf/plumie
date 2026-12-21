@@ -12,7 +12,7 @@ The files the Node daemon and the Swift shell share, and the rules each side fol
 | `daemon.json` | daemon | shell, daemon | where the running daemon listens; `handover` while it hands over |
 | `backend.lock` | daemon | daemon | the flock that makes one daemon per folder; the owner's pid as text |
 | `daemon.log`, `daemon.log.1` | daemon stdout and stderr (opened by the shell or the old daemon) | shell | errors, crash traces and stop lines, for people and the error view |
-| `backend.log` | daemon (`--state-dir` given; else `~/Library/Logs/Plumie/backend.log`) | people | the event log, no secrets |
+| `backend.log` | daemon (any state folder but the app's own; for that one `~/Library/Logs/Plumie/backend.log`) | people | the event log, no secrets |
 | `state.json` | daemon | daemon | open sessions, layout, UI state |
 | `menu-cache.json` | daemon | daemon | each folder's commands and models |
 | `footprint.json` | `footprint` | daemon | the last memory reading ([macOS](macOS.md#quirk-footprint-writes-json-only-to-a-file)) |
@@ -63,7 +63,7 @@ The files the Node daemon and the Swift shell share, and the rules each side fol
 |---|---|---|
 | 0 | a stop: "Stop All Work", SIGTERM, SIGINT, the idle exit, or a handover | a handover: waits for the successor; else starts one on the next need |
 | 1 | an uncaught error: state.json written first, daemon.json removed, the trace on stderr | restarts it once; a second loss within 60 s shows the error view |
-| 2 | bad arguments (an unknown flag or a missing value, `--port`, `--sdk-script` without `--claude-dir`, a bad `--app`) | error view with daemon.log's last line |
+| 2 | bad arguments (an unknown flag or a missing value, `--port`, `--sdk-script` without `--claude-dir`; the removed `--app`, `--fake` and `--dry-open` too) | error view with daemon.log's last line |
 | 3 | another daemon holds the lock; daemon.json left alone | waits for the other daemon's daemon.json |
 | 4 | cannot listen on 127.0.0.1 | error view |
 
@@ -78,7 +78,7 @@ Code: `daemon-files.ts` `EXIT`; `daemon.ts` `startDaemon` (3, 1), `cannotListen`
 
 ## Starting the daemon from the shell
 
-- `posix_spawn` of the baked-in node path (`config.json` in the app bundle, written by `app/build.sh`, [macOS](macOS.md#quirk-finder-launched-apps-lack-the-shells-path)) with `--disable-warning=ExperimentalWarning --experimental-strip-types <backend>/src/main.ts`, plus `--app Plumie` (below), and `--state-dir`, `--claude-dir <dir> --sdk-script <dir>/sdk-script.json` or `--exit-idle-ms` from `PLUMIE_STATE_DIR`, `PLUMIE_SDK_SCRIPT`, `PLUMIE_EXIT_IDLE_MS`.
+- `posix_spawn` of the baked-in node path (`config.json` in the app bundle, written by `app/build.sh`, [macOS](macOS.md#quirk-finder-launched-apps-lack-the-shells-path)) with `--disable-warning=ExperimentalWarning --experimental-strip-types <backend>/src/main.ts`, plus `--badge needs`, always `--state-dir` (the app's own folder, or `PLUMIE_STATE_DIR`; below), and `--claude-dir <dir> --sdk-script <dir>/sdk-script.json` or `--exit-idle-ms` from `PLUMIE_SDK_SCRIPT`, `PLUMIE_EXIT_IDLE_MS`.
 - stdin `/dev/null`; stdout `daemon.log` opened `O_WRONLY | O_CREAT | O_APPEND` 0600; stderr dup'd to stdout.
 - Flags `POSIX_SPAWN_SETSID` (its own session, so the app's end never reaches it), `POSIX_SPAWN_CLOEXEC_DEFAULT` (none of the app's descriptors), `POSIX_SPAWN_SETSIGDEF` with every signal but SIGKILL and SIGSTOP, and `POSIX_SPAWN_SETSIGMASK` with an empty mask. The app ignores SIGTERM, and ignored signals are inherited, so SETSIGDEF is required for the daemon to honour SIGTERM ([macOS](macOS.md#quirk-ignored-signals-pass-through-posix_spawn)).
 - While the app runs it reaps the child on a thread, so a zombie never passes for alive. A daemon from a handover is not the shell's child: for it, alive is `kill(pid, 0)` plus a `ps` start-time compare.
@@ -101,12 +101,12 @@ pkill -TERM -x Plumie            # quits the app only; stop the daemon with kill
 
 ### The app's identity
 
-`--app <Name>` (a capital letter, then letters and digits; anything else exits 2) names the app, and every name the backend gives itself follows from it in `identity.ts`, its one owner. Plumie's shell, `dev.sh` and the page checks pass `--app Plumie`; without the flag the backend uses its fallback identity (`DEFAULT_APP`), which the backend's own tests run as.
+Every name the backend gives itself is a constant in `identity.ts` (`APP`), its one owner; no flag changes them, and the backend's own tests run under them. The shell owns the state folder's name and always passes `--state-dir`; the backend's default is the same folder, for a start without the flag.
 
-| Name | From `--app Plumie` |
+| Name | Value |
 |---|---|
-| state folder (when no `--state-dir`) | `~/Library/Application Support/Plumie` |
-| event log (when no `--state-dir`) | `~/Library/Logs/Plumie/backend.log` |
+| state folder (the shell's, and the backend's default) | `~/Library/Application Support/Plumie` |
+| event log for that folder (any other folder keeps `backend.log` inside it) | `~/Library/Logs/Plumie/backend.log` |
 | session mark in each session process's env (`detached.ts`) | `PLUMIE_SESSION` |
 | login environment flag, login shell begin marker (`login-env.ts`) | `PLUMIE_LOGIN_ENV`, `__PLUMIE_ENV_BEGIN__` |
 | in-process MCP server (`agent-tools.ts`) | `plumie` (`mcp__plumie__start_session`) |
@@ -115,7 +115,9 @@ pkill -TERM -x Plumie            # quits the app only; stop the daemon with kill
 | the app in user-facing sentences and in stderr lines | `Plumie` |
 | a new chat's permission mode where its folder allows it | `auto` |
 
-Not part of it: the predecessor's names that transcripts and state.json still hold (`<synopia-moved`, `mcp__synopia__*`, the choice `synopia`), read as Plumie's whatever the identity ([Claude Code transcripts](Claude%20Code%20transcripts.md#quirk-transcripts-hold-the-predecessors-names)), and the test and dev tooling's names ([Page checks](Page%20checks.md#tests-never-carry-a-sessions-mark)). A successor inherits `--app` with the rest of its old daemon's command line.
+Not part of it: the predecessor's names that transcripts and state.json still hold (`<synopia-moved`, `mcp__synopia__*`, the choice `synopia`), read as Plumie's ([Claude Code transcripts](Claude%20Code%20transcripts.md#quirk-transcripts-hold-the-predecessors-names)), and the test and dev tooling's names ([Page checks](Page%20checks.md#tests-never-carry-a-sessions-mark)). The predecessor's session mark, `SYNOPIA_SESSION`, is not read: a process that carries only it is not a session's.
+
+Code: `identity.ts` `APP`; `main.ts` (the log file); `Backend.swift` `spawnDaemon`. Test: `identity.test.ts`.
 
 ## Stop All Work and Restart Backend Now
 
@@ -164,16 +166,15 @@ An update (the checkout's code hash changed, read twice the same, nothing runnin
 - The 10 s reading and the 20 s wait have test-only flags, `--update-read-ms` and `--successor-ms`; a successor inherits them.
 - Code: `daemon.ts` `successorArgs`, `startSuccessor`, `awaitHandover`, `UpdateCheck.defer`, `startDaemon` (`handOver`, `stop`); `daemon-files.ts` `markHandover`, `clearStaleDaemonInfo`; `DaemonFiles.swift` `handedOver`; `Backend.swift` `lost`. Test: `handover.test.ts` (a new daemon that exits, one that stays silent, the deferred update), `daemon.test.ts` and `shell-contract.test.ts` (a restart's `handover`).
 
-### The one update from a daemon before these files
+### The one refused handover after the rename
 
-The daemons at git tag `rearch-base` lock with a pid file, write daemon.json without `v` or `handover`, hash only `src/**/*.ts` and `package-lock.json`, and take `--fake` and `--dry-open`. Such a daemon still updates itself to this code, once:
+A daemon of the code before the rename (git tag `rearch-base-2026-12-21` and older) was started with `--app Plumie`; the oldest (tag `rearch-base`) took `--fake` and `--dry-open` too. Its update to this code fails, once:
 
-- It starts the new `main.ts` with its own command line plus `--after <pid>`. The new daemon accepts `--fake` (the scripted SDK with no script, so a check's daemon makes no model call) and `--dry-open` (as `--dry-run`); without them its flag parse would exit and the old daemon would stay.
-- `{t: 'loaded'}` over IPC is the same message. The old daemon removes daemon.json and its `backend.lock`, and exits; the new one waits for its pid, then takes the kernel lock on the same file. A pid file never blocks the kernel lock, so nothing may start a second daemon meanwhile, and nothing does: the old shell waits for the successor, the new shell adopts the old daemon.json while it is live.
-- An old shell tells this handover from a crash by daemon.log's last line, `… stop (update)`. The new daemon writes nothing to stderr while it starts, so that line stays last.
-- An old shell decodes the quit check as `{running: [String], background: [{kind}]}`; `background` keeps that shape (see Stop All Work).
-- A new shell with an old daemon: the old daemon.json decodes (`v` and `code` are optional), the page gets an old `hello` and shows "Updating…" until the update. When that daemon hands over, its daemon.json is gone with no `handover`, so the shell may count a crash and start a daemon; that one or the successor gets exit 3, and one daemon remains.
-- Code: `main.ts` (`OPTIONS`, the old flags). Test: `app/backend/test/upgrade.sh` (opt-in, about 25 s, not in `check.sh`): a `rearch-base` daemon on a temp state folder in its fake mode, its checkout replaced by this tree's code; one daemon after, the new daemon.json fields, `/api/ping`, the quit check's list, state.json kept, daemon.log's last line.
+- It starts the new `main.ts` with its own command line plus `--after <pid>`. The new daemon's flag parse refuses `--app` (and `--fake`, `--dry-open`) as unknown and exits 2, with its `Plumie backend: Unknown option '--app'…` line on daemon.log.
+- The old daemon logs `handover.failed` in backend.log, toasts "The new backend didn't start, so this one goes on. See daemon.log.", and goes on with the old code (see Handover). It tries again only after the next change to its code, with the same result.
+- A rebuilt shell adopts the old daemon while its daemon.json is live: `v` and `code` are optional there, and the page it serves is the old one.
+- Recovery, by hand: rebuild the app, choose "Stop All Work…", and open the app again. The shell starts a fresh daemon with its own flags; the open chats, layout, reviewed marks and models come back from state.json.
+- Code: `main.ts` `OPTIONS` (no `app`, `fake`, `dry-open`); `daemon.ts` `handOver`. Test: `app/backend/test/upgrade.sh [<ref>]` (opt-in, about 30 s, not in `check.sh`): a daemon of that ref on a temp state folder, started with `--app Plumie`, its checkout replaced by this tree's code; the successor refused and named in daemon.log, the old daemon still serving, then a stop and a fresh start that keeps state.json.
 
 ## Connection checks
 

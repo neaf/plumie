@@ -144,7 +144,7 @@ test('agent tools: refusals: an empty prompt, a gone folder, a session Plumie no
   t.sessions.close(CALLER);
   const closed = await start(t, call, { prompt: 'Go on' });
   assert.equal(closed.res.isError, true);
-  assert.match(closed.text, /isn't one Synopia runs/);
+  assert.match(closed.text, /isn't one Plumie runs/);
   assert.equal(t.q.calls.length, n, 'no session started');
   assert.equal(t.sessions.layout.get().groups.length, 0);
 });
@@ -212,7 +212,7 @@ test('agent tools: wake_session refuses an id Plumie doesn\'t know, a closed cha
   const call = await caller(t);
   const unknown = await wake(call, { session_id: ORACLE });
   assert.equal(unknown.res.isError, true);
-  assert.equal(unknown.text, `Synopia has no open chat with session id ${ORACLE}.`);
+  assert.equal(unknown.text, `Plumie has no open chat with session id ${ORACLE}.`);
   const name = await wake(call, { session_id: 'Oracle: notes' });
   assert.equal(name.res.isError, true);
   assert.match(name.text, /the full id, not a name/);
@@ -221,7 +221,7 @@ test('agent tools: wake_session refuses an id Plumie doesn\'t know, a closed cha
   t.sessions.close(ORACLE);
   const closed = await wake(call, { session_id: ORACLE });
   assert.equal(closed.res.isError, true);
-  assert.match(closed.text, /closed in Synopia: open it from Past chats first/);
+  assert.match(closed.text, /closed in Plumie: open it from Past chats first/);
   assert.equal(t.store.state.peers[ORACLE], undefined);
 });
 

@@ -241,14 +241,13 @@ final class Backend {
                                             attributes: [.posixPermissions: 0o700])
     var args = [c.node, "--disable-warning=ExperimentalWarning", "--experimental-strip-types", c.backend]
     if let dir = c.harness, !dir.isEmpty { args += ["--harness", dir] }
-    // The backend is Synopia's, the same code: --app names it Plumie, so its state and log folders, env
-    // names, session mark and MCP server are Plumie's (identity.ts, docs/Daemon files.md "The app's identity").
-    args += ["--app", "Plumie"]
+    // The shell is the one owner of the state folder's name: the daemon always gets it, so the two never
+    // disagree on where daemon.json lives (docs/Daemon files.md "The app's identity").
+    args += ["--state-dir", stateDir.path]
     // The Dock badge counts the chats that need you, not subagent deliverables nor the files Claude made
     // (Plumie decision 4, dropped 2026-12-04): the backend's --badge, inherited by a successor.
     args += ["--badge", "needs"]
     let env = ProcessInfo.processInfo.environment
-    if let dir = env["PLUMIE_STATE_DIR"], !dir.isEmpty { args += ["--state-dir", stateDir.path] }
     // PLUMIE_SDK_SCRIPT=<fixture claude dir> runs the scripted SDK over that tree and its
     // sdk-script.json (checks, no model calls). The script writes to the tree: give it a copy.
     if let dir = env["PLUMIE_SDK_SCRIPT"], !dir.isEmpty {

@@ -1,4 +1,3 @@
-import { identityOf } from '../src/identity.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -69,7 +68,7 @@ test('sessions: a placeholder takes its real id from system/init', async () => {
   assert.equal(o.cwd, cwd);
   assert.equal(o.resume, undefined);
   assert.equal(o.model, 'haiku');
-  assert.equal(o.permissionMode, undefined, 'your own permission setting applies');
+  assert.equal(o.permissionMode, 'auto', 'a new chat starts in auto where the folder allows it (identity.ts)');
   assert.equal(o.includePartialMessages, true);
   assert.equal(o.perTaskStopAffordance, true);
   assert.deepEqual(o.settings, { bashEditDiffEnabled: true }, 'shell edits get a diff (bashEditDiff)');
@@ -200,7 +199,7 @@ test('sessions: the open list is stored, and the session resumes on the first me
   a.sessions.get(ph)!.send('hi');
   const first = a.q.calls[0].options;
   assert.match(String(first.sessionId), /^[0-9a-f-]{36}$/, 'a new session\'s id is chosen up front');
-  assert.equal((first.env as Record<string, string>).SYNOPIA_SESSION, first.sessionId, 'and is its mark (detached.ts)');
+  assert.equal((first.env as Record<string, string>).PLUMIE_SESSION, first.sessionId, 'and is its mark (detached.ts)');
   emit(a.q.calls[0], init(REAL));
   emit(a.q.calls[0], RESULT);
   await tick();
@@ -220,7 +219,7 @@ test('sessions: the open list is stored, and the session resumes on the first me
   await tick();
   assert.equal(b.q.calls.length, 1);
   assert.equal(b.q.calls[0].options.resume, REAL);
-  assert.equal((b.q.calls[0].options.env as Record<string, string>).SYNOPIA_SESSION, REAL, 'a resume carries its id as the mark (detached.ts)');
+  assert.equal((b.q.calls[0].options.env as Record<string, string>).PLUMIE_SESSION, REAL, 'a resume carries its id as the mark (detached.ts)');
   assert.equal(b.q.calls[0].options.sessionId, undefined);
   assert.equal(b.q.calls[0].options.model, 'sonnet', 'the stored model wins');
   emit(b.q.calls[0], init(REAL));
@@ -1057,14 +1056,14 @@ test('mode: a running process gets setPermissionMode; the meta follows it and it
   assert.equal(t.q.calls.length, 1, 'no new process');
 });
 
-test('mode: Plumie\'s identity starts a new chat in auto, shown at once; Synopia\'s leaves it to your settings', async () => {
-  const p = setup(undefined, [], { defaultMode: identityOf('Plumie').defaultMode });
+test('mode: a new chat starts in auto, shown at once; with no default it is left to your settings', async () => {
+  const p = setup();
   const id = p.sessions.newSession();
   assert.equal(modeOf(p, id).mode, 'auto', 'shown before the first message');
   p.sessions.get(id)!.send('hello');
   await tick();
   assert.equal(p.q.calls[0].options.permissionMode, 'auto');
-  const s = setup();
+  const s = setup(undefined, [], { defaultMode: null });
   const sid = s.sessions.newSession();
   s.sessions.get(sid)!.send('hello');
   await tick();

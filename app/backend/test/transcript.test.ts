@@ -615,7 +615,7 @@ test('turn: a prompt opens it, turn_duration or stop_hook_summary closes it', ()
   assert.equal(t.turnRunning(NOW, QUIET), true, 'a queued message is taken in by a running turn');
 });
 
-test('turn: Synopia\'s resume after a credential refresh is its own quiet item, not your prompt, and opens a turn (R8.2)', () => {
+test('turn: Plumie\'s resume after a credential refresh is its own quiet item, not your prompt, and opens a turn (R8.2)', () => {
   const t = new Transcript({ home: HOME });
   t.pushAll([typed('u1', 'Go', ago(5)), replied('a1', ago(5), [{ type: 'text', text: 'Could not load credentials from any providers' }]), { type: 'system', subtype: 'stop_hook_summary', timestamp: ago(5) }]);
   t.pushAll([typed('u2', 'Continue: the model\'s credentials were refreshed.', ago(3))]);
@@ -670,7 +670,7 @@ test('turn: a permission request nobody answered ends it at once; Claude writing
   const t = new Transcript({ home: HOME });
   t.pushAll([
     typed('u1', 'Start a helper session', ago(2)),
-    replied('a1', ago(2), [{ type: 'tool_use', id: 'toolu_mcp', name: 'mcp__synopia__start_session', input: { prompt: 'invented' } }]),
+    replied('a1', ago(2), [{ type: 'tool_use', id: 'toolu_mcp', name: 'mcp__plumie__start_session', input: { prompt: 'invented' } }]),
   ]);
   assert.equal(t.turnRunning(NOW, QUIET), true, 'its tool waits for the answer');
   t.pushAll([{
@@ -1066,7 +1066,7 @@ test('a subagent left with work the CLI still lists: done once no process of it 
     note('w-n1', ago(44), 'is waiting on its own background work', 'toolu_wag', 'Nothing left to do.')]);
   const left = main.leftovers();
   assert.deepEqual(left.map((l) => [l.agent, l.since, l.tasks.map((b) => b.toolUseId).sort()]), [['wwww0001', ago(45), ['toolu_wmon', 'toolu_wsh']]], 'its report went back; both tasks listed');
-  assert.deepEqual([a().running, a().waiting, sh().status], [true, true, 'running'], 'until Synopia finds no process, it waits');
+  assert.deepEqual([a().running, a().waiting, sh().status], [true, true, 'running'], 'until Plumie finds no process, it waits');
   assert.equal(main.setLeftover('wwww0001', ago(40)), true);
   main.setAgent('wwww0001', undefined);
   assert.deepEqual([a().running, a().finished, a().stopped, a().waiting], [false, true, false, false], 'done, not stopped');

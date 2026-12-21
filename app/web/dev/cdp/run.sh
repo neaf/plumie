@@ -93,7 +93,7 @@ changedSuites() {
       app/web/test/*|app/web/dev/*) ;;
       app/web/*) all=1 ;;
       app/backend/test/*.test.ts|app/backend/test/support/*|app/backend/test/golden/*|app/backend/test/end/*) ;;
-      app/backend/*.md|app/backend/dev/same-backend.sh) ;;
+      app/backend/*.md) ;;
       app/backend/*) all=1 ;;
       app/harness/*) out+=(harness menu) ;;
     esac

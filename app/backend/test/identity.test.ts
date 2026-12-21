@@ -1,38 +1,40 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { APP, APP_ERROR, identityFrom, identityOf } from '../src/identity.ts';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { APP } from '../src/identity.ts';
+import * as identity from '../src/identity.ts';
 import { MARK } from '../src/detached.ts';
 import { LOGIN_ENV_FLAG } from '../src/login-env.ts';
 import { SERVER } from '../src/own-tools.ts';
 import { CHOICES } from '../src/store.ts';
+import { EXIT } from '../src/daemon-files.ts';
 
-test('identity: without --app it is Synopia, with exactly the names Synopia always had', () => {
-  assert.equal(APP_ERROR, null);
+test('identity: Plumie\'s names, as constants, with no switch', () => {
   assert.deepEqual(APP, {
-    name: 'Synopia', id: 'synopia', env: 'SYNOPIA_',
-    stateDir: '~/Library/Application Support/Synopia', logFile: '~/Library/Logs/Synopia/backend.log',
-    mark: 'SYNOPIA_SESSION', loginEnvFlag: 'SYNOPIA_LOGIN_ENV', envBegin: '__SYNOPIA_ENV_BEGIN__',
-    mcpServer: 'synopia', tempPrefix: 'synopia-', defaultMode: null,
+    name: 'Plumie', id: 'plumie', env: 'PLUMIE_',
+    stateDir: '~/Library/Application Support/Plumie', logFile: '~/Library/Logs/Plumie/backend.log',
+    mark: 'PLUMIE_SESSION', loginEnvFlag: 'PLUMIE_LOGIN_ENV', envBegin: '__PLUMIE_ENV_BEGIN__',
+    mcpServer: 'plumie', tempPrefix: 'plumie-', defaultMode: 'auto',
   });
-  assert.deepEqual([MARK, LOGIN_ENV_FLAG, SERVER], ['SYNOPIA_SESSION', 'SYNOPIA_LOGIN_ENV', 'synopia'], 'the modules take their names from it');
-  assert.deepEqual(CHOICES, ['synopia', 'mine', 'merged']);
+  assert.deepEqual([MARK, LOGIN_ENV_FLAG, SERVER], ['PLUMIE_SESSION', 'PLUMIE_LOGIN_ENV', 'plumie'], 'the modules take their names from it');
+  assert.deepEqual(CHOICES, ['plumie', 'mine', 'merged']);
+  assert.deepEqual(Object.keys(identity).sort(), ['APP'], 'nothing derives an identity from a name');
+  assert.ok(Object.isFrozen(APP));
 });
 
-test('identity: --app <Name> names everything after it, in both flag forms', () => {
-  const want = identityOf('Plumie');
-  assert.deepEqual(identityFrom(['--port', '0', '--app', 'Plumie']), { app: want, error: null });
-  assert.deepEqual(identityFrom(['--app=Plumie']), { app: want, error: null });
-  assert.equal(want.stateDir, '~/Library/Application Support/Plumie');
-  assert.equal(want.logFile, '~/Library/Logs/Plumie/backend.log');
-  assert.equal(want.defaultMode, 'auto', 'a new Plumie chat starts in auto (decision 58)');
-  assert.deepEqual([want.mark, want.loginEnvFlag, want.envBegin, want.mcpServer, want.tempPrefix],
-    ['PLUMIE_SESSION', 'PLUMIE_LOGIN_ENV', '__PLUMIE_ENV_BEGIN__', 'plumie', 'plumie-']);
-});
-
-test('identity: a bad --app is an error (main.ts exits with a bad argument), the default stays', () => {
-  for (const argv of [['--app', 'plumie'], ['--app', 'My App'], ['--app', '../x'], ['--app'], ['--app=']]) {
-    const r = identityFrom(argv);
-    assert.ok(r.error, argv.join(' '));
-    assert.equal(r.app.name, 'Synopia');
+test('identity: the removed switches are unknown flags (exit 2), named on stderr', () => {
+  const state = mkdtempSync(join(tmpdir(), 'plumie-identity-'));
+  try {
+    for (const flag of [['--app', 'Plumie'], ['--app=Synopia'], ['--fake'], ['--dry-open']]) {
+      const r = spawnSync(process.execPath, ['--experimental-strip-types', '--disable-warning=ExperimentalWarning',
+        new URL('../src/main.ts', import.meta.url).pathname, '--no-parent', '--state-dir', state, ...flag], { encoding: 'utf8', timeout: 60_000 });
+      assert.equal(r.status, EXIT.badArgs, flag.join(' '));
+      assert.match(r.stderr, new RegExp(`^Plumie backend: .*${flag[0].split('=')[0]}`), flag.join(' '));
+    }
+  } finally {
+    rmSync(state, { recursive: true, force: true });
   }
 });

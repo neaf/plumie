@@ -5,7 +5,7 @@
 W="$(cd "$(dirname "$0")/../../../.." && pwd)"
 port=$1; state=$2; shift 2
 mkdir -p "$state"; : > "$state/out"
-node --experimental-strip-types --disable-warning=ExperimentalWarning "$W"/app/backend/src/main.ts --app Plumie --no-parent --port "$port" --state-dir "$state" "$@" > "$state/out" 2>&1 &
+node --experimental-strip-types --disable-warning=ExperimentalWarning "$W"/app/backend/src/main.ts --no-parent --port "$port" --state-dir "$state" "$@" > "$state/out" 2>&1 &
 pid=$!; echo $pid > "$state/pid"
 for _ in $(seq 150); do
   line=$(grep -m1 '"token"' "$state/out")

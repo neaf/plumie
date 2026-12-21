@@ -1,4 +1,4 @@
-// The terminal take-over (R3.2, 2026-11-24): Synopia yields to a terminal, and takes a session
+// The terminal take-over (R3.2, 2026-11-24): Plumie yields to a terminal, and takes a session
 // back from one, with fake terminals (cli-terminals.ts) and a fake CLI.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,7 +51,7 @@ function fakeTerminals(events: string[]) {
 const term = (status: string, pid = 54166): Terminal => ({ pid, sessionId: SID, procStart: 'Tue Nov 24 10:02:03 2026', cwd: '/tmp/x', status, statusUpdatedAt: 1 });
 
 function setup(opts: { terminal?: Terminal | null; past?: SDKSessionInfo[] } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-takeover-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-takeover-'));
   const claudeDir = path.join(root, 'claude');
   const cwd = path.join(root, 'scratch');
   fs.mkdirSync(path.join(claudeDir, 'projects'), { recursive: true });
@@ -80,7 +80,7 @@ test('takeover: an idle terminal: the last check, the end (with the note), then 
   assert.equal(sessions.get(SID)!.send('hello').ok, true);
   await tick();
   assert.deepEqual(events, ['recheck', 'end', 'recheck', 'start'], 'checked again right before acting, and before the start');
-  assert.match(reg.ends[0].note, new RegExp(`^Synopia took over this session at \\d\\d:\\d\\d\\. To continue here instead: claude --resume ${SID}\\n$`));
+  assert.match(reg.ends[0].note, new RegExp(`^Plumie took over this session at \\d\\d:\\d\\d\\. To continue here instead: claude --resume ${SID}\\n$`));
   assert.equal(q.calls[0].options.resume, SID);
   assert.equal(q.calls[0].inputs.length, 1);
   assert.equal(q.calls[0].inputs[0].message.content, 'hello');
@@ -153,7 +153,7 @@ test('takeover: the CLI exits by itself while the message waits: it goes', async
   assert.equal(q.calls[0].inputs[0].message.content, 'hello');
 });
 
-test('yield: a terminal appears: the turn is interrupted, the process ends, read-only, then Synopia’s again', async () => {
+test('yield: a terminal appears: the turn is interrupted, the process ends, read-only, then Plumie’s again', async () => {
   const { sessions, q, reg, events, last } = setup();
   sessions.get(SID)!.send('working');
   await tick();
@@ -241,7 +241,7 @@ test('mode: a terminal holds it: refused in plain words, nothing stored, the ter
   reg.fresh = null;
   assert.equal(sessions.get(SID)!.send('hello').ok, true);
   await tick();
-  assert.equal(q.calls.at(-1)?.options.permissionMode, undefined, 'no mode was stored for the next start');
+  assert.equal(q.calls.at(-1)?.options.permissionMode, 'auto', 'no mode was stored: the next start takes the new-chat mode');
 });
 
 test('rename: a terminal holds it: refused, nothing written, the terminal kept', async () => {

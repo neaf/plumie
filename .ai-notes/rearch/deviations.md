@@ -223,3 +223,31 @@ Verification:
 Not verified:
 - `app/check.sh --page`: not run (author's rule for this run); no page suite touched. transcript.js `connOf` changed: the suites that show connection steps (mcp, steps) run at the next milestone.
 - A real state.json from a pre-rename install: only invented fixtures.
+
+## Phase 8: One identity: Plumie (2026-12-21, base c8becd9)
+
+Done as planned, with these changes:
+- identity.ts holds one frozen `APP` and the `Identity` type; `identityOf`, `appFlag` and the name regex went with `DEFAULT_APP`, `identityFrom` and `APP_ERROR` (nothing derives an identity from a name; identity.test.ts pins that the module exports `APP` only). The stale head comment (the `<synopia-moved` tag "read by both apps") is gone.
+- Log file: with the shell always passing `--state-dir`, main.ts's old rule (any `--state-dir` logs inside the folder) would have moved the app's event log from `~/Library/Logs/Plumie/backend.log` into Application Support. main.ts now logs to `APP.logFile` when the state folder is `APP.stateDir`, else `<state>/backend.log`. docs/Daemon files.md says so.
+- `--fake` removal also drops the scripted SDK's start with no script file (`legacyFake`); `--sdk-script` with a missing file still runs an empty script (scripted-sdk.ts `loadScript`), which upgrade.ts uses.
+- upgrade.ts rewritten for the refused-then-fresh path. Default base `rearch-base-2026-12-21`. The old "package-lock.json is the same" check fails since Phase 2 added dev dependencies: it now checks that every package the base pins has the same version here.
+- Files beyond Touches, whose asserts pinned Synopia's user-facing words (now Plumie's, FR-REN-07): cli-terminals.test.ts (take-over note; test titles and temp prefixes too), daemon.test.ts and daemon-files.test.ts (stderr lines), router.test.ts (open-link toast), shell-contract.test.ts (stop line), takeover.test.ts (note; a new start's mode is `auto` now). sessions.test.ts: the first-start test now expects `auto`; the mode test uses `defaultMode: null` for the left-to-your-settings case. sdk.ts: one comment named `SYNOPIA_SESSION`. app/web/dev/cdp/run.sh: the `same-backend.sh` case of `--changed` removed. upgrade.sh: its comment.
+- AGENTS.md: beyond the title and the same-backend lines, `build/Synopia.app` and `window.__synopia` corrected to the real names. Its first line on doc precedence and the repo line stay for Stage 6.
+- docs/architecture.md: the `identity.ts` row, the flag list and the `detached.ts` mark corrected (they described the removed switch).
+- docs/Daemon files.md: "The one update from a daemon before these files" replaced by "The one refused handover after the rename" (the old daemons' flags and the manual recovery kept as facts). docs/functional-requirements.md:320 still links the old heading; that file goes at Stage 6.
+- Recovery after the rename is manual (architecture open question 1, answered A): the author rebuilds the app, uses "Stop All Work…", relaunches. No Swift code for it.
+- 87 files under app/ still hold "synopia" (comments, test titles, temp prefixes, the read-both names): Phase 26's sweep may exceed its 15-file budget; it splits per its own rule.
+
+Changed (24): AGENTS.md, app/dev.sh, app/shell/Backend.swift, app/web/dev/cdp/{backend.sh,run.sh}, app/backend/src/{identity,main,sdk}.ts, app/backend/test/{agent-tools,assess,cli-terminals,daemon-files,daemon,identity,router,sessions,shell-contract,takeover,transcript}.test.ts, app/backend/test/{daemon-harness.ts,upgrade.ts,upgrade.sh}, docs/{Daemon files,architecture}.md. Deleted (1): app/backend/dev/same-backend.sh.
+
+Verification (load 4 to 10):
+- `app/check.sh`: backend pass (types, 726 tests), shell pass (typecheck, 20 checks: the `--shell` part), web pass (87 tests), merge pass.
+- `app/backend/test/upgrade.sh rearch-base-2026-12-21`: pass (successor refused with `--app` named in daemon.log, `handover.failed` in backend.log, the old daemon still serving and the only one; stop, fresh start on this code, state.json's open list, layout, marks and model kept).
+- identity.test.ts: `--app Plumie`, `--app=Synopia`, `--fake`, `--dry-open` each exit 2 with `Plumie backend: …` naming the flag.
+- `grep -rn "synopia\|Synopia" app/backend/src/identity.ts app/backend/src/main.ts app/shell`: empty. `grep -rn same-backend` outside .ai-notes: empty.
+- Page suites alone (backend.sh no longer passes `--app`): agenttools 21/21, harness 47/47.
+
+Not verified:
+- The shell's daemon on the real state folder: that `stateDir.path` from Swift equals Node's `expand('~/Library/Application Support/Plumie')`, so the app's event log stays in ~/Library/Logs. Both come from the home folder; a symlinked or unusual `HOME` could differ. Check: after the rebuild, `ls -l ~/Library/Logs/Plumie/backend.log` shows a fresh write, and no `backend.log` appears in `~/Library/Application Support/Plumie`.
+- The author's own refused handover and recovery in the app (rebuild, "Stop All Work…", relaunch): the test runs it on a temp folder with the scripted SDK only.
+- `app/check.sh --page`: not run (author's rule); only agenttools and harness ran.

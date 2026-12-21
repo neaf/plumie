@@ -93,7 +93,7 @@ export type StartOptions = {
   // The session's id before the CLI says it (2026-11-30): a new session's or a fork's, as Options.sessionId,
   // so the mark below names the id the session will have.
   sessionId?: string;
-  // The session id every process of the session carries as SYNOPIA_SESSION (detached.ts MARK), inherited
+  // The session id every process of the session carries as PLUMIE_SESSION (detached.ts MARK), inherited
   // by what Claude starts, so a detached job is found again.
   mark?: string;
 };

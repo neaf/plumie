@@ -8,8 +8,11 @@ import path from 'node:path';
 import { Transcripts } from '../src/transcripts.ts';
 import { Publisher } from '../src/publisher.ts';
 import { Sessions } from '../src/sessions.ts';
-import { IDLE_AWAY_MS, IDLE_MS, IDLE_PRESSED_MS, TERMINAL_HOLDS, idleTime, resolveModel } from '../src/session.ts';
-import type { Harness, IdleClass, TerminalSource } from '../src/session.ts';
+import { TERMINAL_HOLDS } from '../src/session.ts';
+import type { Harness, TerminalSource } from '../src/session.ts';
+import { IDLE_AWAY_MS, IDLE_MS, IDLE_PRESSED_MS, idleTime } from '../src/idle.ts';
+import type { IdleClass } from '../src/idle.ts';
+import { resolveModel } from '../src/session-types.ts';
 import type { Terminal } from '../src/cli-terminals.ts';
 import { MAX_TOTAL_IMAGE_BYTES, imageError } from '../src/sdk.ts';
 import { emit, fakeQuery, until, fakeClock, advance } from './support/fake-query.ts';
@@ -26,7 +29,7 @@ const term = (pid = 777): Terminal => ({ pid, sessionId: SID, procStart: 'Tue No
 // `confirm`: the start check's answer, resolved by the test.
 function setup(o: { idleMs?: number; idleClass?: (sid: string) => IdleClass; open?: string[]; confirm?: boolean; onSignedOut?: (sid: string, cwd: string, on: boolean) => void; harness?: () => Harness; held?: Terminal; root?: string; wakeGapMs?: number } = {}) {
   const again = Boolean(o.root); // a second backend on the same state folder (a restart)
-  const root = o.root ?? fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-session-'));
+  const root = o.root ?? fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-session-'));
   const claudeDir = path.join(root, 'claude');
   const cwd = path.join(root, 'scratch');
   fs.mkdirSync(path.join(claudeDir, 'projects'), { recursive: true });
@@ -56,7 +59,7 @@ function setup(o: { idleMs?: number; idleClass?: (sid: string) => IdleClass; ope
   return { root, sessions, store, transcripts, publisher, q, logs, fields, checks, take, last, s: () => sessions.get(SID)! };
 }
 
-// ---------- the bundled harness (FR-HAR-02, FR-HAR-04) ----------
+// ---------- the bundled harness ----------
 
 const PLUGIN = { path: '/app/Resources/harness', name: 'harness', skills: ['greet', 'kit-common'], agents: ['helper'] };
 
@@ -122,13 +125,13 @@ test('session: idle, running, ending at the idle end, idle at the exit, then run
   t.sessions.stop();
 });
 
-test('idle end by view and pressure (2026-11-30): 30 min in view, 10 not, 2 under pressure; a shorter idleMs caps all', () => {
+test('idle end by view and pressure: 30 min in view, 10 not, 2 under pressure; a shorter idleMs caps all', () => {
   assert.deepEqual([IDLE_MS, IDLE_AWAY_MS, IDLE_PRESSED_MS].map((ms) => ms / 60_000), [30, 10, 2]);
   assert.deepEqual((['view', 'away', 'pressed', 'forced'] as const).map((c) => idleTime(IDLE_MS, c) / 60_000), [30, 10, 2, 2]);
   assert.deepEqual((['view', 'away', 'pressed'] as const).map((c) => idleTime(30, c)), [30, 30, 30]);
 });
 
-test('session: the idle end follows its class, counted from the turn\'s end when the class changes (2026-11-30)', async (tc) => {
+test('session: the idle end follows its class, counted from the turn\'s end when the class changes', async (tc) => {
   fakeClock(tc);
   let cls: IdleClass = 'view';
   const asked: string[] = [];
@@ -154,7 +157,7 @@ const stopHook = (c: { options: { hooks?: unknown } }, crons: unknown[], extra: 
   Promise.all(((c.options.hooks as Hooks | undefined)?.Stop ?? []).flatMap((m) => m.hooks.map((h) => h({ hook_event_name: 'Stop', session_crons: crons, ...extra }, undefined, { signal: new AbortController().signal }))));
 const CRON = { id: 'a1b2c3d4', schedule: '0 9,14 * * 1-5', recurring: true, prompt: 'Look at the overnight build.' };
 
-test('session: a scheduled task keeps the process past the idle time; with none left the idle end applies again (2026-11-30)', async (tc) => {
+test('session: a scheduled task keeps the process past the idle time; with none left the idle end applies again', async (tc) => {
   fakeClock(tc);
   const t = setup({ idleMs: 30 });
   t.sessions.get(SID)!.send('make a schedule');
@@ -181,7 +184,7 @@ test('session: a scheduled task keeps the process past the idle time; with none 
   t.sessions.stop();
 });
 
-// ---------- peer chats and Wake (2026-12-09, Plumie decision 54) ----------
+// ---------- peer chats and Wake ----------
 
 // A cross-session message's turn (origin peer, no senderTaskId) and a background subagent's report (senderTaskId set),
 // in the shapes of docs/Agent SDK.md "Reachable by other sessions"; invented values.
@@ -275,7 +278,7 @@ test('restart: a handover keeps the peer chats that ran; the next backend wakes 
   c.sessions.stop();
 });
 
-test('session: the start check runs first; messages wait in starting, then go in order (FR-SES-11)', async () => {
+test('session: the start check runs first; messages wait in starting, then go in order', async () => {
   const t = setup({ confirm: true });
   assert.equal(t.sessions.get(SID)!.send('one').ok, true);
   assert.equal(t.sessions.get(SID)!.send('two').ok, true);
@@ -363,7 +366,7 @@ test('model: one resolver for the header and the process', () => {
   assert.deepEqual(resolveModel(undefined, { model: null, effort: null }), { model: null, effort: null });
 });
 
-test('close: the session rules go, so a reopened session asks again (Q6)', async () => {
+test('close: the session rules go, so a reopened session asks again', async () => {
   const t = setup();
   t.store.state.rules[SID] = ['Read(//tmp/**)'];
   t.sessions.get(SID)!.send('hello');
@@ -420,7 +423,7 @@ test('session: a turn that failed on the credentials stays signed out with the s
   t.sessions.stop();
 });
 
-// ---------- moving a chat to another folder (FR-SES-09) ----------
+// ---------- moving a chat to another folder ----------
 
 test('session: a move to another folder is refused while your ! command runs, and allowed once it ended', () => {
   const t = setup();

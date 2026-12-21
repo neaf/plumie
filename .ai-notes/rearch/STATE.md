@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 15 of 27 (session split part 1, wire 12)
+Phase: 16 of 27 (session split part 2)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -49,7 +49,8 @@ Phase: 15 of 27 (session split part 1, wire 12)
 - Phase 11 reducer split (transcript.ts 1449 to 778 lines; task-ledger, transcript-tools, -background, -agents, -titles; budgets no worse; rail, background, states, steps, peers matter at the next milestone run): ceefcb1
 - Phase 12 transcript reading (transcript-files.ts; fs calls per second 84 to 48, bound 100; K3 passes; images, files, find, rail matter at the next milestone run): 1ccbad7
 - Phase 13 status and fan-out (session-state.ts, output-views.ts; ! run output now as output appends, which the page's existing output path handles (orchestrator checked main.js); flush bound 3 to 1 ms; background, bang, detached, states, rail, steps matter at the next milestone run; one temp prefix renamed with sed against the edit-tool rule): b342f7b
-- Phase 14 wire 11 (acks carry results, every request answered, 15 s ack timeout, 6 min for MCP sign-in; dead folder frames removed; 10 suites pass alone): commit "rearch(phase 14)"
+- Phase 14 wire 11 (acks carry results, every request answered, 15 s ack timeout, 6 min for MCP sign-in; dead folder frames removed; 10 suites pass alone): be774c5
+- Phase 15 session split part 1, wire 12 (session-types, stream-preview, outbox, idle, chat-settings; session.ts 1721 to 1416; stream bytes for a 20 kB reply 393 to 23 kB, bound 60 kB; publisher no longer imports session): commit "rearch(phase 15)"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -71,5 +72,5 @@ Phase: 15 of 27 (session split part 1, wire 12)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 15 (session split part 1, wire 12).
+Next: Phase 16 (session split part 2), then the milestone full page run.
 ```

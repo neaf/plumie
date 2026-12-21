@@ -22,7 +22,7 @@
 // - A clock for `ago`: while a step plays, Sessions' clock reads that much earlier, so a status or a
 //   card starts in the past; timers armed then count on the same clock. Steps play one at a time.
 // - The terminals' probe: every pid file under <claude-dir>/sessions/ is a live CLI that isn't
-//   Synopia's, and a take-over's signal only logs (the pretend CLI exits). No real process is asked
+//   Plumie's, and a take-over's signal only logs (the pretend CLI exits). No real process is asked
 //   or signalled, apart from what a `bash` step starts (a real `/bin/sh -c`, for detached processes).
 // - A new session or a fork takes the query's `sessionId` when it has one, as the CLI does.
 // - A fresh state folder is seeded: state.json's open list holds every fixture session, with the
@@ -40,6 +40,8 @@ import type { ListFn, ModeSettings, QueryFn, QueryLike, RenameFn, Sdk } from '..
 import type { McpRunner } from '../src/mcp.ts';
 import type { Probe, EndDeps } from '../src/cli-terminals.ts';
 import type { Timer } from '../src/status.ts';
+import type { StartWhy } from '../src/session.ts';
+import type { Phase } from '../src/session-types.ts';
 import type { Log } from '../src/log.ts';
 import { nullLog } from '../src/log.ts';
 
@@ -53,9 +55,9 @@ export type Step = {
   ask?: { tool: string; input: Record<string, unknown>; id?: string; toolUseId?: string; agentId?: string; suggestions?: unknown[]; [k: string]: unknown };
   append?: Record<string, unknown>[]; // transcript records, as the CLI writes them (timestamp, sessionId, cwd filled in)
   send?: string; // a message you send, as the page's `send` does (it reaches Sessions.send)
-  // a call of one of Synopia's own tools (agent-tools.ts), as the CLI makes it: the tool_use record,
+  // a call of one of Plumie's own tools (agent-tools.ts), as the CLI makes it: the tool_use record,
   // canUseTool (the next step waits for the answer), the tool from the session's mcpServers, its
-  // tool_result record (docs/Agent SDK.md, "Synopia's tools for agents")
+  // tool_result record (docs/Agent SDK.md, "Plumie's tools for agents")
   call?: { tool: string; input: Record<string, unknown>; toolUseId?: string };
   // a request the CLI retries, as it reports one: the `system/api_error` record with its sentence in the
   // transcript, then the `system/api_retry` message (docs/Agent SDK.md, "Retried requests")
@@ -73,9 +75,9 @@ export type Step = {
 };
 export type SessionScript = {
   // seeded into a fresh state folder: the status and its age, the open entry's folder, and how long
-  // ago Synopia's last process for it ended (a tool or ask it left reads as stopped)
+  // ago Plumie's last process for it ended (a tool or ask it left reads as stopped)
   state?: { status?: string; ago?: number; cwd?: string; endedAgo?: number };
-  start?: boolean; // a process runs from the start (Sessions.startIdle), as a resumed session
+  start?: boolean; // a process runs from the start (startIdle), as a resumed session
   steps?: Step[]; // played once, when its first process starts
   onSend?: Step[]; // played on each message that starts a turn
 };
@@ -251,7 +253,7 @@ class ScriptedSession implements QueryLike {
   private writing: { id: string; text: string } | null = null; // the reply the stream_event steps are writing
   private inited = false; // its system/init went out
   private held: { uuid: string; text: string }[] = []; // shouldQuery:false messages not yet in the transcript
-  private mcpServers: Record<string, unknown> | undefined; // Synopia's tools for agents, for `call`
+  private mcpServers: Record<string, unknown> | undefined; // Plumie's tools for agents, for `call`
   private title: string; // a new session's Options.title: its custom-title record with the first prompt
   private tasks = new Map<string, string>(); // task id -> tool use id, from the task_started messages it played
   private options: Options; // its plugins and skillOverrides: its init and its command list
@@ -533,7 +535,7 @@ class ScriptedSession implements QueryLike {
     else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && this.writing) this.writing.text += ev.delta.text ?? '';
   }
 
-  // A tool call of Synopia's own as the CLI makes it (live run TL-1): always asks; on allow the tool
+  // A tool call of Plumie's own as the CLI makes it (live run TL-1): always asks; on allow the tool
   // runs and its result is a text block, a refusal or a denial is a string with is_error.
   private async call(c: NonNullable<Step['call']>, t: Turn): Promise<void> {
     const tu = c.toolUseId ?? `toolu_${randomUUID().slice(0, 8)}`;
@@ -599,7 +601,16 @@ function assessment(env: Scripted): QueryLike {
 
 // What the scripted sessions need from Sessions (main.ts passes it once Sessions has started): an
 // open session by id, to start its process or to send it a message.
-export type ScriptTarget = { get(sid: string): { startIdle(): boolean; send(text: string): unknown } | undefined };
+type ScriptSession = { readonly phase: Phase; start(why: StartWhy): string; send(text: string): unknown };
+export type ScriptTarget = { get(sid: string): ScriptSession | undefined };
+
+// A scripted session's process starts with no message, as a resumed session waiting for input, and the script
+// plays its messages. Its init starts no turn. No folder check: no CLI runs. False when a process runs or a
+// terminal holds it.
+export function startIdle(s: ScriptSession): boolean {
+  if (s.phase !== 'idle') return false;
+  return s.start('scripted') === '';
+}
 
 export class Scripted {
   readonly script: Script;
@@ -784,7 +795,10 @@ export class Scripted {
   attach(target: ScriptTarget): void {
     this.target = target;
     let n = 0;
-    for (const [sid, s] of Object.entries(this.script.sessions)) if (s.start && target.get(sid)?.startIdle()) n++;
+    for (const [sid, s] of Object.entries(this.script.sessions)) {
+      const session = s.start ? target.get(sid) : undefined;
+      if (session && startIdle(session)) n++;
+    }
     this.log('scripted.start', { sessions: Object.keys(this.script.sessions).length, started: n });
   }
 

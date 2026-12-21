@@ -143,7 +143,7 @@ The full gate runs on GitHub Actions (`.github/workflows/check.yml`) on every pu
 | `assess` | `{reply, ms}`: the rules assessment's reply (`assess.ts`, told apart from the writer by its system prompt) after `ms`; the same reply for every file, so a finding whose quotes aren't in the file compared is dropped as a real one would be. Without it every assessment fails. Only with `--harness` (the `harness` check writes its bundle beside the tree) |
 | `onSend` | steps for a message that starts a turn, in sessions with no `onSend` of their own |
 | `sessions.<id>.state` | seeded into a fresh state folder: `status` and `ago` (ms), `cwd` (the open entry's folder, else the records'), `endedAgo` (Plumie's last process for it ended then: a tool or ask it left reads as stopped) |
-| `sessions.<id>.start` | its process starts at load, with no message (`Sessions.startIdle`, test-only, no folder check), as a resumed session waiting for input |
+| `sessions.<id>.start` | its process starts at load, with no message (`startIdle` in `dev/scripted-sdk.ts`, no folder check), as a resumed session waiting for input |
 | `sessions.<id>.steps` | played once, when its first process starts in this daemon |
 | `sessions.<id>.onSend` | played on each message that starts a turn; not on a `/rename <title>` sent between turns, which the scripted CLI runs itself, as the CLI does: its records ([Claude Code transcripts](Claude%20Code%20transcripts.md#a-renames-records)) and a turn that ends at once |
 | `mcp` | `{servers: [{name, status, kind, scope}], loginMs, pendingMs, failLogin}`: the MCP servers every query reports, and the pretend `claude mcp login` ([Agent SDK](Agent%20SDK.md#mcp-servers-status-sign-in)) |

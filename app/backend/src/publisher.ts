@@ -13,18 +13,19 @@ import { APP } from './identity.ts';
 import { transcriptStatus } from './status.ts';
 import type { Running, Status, StatusDetail, Timer } from './status.ts';
 import { sessionState, badgeOf, commandOf, backgroundOf, lastWordsMs, needsOf, interruptedLast } from './session-state.ts';
-import type { BadgeCounter, BadgeCounts, Command, SessionState, Thread } from './session-state.ts';
+import type { BadgeCounter, BadgeCounts, Command, Thread } from './session-state.ts';
 import type { Transcript } from './transcript.ts';
 import type { Agent, Item, PendingAsk } from './transcript-types.ts';
 import { Transcripts, WINDOW, effortOf } from './transcripts.ts';
 import type { ReadChanges } from './transcripts.ts';
 import type { Client } from './server.ts';
-import { sentOnce, frameJson } from './server.ts';
+import { sentOnce, frameJson, sendStream } from './server.ts';
+import type { StreamFrames } from './server.ts';
 import { displayPath } from './paths.ts';
-import { resolveModel } from './session.ts';
-import type { BangMeta, ModelChoice, QueuedMessage, ShownBang } from './session.ts';
+import { resolveModel } from './session-types.ts';
+import type { ModeView, ModelChoice, SessionMeta, Shown } from './session-types.ts';
 import type { PendingRequest } from './cards.ts';
-import type { Cron, Returned } from './sdk.ts';
+import type { Returned } from './sdk.ts';
 import { VERSION } from '../../web/js/protocol.js';
 import { outputSize, readOutput } from './task-output.ts';
 import { FIND_READ } from './find.ts';
@@ -40,43 +41,6 @@ export { WINDOW } from './transcripts.ts';
 export const RECHECK_MS = 60_000;
 // How soon a chat whose flush threw is flushed again, with the batch it kept.
 export const RETRY_MS = 1000;
-
-// A chat's permission mode as session.ts knows it: `now` its process's (or the one its next process starts in),
-// `usual` the one a start without a mode takes in its folder, `offer` the modes its folder's settings allow.
-export type ModeView = { now: string | null; usual: string | null; offer: string[] };
-
-export type SessionMeta = {
-  id: string; title: string; name: string; now: string; cwd: string; prs: unknown[];
-  state: SessionState; model: unknown; effort: unknown;
-  // The permission mode it runs in, or starts in at its next process (session.ts setMode), and the ones
-  // "Change mode…" offers; null until known.
-  mode: string | null; modes: string[];
-  ask: PendingAsk | null; outbox: QueuedMessage[]; bang: ShownBang | null; bangs: BangMeta[];
-  gone: boolean; // its folder was checked and isn't there
-  crons: Cron[]; // its process's scheduled tasks (session.ts setCrons)
-  detached: DetachedMeta[]; // the processes Claude left running past its Bash calls (detached.ts)
-  mem: number | null; // its processes' memory in bytes, as shown (resources.ts); null with none
-  files: { gone: string[] }; // the files Claude made that are gone (made-files.ts)
-  newFolder: boolean; // a new chat whose own folder is made with its first message (session.ts newFolderIn)
-  // Whether other chats reach it (session.ts Reach): 'awake' while its process runs, 'asleep' when Wake could
-  // start one, '' neither; `peer`: it took part in cross-chat messaging.
-  reach: '' | 'awake' | 'asleep';
-  peer: boolean;
-};
-
-// What a chat shows that it owns itself (session.ts): its queued messages and its `!` run, and
-// what it makes of the prompt and bash items that just landed (before the meta is built).
-export type Shown = {
-  outbox(): QueuedMessage[];
-  bang(): ShownBang | null;
-  bangs(): BangMeta[]; // its `!` runs for the background panel
-  bangOutput(id: string): { cmd: string; out: string; err: string; running: boolean } | null; // one run's, for its shell view
-  landed(items: Item[]): void;
-  crons?(): Cron[]; // its process's scheduled tasks
-  newFolder?(): boolean; // it waits for a folder of its own, made with its first message
-  reach?(): '' | 'awake' | 'asleep'; // whether other chats reach it
-  peer?(): boolean; // it took part in cross-chat messaging
-};
 
 export type PublisherOptions = {
   transcripts: Transcripts;
@@ -303,16 +267,19 @@ export class Publisher {
     this.queue(sid);
   }
 
-  // The streaming preview: its text goes to the pages viewing the main conversation, which get the current
-  // text when they start viewing it; its clear goes to every page, so none keeps an old preview (hello carries
-  // each chat's).
+  // The streaming preview: its text goes to the pages viewing the main conversation, which get the whole text
+  // when they start viewing it, and then what it grew by (an append from the length they have; the whole text
+  // again when it changed otherwise, as when a block landed). Its clear goes to every page, so none keeps an old
+  // preview (hello carries each chat's).
   setStream(sid: string, text: string | null): void {
     const p = this.pub(sid);
     if (!p) return;
+    const was = p.stream;
     p.stream = text;
     if (text === null) { this.broadcast({ t: 'stream', sid, clear: true }); return; }
-    const frame = sentOnce({ t: 'stream', sid, text });
-    for (const [client, sub] of this.liveSubs()) if (sub.sid === sid && sub.agent === null) client.send(frame);
+    if (text === was) return;
+    const frames: StreamFrames = { sid, full: text, from: was !== null && text.startsWith(was) ? was.length : 0 };
+    for (const [client, sub] of this.liveSubs()) if (sub.sid === sid && sub.agent === null) sendStream(client, frames);
   }
 
   // The messages sent while a card waits, held behind it ("Queued until you answer the card above").
@@ -366,7 +333,7 @@ export class Publisher {
     this.subs.set(client, sub);
     this.sendReset(client, sub, from);
     const text = this.pubs.get(sid)?.stream ?? null;
-    if (sub.agent === null && text !== null) client.send({ t: 'stream', sid, text });
+    if (sub.agent === null && text !== null) sendStream(client, { sid, full: text, from: 0 });
   }
 
   // `earlier` from a page: the WINDOW items before `before` (the oldest item it shows), sent with

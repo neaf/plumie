@@ -1,5 +1,6 @@
-// One open session (FR-SES-09..14, FR-BOX-03, FR-KEY-04/05): a state machine over at most one SDK
-// process (sdk.ts SessionProcess).
+// One open session: a state machine over at most one SDK process (sdk.ts SessionProcess). Its parts are objects
+// it holds: the queued messages (outbox.ts), the stream preview (stream-preview.ts), the idle end and the
+// scheduled tasks (idle.ts), the model and the permission mode (chat-settings.ts).
 //   idle        no process; the next message starts one (resumed by id)
 //   starting    the last terminal check runs (cli-terminals.ts `confirm`); messages wait in the queue
 //   running     the process takes messages
@@ -11,8 +12,8 @@
 import { randomUUID } from 'node:crypto';
 import { APP } from './identity.ts';
 import type { SlashCommand } from '@anthropic-ai/claude-agent-sdk';
-import { MODES, NO_MODE_SETTINGS, SessionProcess, imageError, imagesIn, pluginErrorsOf, userContent } from './sdk.ts';
-import type { Content, Cron, Image, InterruptResult, McpControl, MenuSource, ModeSettings, Plugin, PluginError, Returned, Sdk, StartOptions } from './sdk.ts';
+import { SessionProcess, imageError, imagesIn, pluginErrorsOf, userContent } from './sdk.ts';
+import type { Content, Cron, Image, InterruptResult, McpControl, MenuSource, Plugin, PluginError, Returned, Sdk, StartOptions } from './sdk.ts';
 import type { Append } from './bundle.ts';
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
 import { cardOf } from './own-tools.ts';
@@ -25,30 +26,21 @@ import { Cards } from './cards.ts';
 import type { CardAnswer } from './cards.ts';
 import type { Transcripts } from './transcripts.ts';
 import type { Publisher } from './publisher.ts';
-import type { ImageRef, Item } from './transcript-types.ts';
-import { imageSize } from './image-header.ts';
-import type { Client } from './server.ts';
+import type { Item } from './transcript-types.ts';
 import type { Store } from './store.ts';
 import type { Log } from './log.ts';
 import { Bang } from './bang.ts';
-import { bashInput, bashNote, bashOutput, isSettingCommand, movedContext } from './claude-jsonl.ts';
+import { bashInput, bashNote, bashOutput, movedContext } from './claude-jsonl.ts';
 import type { BangRun } from './bang.ts';
 import type { Terms } from './terms.ts';
 import { seedTitle } from './writer.ts';
+import type { BangMeta, By, ModelChoice, Phase, Reach, SendResult, ShownBang } from './session-types.ts';
+import { Outbox } from './outbox.ts';
+import { StreamPusher } from './stream-preview.ts';
+import { Idle } from './idle.ts';
+import type { IdleClass } from './idle.ts';
+import { ChatSettings } from './chat-settings.ts';
 
-// The idle end (2026-11-30, the resource plan, option A): a process with no turn ends this long after its last
-// one, the session in view (resources.ts `inView`, the one viewed last) at IDLE_MS, one not in view at
-// IDLE_AWAY_MS, any under memory pressure at IDLE_PRESSED_MS; a shorter `idleMs` (tests) caps all three.
-// A peer chat (`peer`: it took part in cross-session messaging, 2026-12-09, Plumie decision 54) has no idle end
-// but the `forced` one: pressure that is the kernel's critical level or the sessions above half the memory
-// (resources.ts `forced`), at IDLE_PRESSED_MS; so other sessions keep reaching it while it is open.
-export const IDLE_MS = 30 * 60 * 1000;
-export const IDLE_AWAY_MS = 10 * 60 * 1000;
-export const IDLE_PRESSED_MS = 2 * 60 * 1000;
-export type IdleClass = 'view' | 'away' | 'pressed' | 'forced';
-export function idleTime(idleMs: number, c: IdleClass): number {
-  return c === 'pressed' || c === 'forced' ? Math.min(idleMs, IDLE_PRESSED_MS) : c === 'away' ? Math.min(idleMs, IDLE_AWAY_MS) : idleMs;
-}
 // What makes a chat a peer chat (notePeer): a cross-session message came in (a user message or result whose origin is
 // `peer` with no `senderTaskId`, which only an in-process subagent's message has: sdk.d.ts SDKMessageOrigin), it
 // called ListAgents, or you or a session woke it (wake).
@@ -56,45 +48,17 @@ export function peerOrigin(m: { origin?: unknown; message?: unknown; [k: string]
   const o = (m.origin ?? (m.message as { origin?: unknown } | undefined)?.origin) as { kind?: unknown; senderTaskId?: unknown } | undefined;
   return o?.kind === 'peer' && o.senderTaskId === undefined;
 }
-// Whether other sessions can reach it now (the page's hint and Wake): 'awake' while a process of ours runs, 'asleep'
-// when one could start with no message (wake), '' when neither applies (no conversation yet, a terminal holds it).
-export type Reach = '' | 'awake' | 'asleep';
 export const TERMINAL_HOLDS = 'A terminal holds this chat: other sessions reach it while that terminal runs it.';
-const STREAM_MS = 50; // at most one stream preview per this many ms and session
 const YIELD_INTERRUPT_MS = 3000; // a yield waits this long for the interrupt before it ends the process
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// The page that acted, for its toasts and its message box; null: none, or every page.
-export type By = Client | null;
-
-// A message you sent while a turn ran, shown pending at the end of the transcript until it lands.
-// `landed`: the id of the prompt item it became; the page shows that item instead once it has it.
-// `queued`: sent during a turn. `imgs`: its pasted images as the page loads them (`GET /api/image`
-// with ref `queued:<id>:<n>`, queuedImage), in the order the message sends them, so they show as a
-// posted prompt's do (R5.5, R5.13).
-// `setting`: a slash command that changes the session (claude-jsonl.ts `isSettingCommand`): the page draws its
-// command line at once, as it draws the landed one.
-export type QueuedMessage = { id: string; text: string; images: number; imgs?: ImageRef[]; landed?: string; queued?: boolean; setting?: true };
-type Outbox = QueuedMessage & { at: number; pics: Image[] };
-// A queued message that hasn't landed by this long after the turn stopped running is dropped (it
-// landed in a form the match missed, or it is gone).
-export const OUTBOX_GRACE_MS = 5000;
-// Bash mode (R5.13): the `!` command that runs, or ran, shown at the end of the transcript until
-// its records land. `landed`: the id of the bash item it became; the page shows that item instead.
-export type ShownBang = BangRun & { landed?: string };
-// The `!` runs of this session since the daemon started, newest last, as the background panel lists them
-// (R7.1, 2026-11-26): what ran, when and how it ended, without the output (bangOutput has it).
-// `waiting`, `quiet`, `cardAt`, `typed`: bang.ts BangRun's (it waits for input, it may, when its card shows,
-// you typed into it). `bg`: when you sent it to the background (Plumie decision 56); such a run is never the shown
-// one, so until its records land its row draws from `tail`, its last BANG_TAIL lines of stdout and of stderr.
-export type BangMeta = { id: string; cmd: string; at: number; end: number | null; running: boolean; exit: number | null; interrupted: boolean; waiting: boolean; quiet: boolean; cardAt: number | null; typed: boolean; bg: number | null; tail?: { out: string; err: string; cut: boolean }; landed?: string };
 const BANGS_KEPT = 10;
-const BANG_TAIL = 3;
+const BANG_TAIL = 3; // lines of stdout and of stderr a background run's row draws from (BangMeta `tail`)
 const lastLines = (t: string, n: number) => t.replace(/\n+$/, '').split('\n').slice(-n).join('\n');
 
-// The process side of a session (the header comment's states). status.ts SessionState is what the page shows.
-export type Phase = 'idle' | 'starting' | 'running' | 'ending' | 'yielded' | 'takingOver';
-export type SendResult = { ok: true; sid: string } | { ok: false; error: string };
+// How a start comes: for a message or a wake (`send`), or the scripted SDK's start with no message and no folder
+// check (dev/scripted-sdk.ts startIdle: no CLI runs).
+export type StartWhy = 'send' | 'scripted';
 
 // f, f (R9.8): how "send queued messages now" changes the turn, as the CLI's Ctrl+Enter does
 // (docs/Agent SDK.md, "Sending queued messages now", live runs PR-1 and PR-2). `queued`: messages in
@@ -133,17 +97,6 @@ type Prompt = { kind: 'prompt'; content: Content; uuid: string; text: string; im
 type Context = { kind: 'context'; text: string; uuid: string };
 type BangEnd = { kind: 'bang'; text: string; uuid: string };
 type Input = Prompt | Context | BangEnd;
-
-// The model and effort you chose (state.json `models`). `default` is the CLI's default model; an
-// effort of null or missing is the model's default effort.
-export type ModelChoice = { model: string; effort?: string | null };
-
-// The one model resolver, for the header (publisher.ts) and the process (startOptions): your choice
-// wins whole; else what the transcript last asked for; else settings.model.
-export function resolveModel(choice: ModelChoice | null | undefined, transcript: { model: string | null; effort: string | null }, fallback?: string): { model: string | null; effort: string | null } {
-  if (choice) return { model: choice.model, effort: choice.effort || null };
-  return { model: transcript.model || fallback || null, effort: transcript.effort || null };
-}
 
 // What a session needs from cli-terminals.ts (tests pass a fake).
 export type TerminalSource = {
@@ -203,7 +156,6 @@ export class Session {
   cwd: string; // absolute; another only when it continues in another folder (continueIn)
   gone = false; // its folder was checked and isn't there (R3.11)
   placeholder: boolean;
-  choice: ModelChoice | null = null; // a placeholder's model and effort, stored once it has its id
   private renamed = ''; // a placeholder's title from a rename, the custom title its first process writes
   // a placeholder with no folder yet: the folder its own new folder is made in, with its first message ('' for none)
   newFolderIn = '';
@@ -219,11 +171,10 @@ export class Session {
   private recoveredSent = new Set<string>(); // agent ids whose recovered report went to Claude (recoveredNotes)
   private takeover: Prompt | null = null; // your message that takes it back from a terminal
   private terminal: Terminal | null = null; // the terminal's CLI that holds it (read-only while set)
-  private stream = new StreamPreview();
-  private streamTimer: NodeJS.Timeout | null = null;
-  private idleTimer: NodeJS.Timeout | null = null;
-  private idleFrom = 0; // when the idle end was armed (its last turn's end), so a new idle time counts from there
-  private idleArmed = false; // armed: with its timer, or held by the peer rule until pressure forces it (armIdle)
+  private stream: StreamPusher;
+  private idle: Idle;
+  private outbox: Outbox; // the messages the page shows queued, until they land
+  private settings: ChatSettings;
   private peer = false; // it took part in cross-session messaging (notePeer; state.json `peers`)
   private wakeNext = false; // woken while its process was ending: the next one starts at the exit
   private bashIds = new Set<string>(); // its Bash calls' tool use ids, until their result
@@ -235,21 +186,11 @@ export class Session {
   private ownEnd = 0; // when a process of ours last ended (0: none yet), for feedRunning
   private askId = ''; // the tool use id of the question or plan another process asks (R6.8)
   private closed = false;
-  private outbox: Outbox[] = []; // the messages the page shows queued (R5.5), until they land
-  private outboxTimer: NodeJS.Timeout | null = null;
   private shownBang: ShownBang | null = null; // the `!` run the page shows, until its records land
   private bangs: ShownBang[] = []; // the runs the panel lists (the last BANGS_KEPT), the shown one last while it is there
   private bangBy: By = null; // the page that ran it
   private forkNext = false; // the next process forks it into `cwd` (continueIn)
   private moveNext = ''; // the folder it goes on in once its process has ended (moveTo)
-  private crons: Cron[] = []; // the process's scheduled tasks (setCrons)
-  // The permission mode (setMode): its process's, by system/init and system/status; the one you chose while no
-  // process ran, which the next start passes; the mode before plan mode, for a plan's approval; what its folder's
-  // settings allow (sdk.ts ModeSettings, null until read).
-  private modeNow: string | null = null;
-  private modeNext: string | null = null;
-  private beforePlan: string | null = null;
-  private modeSettings: ModeSettings | null = null;
 
   constructor(id: string, cwd: string, placeholder: boolean, init: StatusEntry | null, d: SessionDeps) {
     this.id = id;
@@ -257,6 +198,27 @@ export class Session {
     this.placeholder = placeholder;
     this.d = d;
     this.status = new SessionStatus(init, (e) => this.statusChanged(e), d.now, { timer: d.timer });
+    this.stream = new StreamPusher((text) => d.publisher.setStream(this.id, text));
+    this.outbox = new Outbox({
+      changed: () => d.publisher.changed(this.id),
+      turnRuns: () => queuesBehind(this.status.status),
+      turnAt: () => this.status.at,
+      now: d.now,
+      timer: d.timer,
+    });
+    this.idle = new Idle({
+      idleMs: d.idleMs, now: d.now,
+      cls: () => d.idleClass?.(this.id) ?? 'view',
+      peer: () => this.peer,
+      running: () => Boolean(this.proc),
+      held: () => this.status.working || this.status.status === 'waiting',
+      due: (cls) => this.idleDue(cls),
+    });
+    this.settings = new ChatSettings({
+      id: () => this.id, placeholder: () => this.placeholder, cwd: () => this.cwd, proc: () => this.proc, closed: () => this.closed,
+      terminalHolds: () => this.terminalHolds || (!this.proc && Boolean(d.terminals?.recheck(this.id))),
+      store: d.store, transcripts: d.transcripts, publisher: d.publisher, log: d.log, sdk: d.sdk, defaultMode: d.defaultMode,
+    });
     this.cards = new Cards({
       store: d.store,
       sid: () => this.id,
@@ -264,7 +226,7 @@ export class Session {
       clear: (rid) => { d.publisher.clearPending(this.id, rid); d.onWaiting?.(this.id); },
       count: (n) => this.status.setPending(n),
       drained: () => this.releaseHeld(),
-      context: () => ({ cwd: d.tilde(this.cwd), modeBefore: this.beforePlan || d.transcripts.facts(this.id)?.modeBeforePlan || 'auto' }),
+      context: () => ({ cwd: d.tilde(this.cwd), modeBefore: this.settings.beforePlan || d.transcripts.facts(this.id)?.modeBeforePlan || 'auto' }),
       own: (name, input) => cardOf(name, input, d.tilde(this.cwd)), // Plumie's own tools word their card
       tilde: d.tilde,
       now: d.now,
@@ -279,18 +241,17 @@ export class Session {
   open(): void {
     const { transcripts, publisher, store } = this.d;
     transcripts.open(this.id, { cwd: this.cwd });
-    publisher.attach(this.id, { outbox: () => this.shownOutbox(), bang: () => this.shownBang, bangs: () => this.bangList(), bangOutput: (id) => this.bangOutput(id), landed: (items) => this.landedItems(items), crons: () => this.crons, newFolder: () => this.placeholder && !this.cwd && !!this.newFolderIn, reach: () => this.reach, peer: () => this.peer });
+    publisher.attach(this.id, { outbox: () => this.outbox.shown(), bang: () => this.shownBang, bangs: () => this.bangList(), bangOutput: (id) => this.bangOutput(id), landed: (items) => this.landedItems(items), crons: () => this.idle.crons, newFolder: () => this.placeholder && !this.cwd && !!this.newFolderIn, reach: () => this.reach, peer: () => this.peer });
     this.peer = !this.placeholder && store.state.peers[this.id] !== undefined;
     this.terminal = this.placeholder ? null : this.d.terminals?.holder(this.id) ?? null;
     if (this.terminal) {
       this.state = 'yielded';
       this.status.setTerminal(this.terminal.pid); // read-only from the start (R3.2)
     }
-    if (!this.d.sdk.modeSettings) this.modeSettings = NO_MODE_SETTINGS; // known at once: no read to wait for
-    this.publishMode(true); // goes with the status, in one frame
+    this.settings.opened(); // goes with the status, in one frame
     publisher.setStatus(this.id, this.status.status, this.status.at, this.status.detail);
-    publisher.setChoice(this.id, this.choiceOf() ?? null);
-    void this.readModeSettings();
+    publisher.setChoice(this.id, this.settings.choiceOf() ?? null);
+    this.settings.readSettings();
     this.feedRunning(); // working while its subagents or forks, or a turn of another process, run
     this.askId = transcripts.running(this.id).ask?.toolUseId ?? ''; // an ask already there at open is no change
     const ended = store.state.ended[this.id];
@@ -329,7 +290,7 @@ export class Session {
       this.peer = true;
       this.d.log('session.peer', { sid: this.id, why });
       this.d.publisher.changed(this.id);
-      if (this.idleArmed) this.armIdle(this.idleFrom); // its idle end is held from now on
+      this.idle.changed(); // its idle end is held from now on
     }
     if (this.placeholder) return; // stored with its id, at its next peer message
     const st = this.d.store.state;
@@ -359,8 +320,12 @@ export class Session {
     return Boolean(this.terminal || this.takeover);
   }
 
-  choiceOf(): ModelChoice | undefined {
-    return this.d.store.state.models[this.id] ?? this.choice ?? undefined;
+  // A placeholder's model and effort (chat-settings.ts), which sessions.ts stores under its id at the rekey.
+  get choice(): ModelChoice | null {
+    return this.settings.choice;
+  }
+  set choice(c: ModelChoice | null) {
+    this.settings.choice = c;
   }
 
   menuSource(): MenuSource | null {
@@ -385,7 +350,7 @@ export class Session {
     if (this.terminal) return this.queueTakeover(m);
     const queues = queuesBehind(this.status.status); // a turn runs: it shows queued until it lands (R5.5)
     const r = this.deliver(m);
-    if (r.ok && uuid && !this.terminalHolds && !this.held.includes(m)) this.sent(uuid, text, images.length, sentImages(content), queues);
+    if (r.ok && uuid && !this.terminalHolds && !this.held.includes(m)) this.outbox.sent(uuid, text, images.length, sentImages(content), queues);
     return r;
   }
 
@@ -415,7 +380,7 @@ export class Session {
     if (prompt && this.notes.length) list = [...this.notes.splice(0), ...list]; // they go with the next message
     if (this.state === 'starting' || this.state === 'ending') {
       this.queue.push(...list);
-      if (prompt && this.state === 'ending') { this.clearIdle(); this.status.turnStarted(); } // shown working meanwhile
+      if (prompt && this.state === 'ending') { this.idle.clear(); this.status.turnStarted(); } // shown working meanwhile
       this.d.log('sessions.queued', { sid: this.id, state: this.state, n: list.length });
       return;
     }
@@ -428,7 +393,7 @@ export class Session {
     }
     if (prompt) {
       this.contextOnly = false;
-      this.clearIdle();
+      this.idle.clear();
       this.status.turnStarted();
     }
     this.d.log('sessions.send', { sid: this.id, n: list.length, prompt });
@@ -483,21 +448,16 @@ export class Session {
     for (const m of prompts) {
       if (!m.text.trim() && !m.images.length) continue;
       const list = by.get(m.by ?? null) ?? [];
-      list.push({ text: m.text, images: m.images });
+      list.push({ text: m.text, images: m.images, uuid: m.uuid });
       by.set(m.by ?? null, list);
     }
     for (const [to, back] of by) this.restore(back, to);
   }
 
-  // Messages back to the box, with their images (an image-only one too).
+  // Messages back to the box, with their images (an image-only one too), and out of the outbox by their uuid.
   private restore(back: Returned[], to: By): void {
     if (!back.length) return;
-    let gone = false;
-    for (const { text } of back) {
-      const i = this.outbox.findIndex((o) => !o.landed && o.text === text);
-      if (i >= 0) { this.outbox.splice(i, 1); gone = true; }
-    }
-    if (gone) this.d.publisher.changed(this.id);
+    if (this.outbox.giveBack(back)) this.d.publisher.changed(this.id);
     this.d.publisher.restore(this.id, back, to);
   }
 
@@ -745,7 +705,7 @@ export class Session {
     if (why) return { ok: false, error: why };
     if (!this.proc) return this.continueIn(abs, true);
     this.moveNext = abs;
-    this.clearIdle();
+    this.idle.clear();
     this.state = 'ending';
     this.proc.end();
     this.d.log('session.moveNext', { sid: this.id });
@@ -755,17 +715,11 @@ export class Session {
 
   // ---------- the process ----------
 
-  // Test-only (the scripted SDK, app/backend/dev/scripted-sdk.ts): the process starts now with no
-  // message, as a resumed session waiting for input, and the script plays its messages. Its init
-  // starts no turn. No folder check: no CLI runs. False when a process runs or a terminal holds it.
-  startIdle(): boolean {
-    if (this.state !== 'idle') return false;
-    return this.start(true) === '';
-  }
-
   // Starts the process, or says why not: '' (starting), 'terminal' (a live terminal holds it at the
-  // last check; one writer), else the error for the toast. `anyFolder`: startIdle's.
-  private start(anyFolder = false): string {
+  // last check; one writer), else the error for the toast. Only the scripted SDK calls it from outside, with
+  // `scripted`: no folder is checked or made, as no CLI runs.
+  start(why: StartWhy = 'send'): string {
+    const anyFolder = why === 'scripted';
     // a new session asked for a folder of its own: made now, with its first message (`newFolderIn`)
     if (!anyFolder && this.placeholder && !this.cwd && this.newFolderIn && this.d.newFolder) {
       const made = this.d.newFolder(this.newFolderIn);
@@ -840,9 +794,9 @@ export class Session {
     this.d.log('session.start', { sid: this.id, resume: Boolean(start.resume), model: start.model ?? null, mode: start.mode ?? null });
     // the parts of the append, never its text (FR-HAR-04)
     if (harness) this.d.log('harness.append', { sid: this.id, names: true, rules: harness.append.rules ? 'used' : 'skipped', decisions: harness.append.decisions });
-    this.armIdle(); // a prompt clears it; context alone starts no turn that would
+    this.idle.arm(); // a prompt clears it; context alone starts no turn that would
     this.input(this.queue.splice(0));
-    void this.readModeSettings(); // for the list, and the next start
+    this.settings.readSettings(); // for the list, and the next start
     this.d.publisher.changed(this.id); // reachable by other sessions now (reach)
   }
 
@@ -855,9 +809,6 @@ export class Session {
   }
 
   private startOptions(harness: Harness | null): StartOptions {
-    const st = this.d.store.state;
-    const facts = this.d.transcripts.facts(this.id);
-    const m = resolveModel(this.choiceOf(), { model: facts?.model ?? null, effort: facts?.effort ?? null }, st.settings.model);
     const fork = this.forkNext && !this.placeholder;
     // a new session's or a fork's id, chosen here so its processes carry the id it will have (detached.ts)
     const fresh = this.placeholder || fork ? randomUUID() : undefined;
@@ -867,9 +818,7 @@ export class Session {
       fork,
       sessionId: fresh,
       mark: fresh ?? this.id,
-      model: m.model && m.model !== 'default' ? m.model : undefined,
-      effort: m.effort || undefined,
-      ...this.startMode(facts?.permissionMode ?? null),
+      ...this.settings.startOptions(this.d.store.state.settings.model),
       allowedTools: this.cards.rules(),
       mcpServers: this.d.tools?.(() => this.id),
       ...(this.placeholder && this.renamed ? { title: this.renamed } : {}), // renamed before its first message
@@ -882,13 +831,10 @@ export class Session {
     this.proc = null;
     this.state = 'idle';
     this.ownEnd = this.d.now();
-    this.clearIdle();
-    this.clearStream();
+    this.idle.clear();
+    this.stream.clear();
     this.setCrons([]); // they fire only while a process runs (a resume brings CronCreate's back; its next Stop lists them)
-    // its last mode is the next start's: the transcript has it only with a prompt sent in it
-    if (this.modeNow) this.modeNext = this.modeNow;
-    this.modeNow = null;
-    this.publishMode();
+    this.settings.ended();
     const failed = !ended;
     this.d.log('session.exit', { sid: this.id, ended, error: Boolean(error) });
     this.ended(failed);
@@ -941,15 +887,15 @@ export class Session {
     else if (m.type === 'assistant' && toolNames(m).includes('ListAgents')) this.notePeer('listAgents');
     if (m.type === 'system' && m.subtype === 'init') {
       if (typeof m.session_id === 'string' && m.session_id && m.session_id !== this.id) this.d.rekey(this, m.session_id, this.placeholder ? 'init' : 'moved');
-      if (typeof m.permissionMode === 'string') { this.modeNext = null; this.noteMode(m.permissionMode); } // the mode it started in
+      if (typeof m.permissionMode === 'string') this.settings.reported(m.permissionMode, true); // the mode it started in
       // a process started only for bash mode's context runs no turn, unless a scheduled task fired (its turn has no
       // message of ours: docs/Agent SDK.md, "Scheduled tasks")
-      if (!this.contextOnly || this.crons.length) this.status.turnStarted();
+      if (!this.contextOnly || this.idle.crons.length) this.status.turnStarted();
     } else if (m.type === 'system' && m.subtype === 'session_state_changed') {
       this.status.stateChanged(String(m.state));
     } else if (m.type === 'system' && m.subtype === 'status' && typeof m.permissionMode === 'string') {
       log('session.mode', { sid: this.id, mode: m.permissionMode }); // after setMode, a plan approval (back to the mode before), or a model switch
-      this.noteMode(m.permissionMode);
+      this.settings.reported(m.permissionMode, false);
     } else if (m.type === 'system' && m.subtype === 'task_notification' && typeof m.tool_use_id === 'string') {
       // A task ended. The CLI writes its notification to the JSONL only when a turn runs, so
       // between turns this is the only sign that it ended (docs/Agent SDK.md, "Task notifications").
@@ -969,12 +915,12 @@ export class Session {
     } else if (m.type === 'system' && m.subtype === 'commands_changed' && Array.isArray(m.commands)) {
       this.d.onCommands?.(this.id, m.commands as SlashCommand[]);
     } else if (m.type === 'conversation_reset' && typeof m.new_conversation_id === 'string') {
-      this.clearStream();
+      this.stream.clear();
       this.d.rekey(this, m.new_conversation_id, 'reset');
     } else if (m.type === 'stream_event') {
-      if (this.stream.event(m as unknown as { event: unknown; parent_tool_use_id: string | null })) this.pushStream(false);
+      this.stream.event(m as unknown as { event: unknown; parent_tool_use_id: string | null });
     } else if (m.type === 'result') {
-      this.clearStream();
+      this.stream.clear();
       // the main turn's end: the SDK-driven CLI writes none to the transcript without a Stop hook
       // (docs/Claude Code transcripts.md#turn-ends), so the "Worked for" time comes from here
       transcripts.sdkResult(this.id, this.d.now());
@@ -1012,68 +958,42 @@ export class Session {
       this.d.onSignedOut?.(this, out);
     }
     // the turn stopped with messages still queued: they go once they've had time to land
-    if (!queuesBehind(e.status) && this.outbox.some((o) => !o.landed)) this.laterOutbox(OUTBOX_GRACE_MS);
+    this.outbox.statusChanged();
     const kept = store.state.status[this.id];
     if (!this.placeholder && (kept?.status !== e.status || kept?.at !== e.at)) {
       store.state.status[this.id] = { status: e.status, at: e.at };
       store.changed();
     }
-    if (this.status.working || e.status === 'waiting') this.clearIdle();
-    else this.armIdle();
+    if (this.status.working || e.status === 'waiting') this.idle.clear();
+    else this.idle.arm();
   }
 
-  // The process's scheduled tasks (the Stop hook's list, sdk.ts cronsOf), the one owner: shown as still lines
-  // in the panel and the sidebar (R7.1), and while any is scheduled the idle end waits, as a task fires only
-  // while its process runs (2026-11-30, docs/Agent SDK.md "Scheduled tasks").
+  // The process's scheduled tasks (idle.ts keeps them; the idle end waits while any is scheduled).
   private setCrons(crons: Cron[]): void {
-    const same = crons.length === this.crons.length && crons.every((c, i) => JSON.stringify(c) === JSON.stringify(this.crons[i]));
-    if (same) return;
-    this.crons = crons;
+    if (!this.idle.setCrons(crons)) return;
     this.d.log('session.crons', { sid: this.id, n: crons.length });
     this.d.publisher.changed(this.id);
-    if (!this.idleArmed && !crons.length && this.proc && !this.status.working && this.status.status !== 'waiting') this.armIdle();
-    else if (crons.length) this.clearIdle();
   }
 
   get scheduled(): Cron[] {
-    return this.crons;
+    return this.idle.crons;
   }
 
-  // A process ends after the idle time with no turn, card, subagent, background work or scheduled task. The
-  // time is its class's (in view, not in view, under memory pressure: idleTime), counted from `from`. A peer
-  // chat's is held (armed, no timer) until pressure forces it ('forced'), so other sessions keep reaching it.
-  private armIdle(from = this.d.now()): void {
-    this.clearIdle();
-    if (!this.proc || this.crons.length) return;
-    this.idleFrom = from;
-    this.idleArmed = true;
-    const cls = this.d.idleClass?.(this.id) ?? 'view';
-    if (this.peer && cls !== 'forced') return;
-    const wait = Math.max(0, idleTime(this.d.idleMs, cls) - (this.d.now() - from));
-    this.idleTimer = setTimeout(() => {
-      this.idleTimer = null;
-      this.idleArmed = false;
-      if (!this.proc || this.state !== 'running' || this.status.working || this.crons.length) return;
-      // still at work in the transcript, or owing the turn for a background subagent's report (status.ts settling)
-      if (this.d.transcripts.facts(this.id)?.working || this.status.settling) { this.armIdle(); return; }
-      this.d.log('session.idleEnd', { sid: this.id, cls, peer: this.peer });
-      this.state = 'ending';
-      this.proc.end();
-      this.d.publisher.changed(this.id); // other sessions no longer reach it (reach)
-    }, wait);
-    this.idleTimer.unref?.();
+  // The idle time is up (idle.ts). Still at work in the transcript, or owing the turn for a background subagent's
+  // report (status.ts settling): armed again; else its process ends.
+  private idleDue(cls: IdleClass): void {
+    if (!this.proc || this.state !== 'running' || this.status.working) return;
+    if (this.d.transcripts.facts(this.id)?.working || this.status.settling) { this.idle.arm(); return; }
+    this.d.log('session.idleEnd', { sid: this.id, cls, peer: this.peer });
+    this.state = 'ending';
+    this.proc.end();
+    this.d.publisher.changed(this.id); // other sessions no longer reach it (reach)
   }
 
   // Its idle class may have changed (the view moved, memory pressure began, ended or forces now): an armed idle
   // end counts the new time from the same start.
   idleChanged(): void {
-    if (this.idleArmed) this.armIdle(this.idleFrom);
-  }
-
-  private clearIdle(): void {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    this.idleTimer = null;
-    this.idleArmed = false;
+    this.idle.changed();
   }
 
   // Its process's pid (sdk.ts, the spawned CLI), null with none or under a fake query: the root of its tree
@@ -1119,108 +1039,13 @@ export class Session {
     }
   }
 
-  // The model picker. Stored per session and passed at the next start; a running process gets
-  // setModel (when the model changed) and applyFlagSettings for the effort.
-  async setModel(model: string, effort: string | null): Promise<SendResult> {
-    if (!model) return { ok: false, error: 'No model was chosen.' };
-    const facts = this.d.transcripts.facts(this.id);
-    const was = resolveModel(this.choiceOf(), { model: facts?.model ?? null, effort: facts?.effort ?? null });
-    const choice: ModelChoice = { model, effort: effort || null };
-    if (this.placeholder) this.choice = choice;
-    else {
-      this.d.store.state.models[this.id] = choice;
-      this.d.store.changed();
-    }
-    this.d.publisher.setChoice(this.id, choice);
-    this.d.log('sessions.setModel', { sid: this.id, model, effort: choice.effort ?? null, running: Boolean(this.proc) });
-    const proc = this.proc;
-    if (!proc || proc.done) return { ok: true, sid: this.id };
-    try {
-      if (model !== was.model) await proc.setModel(model === 'default' ? undefined : model);
-      if ((choice.effort ?? null) !== was.effort || model !== was.model) await proc.setEffort(choice.effort ?? null);
-    } catch (e) {
-      this.d.log('session.setModelFailed', { sid: this.id });
-      return { ok: false, error: `${APP.name} stored the model, but Claude didn't take it now: ${String((e as Error)?.message ?? e).slice(0, 200)}. It applies when the session starts again.` };
-    }
-    return { ok: true, sid: this.id };
+  // The model picker and Change mode… (chat-settings.ts).
+  setModel(model: string, effort: string | null): Promise<SendResult> {
+    return this.settings.setModel(model, effort);
   }
 
-  // Change mode… (Plumie P3.18): a running process gets setPermissionMode, which applies from Claude's next step
-  // and never stops a tool that runs; with none the choice waits for the next start (startMode). A chat a terminal
-  // holds is refused: its CLI owns the mode, and Shift+Tab there changes it.
-  async setMode(mode: string): Promise<SendResult> {
-    if (!MODES.includes(mode)) return { ok: false, error: 'No such mode.' };
-    if (mode !== this.shownMode() && !this.offered().includes(mode)) return { ok: false, error: `Your Claude Code settings don't allow that mode here.` };
-    if (this.terminalHolds || (!this.proc && this.d.terminals?.recheck(this.id))) {
-      return { ok: false, error: `This chat is open in a terminal. Change its mode there with Shift+Tab, and ${APP.name} shows it too.` };
-    }
-    const proc = this.proc;
-    this.d.log('session.setMode', { sid: this.id, mode, running: Boolean(proc && !proc.done) });
-    if (!proc || proc.done) {
-      this.noteMode(mode, true);
-      return { ok: true, sid: this.id };
-    }
-    try {
-      await proc.setPermissionMode(mode);
-    } catch (e) {
-      this.d.log('session.setModeFailed', { sid: this.id });
-      return { ok: false, error: `Claude didn't change its mode: ${String((e as Error)?.message ?? e).slice(0, 200)}` };
-    }
-    if (this.proc === proc) this.noteMode(mode); // its system/status says the same
-    return { ok: true, sid: this.id };
-  }
-
-  // The mode the chat shows: its process's, else the one its next start takes, else its transcript's last, else
-  // the one its folder's settings start in.
-  private shownMode(): string | null {
-    return this.modeNow ?? this.modeNext ?? this.d.transcripts.facts(this.id)?.permissionMode ?? this.defaultMode() ?? this.modeSettings?.usual ?? null;
-  }
-
-  // A new chat's mode (the identity's: Plumie 'auto', decision 58): none where its folder's settings don't allow it,
-  // so the settings' own default shows and applies, as for any mode they don't allow.
-  private defaultMode(): string | null {
-    const m = this.d.defaultMode !== undefined ? this.d.defaultMode : APP.defaultMode;
-    const s = this.modeSettings ?? NO_MODE_SETTINGS;
-    return m && MODES.includes(m) && (m !== 'auto' || s.auto) && (m !== 'bypassPermissions' || s.bypass) ? m : null;
-  }
-
-  // The modes Change mode… offers: Ask each time, Accept edits and Plan first; Auto unless your settings turn it
-  // off; Skip all permission checks only where they allow it (sdk.ts ModeSettings).
-  private offered(): string[] {
-    const s = this.modeSettings ?? NO_MODE_SETTINGS;
-    return ['default', 'acceptEdits', 'plan', ...(s.auto ? ['auto'] : []), ...(s.bypass ? ['bypassPermissions'] : [])];
-  }
-
-  // A mode the process reports (`next`: one chosen for the next start). Going into plan mode keeps the mode before
-  // it, which the plan's approval sets back (cards.ts); leaving it forgets that.
-  private noteMode(mode: string, next = false): void {
-    const was = this.shownMode();
-    if (mode === 'plan' && was && was !== 'plan') this.beforePlan = was;
-    else if (mode !== 'plan') this.beforePlan = null;
-    if (next) this.modeNext = mode; else this.modeNow = mode;
-    this.publishMode();
-  }
-
-  private publishMode(quiet = false): void {
-    this.d.publisher.setMode(this.id, { now: this.modeNow ?? this.modeNext, usual: this.modeSettings?.usual ?? null, offer: this.offered() }, quiet);
-  }
-
-  // What the folder's settings say about the modes, read at open and before each start (a setting may change).
-  private async readModeSettings(): Promise<void> {
-    const read = this.d.sdk.modeSettings;
-    const s = read && this.cwd ? await read(this.cwd).catch(() => NO_MODE_SETTINGS) : NO_MODE_SETTINGS;
-    if (this.closed || JSON.stringify(s) === JSON.stringify(this.modeSettings)) return;
-    this.modeSettings = s;
-    this.publishMode();
-  }
-
-  // The start's mode: the one you chose while no process ran, else the transcript's last (a plan session stays in
-  // plan mode), else the app's default for a new chat. One the settings don't allow (now) isn't passed: your own setting applies.
-  private startMode(transcript: string | null): Pick<StartOptions, 'mode' | 'allowBypass'> {
-    const s = this.modeSettings ?? NO_MODE_SETTINGS;
-    const mode = this.modeNext ?? transcript ?? this.defaultMode();
-    const ok = mode && MODES.includes(mode) && (mode !== 'auto' || s.auto) && (mode !== 'bypassPermissions' || s.bypass);
-    return { ...(ok ? { mode } : {}), ...(s.bypass ? { allowBypass: true } : {}) };
+  setMode(mode: string): Promise<SendResult> {
+    return this.settings.setMode(mode);
   }
 
   // b, b (R9): the session's foreground Bash commands and subagents go to the background
@@ -1422,16 +1247,15 @@ export class Session {
     this.state = 'yielded';
     if (had) return;
     // the terminal's CLI sets the mode from here: its transcript says it when the chat comes back
-    this.modeNow = null; this.modeNext = null; this.beforePlan = null;
-    this.publishMode();
+    this.settings.yielded();
     this.d.log('terminal.took', { sid: this.id, pid: t.pid, running: Boolean(proc) });
     this.giveBack(waiting.filter((m): m is Prompt => m.kind === 'prompt'));
     if (!proc) return;
     const working = this.status.working;
     this.proc = null; // its exit is no failure
     this.ownEnd = this.d.now();
-    this.clearIdle();
-    this.clearStream();
+    this.idle.clear();
+    this.stream.clear();
     this.endCards();
     this.ended();
     this.status.processEnded(false);
@@ -1490,82 +1314,20 @@ export class Session {
 
   // An assistant record of the main conversation landed: its preview block goes.
   landed(messageId: string, types: string[]): void {
-    if (this.stream.land(messageId, types)) this.pushStream(true);
-  }
-
-  private pushStream(now: boolean): void {
-    if (now) {
-      if (this.streamTimer) clearTimeout(this.streamTimer);
-      this.streamTimer = null;
-      this.d.publisher.setStream(this.id, this.stream.text());
-      return;
-    }
-    if (this.streamTimer) return;
-    this.streamTimer = setTimeout(() => {
-      this.streamTimer = null;
-      this.d.publisher.setStream(this.id, this.stream.text());
-    }, STREAM_MS);
-  }
-
-  private clearStream(): void {
-    if (this.stream.clear() || this.streamTimer) this.pushStream(true);
+    this.stream.land(messageId, types);
   }
 
   // ---------- what the page shows of it: queued messages and the `!` run ----------
 
-  // A message the process took: the page shows it pending (queued while a turn runs, R5.5) until
-  // its prompt lands in the transcript. Not one held behind a card.
-  private sent(uuid: string, text: string, images: number, pics: Image[], queued: boolean): void {
-    if (this.outbox.some((o) => o.id === uuid)) return;
-    const imgs = pics.map((p, i) => ({ ref: `queued:${uuid}:${i}`, mediaType: p.mediaType, ...imageSize(p.mediaType, p.data) }));
-    this.outbox.push({ id: uuid, text, images, ...(imgs.length ? { imgs } : {}), ...(!images && isSettingCommand(text) ? { setting: true as const } : {}), at: Date.now(), queued, pics });
-    this.d.publisher.changed(this.id);
-  }
-
-  private shownOutbox(): QueuedMessage[] {
-    return this.outbox.map(({ id, text, images, imgs, landed, queued, setting }) => ({ id, text, images, ...(imgs ? { imgs } : {}), ...(landed ? { landed } : {}), queued, ...(setting ? { setting } : {}) }));
-  }
-
   // GET /api/image with ref `queued:<id>:<n>`: a queued message's pasted image, while it is in the outbox.
   queuedImage(ref: string): { status: 200; type: string; body: Buffer } | { status: 404 } {
-    const m = /^queued:([^:]+):(\d+)$/.exec(ref), im = m ? this.outbox.find((o) => o.id === m[1])?.pics[+m[2]] : undefined;
-    return im ? { status: 200, type: im.mediaType, body: Buffer.from(im.data, 'base64') } : { status: 404 };
+    return this.outbox.image(ref);
   }
 
   // Before each flush (publisher.ts), with the main items that just changed.
   private landedItems(items: Item[]): void {
-    this.settleOutbox(items);
+    this.outbox.settle(items);
     this.settleBang(items);
-  }
-
-  // Drops the messages that landed in an earlier flush (the page has their prompt by now), then
-  // matches the new prompt items to the queued ones, oldest first, by uuid or by text (a message sent
-  // during a turn lands as a `queued_command` record of its own uuid, docs/Claude Code transcripts.md
-  // "Messages sent during a turn").
-  private settleOutbox(items: Item[]): void {
-    if (!this.outbox.length) return;
-    this.outbox = this.outbox.filter((o) => !o.landed);
-    if (!items.length || !this.outbox.length) return;
-    for (const it of items) {
-      if (it.k !== 'you' || this.outbox.some((q) => q.landed === it.id)) continue;
-      const o = this.outbox.find((q) => !q.landed && (q.id === it.id || landsAs(q, it)));
-      if (o) o.landed = it.id;
-    }
-    if (this.outbox.some((o) => o.landed)) this.laterOutbox(1000);
-  }
-
-  // A flush after `ms`, once: landed messages leave, and unlanded ones after the grace.
-  private laterOutbox(ms: number): void {
-    if (this.outboxTimer) clearTimeout(this.outboxTimer);
-    this.outboxTimer = setTimeout(() => {
-      this.outboxTimer = null;
-      if (this.closed) return;
-      if (queuesBehind(this.status.status)) { this.d.publisher.changed(this.id); return; }
-      if (Date.now() - this.status.at >= OUTBOX_GRACE_MS - 50) this.outbox = this.outbox.filter((o) => o.landed);
-      this.d.publisher.changed(this.id);
-      if (this.outbox.length) this.laterOutbox(OUTBOX_GRACE_MS);
-    }, ms);
-    this.outboxTimer.unref?.();
   }
 
   // Bash mode: the `!` command's run, while it runs and until its records land.
@@ -1599,9 +1361,9 @@ export class Session {
   // "Always allow" rules go. Returns whether a process ran.
   close(): boolean {
     this.closed = true;
-    this.clearIdle();
-    if (this.outboxTimer) clearTimeout(this.outboxTimer);
-    if (this.streamTimer) clearTimeout(this.streamTimer);
+    this.idle.clear();
+    this.outbox.stop();
+    this.stream.stop();
     const proc = this.proc;
     this.proc = null; // its exit is no failure
     this.state = 'idle';
@@ -1624,9 +1386,9 @@ export class Session {
   // Quit: the process ends now; its exit runs nothing (no toast, no next process).
   stop(): void {
     this.closed = true;
-    this.clearIdle();
-    if (this.outboxTimer) clearTimeout(this.outboxTimer);
-    if (this.streamTimer) clearTimeout(this.streamTimer);
+    this.idle.clear();
+    this.outbox.stop();
+    this.stream.stop();
     this.bang?.kill();
     for (const b of this.bgBangs.values()) b.kill();
     const proc = this.proc;
@@ -1651,71 +1413,4 @@ function toolNames(m: Msg): string[] {
 function sentImages(content: Content): Image[] {
   if (typeof content === 'string') return [];
   return content.flatMap((b) => (b.type === 'image' && b.source.type === 'base64' ? [{ mediaType: b.source.media_type, data: b.source.data }] : []));
-}
-
-// Whether a prompt item is a queued message: written no earlier than it was sent (2 s of clock
-// slack), with its text (the transcript cuts a long one) or, for images alone, no text.
-function landsAs(q: Outbox, it: Item): boolean {
-  const ts = it.ts ? Date.parse(it.ts) : NaN;
-  if (ts < q.at - 2000) return false;
-  const text = (it.text ?? '').replace(/\n\n\[cut: message continues\]$/, '').trim(), sent = q.text.trim();
-  return text ? sent === text || (sent.startsWith(text) && it.text !== text) : q.images > 0 && !sent && Boolean(it.images);
-}
-
-// The streaming preview: text deltas of the main conversation, per message id
-// and block index, until that block's record lands in the JSONL.
-export class StreamPreview {
-  private blocks: { msg: string; index: number; type: string; text: string }[] = [];
-  private msg = '';
-
-  // Returns true when the preview text changed.
-  event(m: { event: unknown; parent_tool_use_id: string | null }): boolean {
-    if (m.parent_tool_use_id) return false; // a subagent's
-    const ev = m.event as { type?: string; index?: number; message?: { id?: string }; content_block?: { type?: string; text?: string }; delta?: { type?: string; text?: string } };
-    if (ev.type === 'message_start') {
-      this.msg = ev.message?.id ?? '';
-      return false;
-    }
-    if (ev.type === 'content_block_start' && typeof ev.index === 'number') {
-      const type = ev.content_block?.type ?? '';
-      this.blocks.push({ msg: this.msg, index: ev.index, type, text: type === 'text' ? ev.content_block?.text ?? '' : '' });
-      return Boolean(ev.content_block?.text);
-    }
-    if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && typeof ev.index === 'number') {
-      const b = this.blocks.find((x) => x.msg === this.msg && x.index === ev.index);
-      if (!b) return false;
-      b.text += ev.delta.text ?? '';
-      return true;
-    }
-    return false;
-  }
-
-  // An assistant record landed: the CLI writes one per finished block, with the message's id.
-  // It takes the oldest preview block of that message with the same block type.
-  land(msg: string, types: string[]): boolean {
-    let changed = false;
-    for (const type of types) {
-      const i = this.blocks.findIndex((b) => b.msg === msg && b.type === type);
-      if (i === -1) continue;
-      changed ||= Boolean(this.blocks[i].text);
-      this.blocks.splice(i, 1);
-    }
-    return changed;
-  }
-
-  // The message whose text is being streamed, if any text came: the reply an interrupt cuts short.
-  writing(): string | null {
-    return this.blocks.some((b) => b.msg === this.msg && b.text) ? this.msg || null : null;
-  }
-
-  clear(): boolean {
-    const had = this.text() !== null;
-    this.blocks = [];
-    return had;
-  }
-
-  text(): string | null {
-    const t = this.blocks.filter((b) => b.type === 'text' && b.text).map((b) => b.text).join('\n\n');
-    return t || null;
-  }
 }

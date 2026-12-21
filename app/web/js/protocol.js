@@ -7,7 +7,7 @@
    the page shows (router.ts).
 
    Field types: "str", "num", "bool", "obj", "arr", "any"; a trailing "?" also takes a missing field or null. */
-export const VERSION = 11; // one more on every change a page of the other version can't read (connection.js waits or reloads)
+export const VERSION = 12; // one more on every change a page of the other version can't read (connection.js waits or reloads)
 
 /* page to backend */
 export const PAGE = {
@@ -155,7 +155,9 @@ export const SERVER = {
   agents: { sid: "str", upsert: "arr" },
   background: { sid: "str", upsert: "arr" },
   pending: { sid: "str", request: "obj?", cleared: "str?" },
-  stream: { sid: "str", text: "str?", clear: "bool?" },
+  /* the text Claude is writing (server.ts sendStream): `text` goes at offset `from` of the page's text, 0 the whole
+     text; `clear` ends it */
+  stream: { sid: "str", text: "str?", from: "num?", clear: "bool?" },
   /* aliases: with the bundled harness, each of its skills' bare name and the row it runs (`handoff` to `harness:handoff`, FR-HAR-03) */
   menu: { cwd: "str", commands: "arr", models: "arr", aliases: "obj?" },
   toast: { text: "str" },

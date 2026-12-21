@@ -200,7 +200,18 @@ export function applyPending(m) {
   list.sort((a, b) => a.since - b.since);
   if (list.length) store.pending.set(m.sid, list); else store.pending.delete(m.sid);
 }
-export function applyStream(m) { const s = store.sessions.get(m.sid); if (s) s.stream = m.clear ? null : m.text; return s; }
+/* the stream preview: `from` 0 (or none) is the whole text, else an append at that offset, taken only when the
+   page has that much (after a dropped frame it keeps its text until the next whole one). Returns the session
+   when its preview changed. */
+export function applyStream(m) {
+  const s = store.sessions.get(m.sid);
+  if (!s) return s;
+  if (m.clear) s.stream = null;
+  else if (!m.from) s.stream = m.text;
+  else if (typeof s.stream === "string" && s.stream.length === m.from) s.stream += m.text;
+  else return null;
+  return s;
+}
 export function applyLayout(m) { store.layout = m.layout; }
 export function applyMenu(m) { store.menu[m.cwd] = { commands: m.commands || [], models: m.models || [], aliases: m.aliases || {} }; }
 /* the rules assessment of a folder (assess.ts), the backend's, whole per folder; rules.js draws it */

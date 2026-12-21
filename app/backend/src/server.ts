@@ -2,7 +2,8 @@
 // The upgrade checks Host and Origin; the first frame must be the token. No routing here: each
 // later frame goes to onMessage (router.ts), and the hello to onAuthed (publisher.ts).
 // A page that doesn't read its socket (asleep, hung) gets no more stream previews once SEND_SOFT bytes
-// wait for it, and is cut off at SEND_HARD; it reconnects and its hello has everything.
+// wait for it (the first one after goes whole), and is cut off at SEND_HARD; it reconnects and its hello has
+// everything.
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -32,6 +33,22 @@ export function sentOnce<T extends object>(msg: T): T {
   return msg;
 }
 export const frameJson = (msg: object): string => json.get(msg) ?? JSON.stringify(msg);
+
+// The chats whose stream text a page missed (a frame dropped past SEND_SOFT): its next one is the whole text.
+const missed = new WeakMap<Client, Set<string>>();
+
+// One push of a chat's stream preview (publisher.ts setStream): `full` is the whole text, which grew from `from`
+// (0: it is new, or changed otherwise). `part` and `whole` are the frames, made once for every page.
+export type StreamFrames = { sid: string; full: string; from: number; part?: object; whole?: object };
+
+// The stream text to one page: an append `{sid, text, from}` of what came after `from`, or the whole text with
+// `from: 0` when it is new or the page missed a frame since its last whole one. The page applies an append only
+// at its own length (state.js applyStream).
+export function sendStream(client: Client, f: StreamFrames): void {
+  const behind = missed.get(client)?.delete(f.sid) ?? false;
+  if (f.from === 0 || behind) client.send(f.whole ??= sentOnce({ t: 'stream', sid: f.sid, text: f.full, from: 0 }));
+  else client.send(f.part ??= sentOnce({ t: 'stream', sid: f.sid, text: f.full.slice(f.from), from: f.from }));
+}
 
 export type ServerOptions = {
   port: number;
@@ -263,9 +280,15 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
           ws.terminate();
           return;
         }
-        // a stream preview is only the newest text: the next one, or the record, replaces it
-        if (waiting > soft && (msg as { t?: unknown; text?: unknown }).t === 'stream' && typeof (msg as { text?: unknown }).text === 'string') {
+        // a stream preview is only the newest text: the next one goes whole (sendStream), or the record replaces it
+        const m = msg as { t?: unknown; text?: unknown; sid?: unknown };
+        if (waiting > soft && m.t === 'stream' && typeof m.text === 'string') {
           if (dropped++ === 0) log('ws.behind', { buffered: waiting });
+          if (typeof m.sid === 'string') {
+            const set = missed.get(client) ?? new Set<string>();
+            set.add(m.sid);
+            missed.set(client, set);
+          }
           return;
         }
         if (waiting <= soft) dropped = 0;

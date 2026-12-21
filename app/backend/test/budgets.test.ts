@@ -43,7 +43,7 @@ const BOUNDS = {
   'fs calls per second, 20 chats': 100, // calls (measured 48)
   'daemon start to ready': 20_000, // ms, NFR-16: the shell's wait (measured 366 to 418)
   'ack gap during a 55 MB open': 500, // ms (measured 66 to 77)
-  'stream bytes for a 20 kB reply': 800, // kB (measured 393)
+  'stream bytes for a 20 kB reply': 60, // kB (measured 23 with appends; 393 when each frame carried the whole text)
 };
 
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;

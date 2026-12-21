@@ -142,8 +142,9 @@ export type ProcessEvents = {
   onError?: (where: 'message' | 'exit', e: unknown, m?: SDKMessage) => void;
 };
 
-// A message that goes back to the message box: its text and the pasted images it carried.
-export type Returned = { text: string; images: Image[] };
+// A message that goes back to the message box: its text and the pasted images it carried. `uuid`: the id it was
+// sent with, which takes it out of the chat's outbox (outbox.ts giveBack: two equal texts stay apart).
+export type Returned = { text: string; images: Image[]; uuid?: string };
 // What an interrupt did: the messages it cancelled (they go back to the message box) and how many
 // of our queued messages still run, as the SDK lists them.
 // `bangs`: the `!` command turns it cancelled (pushBang), their texts and uuids.
@@ -296,7 +297,7 @@ export class SessionProcess {
   push(content: Content, uuid: string, images: Image[] = [], now = false): void {
     const text = typeof content === 'string' ? content
       : content.map((b) => (b.type === 'text' ? b.text : '')).filter(Boolean).join('\n');
-    this.sent.set(uuid, { text, images });
+    this.sent.set(uuid, { text, images, uuid });
     if (this.sent.size > KEEP_SENT) this.sent.delete(this.sent.keys().next().value as string);
     this.input.push(now ? { ...userMessage(content, uuid), priority: 'now', origin: { kind: 'human' } } : userMessage(content, uuid));
     this.events.onPush?.(uuid);

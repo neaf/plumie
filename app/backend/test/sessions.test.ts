@@ -7,7 +7,6 @@ import { Transcripts } from '../src/transcripts.ts';
 import { Publisher } from '../src/publisher.ts';
 import { Sessions } from '../src/sessions.ts';
 import { Folders } from '../src/folders.ts';
-import { StreamPreview } from '../src/session.ts';
 import { STATE_FLAG } from '../src/sdk.ts';
 import { emit, fakeQuery, until } from './support/fake-query.ts';
 import { openStore } from '../src/store.ts';
@@ -522,20 +521,6 @@ test('sessions: the stream preview builds from deltas and clears when the block 
   emit(q.calls[0], RESULT);
   await tick();
   assert.equal(take('stream').at(-1)?.clear, true);
-});
-
-test('stream preview: thinking blocks are not shown, and land by type', () => {
-  const p = new StreamPreview();
-  const e = (event: object) => p.event({ event, parent_tool_use_id: null });
-  e({ type: 'message_start', message: { id: 'm' } });
-  e({ type: 'content_block_start', index: 0, content_block: { type: 'thinking' } });
-  e({ type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } });
-  assert.equal(e({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'A' } }), true);
-  assert.equal(p.text(), 'A');
-  assert.equal(p.land('m', ['thinking']), false);
-  assert.equal(p.text(), 'A');
-  assert.equal(p.land('m', ['text']), true);
-  assert.equal(p.text(), null);
 });
 
 // A past session's JSONL, hand-written: one prompt and one reply.

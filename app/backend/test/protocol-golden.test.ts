@@ -1,5 +1,5 @@
 // The server's frames on the fixture tree, through a real daemon's socket, equal the recorded ones in
-// test/golden/: hello, items (a session and a subagent), session, pending (a request and a clear), a send's
+// test/golden/: hello, items (a session and a subagent), the stream preview, session, pending (a request and a clear), a send's
 // ack, agents, and the menu a hello carries once a folder's menu is read. Every frame the page got fits the
 // shared schema (app/web/js/protocol.js), with no field it doesn't name.
 // PLUMIE_GOLDEN=update rewrites the files (then read the diff).
@@ -66,6 +66,7 @@ test('protocol: the fixture tree\'s frames equal the goldens', async (t) => {
 
   p.send({ t: 'view', sid: S4, agent: null });
   golden('items-session', n(await p.next('items', (m) => m.sid === S4 && m.agent === null)));
+  golden('stream', n(await p.next('stream', (m) => m.sid === S4))); // the whole preview, from 0, to a page that starts viewing
   p.send({ t: 'view', sid: S4, agent: AGENT });
   golden('items-agent', n(await p.next('items', (m) => m.agent === AGENT)));
 

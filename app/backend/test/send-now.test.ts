@@ -1,4 +1,4 @@
-// f, f (R9.8, FR-KEY-08): "send queued messages now". The route session.ts picks from what runs and
+// f, f: "send queued messages now". The route session.ts picks from what runs and
 // what is queued (nowRoute), and what each route asks of the process (docs/Agent SDK.md, "Sending
 // queued messages now", live runs PR-1 and PR-2). Made-up sessions on the fake SDK.
 import { test } from 'node:test';
@@ -25,7 +25,7 @@ const DRAFT = '99999999-0000-4000-8000-00000000dd01';
 
 // One open session whose transcript holds a prompt and, with `bash`, a running foreground Bash.
 async function setup(o: { bash?: boolean } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-sendnow-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sendnow-'));
   const claudeDir = path.join(root, 'claude'), cwd = path.join(root, 'scratch');
   const dir = path.join(claudeDir, 'projects', '-tmp-sendnow');
   fs.mkdirSync(dir, { recursive: true });

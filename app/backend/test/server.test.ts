@@ -7,7 +7,7 @@ import { request } from 'node:http';
 import { connect as tcp } from 'node:net';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
-import { startServer, MAX_PAYLOAD, sentOnce, frameJson } from '../src/server.ts';
+import { startServer, MAX_PAYLOAD, sentOnce, frameJson, sendStream } from '../src/server.ts';
 import type { Client, Server } from '../src/server.ts';
 
 const TOKEN = 'a'.repeat(64);
@@ -260,6 +260,25 @@ test('a handler that throws is logged, and the socket and server go on', async (
   ws.send(JSON.stringify({ t: 'after' }));
   await waitUntil(() => got.some((m) => m.of === 'after'));
   assert.ok(lines.some((l) => l.startsWith('ws.failed') && l.includes('"t":"throw"')), lines.join('\n'));
+  ws.close();
+});
+
+test('a dropped stream frame is followed by the whole text; then appends again', async () => {
+  const { ws, got, client } = await page();
+  sendStream(client, { sid: 's', full: 'Hello', from: 0 });
+  (ws as unknown as { _socket: { pause(): void; resume(): void } })._socket.pause();
+  const big = 'x'.repeat(16 * 1024);
+  for (let i = 0; i < 4000 && client.buffered() <= SOFT; i++) client.send({ t: 'toast', text: big });
+  sendStream(client, { sid: 's', full: 'Hello wor', from: 5 }); // dropped: the page keeps "Hello"
+  sendStream(client, { sid: 'other', full: 'Hi', from: 0 }); // another chat's, dropped too
+  (ws as unknown as { _socket: { resume(): void } })._socket.resume();
+  await waitUntil(() => client.buffered() <= SOFT && got.filter((m) => m.t === 'toast').length > 0);
+  await waitUntil(() => client.buffered() === 0);
+  sendStream(client, { sid: 's', full: 'Hello world', from: 9 });
+  sendStream(client, { sid: 's', full: 'Hello world!', from: 11 });
+  await waitUntil(() => got.filter((m) => m.t === 'stream').length >= 3);
+  const frames = got.filter((m) => m.t === 'stream' && m.sid === 's').map((m) => [m.text, m.from]);
+  assert.deepEqual(frames, [['Hello', 0], ['Hello world', 0], ['!', 11]], 'after the drop the whole text, then appends');
   ws.close();
 });
 

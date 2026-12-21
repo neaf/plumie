@@ -417,3 +417,32 @@ Not verified:
 - A real slow action past 15 s (a hung backend handler) in the app: only connection.test's fake timers.
 - A sign-in through a real browser taking up to 5 minutes against the 6-minute `ackMs`.
 - An older page (VERSION 10) meeting this daemon after an install: connection.test covers the rule, not a live handover.
+
+## Phase 15: Session split part 1, wire 12 (2026-12-21, base be774c5)
+
+Main had not moved past the run branch (`git log HEAD..main` empty). Done as planned, with these changes:
+- session-types.ts holds `By`, `Reach`, `Phase`, `SendResult`, `QueuedMessage`, `ShownBang`, `BangMeta`, `ModelChoice`, `resolveModel`, and from publisher.ts `ModeView`, `SessionMeta`, `Shown`. publisher.ts imports no session.ts now (the type cycle is gone). `SessionDeps`, `TerminalSource`, `Harness`, `UUID`, `nowRoute` stay in session.ts (they name `Session`, or are Phase 16's controls).
+- `sendStream` is a function in server.ts, `sendStream(client, {sid, full, from})`, not a `Client` method as architecture.md "Interfaces" says: a method would have changed the 21 test fakes of `Client`. The real client marks a chat's stream as missed when it drops a stream frame past SEND_SOFT (a WeakMap per client); the next `sendStream` for that chat goes whole with `from: 0`. The append and whole frames are made once for every page (`sentOnce`).
+- `from` is worked out in publisher.ts `setStream`: the length of the text sent before when the new one starts with it, else 0 (a block landed). The same text again sends nothing. `view` sends the whole text with `from: 0`.
+- Page: state.js `applyStream` takes an append only at its own length; otherwise it keeps its text and returns null (no render) until a whole frame. main.js needed no change.
+- The scripted SDK's start: `Session.start(why)` is public with `why: 'send' | 'scripted'`; `startIdle(session)` is a function in dev/scripted-sdk.ts (no Session method left). `ScriptTarget` types the session it needs (`phase`, `start`, `send`).
+- outbox.ts: `at` and the drop check use the chat's clock (`d.now`) and its timer (`d.timer`, the real one in the app), like the status's `at` (backend-session B6). Give-back matches by uuid (backend-session B10): `Returned` carries an optional `uuid`, set by sdk.ts `push` (the interrupt's cancelled messages) and by session.ts `giveBack`; one without a uuid still matches by text. So sdk.ts and sdk.test.ts changed (not in Touches).
+- idle.ts owns the scheduled tasks too (`setCrons` returns whether they changed; session.ts logs and flushes). The idle timer stays a real `setTimeout` (no change in timing); only the outbox moved to the chat's timer.
+- chat-settings.ts takes `setModel`, `setMode`, the mode fields, the folder's mode settings, `startMode` and the start's model; session.ts keeps one-line `setModel`/`setMode` that delegate, and a `choice` getter and setter (sessions.ts rekey writes `s.choice`; Phase 16's `rekeyTo` can take it). The open order is kept: the mode is published quiet, then the status, then the choice.
+- New tests: stream-preview.test.ts (the pure preview moved from sessions.test.ts, the 50 ms pusher, the frames to a viewer, a late viewer and a helper viewer fed through state.js `applyStream`, bytes linear in length), outbox.test.ts (not in Touches: give-back by uuid of two equal texts, the drop on a fake clock far from the real one, landing and stop), server.test.ts (a dropped stream frame is followed by the whole text, then appends).
+- Goldens, both intended: `hello.json` (`v` 12) and a new `stream.json` (the whole preview with `from: 0` on view).
+- Budget "stream bytes for a 20 kB reply": 393 kB to 23 kB; bound 800 to 60 kB.
+- Words: temp prefixes `synopia-session-`, `-sendnow-` are `plumie-`; session.test.ts titles and comments lost requirement ids, decision numbers and dates; scripted-sdk.ts's Synopia words are Plumie; the ext fixture's `about` says Plumie and lost its requirement id; resources.ts and docs/Page checks.md point at the moved functions. docs/architecture.md: module rows for the five new modules, the protocol's `VERSION` 12 and `stream {sid, text, from}`, server backpressure, the ownership rows for the outbox, scheduled tasks and model choice.
+- session.ts is 1416 lines (1721 before). Phase 16's goal of under about 850 needs bash mode and take-over out, as planned.
+
+Changed 21 (src: publisher, resources, router, sdk, server, session, sessions; dev: scripted-sdk; test: budgets, protocol-golden, sdk, send-now, server, session, sessions, fixtures/claude-ext/sdk-script.json, golden/hello.json; web: protocol, state; docs: architecture, Page checks), plus this file. Added 8 (src/session-types.ts, src/stream-preview.ts, src/outbox.ts, src/idle.ts, src/chat-settings.ts, test/stream-preview.test.ts, test/outbox.test.ts, test/golden/stream.json). Deleted 0 files; deleted code: in session.ts the moved types, `resolveModel`, `StreamPreview`, the stream timer, the outbox code and `landsAs`, the idle constants, timer and cron code, the mode and model code, `startIdle`.
+
+Verification (load 4 to 16):
+- `app/check.sh`: backend pass (types, 765 tests), shell pass, web pass (88 tests), merge pass.
+- `PLUMIE_BUDGETS=1 app/check.sh`: 9 budgets pass; stream bytes 23 kB (bound 60), the others as after Phase 14.
+- Page suites, each alone with `app/web/dev/cdp/run.sh`: flicker 10/10 (30 stream frames while it streamed, 0 whole-log builds), stream 7/7, queued 72/72, sendnow 31/31, modes 18/18, schedule 19/19, extcard 31/31, wake 18/18, bigchat 18/18.
+
+Not verified:
+- The other page suites (author's rule: the milestone run after Phase 16). Every suite loads protocol.js and state.js; a version slip would show at load in all of them.
+- A real page that falls behind its socket mid-stream (a hung WKWebView): only server.test's paused socket.
+- A page of VERSION 11 meeting this daemon after an install: connection.test covers the reload rule, not a live handover.

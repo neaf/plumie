@@ -86,8 +86,8 @@ test('sdk: interrupt passes cancelQueued only with the capability, and maps the 
   q.calls[0].reply = { still_queued: ['u1', 'not-ours'], cancelled: ['u2', 'u3', 'unknown'] };
   r = await p.interrupt();
   assert.deepEqual(q.calls[0].interrupts[1], { cancelQueued: true });
-  // an image-only message comes back with its image
-  assert.deepEqual(r, { cancelQueued: true, restored: [{ text: 'second', images: [] }, { text: '', images: [png] }], stillQueued: 1 });
+  // an image-only message comes back with its image; each with the uuid it was sent with
+  assert.deepEqual(r, { cancelQueued: true, restored: [{ text: 'second', images: [], uuid: 'u2' }, { text: '', images: [png], uuid: 'u3' }], stillQueued: 1 });
   p.close();
   await tick();
   assert.deepEqual(exits, [[null, true]]);

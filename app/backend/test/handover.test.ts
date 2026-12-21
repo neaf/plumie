@@ -35,7 +35,7 @@ test('handover', { concurrency: true }, async (t) => {
       assert.equal((await api(d.info, 'restart', { method: 'POST' })).status, 200);
       assert.equal((await page.next('toast', () => true, START_MS)).text, TOAST);
       assert.match(d.log(), /handover\.start reason=restart/);
-      assert.match(d.log(), /handover\.failed reason=restart/);
+      assert.match(d.log(), /handover\.failed reason=restart cause=exit:1$/m, 'with why: its exit code');
       assert.doesNotMatch(d.log(), /backend\.stop/);
       assert.equal((await (await api(d.info, 'ping')).json()).pid, d.info.pid, 'the old daemon still answers');
       assert.deepEqual(readDaemonInfo(d.stateDir), d.info, 'and keeps daemon.json, with no handover');
@@ -62,7 +62,7 @@ test('handover', { concurrency: true }, async (t) => {
       assert.ok(next > 0);
       assert.equal((await page.next('toast', () => true, START_MS)).text, TOAST);
       assert.ok(Date.now() - t0 >= 2900, `the toast after the wait, not ${Date.now() - t0} ms`);
-      assert.match(d.log(), /handover\.failed reason=restart/);
+      assert.match(d.log(), /handover\.failed reason=restart cause=silent$/m, 'with why: no word within the wait');
       await waitFor(() => !alive(next) && successors(d.stateDir, d.info.pid).length === 0, START_MS, 'the silent daemon to be ended');
       assert.equal((await (await api(d.info, 'ping')).json()).pid, d.info.pid);
       await page.close();

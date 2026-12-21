@@ -361,13 +361,16 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
     origin,
     clients,
     // Stops taking pages and frames; each page gets a close frame after what was sent to it (an
-    // action's ack included), and is cut off after CLOSE_WAIT_MS.
+    // action's ack included), and is cut off after CLOSE_WAIT_MS. The wait's timer keeps Node up: with
+    // nothing else left, an unref'd one would let the process end before the sockets and the listener close.
     async close() {
       closing = true;
       const open = [...wss.clients];
       for (const c of open) c.close(1001, 'stopping');
       const gone = Promise.all(open.map((c) => (c.readyState === c.CLOSED ? null : new Promise((ok) => c.once('close', ok)))));
-      await Promise.race([gone, new Promise((ok) => setTimeout(ok, CLOSE_WAIT_MS).unref())]);
+      let wait: NodeJS.Timeout | undefined;
+      await Promise.race([gone, new Promise((ok) => { wait = setTimeout(ok, CLOSE_WAIT_MS); })]);
+      clearTimeout(wait);
       for (const c of wss.clients) c.terminate();
       await new Promise<void>((ok) => {
         wss.close();

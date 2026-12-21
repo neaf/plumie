@@ -29,6 +29,25 @@ test('paths: a home reached through a link reads ~ by its real path too', () => 
   assert.equal(displayIn(`cat ${realHome}/notes.txt`, link), 'cat ~/notes.txt');
 });
 
+test('paths: a home whose real path can\'t be read yet is asked again, not kept as it was', () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-paths-')));
+  const realHome = path.join(dir, 'real-home');
+  fs.mkdirSync(realHome);
+  const shut = path.join(dir, 'shut');
+  fs.mkdirSync(shut);
+  const link = path.join(shut, 'home');
+  fs.symlinkSync(realHome, link);
+  fs.chmodSync(shut, 0o000);
+  try {
+    assert.equal(displayPath(path.join(realHome, 'a'), link), path.join(realHome, 'a'), 'unreadable: its real path is not known');
+  } finally {
+    fs.chmodSync(shut, 0o755);
+  }
+  assert.equal(displayPath(path.join(realHome, 'a'), link), '~/a', 'readable now: mapped');
+  assert.equal(displayIn(`ls ${realHome}/b`, link), 'ls ~/b');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('paths: files changed and tool lines show /tmp, not its real path', () => {
   const abs = `${realTmp}/plumie-scratch/s/notes.txt`;
   const p = patchOf(fileEditOf({ type: 'create', filePath: abs, structuredPatch: [] })!, '/Users/fixture');

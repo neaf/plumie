@@ -338,6 +338,22 @@ test('an oversized frame before auth closes the socket', async () => {
   assert.equal(await done, 1009);
 });
 
+test('close: with a page that never answers its close frame, it still closes the listener', async () => {
+  const s = await startServer({ port: 0, token: TOKEN, webRoot, quitCheck: () => ({ running: [], background: [], counts: {}, summary: '' }), log: () => {} });
+  const host = new URL(s.origin).host;
+  const raw = tcp(s.port, '127.0.0.1');
+  await once(raw, 'connect');
+  raw.write(`GET /ws HTTP/1.1\r\nHost: ${host}\r\nOrigin: ${s.origin}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${Buffer.from('plumie-srv-key-1').toString('base64')}\r\n\r\n`);
+  await once(raw, 'data');
+  raw.on('data', () => {});
+  raw.on('error', () => {});
+  await s.close();
+  const again = tcp(s.port, '127.0.0.1');
+  const [err] = await once(again, 'error') as [NodeJS.ErrnoException];
+  assert.equal(err.code, 'ECONNREFUSED', 'nothing listens any more');
+  raw.destroy();
+});
+
 test('close: a page gets what was sent to it, then a close frame; a frame after it reaches nothing', async () => {
   const seen: string[] = [];
   const s2 = await startServer({

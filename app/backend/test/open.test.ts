@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { planOpen, openTarget, OPEN } from '../src/open.ts';
 
-const dir = mkdtempSync(join(tmpdir(), 'synopia-open-'));
+const dir = mkdtempSync(join(tmpdir(), 'plumie-open-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
 const file = (name: string, mode = 0o644): string => {
   const p = join(dir, name);
@@ -45,6 +45,26 @@ test('open: scripts, executables and app bundles are revealed, not opened', () =
   const folder = join(dir, 'folder');
   mkdirSync(folder);
   assert.equal((planOpen({ path: folder }) as { how: string }).how, 'reveal');
+});
+
+test('open: a chat\'s folder opens in Finder, but a bundle is only revealed, by its name or its contents', () => {
+  const dated = join(dir, '2026-12-03 14.05'); // ".05" to extname: not a bundle kind
+  mkdirSync(dated);
+  assert.deepEqual(planOpen({ path: dated, folder: true }), { ok: true, how: 'open', args: [dated] });
+  for (const name of ['Thing.app', 'Tool.APP', 'x.prefPane', 'x.bundle', 'x.pkg']) {
+    const p = join(dir, `folder-${name}`);
+    mkdirSync(p);
+    assert.deepEqual(planOpen({ path: p, folder: true }), { ok: true, how: 'reveal', args: ['-R', p] }, name);
+  }
+  const plain = join(dir, 'Looks plain');
+  mkdirSync(join(plain, 'Contents'), { recursive: true });
+  writeFileSync(join(plain, 'Contents', 'Info.plist'), '<plist/>');
+  assert.equal((planOpen({ path: plain, folder: true }) as { how: string }).how, 'reveal', 'a bundle without its extension');
+  const link = join(dir, 'chat-link');
+  const app = join(dir, 'Linked.app');
+  mkdirSync(app);
+  symlinkSync(app, link);
+  assert.equal((planOpen({ path: link, folder: true }) as { how: string }).how, 'reveal', 'a link to a bundle');
 });
 
 test('open: an allow-list, so whatever is not a document or media is revealed (M2)', () => {

@@ -580,3 +580,33 @@ Not verified:
 - A hung running process's menu reads over a long session: only the unit test of one read in flight.
 - An extra bundle load about 20 s after daemon start in the app: only the unit and K9 tests.
 - The other page suites (the milestone run after Phase 21), session.ts's refused push among them.
+
+## Phase 21: Daemon and shell (2026-12-21, base afc98a9)
+
+Main had not moved past the run branch. Done as planned, with these changes:
+- daemon.ts: a stop watchdog (`STOP_WATCHDOG_MS` 10 s, test-only `stopWatchdogMs`) logs `backend.stopTimeout waiting=<processes|close>`; waiting on processes it signals every owned tree (`reaper.endAllSync`) and writes state.json; then releases the lock and exits 0 (B1). `startSuccessor` closes daemon.log's descriptor in a `finally` (B2); `loaded` is now a cause string ('' = loaded; `exit:<code>`, `signal:<name>`, `silent`, `message`, a spawn error code) logged as `handover.failed reason=… cause=…` (B10). The code-hash walk lists one folder at a time and never enters `dev/`, `test/` or dot folders (NFR-09, I1); `HashIo.readdir` takes the top-level names to skip.
+- One 10 s tick (I9): `Parts.read` (new, optional) runs with each code reading; main.ts passes `bundleWatch.read`. `BundleWatch.start`, `stop`, its timer and `BUNDLE_READ_MS` are gone (bundle.ts, outside Touches). Under `--no-parent` the tick runs for `Parts.read` only (the bundle was read under dev.sh before too); the harness page suite passes alone.
+- server.ts: the close wait's timer is ref'd and cleared after the race (B8 of backend-server; K5 stays plain and passing).
+- open.ts: a folder (`folder: true`) that is a bundle is revealed (B3): by `BUNDLE_EXT` (its own name or its real path's) or a `Contents/Info.plist` inside. Not "any extension": a dated chat folder "2026-12-03 14.05" has `.05` to `path.extname`.
+- paths.ts: rules and their regexes made once per home; a real path that fails for any reason but ENOENT is not cached (B6, I4). ENOENT is kept because tests and the scripted SDK use made-up homes that never exist; caching nothing there would rebuild the regexes on every call.
+- folders.ts (deviation from "folders async"): `makeDated` stays synchronous. Its one caller that needs it, session.ts `start`, is synchronous and answers at once to every send path; making it async means reworking the start path in a hot file. It now makes each name with `mkdir` and takes `EEXIST` as taken (no exists-then-make race), and says "… already has 99 new folders from this minute. Try again in a minute." when all are taken (B7). The gone checks and `ready` were async already.
+- Shell: the badge timer runs in the common run-loop modes (B8); `childExits` is replaced by a `Child` box held only while `findOrStart` waits for that daemon, and `running` is `kill(pid, 0)` alone (B5); `Backend.settled()` waits for a find or start in progress, and `confirmIfRunning` awaits it before the quit check, so Stop All Work and Restart Backend Now act on the daemon being started and still ask when it runs work (B4).
+- login-env.ts header reworded (B9; outside Touches). daemon-files.ts header and daemon.ts stop comment: Synopia words gone; open.test.ts temp prefix renamed. daemon-files.test.ts and shell-contract.test.ts had no Synopia words left.
+- Tests: daemon.test.ts (unreadable `dev/` and dot folder leave the hash readable; no token, URL or `/api/` in backend.log after ping, badge, image and stop requests (backend-server B6); a stop with a page that never answers its close ends in under 10 s without the watchdog; the watchdog ends a stop whose `close` never settles, via the new `test/support/stuck-stop.ts`); handover.test.ts (`cause=exit:1`, `cause=silent`); open.test.ts (bundles revealed, dated folder opened); paths.test.ts (an unreadable home's real path asked again); folders.test.ts (`makeDated` names and the 99 message); server.test.ts (close with a silent page closes the listener).
+- Docs: docs/Daemon files.md (watchdog, cause, one reading tick, hash walk, Stop while starting, the `Child` box), docs/macOS.md (bundles in "Opening files", the rules cache in "Real paths"), docs/WKWebView and AppKit.md (new "Timers and run-loop modes").
+
+Changed 21 (src: bundle, daemon-files, daemon, folders, login-env, main, open, paths, server; test: daemon, folders, handover, open, paths, server; shell: AppDelegate, Backend; docs: Daemon files, WKWebView and AppKit, macOS; plus this file). Added 1 (app/backend/test/support/stuck-stop.ts). Deleted 0.
+
+Verification (load 11 to 13):
+- `app/check.sh`: backend pass (types, 834 tests, none left running), shell pass (typecheck, 20 checks in DaemonFilesTest), web pass (93 tests), merge pass. `app/check.sh --shell`: pass.
+- `PLUMIE_BUDGETS=1 app/check.sh`: 9 budgets pass; daemon start to ready 311 ms (bound 20,000 ms).
+- `app/backend/test/upgrade.sh rearch-base-2026-12-21`: pass.
+- K5 plain and passing. The hash-walk test fails on the old code (a recursive `readdir` of a folder with an unreadable `dev/` throws EACCES, checked with one node call).
+- Page suite harness alone: 47/47 (no page module was edited).
+
+Not verified:
+- The shell changes in the running app (the rule forbids launching it): the badge while a menu is held open or the window resized; Stop All Work pressed during a daemon's start (it now waits up to 20 s, then asks); no Swift test covers `Backend.swift`. Only the shell typecheck ran.
+- A synchronous throw from `spawn` in `startSuccessor` (bad execPath, EAGAIN): the `finally` is read, not run by a test.
+- The watchdog while waiting on processes (a hung listing): only the `close` branch is tested.
+- Bundle kinds that third-party apps register with Launch Services beyond `BUNDLE_EXT` and the `Contents/Info.plist` check.
+- The other page suites (the milestone run after this phase).

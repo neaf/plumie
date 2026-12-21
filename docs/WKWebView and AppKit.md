@@ -60,6 +60,13 @@ How the Swift shell hosts the page, and what WebKit and AppKit do that the page 
 - Workaround: `NSWindow.allowsAutomaticWindowTabbing = false` before the menus are built.
 - Code: `AppDelegate.swift` `applicationDidFinishLaunching`.
 
+## Timers and run-loop modes
+
+- Symptom: the Dock badge stops changing while a menu is open or the window is being resized, and a daemon that went away meanwhile is noticed only afterwards.
+- Cause: `Timer.scheduledTimer` adds the timer to the main run loop in the default mode only; menu tracking runs the loop in the event-tracking mode, and a live resize does too, so default-mode timers don't fire (Apple, `RunLoop.Mode.common`: the default, modal and event-tracking modes).
+- Workaround: the badge timer is made with `Timer(timeInterval:repeats:block:)` and added with `RunLoop.main.add(_:forMode: .common)`.
+- Code: `Backend.swift` `startPolling`. Not covered by a test: the shell's checks don't track a menu (`unverified` in the running app; check by holding a menu open while a chat's state changes and watching the badge).
+
 ## 24-hour clock
 
 - Symptom: times show 12-hour although macOS is set to 24-hour.

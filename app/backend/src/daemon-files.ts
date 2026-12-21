@@ -1,4 +1,4 @@
-// Synopia's own on-disk daemon contract (docs/Daemon files.md): `daemon.json` (where the running
+// The daemon's own on-disk contract (docs/Daemon files.md): `daemon.json` (where the running
 // daemon listens, and a `handover` while it hands over), `backend.lock` (one daemon per state
 // folder), `daemon.log` rotation and the exit codes. The shell's DaemonFiles.swift is the only
 // other reader.

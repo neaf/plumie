@@ -2,7 +2,9 @@
 // is launchd's short one). Once at start, the daemon asks the user's login shell for its
 // environment (`$SHELL -l -i -c`, 5 s at most) and merges an allow-list of PATH-like variables
 // into its own, so every session it drives, the writer and the menu (all spread process.env) find
-// node, gh, Homebrew's and asdf's tools. Only these names are read; values are never logged.
+// node, gh, Homebrew's and asdf's tools. Only these names are taken from the shell's answer, and
+// values are never logged; the login shell itself starts with the daemon's whole environment, as
+// one from Terminal would.
 // When the shell fails, Homebrew's folders, the asdf shims and the daemon's own node folder are
 // prepended to PATH instead.
 import { spawn } from 'node:child_process';

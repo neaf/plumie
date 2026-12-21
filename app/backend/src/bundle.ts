@@ -132,8 +132,7 @@ async function stampOf(dir: string, b?: Bundle): Promise<string> {
 const sameBundle = (a: Bundle, b: Bundle): boolean => a.name === b.name && a.rulesHash === b.rulesHash && a.filesHash === b.filesHash
   && a.skills.join('\0') === b.skills.join('\0') && JSON.stringify(a.agentFiles) === JSON.stringify(b.agentFiles);
 
-export const BUNDLE_READ_MS = 10_000;
-
+// Read with the daemon's code reading, every 10 s (daemon.ts `Parts.read`).
 export class BundleWatch {
   current: Bundle;
   private log: Log;
@@ -141,7 +140,6 @@ export class BundleWatch {
   private last: string; // the previous reading's
   private tried: string | null = null; // a stamp whose load failed or read the same bundle
   private reading = false;
-  private timer: NodeJS.Timeout | null = null;
   onChange: (b: Bundle, was: Bundle) => void = () => {};
 
   private constructor(first: Bundle, stamp: string, log: Log) {
@@ -179,16 +177,6 @@ export class BundleWatch {
     } finally {
       this.reading = false;
     }
-  }
-
-  start(everyMs = BUNDLE_READ_MS): void {
-    this.timer ??= setInterval(() => void this.read(), everyMs);
-    this.timer.unref();
-  }
-
-  stop(): void {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
   }
 }
 

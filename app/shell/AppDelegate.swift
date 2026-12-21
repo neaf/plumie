@@ -121,11 +121,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   /// Runs `action` at once when the daemon's quit-check `summary` is empty (nothing runs), else after
   /// an NSAlert on the window: "<ask> <summary>". A check that fails asks too, since the shell can't
   /// tell what would stop. One check or sheet at a time: a second press meanwhile does nothing.
+  /// Pressed while the shell is still finding or starting a daemon, it waits for that first, so the
+  /// daemon being started is the one asked and stopped, not left running after the app quits.
   private func confirmIfRunning(ask: String, button: String, _ action: @escaping () -> Void) {
     guard !asking, window.attachedSheet == nil else { return }
-    guard backend.ready != nil else { return action() }
     asking = true
     Task { @MainActor in
+      await backend.settled()
+      guard backend.ready != nil else {
+        asking = false
+        return action()
+      }
       let check = await backend.quitCheck()
       if let check, check.summary.isEmpty {
         asking = false

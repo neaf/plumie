@@ -60,7 +60,14 @@ final class Backend {
   private var badge = 0
   private let host = HostState()  // memory pressure, heat, front app: sent with each badge poll
   private var lastRestart = Date.distantPast
-  private var childExits: [pid_t: Int32] = [:]  // daemons this app started that have exited, with their status
+
+  /// One daemon this app started: its pid, and its raw `waitpid` status once it has exited. Held only
+  /// while the shell waits for that daemon's daemon.json, so nothing is kept per spawn after it.
+  @MainActor private final class Child {
+    let pid: pid_t
+    var status: Int32?
+    init(_ pid: pid_t) { self.pid = pid }
+  }
 
   init() {
     // PLUMIE_STATE_DIR (for example `open --env PLUMIE_STATE_DIR=/tmp/x build/Plumie.app`) points the
@@ -122,6 +129,12 @@ final class Backend {
     }
   }
 
+  /// Returns once no daemon is being found or started (at most the 20 s `findOrStart` waits for
+  /// one), so Stop All Work and Restart Backend Now act on the daemon that start ends with.
+  func settled() async {
+    while connecting { await pause(0.1) }
+  }
+
   /// GET /api/quit-check, or nil when there is no daemon or it doesn't answer within 2 s.
   func quitCheck() async -> DaemonFiles.QuitCheck? {
     guard let r = ready else { return nil }
@@ -168,15 +181,15 @@ final class Backend {
     }
     let config: BackendConfig
     do { config = try BackendConfig.load() } catch { return .failure(ShellError("\(error)")) }
-    let pid: pid_t
-    do { pid = try await spawnDaemon(config) } catch { return .failure(error as? ShellError ?? ShellError("\(error)")) }
-    log("daemon started pid \(pid)")
+    let child: Child
+    do { child = try await spawnDaemon(config) } catch { return .failure(error as? ShellError ?? ShellError("\(error)")) }
+    log("daemon started pid \(child.pid)")
     let deadline = Date().addingTimeInterval(20)
     var exitedAt: Date?
     while Date() < deadline {
       await pause(0.1)
       if case .live(let r) = await probe() { return .success(r) }
-      guard let status = childExits[pid] else { continue }
+      guard let status = child.status else { continue }
       // Exit 3: another daemon holds the lock (a second launch at the same moment): wait for its file.
       // The status is waitpid's raw one, the code shifted left 8 bits (docs/Daemon files.md).
       if status == 3 << 8 { continue }
@@ -186,9 +199,10 @@ final class Backend {
     return .failure(ShellError(files.lastLogLine() ?? "The Plumie backend didn't start. See daemon.log in \(stateDir.path)."))
   }
 
+  /// The reaping thread (`spawnDaemon`) takes a child of this app as soon as it exits, so a zombie
+  /// doesn't pass for alive here for longer than that.
   private func running(_ pid: pid_t) -> Bool {
-    if childExits[pid] != nil { return false }
-    return kill(pid, 0) == 0 || errno == EPERM
+    kill(pid, 0) == 0 || errno == EPERM
   }
 
   /// Whether `r.pid` is still the process daemon.json recorded (`ps` gives the same start time).
@@ -236,7 +250,7 @@ final class Backend {
   }
 
   /// Starts the daemon in its own session and process group, so the app's end never reaches it.
-  private func spawnDaemon(_ c: BackendConfig) async throws -> pid_t {
+  private func spawnDaemon(_ c: BackendConfig) async throws -> Child {
     try FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true,
                                             attributes: [.posixPermissions: 0o700])
     var args = [c.node, "--disable-warning=ExperimentalWarning", "--experimental-strip-types", c.backend]
@@ -259,15 +273,16 @@ final class Backend {
     let spawned: Result<pid_t, ShellError> = await withCheckedContinuation { done in
       processes.async { done.resume(returning: Backend.spawn(node: c.node, args: args, log: logPath)) }
     }
-    let pid = try spawned.get()
+    let child = Child(try spawned.get())
+    let pid = child.pid
     // While the app runs the daemon is its child: reap it when it exits, so no zombie passes for alive.
-    Thread.detachNewThread { [weak self] in
+    Thread.detachNewThread {
       var status: Int32 = 0
       while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
       let exit = status
-      DispatchQueue.main.async { MainActor.assumeIsolated { self?.childExits[pid] = exit } }
+      DispatchQueue.main.async { MainActor.assumeIsolated { child.status = exit } }
     }
-    return pid
+    return child
   }
 
   nonisolated private static func spawn(node: String, args: [String], log logPath: String) -> Result<pid_t, ShellError> {
@@ -306,9 +321,14 @@ final class Backend {
 
   private func startPolling() {
     badgeTimer?.invalidate()
-    badgeTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+    let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.poll() }
     }
+    // The common modes: a timer in the default mode alone pauses while a menu is open or the window
+    // is resized, and with it the badge and the check for a daemon that went away
+    // (docs/WKWebView and AppKit.md "Timers and run-loop modes").
+    RunLoop.main.add(timer, forMode: .common)
+    badgeTimer = timer
     poll()
   }
 

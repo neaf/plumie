@@ -2,11 +2,12 @@
 // stop, idle end, a stale daemon.json, a restart's handover, a crash, the shutdown order).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, statSync, openSync, closeSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, statSync, openSync, closeSync, readdirSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import { connect as tcp } from 'node:net';
 import { WebSocket } from 'ws';
 import { CodeHasher, IdleExit, UpdateCheck, codeHash, successorArgs } from '../src/daemon.ts';
 import { acquireLock, isLive, lockOwner, readDaemonInfo, writeDaemonInfo } from '../src/daemon-files.ts';
@@ -74,6 +75,14 @@ test('code hash: every src .ts file, package-lock.json and the page\'s protocol.
   writeFileSync(join(dir, '..', 'web', 'js', '.cache', 'x'), '');
   writeFileSync(join(dir, '..', 'web', '.DS_Store'), '');
   assert.equal(await codeHash(dir), h6, 'dev/, test/ and dot files are not the page');
+  // the walk never enters them: a folder it can't list there leaves the hash readable (NFR-09)
+  const shut = [join(dir, '..', 'web', 'dev'), join(dir, '..', 'web', 'js', '.cache')];
+  for (const d of shut) chmodSync(d, 0o000);
+  try {
+    assert.equal(await codeHash(dir), h6, 'dev/ and a dot folder are skipped while walking, not listed and dropped');
+  } finally {
+    for (const d of shut) chmodSync(d, 0o755);
+  }
   assert.match((await codeHash(new URL('..', import.meta.url).pathname))!, /^[0-9a-f]{16}$/, 'the backend itself');
 });
 
@@ -233,6 +242,7 @@ test('the daemon writes daemon.json, answers ping and badge, and ends on POST /a
   assert.equal(i.code, await codeHash(new URL('..', import.meta.url).pathname), 'the code it runs');
   assert.equal((await fetch(`http://127.0.0.1:${i.port}/api/ping?token=${'b'.repeat(64)}`)).status, 403);
   assert.equal(typeof (await (await api('badge')).json()).badge, 'number');
+  assert.equal((await fetch(`http://127.0.0.1:${i.port}/api/image?token=${i.token}&sid=x&ref=y`)).status, 404, 'an image URL carries the token too');
   assert.equal((await api('stop')).status, 404, 'stop is POST only');
   // A second daemon on the same folder is refused and leaves daemon.json alone. Waited for without blocking the loop:
   // a spawnSync held it for the second daemon's whole load (7 s on a loaded machine), past the server's 5 s keep-alive,
@@ -247,7 +257,55 @@ test('the daemon writes daemon.json, answers ping and badge, and ends on POST /a
   assert.equal(existsSync(join(dir, 'daemon.json')), false);
   assert.equal(lockOwner(dir), null, 'the lock is free');
   assert.equal(out, '', 'nothing on stdout: no token in daemon.log');
-  assert.match(readFileSync(join(dir, 'backend.log'), 'utf8'), /backend\.stop reason=stopAll/);
+  const lines = readFileSync(join(dir, 'backend.log'), 'utf8');
+  assert.match(lines, /backend\.stop reason=stopAll/);
+  // requests are not logged: no line holds the token or a URL, whatever was asked
+  assert.ok(!lines.includes(i.token), 'no token in backend.log');
+  assert.doesNotMatch(lines, /https?:\/\/|\/api\/|token=/, 'no URL in backend.log');
+});
+
+test('a stop ends within the watchdog when a page never answers its close frame', async () => {
+  const d = await shellDaemon(scripted());
+  try {
+    const host = `127.0.0.1:${d.info.port}`;
+    const s = tcp(d.info.port, '127.0.0.1');
+    await once(s, 'connect');
+    s.write(`GET /ws HTTP/1.1\r\nHost: ${host}\r\nOrigin: http://${host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${Buffer.from('plumie-stop-key1').toString('base64')}\r\n\r\n`);
+    const [head] = await once(s, 'data') as [Buffer];
+    assert.match(head.toString(), /^HTTP\/1\.1 101 /, 'upgraded');
+    s.on('data', () => {}); // reads the close frame, never answers it
+    s.on('error', () => {});
+    const exited = once(d.child, 'exit');
+    const t0 = Date.now();
+    assert.equal((await fetch(`http://127.0.0.1:${d.info.port}/api/stop?token=${d.info.token}`, { method: 'POST' })).status, 200);
+    const [code] = await exited;
+    const took = Date.now() - t0;
+    assert.equal(code, 0);
+    assert.ok(took < 10_000, `stopped in ${took} ms, inside the 10 s watchdog`);
+    assert.doesNotMatch(d.log(), /backend\.stopTimeout/, 'the page was cut off, not waited for');
+    s.destroy();
+  } finally { await d.stop(); }
+});
+
+test('a stop that a part never finishes is ended by the watchdog: logged, the lock released, exit 0', async () => {
+  const dir = own(tmp());
+  const d = spawn(process.execPath, [...NODE_FLAGS, new URL('./support/stuck-stop.ts', import.meta.url).pathname, dir, '300'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const guard = setTimeout(() => d.kill('SIGKILL'), START_MS);
+  try {
+    await once(d.stdout!, 'data');
+    const exited = once(d, 'exit');
+    const t0 = Date.now();
+    d.kill('SIGTERM');
+    const [code] = await exited;
+    assert.equal(code, 0);
+    assert.ok(Date.now() - t0 >= 250, 'not before the watchdog');
+    const lines = readFileSync(join(dir, 'backend.log'), 'utf8');
+    assert.match(lines, /backend\.stop reason=sigterm[\s\S]*test\.flushed[\s\S]*backend\.stopTimeout waiting=close/, 'state written, then the watchdog');
+    assert.equal(lockOwner(dir), null, 'the lock is free');
+    assert.equal(existsSync(join(dir, 'daemon.json')), false);
+  } finally {
+    clearTimeout(guard);
+  }
 });
 
 test('a stopping daemon sends the pages nothing after the router refused: no card cleared on the way out', async () => {

@@ -81,8 +81,8 @@ Code: `daemon-files.ts` `EXIT`; `daemon.ts` `startDaemon` (3, 1), `cannotListen`
 - `posix_spawn` of the baked-in node path (`config.json` in the app bundle, written by `app/build.sh`, [macOS](macOS.md#quirk-finder-launched-apps-lack-the-shells-path)) with `--disable-warning=ExperimentalWarning --experimental-strip-types <backend>/src/main.ts`, plus `--badge needs`, always `--state-dir` (the app's own folder, or `PLUMIE_STATE_DIR`; below), and `--claude-dir <dir> --sdk-script <dir>/sdk-script.json` or `--exit-idle-ms` from `PLUMIE_SDK_SCRIPT`, `PLUMIE_EXIT_IDLE_MS`.
 - stdin `/dev/null`; stdout `daemon.log` opened `O_WRONLY | O_CREAT | O_APPEND` 0600; stderr dup'd to stdout.
 - Flags `POSIX_SPAWN_SETSID` (its own session, so the app's end never reaches it), `POSIX_SPAWN_CLOEXEC_DEFAULT` (none of the app's descriptors), `POSIX_SPAWN_SETSIGDEF` with every signal but SIGKILL and SIGSTOP, and `POSIX_SPAWN_SETSIGMASK` with an empty mask. The app ignores SIGTERM, and ignored signals are inherited, so SETSIGDEF is required for the daemon to honour SIGTERM ([macOS](macOS.md#quirk-ignored-signals-pass-through-posix_spawn)).
-- While the app runs it reaps the child on a thread, so a zombie never passes for alive. A daemon from a handover is not the shell's child: for it, alive is `kill(pid, 0)` plus a `ps` start-time compare.
-- The shell waits up to 20 s for a live daemon.json; a child that exits other than 3 ends the wait 1 s later.
+- While the app runs it reaps the child on a thread, so a zombie never passes for alive. Alive is `kill(pid, 0)` plus a `ps` start-time compare, for a child and for a daemon from a handover alike.
+- The shell waits up to 20 s for a live daemon.json; a child that exits other than 3 ends the wait 1 s later. The child's exit status is kept only for that wait (`Backend.swift` `Child`), nothing per spawn after it.
 - A daemon.json whose process runs with the recorded `procStart` but whose ping gets no answer within 2 s is a slow daemon, not a missing one: the shell keeps asking for up to 20 s and starts none (a second daemon would only exit 3). Still silent after that, the error view says it runs but doesn't answer.
 - All HTTP from the shell is async with a timeout (2 s for ping, badge and quit-check, 3 s for stop and restart); one badge poll at a time. A badge poll with no answer from a process that still has the recorded `procStart` is a slow daemon; one whose pid is gone or has another start time is a lost one.
 - Code: `Backend.swift` `spawnDaemon`, `findOrStart`, `probe`, `poll`, `running`; `AppDelegate.swift`.
@@ -124,8 +124,9 @@ Code: `identity.ts` `APP`; `main.ts` (the log file); `Backend.swift` `spawnDaemo
 - Both ask `GET /api/quit-check` first. Its `summary` is the confirm's sentence after the question (`Stop all work?`, `Restart the backend?`), empty when nothing runs; `counts` counts the work per kind, and `background` lists it, one `{sid, kind}` each. The backend names the kinds (`session-state.ts` `quitSummary`); the shell shows `summary` as it is.
 - `background` stays a list because shells built before `summary` decode `{running: [String], background: [{kind}]}` and, when that fails, stop without asking. Such a shell can still be open when its daemon updates itself to this code.
 - An empty `summary` acts at once. A check with no answer, or a reply without `summary` (an older daemon), asks with "Plumie could not tell what is running." One check or sheet at a time.
-- Stop: `POST /api/stop`, then the shell waits 15 s for the pid to go, checking each second that the pid still has the recorded `procStart`. Only the same process gets SIGTERM, then 3 s more; a reused pid counts as gone.
-- Code: `AppDelegate.swift` `confirmIfRunning`; `Backend.swift` `stopDaemon`, `waitGone`, `same`; `session-state.ts` `quitSummary`. Test: `status.test.ts` "quitSummary…", `shell-contract.test.ts`, `DaemonFilesTest.swift`.
+- Stop: `POST /api/stop`, then the shell waits 15 s for the pid to go, checking each second that the pid still has the recorded `procStart`. Only the same process gets SIGTERM, then 3 s more; a reused pid counts as gone. A stopping daemon ignores a second SIGTERM, so its own watchdog ends the stop after 10 s (Lifecycle), inside the shell's 15 s.
+- Pressed while the shell is still finding or starting a daemon, either menu item first waits for that to end (at most its 20 s), then asks and acts on the daemon it found or started; one that never came means nothing to ask or stop.
+- Code: `AppDelegate.swift` `confirmIfRunning`; `Backend.swift` `settled`, `stopDaemon`, `waitGone`, `same`; `session-state.ts` `quitSummary`. Test: `status.test.ts` "quitSummary…", `shell-contract.test.ts`, `DaemonFilesTest.swift`.
 
 ## daemon.log
 
@@ -138,24 +139,26 @@ Code: `identity.ts` `APP`; `main.ts` (the log file); `Backend.swift` `spawnDaemo
 | State | Entered | What runs |
 |---|---|---|
 | starting | `startDaemon`: the code hash read (under the app with the page files it serves), a handover's old pid gone, the lock taken, a stale daemon.json removed, the exit and crash handlers set | the modules are wired, the server starts |
-| ready | `ready`: daemon.json written | the idle exit (30 min, checked each minute) and the update check (a reading every 10 s, a busy check each second); neither under `--no-parent` |
+| ready | `ready`: daemon.json written | the idle exit (30 min, checked each minute) and one reading every 10 s: the update check (with a busy check each second) and the bundle (`bundle.ts` `BundleWatch`, given as `Parts.read`); under `--no-parent` only the bundle's reading |
 | stopping | `stop(reason)` | the shutdown order below, then exit 0 |
 
 Shutdown order: the router refuses frames and acks running actions `{ok: false}` "Plumie is restarting…" (`router.ts` `STOPPING`); then the pages get no more frames (a card cleared on the way out would flash away before "Reconnecting…"); daemon.json is removed, or marked with `handover`; every module stops (sessions end their processes; at a handover state.json's `wake` first lists the peer chats whose process ran, for the successor to start again with no message, [Agent SDK](Agent%20SDK.md#reachable-by-other-sessions)); state.json is written; each page's socket closes; the lock is released; exit 0.
 
+A watchdog bounds the stop at 10 s (`STOP_WATCHDOG_MS`), under the shell's 15 s before its SIGTERM. When it fires it logs `backend.stopTimeout waiting=<processes|close>`; still waiting on the processes (a listing that hangs), it signals every owned tree as a crash does and writes state.json; then it releases the lock and exits 0. Each page's socket closes within about a second anyway (`server.ts` `close`: a close frame, then a cut-off after 1 s on a timer that keeps Node up), so a page that never answers does not reach the watchdog.
+
 An uncaught exception or unhandled rejection writes state.json synchronously, removes daemon.json (unless it is a handover's) and exits 1.
 
-Code: `daemon.ts` `startDaemon`; `main.ts` (the module list for `Parts`). Test: `daemon.test.ts` "a stopping daemon sends the pages nothing…", "an uncaught error…".
+Code: `daemon.ts` `startDaemon`; `main.ts` (the module list for `Parts`). Test: `daemon.test.ts` "a stopping daemon sends the pages nothing…", "an uncaught error…", "a stop ends within the watchdog…"; `k-checks.test.ts` K5.
 
 ## Handover
 
-An update (the checkout's code hash changed, read twice the same, nothing running; the hash covers `app/backend/src/**/*.ts`, `package-lock.json` and the page files: `app/web/**` but `dev/`, `test/` and dot files, `protocol.js` among them, which the backend imports too) or "Restart Backend Now…" (`POST /api/restart`) replaces the daemon without the shell starting one.
+An update (the checkout's code hash changed, read twice the same, nothing running; the hash covers `app/backend/src/**/*.ts`, `package-lock.json` and the page files: `app/web/**` but `dev/`, `test/` and dot files, `protocol.js` among them, which the backend imports too; the walk lists one folder at a time and never enters the folders it leaves out) or "Restart Backend Now…" (`POST /api/restart`) replaces the daemon without the shell starting one.
 
 | Step | Old daemon | New daemon | Shell |
 |---|---|---|---|
 | 1 | spawns node with its own `execArgv` and `argv` plus `--after <pid>`, detached, stdout and stderr on daemon.log, an `ipc` slot | | |
 | 2 | | loads every module, sends `{t: 'loaded'}` over IPC, disconnects | |
-| 3 | no `loaded` within 20 s, or an exit: kills it, stays, toasts "The new backend didn't start…" (`handover.failed`); an update hash that failed is not tried again | | |
+| 3 | no `loaded` within 20 s, or an exit: kills it, stays, toasts "The new backend didn't start…" (`handover.failed reason=… cause=…`: `exit:<code>`, `signal:<name>`, `silent`, `message`, or the error code of a spawn or of opening daemon.log, whose descriptor is closed either way); an update hash that failed is not tried again | | |
 | 4 | work started meanwhile (update only): aborts the successor (`handover.deferred`) and tries again after the next code reading, once nothing runs | | |
 | 5 | rewrites its daemon.json with `handover: {reason, successor}`, stops (state.json written), exits 0, leaving the file | waits (at most 20 s) for the old pid to go, then takes the lock, keeps the marked daemon.json, and writes its own once it listens | the badge poll sees the daemon gone; daemon.json has `handover` (or already names the successor), so it waits up to 20 s for a live daemon.json and reloads the page from it, not counting a crash |
 

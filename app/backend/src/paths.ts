@@ -4,31 +4,40 @@
 // so a folder reads the same in the header, the Open list, files changed and the cards.
 import fs from 'node:fs';
 
-const real = new Map<string, string>();
-function realOf(p: string): string {
-  let r = real.get(p);
-  if (r === undefined) {
-    try {
-      r = fs.realpathSync(p);
-    } catch {
-      r = p;
-    }
-    real.set(p, r);
-  }
-  return r;
-}
+// One prefix rule: `from` becomes `to`; `re` finds `from` where a path starts inside a text (displayIn).
+type Rule = { from: string; to: string; re: RegExp };
+
+// The rules per home, made once: every tool line and command shown goes through them. A home whose real
+// path couldn't be read (not readable yet, not a missing path) gets its rules made again next time, not
+// that guess kept.
+const made = new Map<string, Rule[]>();
 
 // [from, to] prefixes, longest first: the real paths back to the ones you know, then home to `~`.
-function rules(home: string): [string, string][] {
-  const out: [string, string][] = [];
+function rules(home: string): Rule[] {
+  const hit = made.get(home);
+  if (hit) return hit;
+  let sure = true;
+  const realOf = (p: string) => {
+    try {
+      return fs.realpathSync(p);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') sure = false; // a made-up home has no real path, for good
+      return p;
+    }
+  };
+  const pairs: [string, string][] = [];
   const tmp = realOf('/tmp');
-  if (tmp !== '/tmp') out.push([tmp, '/tmp']);
+  if (tmp !== '/tmp') pairs.push([tmp, '/tmp']);
   if (home) {
     const rh = realOf(home);
-    if (rh !== home) out.push([rh, '~']);
-    out.push([home, '~']);
+    if (rh !== home) pairs.push([rh, '~']);
+    pairs.push([home, '~']);
   }
-  return out.sort((a, b) => b[0].length - a[0].length);
+  const out = pairs.sort((a, b) => b[0].length - a[0].length).map(([from, to]) => ({
+    from, to, re: new RegExp('(?<=^|[\\s"\'`(\\[{=<>,;|&])' + escapeRe(from) + '(?=/|$|[\\s"\'`)\\]])', 'g'),
+  }));
+  if (sure) made.set(home, out);
+  return out;
 }
 
 const under = (p: string, dir: string) => p === dir || p.startsWith(dir + '/');
@@ -36,7 +45,7 @@ const under = (p: string, dir: string) => p === dir || p.startsWith(dir + '/');
 // One path: its start mapped.
 export function displayPath(p: string, home: string): string {
   let out = p;
-  for (const [from, to] of rules(home)) {
+  for (const { from, to } of rules(home)) {
     if (under(out, from)) out = to + out.slice(from.length);
   }
   return out;
@@ -47,13 +56,13 @@ export function displayPath(p: string, home: string): string {
 // (`https://host/Users/x`) or a longer path (`/mnt/private/tmp`) stays as it is.
 export function displayIn(text: string, home: string): string {
   let out = text;
-  for (const [from, to] of rules(home)) {
-    out = out.replace(new RegExp('(?<=^|[\\s"\'`(\\[{=<>,;|&])' + escapeRe(from) + '(?=/|$|[\\s"\'`)\\]])', 'g'), to);
-  }
+  for (const { re, to } of rules(home)) out = out.replace(re, to);
   return out;
 }
 
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 // Whether `p` is a folder now (a session's, the menu probe's).
 export function isDir(p: string): boolean {

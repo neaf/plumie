@@ -48,6 +48,21 @@ test('check: one stat per path named; inside a protected folder only when chosen
   assert.equal(calls.length, 1);
 });
 
+test('makeDated: the minute\'s name, then " 2", " 3"; with 99 taken it says so', () => {
+  const home = tmp();
+  const f = new Folders(home);
+  const at = new Date(2026, 11, 3, 14, 5).getTime();
+  const parent = path.join(home, 'Plumie');
+  assert.deepEqual(f.makeDated(parent, at), { abs: path.join(parent, '2026-12-03 14.05') });
+  assert.deepEqual(f.makeDated(parent, at), { abs: path.join(parent, '2026-12-03 14.05 2') });
+  for (let i = 3; i < 100; i++) fs.mkdirSync(path.join(parent, `2026-12-03 14.05 ${i}`));
+  const full = f.makeDated(parent, at);
+  assert.ok('error' in full && /99 new folders from this minute/.test(full.error), JSON.stringify(full));
+  fs.writeFileSync(path.join(home, 'file'), '');
+  const bad = f.makeDated(path.join(home, 'file'), at);
+  assert.ok('error' in bad && /couldn't make a new folder/.test(bad.error), JSON.stringify(bad));
+});
+
 test('ready: an existing folder, refused when missing; create runs one mkdir -p of that path', async () => {
   const home = tmp();
   const { io, calls } = counted();

@@ -23,8 +23,18 @@ export const OPEN_EXT = new Set([
   'heic', 'tif', 'tiff', 'bmp', 'rtf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'pages', 'numbers', 'key', 'epub',
 ].map((e) => '.' + e));
 const opensAsDocument = (p: string) => OPEN_EXT.has(path.extname(p.replace(/\/+$/, '')).toLowerCase());
+// Folders that `open` runs or installs instead of showing: a bundle by its kind's extension, or any folder
+// with a bundle's `Contents/Info.plist` (docs/macOS.md "Opening files"). A dated chat folder's ".05" is
+// neither.
+export const BUNDLE_EXT = new Set([
+  'app', 'bundle', 'framework', 'plugin', 'prefpane', 'saver', 'appex', 'xpc', 'kext', 'qlgenerator', 'mdimporter', 'workflow',
+  'action', 'component', 'osax', 'pkg', 'mpkg', 'systemextension', 'wdgt', 'photoslibrary', 'xcodeproj', 'xcworkspace', 'playground',
+].map((e) => '.' + e));
+const isBundle = (p: string) => BUNDLE_EXT.has(path.extname(p.replace(/\/+$/, '')).toLowerCase())
+  || fs.existsSync(path.join(p, 'Contents', 'Info.plist'));
 
-// `folder`: a folder opens in Finder itself (router.ts `openFolder`), instead of being shown in the one above it.
+// `folder`: a folder opens in Finder itself (router.ts `openFolder`), instead of being shown in the one above it;
+// a bundle is still only revealed.
 // reveal: the file selected in its Finder folder, whatever it is (a page's "Show in Finder")
 export type OpenRequest = { path?: unknown; url?: unknown; folder?: boolean; reveal?: boolean };
 export type OpenPlan =
@@ -55,7 +65,7 @@ export function planOpen(req: OpenRequest): OpenPlan {
   } catch {
     return { ok: false, error: `Can't open ${p}: it no longer exists.` };
   }
-  if (req.folder === true && st.isDirectory()) return { ok: true, how: 'open', args: [p] };
+  if (req.folder === true && st.isDirectory() && !isBundle(p) && !isBundle(real)) return { ok: true, how: 'open', args: [p] };
   // a link named notes.txt that points at a .fileloc opens the .fileloc: both names must be documents
   const doc = !req.reveal && st.isFile() && (st.mode & 0o111) === 0 && opensAsDocument(p) && opensAsDocument(real);
   return doc ? { ok: true, how: 'open', args: [p] } : { ok: true, how: 'reveal', args: ['-R', p] };

@@ -6,13 +6,13 @@
 // Backend Now…"). An uncaught error flushes state.json and ends it with exit 1; the shell restarts
 // it once. Under the app it serves the page files it read with that hash, so a reload never meets a
 // page newer than its daemon. Under app/dev.sh (`parent: false`) there is no idle exit, update or
-// restart, and the page is read from disk.
+// restart, and the page is read from disk. A stop that a stuck step holds up ends after 10 s anyway.
 import { closeSync, openSync } from 'node:fs';
 import { APP } from './identity.ts';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { join, relative, sep } from 'node:path';
+import { join, sep } from 'node:path';
 import { alive } from './macos.ts';
 import { reaper } from './reap.ts';
 import {
@@ -46,14 +46,26 @@ export class IdleExit {
 }
 
 type HashIo = {
-  // every regular file under dir (no directory, no symlink), relative to it
-  readdir: (dir: string) => Promise<string[]>;
+  // every regular file under dir (no directory, no symlink), relative to it; a folder named in `skipTop`
+  // directly under dir, and any dot name, is not entered
+  readdir: (dir: string, skipTop: readonly string[]) => Promise<string[]>;
   stat: (file: string) => Promise<{ size: number; mtimeMs: number; ctimeMs: number; ino: number }>;
   readFile: (file: string) => Promise<Buffer>;
 };
+// One readdir per folder, skipping while it walks: app/web/dev and test (about a third of the page's
+// bytes) are never listed, so the reading every 10 s lists only what it hashes.
+async function walk(dir: string, skipTop: readonly string[], rel = ''): Promise<string[]> {
+  const out: string[] = [];
+  for (const e of await readdir(join(dir, rel), { withFileTypes: true })) {
+    if (e.name.startsWith('.') || (!rel && skipTop.includes(e.name))) continue;
+    const p = rel ? join(rel, e.name) : e.name;
+    if (e.isDirectory()) out.push(...await walk(dir, skipTop, p));
+    else if (e.isFile()) out.push(p);
+  }
+  return out;
+}
 const realIo: HashIo = {
-  readdir: async (dir) => (await readdir(dir, { recursive: true, withFileTypes: true }))
-    .filter((e) => e.isFile()).map((e) => relative(dir, join(e.parentPath, e.name))),
+  readdir: (dir, skipTop) => walk(dir, skipTop),
   stat: (f) => stat(f),
   readFile: (f) => readFile(f),
 };
@@ -92,10 +104,10 @@ export class CodeHasher {
   }
   private async reading(keep: Map<string, Buffer> | null): Promise<string | null> {
     try {
-      const src = (await this.io.readdir(join(this.dir, 'src'))).filter((f) => f.endsWith('.ts')).map((f) => join('src', f)).sort();
+      const src = (await this.io.readdir(join(this.dir, 'src'), [])).filter((f) => f.endsWith('.ts')).map((f) => join('src', f)).sort();
       let web: string[] = [];
       try {
-        web = (await this.io.readdir(join(this.dir, WEB_DIR))).filter(isPageFile).sort();
+        web = (await this.io.readdir(join(this.dir, WEB_DIR), WEB_SKIP)).filter(isPageFile).sort();
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
       }
@@ -174,28 +186,36 @@ export function successorArgs(argv: string[], pid: number): string[] {
   return [...out, '--after', String(pid)];
 }
 
-export type Successor = { pid: number; loaded: Promise<boolean>; abort: () => void };
+// `loaded`: '' once the new daemon loaded, else why not, for `handover.failed`: `exit:<code>`,
+// `signal:<name>`, `silent` (no word within the wait), `message` (something other than `loaded`), or
+// the spawn's error code.
+export type Successor = { pid: number; loaded: Promise<string>; abort: () => void };
 
 // Starts the new daemon (detached: its own session, stdout and stderr appended to daemon.log).
-// `loaded` is true once it has loaded every module and waits for this one to exit; false when it
-// exits or stays silent for `timeoutMs` first (say a syntax error in the new code: this daemon stays).
-// `abort` ends a waiting one, when work started in the meantime.
+// `loaded` settles once it has loaded every module and waits for this one to exit, or once it exits
+// or stays silent for `timeoutMs` first (say a syntax error in the new code: this daemon stays).
+// `abort` ends a waiting one, when work started in the meantime. Throws when daemon.log can't be
+// opened or node can't be spawned; the log's descriptor is closed either way.
 export function startSuccessor(logFile: string, timeoutMs = SUCCESSOR_MS): Successor {
   const fd = openSync(logFile, 'a', 0o600);
-  const child = spawn(process.execPath, [...process.execArgv, ...successorArgs(process.argv.slice(1), process.pid)], {
-    detached: true, stdio: ['ignore', fd, fd, 'ipc'],
-  });
-  closeSync(fd);
-  const loaded = new Promise<boolean>((done) => {
-    const timer = setTimeout(() => { child.kill('SIGTERM'); done(false); }, timeoutMs);
-    const end = (ok: boolean) => { clearTimeout(timer); done(ok); };
-    child.once('message', (m) => end((m as { t?: string } | null)?.t === 'loaded'));
-    child.once('exit', () => end(false));
-    child.once('error', () => end(false));
-  }).then((ok) => {
+  let child: ReturnType<typeof spawn>;
+  try {
+    child = spawn(process.execPath, [...process.execArgv, ...successorArgs(process.argv.slice(1), process.pid)], {
+      detached: true, stdio: ['ignore', fd, fd, 'ipc'],
+    });
+  } finally {
+    closeSync(fd);
+  }
+  const loaded = new Promise<string>((done) => {
+    const timer = setTimeout(() => { child.kill('SIGTERM'); done('silent'); }, timeoutMs);
+    const end = (cause: string) => { clearTimeout(timer); done(cause); };
+    child.once('message', (m) => end((m as { t?: string } | null)?.t === 'loaded' ? '' : 'message'));
+    child.once('exit', (code, signal) => end(signal ? `signal:${signal}` : `exit:${code}`));
+    child.once('error', (e) => end((e as NodeJS.ErrnoException).code ?? 'error'));
+  }).then((cause) => {
     if (child.connected) child.disconnect();
     child.unref();
-    return ok;
+    return cause;
   });
   return { pid: child.pid ?? 0, loaded, abort: () => { child.kill('SIGTERM'); } };
 }
@@ -222,7 +242,12 @@ export type DaemonOptions = {
   exitIdleMs?: number;
   updateReadMs?: number; // test-only: a shorter update reading than 10 s
   successorMs?: number; // test-only: another wait for the new daemon than 20 s (shorter, or a loaded machine's)
+  stopWatchdogMs?: number; // test-only: another bound on a stop than 10 s
 };
+
+// The most a stop may take: under the shell's 15 s before its SIGTERM (docs/Daemon files.md "Stop All
+// Work and Restart Backend Now"), which a stopping daemon ignores, so a stuck step can't leave it running.
+export const STOP_WATCHDOG_MS = 10_000;
 
 // What the daemon stops, in this order, and what it asks while it runs.
 export type Parts = {
@@ -233,6 +258,7 @@ export type Parts = {
   stop: (handover: boolean) => void; // every module's timers and processes; `handover`: a successor takes over
   flush: () => void; // state.json, synchronously
   close: () => Promise<void>; // the server: each page's socket, then the listener
+  read?: () => Promise<unknown>; // more to read with each code reading (the bundle watch), also under app/dev.sh
 };
 
 export type Daemon = {
@@ -325,14 +351,27 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     process.stderr.write(`${new Date().toISOString()} ${APP.name} backend: stop (${reason})\n`);
     for (const t of timers) clearInterval(t);
     if (was === 'starting' || !parts) { lock.release(); process.exit(EXIT.ok); }
-    parts.refuse();
+    const p = parts;
+    // The step it waits on; the watchdog ends what that step left, then exits as a stop does.
+    let step: 'processes' | 'close' = 'processes';
+    setTimeout(() => {
+      log('backend.stopTimeout', { waiting: step });
+      if (step === 'processes') {
+        try { reaper.endAllSync(); } catch { /* the exit goes on */ }
+        try { p.flush(); } catch { /* the exit goes on */ }
+      }
+      lock.release();
+      process.exit(EXIT.ok);
+    }, o.stopWatchdogMs ?? STOP_WATCHDOG_MS);
+    p.refuse();
     if (successor !== undefined && markHandover(stateDir, process.pid, { reason: reason as HandoverReason, successor })) handedOver = true;
     else removeDaemonInfo(stateDir, process.pid);
-    parts.stop(handedOver);
-    // every process tree Synopia started ends before the exit (reap.ts): at most its 3 s grace and the SIGKILL
+    p.stop(handedOver);
+    // every process tree the daemon started ends before the exit (reap.ts): at most its 3 s grace and the SIGKILL
     await reaper.settled();
-    parts.flush();
-    await parts.close();
+    p.flush();
+    step = 'close';
+    await p.close();
     lock.release();
     process.exit(EXIT.ok);
   }
@@ -343,16 +382,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     handingOver = true;
     log('handover.start', { reason, code, cycle: updates.cycle });
     let next: Successor | null = null;
+    let cause: string;
     try {
       next = startSuccessor(daemonLog, successorMs);
-    } catch {
+      cause = await next.loaded;
+    } catch (e) {
       // Can't open daemon.log or spawn node: handled as a new daemon that didn't load.
+      cause = (e as NodeJS.ErrnoException)?.code ?? 'error';
     }
-    const ok = next ? await next.loaded : false;
     handingOver = false;
     if ((state as DaemonState) === 'stopping') return next?.abort();
-    if (!ok || !next) { // the new code didn't load: this daemon stays (daemon.log has the new one's error)
-      log('handover.failed', { reason });
+    if (cause || !next) { // the new code didn't load: this daemon stays (daemon.log has the new one's error)
+      log('handover.failed', { reason, cause });
       if (reason === 'update') {
         updates.fail();
         parts.broadcast({ t: 'update', pending: false });
@@ -376,31 +417,31 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     state = 'ready';
     log('daemon.ready', { port: listen.port, code });
     rotateLog(daemonLog);
-    if (!o.parent) return;
     // The idle exit, each minute (or a tenth of a shorter test timeout); the same timer rotates
     // daemon.log at 5 MB.
     const idle = new IdleExit(exitIdleMs, Date.now());
-    timers.push(setInterval(() => {
+    if (o.parent) timers.push(setInterval(() => {
       rotateLog(daemonLog);
       if (idle.check({ pages: p.pages(), busy: p.busy() }, Date.now())) void stop('idle');
     }, Math.max(50, Math.min(60_000, Math.floor(exitIdleMs / 10)))));
-    // Updates: a reading every 10 s. While one is pending the page shows "Update ready: restarts
-    // when idle", and each second the daemon checks whether anything runs.
+    // One reading every 10 s: the code hash (updates, under the app only) and `p.read` (the bundle). While
+    // an update is pending the page shows "Update ready: restarts when idle", and each second the daemon
+    // checks whether anything runs.
     const tickMs = Math.min(1000, updateReadMs);
     let lastRead = Date.now(), reading = false;
-    timers.push(setInterval(() => {
+    if (o.parent || p.read) timers.push(setInterval(() => {
       if (!reading && Date.now() - lastRead >= updateReadMs) {
         reading = true;
-        void hasher.read().then((h) => {
+        void Promise.allSettled([o.parent ? hasher.read() : null, p.read?.()]).then(([h]) => {
           reading = false;
           lastRead = Date.now();
-          if (state === 'ready' && updates.read(h)) {
+          if (o.parent && state === 'ready' && h.status === 'fulfilled' && updates.read(h.value)) {
             log('update.pending', { pending: updates.pending });
             p.broadcast({ t: 'update', pending: updates.pending });
           }
         });
       }
-      if (updates.restartNow(p.busy())) void handOver('update');
+      if (o.parent && updates.restartNow(p.busy())) void handOver('update');
     }, tickMs));
   }
 

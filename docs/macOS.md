@@ -245,7 +245,7 @@ Plumie gets a pty from macOS's `/usr/bin/script` instead of a native module. How
 
 - Symptom: a folder under `/tmp` shows as `/private/tmp/…`; a home folder reached through a link shows its target.
 - Cause: on macOS `/tmp` is a link to `/private/tmp`, and the CLI and `listSessions()` give real paths.
-- Workaround: `paths.ts` maps the real path of `/tmp` back to `/tmp` and the real path of home back to home, then home to `~`. Inside a text it maps only where a path starts (the start, or after a space, quote, bracket or shell operator), so `https://host/Users/x` and `/mnt/private/tmp` stay. Other links (a project folder reached through a symlink) show their real path.
+- Workaround: `paths.ts` maps the real path of `/tmp` back to `/tmp` and the real path of home back to home, then home to `~`. Inside a text it maps only where a path starts (the start, or after a space, quote, bracket or shell operator), so `https://host/Users/x` and `/mnt/private/tmp` stay. Other links (a project folder reached through a symlink) show their real path. The rules and their patterns are made once per home; a real path that can't be read for any reason but a missing path (a folder not readable yet) is not kept, so the next call asks again.
 - Code: `paths.ts` `rules`, `displayPath`, `displayIn`. Test: `paths.test.ts`.
 
 ## fs.watch merges and drops events
@@ -260,8 +260,9 @@ Plumie gets a pty from macOS's `/usr/bin/script` instead of a native module. How
 - Files and URLs open through `execFile('/usr/bin/open', …)`, never a shell. Paths must be absolute and exist; URLs must be http or https.
 - An allow-list of extensions (`OPEN_EXT`: documents, media, source code), on a regular file without an execute bit, checked by its own name and its real path's, opens with the default app. Everything else, folders and bundles too, is revealed with `open -R`.
 - Why an allow-list: `.py` opens in the Python Launcher, which runs it; `.fileloc`, `.jar`, `.webloc`, `.mobileconfig` and `.prefPane` can run or install something. Shell and AppleScript files and names without an extension are left out too.
+- A chat's folder (the request's `folder`) opens in Finder, unless it is a bundle: `open <dir>` on a bundle runs or installs it (an `.app` launches). A bundle is a folder whose extension is a bundle kind (`BUNDLE_EXT`: `.app`, `.bundle`, `.framework`, `.prefPane`, `.pkg` and kin), by its own name or its real path's, or one that holds `Contents/Info.plist`; it is revealed with `open -R`. A dated chat folder ("2026-12-03 14.05") has the extension `.05` to `path.extname`, so an "any extension" rule would be wrong. Which extensions Launch Services treats as packages is set by the installed apps, so the list is a floor (`unverified` for kinds a third-party app registers).
 - "Show in Finder" is `open -R <path>` for any file, the request's `reveal`. The office and image kinds Claude makes for people who aren't developers (`.docx`, `.xlsx`, `.pptx`, `.pages`, `.numbers`, `.key`, `.rtf`, `.heic` and their kin, no macro-enabled ones) open with their app.
-- Code: `open.ts` `OPEN_EXT`. Test: `open.test.ts`.
+- Code: `open.ts` `OPEN_EXT`, `BUNDLE_EXT`. Test: `open.test.ts`.
 
 ## Scaling images: `/usr/bin/sips`
 

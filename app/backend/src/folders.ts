@@ -86,18 +86,25 @@ export class Folders {
   }
 
   // A new folder inside `parent` (absolute), named by `at`'s local date and time, made now with `parent` (mkdir -p).
+  // Synchronous: a chat's start (session.ts `start`) makes it and answers at once. It is one mkdir -p and one
+  // mkdir per name tried, with the first message only.
   makeDated(parent: string, at: number): { abs: string } | { error: string } {
     const base = datedName(new Date(at));
+    const where = displayPath(parent, this.home);
     try {
       fs.mkdirSync(parent, { recursive: true });
       for (let i = 1; i < 100; i++) {
         const abs = path.join(parent, i === 1 ? base : `${base} ${i}`);
-        if (fs.existsSync(abs)) continue;
-        fs.mkdirSync(abs);
-        return { abs };
+        try {
+          fs.mkdirSync(abs); // fails on a name taken: no separate check that could race
+          return { abs };
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+        }
       }
+      return { error: `${where} already has 99 new folders from this minute. Try again in a minute.` };
     } catch { /* below */ }
-    return { error: `${APP.name} couldn't make a new folder in ${displayPath(parent, this.home)}.` };
+    return { error: `${APP.name} couldn't make a new folder in ${where}.` };
   }
 
   // The folder a new or continued session starts in: absolute, and there (made first with `create`). An

@@ -353,7 +353,6 @@ await daemon.ready({
   refuse: () => { router.stop(); quiet = true; }, // actions still running are acked first
   stop: (handover) => {
     writer.stop();
-    bundleWatch?.stop();
     assessor?.stop();
     menus.stop();
     mcp.stop();
@@ -367,6 +366,8 @@ await daemon.ready({
   },
   flush: () => store.close(),
   close: () => (server as Server).close(),
+  // a changed bundle, read with the code every 10 s (a check's shorter reading too)
+  read: bundleWatch ? () => bundleWatch.read() : undefined,
 }, { port: (server as Server).port, token, version: VERSION, v: PROTOCOL });
 terminals.start();
 sessions.start();
@@ -374,5 +375,4 @@ detached.start();
 leftovers.start();
 resources.start();
 void assessor?.start(); // your CLAUDE.md, once per daemon
-bundleWatch?.start(ms('update-read-ms')); // a changed bundle, read every 10 s as the code is (a check's shorter reading too)
 scripted?.attach(sessions); // the scripted sessions' processes start

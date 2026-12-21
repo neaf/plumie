@@ -2,7 +2,7 @@
 // appearance, live; the switch in the sidebar footer picks the other theme, is stored with the UI state
 // (state.json ui.theme) and survives a reload whatever the system says; Alt-click follows the system again.
 // In dark mode no container keeps a light background (computed backgrounds of the key containers, then of
-// every sizeable element), lines stay 1px, nothing transitions, and the preview asks bat's dark theme.
+// every sizeable element), lines stay 1px, nothing transitions, and the preview draws GitHub Dark's token colours.
 // usage: run.sh dark (or node dark.mjs <url> <state-dir>); writes dark-<theme>-<n>.png in the state folder
 import fs from 'node:fs';
 import path from 'node:path';
@@ -126,14 +126,22 @@ check('Esc closes the image viewer', await ev(`!document.querySelector('.viewer'
 check('enough key containers sampled in dark mode', sampled >= 40, String(sampled));
 check('no element keeps a light background in dark mode', !failed.length, failed.slice(0, 6).join(' | '));
 
-/* the preview asks bat's dark theme (the page's half: the request carries the theme) */
+/* the preview draws highlight.js's classes in GitHub Dark's colours (dark.css); the request names no theme */
 await ev(`document.querySelector('#groups .row[data-id^="11111111"]').click()`); await sleep(700); // the session with files changed
-const sent = await ev(`(() => { __plumie.spy();
-  // a link to a text file (any a[data-path] asks for the preview, transcript.js): the fixture's own files aren't on this Mac
-  const a = document.createElement('a'); a.href = '#'; a.dataset.path = '/Users/fixture/dev/demo/notes.md'; document.getElementById('log').append(a);
+const PV = '/Users/fixture/dev/demo/plan.ts';
+const pvDark = await ev(`(() => { __plumie.spy();
+  // a link to a text file (any a[data-path] asks for the preview, transcript.js); the fixture's own files aren't on
+  // this Mac, so the reply is handed to the page as the backend writes it
+  const a = document.createElement('a'); a.href = '#'; a.dataset.path = ${JSON.stringify(PV)}; document.getElementById('log').append(a);
   a.click(); a.remove();
-  return __plumie.sent('preview')[0] || 'none'; })()`);
-check('a preview request carries the dark theme', sent && sent.theme === 'dark', JSON.stringify(sent));
+  const sent = __plumie.sent('preview')[0] || null;
+  __plumie.inject({ t: 'preview', path: ${JSON.stringify(PV)}, display: '~/dev/demo/plan.ts', lang: 'TypeScript', lines: 1, truncated: false, size: 40,
+    html: '<span class="hljs-keyword">const</span> <span class="hljs-title function_">plan</span> = <span class="hljs-string">&quot;x&quot;</span>; <span class="hljs-comment">// c</span>' });
+  const col = (c) => getComputedStyle(document.querySelector('#pv-lines .' + c)).color;
+  return { sent, kw: col('hljs-keyword'), title: col('hljs-title'), str: col('hljs-string'), comment: col('hljs-comment') }; })()`);
+check('a preview request names no theme', pvDark.sent && !('theme' in pvDark.sent), JSON.stringify(pvDark.sent));
+check('the preview\'s tokens in GitHub Dark colours', pvDark.kw === 'rgb(255, 123, 114)' && pvDark.title === 'rgb(210, 168, 255)' && pvDark.str === 'rgb(165, 214, 255)' && pvDark.comment === 'rgb(139, 148, 158)', JSON.stringify(pvDark));
+await c.key('Escape', { code: 'Escape', vk: 27 }); await sleep(200);
 
 /* lines stay 1px; nothing transitions, so the switch is instant */
 check('panel and diff lines stay 1px', await ev(`[...document.querySelectorAll('.panel, .diff, .main-row')].every(e => getComputedStyle(e).borderTopWidth === '1px')`));

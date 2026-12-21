@@ -72,7 +72,7 @@ Q numbers (Q1 to Q11) in this file, in [architecture.md](architecture.md) and in
 - FR-VIEW-06: Subagents: one line per single launch (mark, name, live time); several together under "3 subagents in parallel"; no bars or duplicate labels; a subagent whose own shell or monitor runs counts as running. R5.7
 - FR-VIEW-07: Subagent reports fold as "Report from <name>, 8m" with "Open its transcript". R5.8
 - FR-VIEW-08: Files changed per turn, grouped by repo or worktree, aligned `+add −del`, shell edits included (`bashEditDiff`, flag plus a git repo); files with no net change left out (2026-11-27, `transcript.js` `netPatches`: a step whose files and reverse diffs undo an earlier step's goes with it, bare files included; a file whose edits cancel has no row); counts open the diff with line numbers, the same view an expanded edit step shows (2026-11-25); a text path opens the preview, HTML opens in the browser (Alt-click shows source), others open with their app or reveal. R5.9
-- FR-VIEW-09: File preview: read-only, bat-highlighted, path, language, line count, "Open in app", Close; opens at the top; gutter marks for changed lines; keys Esc first, j/k, g/G, ⌘F or `/`, Enter or n; a click outside closes; dark theme Coldark-Dark. R5.9, R11
+- FR-VIEW-09: File preview: read-only, highlighted by highlight.js (GitHub and GitHub Dark colours), path, language, line count, "Open in app", Close; opens at the top; gutter marks for changed lines; keys Esc first, j/k, g/G, ⌘F or `/`, Enter or n; a click outside closes; dark theme Coldark-Dark. R5.9, R11
 - FR-VIEW-10: Opening files: an allow-list of document, media and source types on a non-executable regular file opens; everything else is revealed in Finder; URLs http/https only; `/usr/bin/open` via argv, never a shell. R5.9
 - FR-VIEW-10a: Paths in replies: an inline code span that looks like a path (md.js `pathCandidate`) is resolved by the backend against the session's folder and home in one `resolvePaths` per render, cached per session (only there or not, file or folder; nothing in a folder macOS protects unless the session works there); one that is there opens on ⌘-click as a Files changed row does, an image in the viewer; ⌘ held shows the link look (2026-11-25). R5.9
 - FR-VIEW-11: Markdown as the CLI renders it: bold, blue inline code, `- ` lists, tables (a table of separators only renders as its text; 11px with 1px row rules, number columns right-aligned, short cells on one line, the long text wraps first, then the first column, then the table scrolls in its own box; stated alignment wins), code blocks, clickable bare URLs and links. R5.10
@@ -258,7 +258,6 @@ macOS, [macOS](macOS.md) and [Daemon files](Daemon%20files.md):
 - CON-MAC-05: `fs.watch` merges or drops events and arms asynchronously; a poll is required.
 - CON-MAC-06: `ps -o tty=` gives `ttysNNN`, `??` for none; `ps lstart` pads single-digit days.
 - CON-MAC-07: A locally swiftc-built app runs under DeviceGuard. `unverified` (one author run).
-- CON-MAC-08: bat has no GitHub Dark theme (Coldark-Dark used).
 - CON-MAC-09: `O_EXLOCK` is not in Node's `fs.constants`; its value 0x20 gives a kernel lock that goes with the process.
 
 ## Dropped

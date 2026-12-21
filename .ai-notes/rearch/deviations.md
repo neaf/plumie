@@ -716,3 +716,25 @@ Not verified:
 - A new chat getting its real id with Connections, Rename, the group list, the folder list or a take-back wait open: the rekey is unit-tested, not driven through a page check.
 - A draft image whose read fails: no suite makes `/api/image` fail; the retry path is untested in the page.
 - In WKWebView: the answered card's no-hover and the dark `.pr` hover step; the grain on the Claude Code missing screen at 1x.
+
+## Phase 25b: Highlight files with highlight.js (2026-12-21, base cf0758e)
+
+Done as planned (FR-LOG-05, FR-LOG-05a; CON-BAT-01 retired), with these changes:
+- highlight.js 11.13.0, pinned exact like the other dependencies (`npm install --save --save-exact`; package.json and the lock file).
+- New modules instead of folding it all into preview.ts: `highlight.ts` (the adapter: `languageOf`, `byLine`, `highlightLines`) and `highlight-child.ts`. highlight.js is synchronous with no time bound (README, typings). Measured: 250 KB of TypeScript 0.09 s; 2 MB of JSON or XML about 2 s on the event loop, 45 MB of HTML. So a text up to 128 K characters is highlighted in the backend, a longer one in a child (`process.execPath --experimental-strip-types highlight-child.ts <lang>`, through child.ts, 5 s, output capped at 256 MB, else plain text and `preview.highlightFailed`). The architecture's "no worker threads" rule kept; a child costs about 0.2 s.
+- Spans that cross lines (block comments) are closed and reopened per line (`byLine`), empty ones dropped, output with any tag but its spans refused.
+- Language: highlight.js's own names and aliases, by extension; a small table in front for file names (Makefile, Dockerfile, CMakeLists.txt, Gemfile, .zshrc…) and three extensions (`.m` Objective-C, not Mercury; `.jsonl`; `.htm`). A name without an extension is never a language name (bat's list keyed file names; "go" or "c" alone would have matched highlight.js).
+- The theme: the backend writes classes, so the page colours them. The preview request drops `theme` (protocol.js; the router validates loosely, so an older page's `theme` is ignored; VERSION not bumped: an older page can still read the reply, only uncoloured until it reloads). preview.js `previewRetheme`, theme-switch.js `onThemeChange` and its main.js hook deleted: a theme change re-asks nothing now.
+- Colours: preview.css `--hl-*` from styles/github.css, dark.css from styles/github-dark.css; the themes' plain text colour stays the page's `--ink`.
+- Checks: preview.mjs checks at least three token colours per theme and each theme's keyword colour on the .ts fixture, and on four new invented files (.py, .swift, .md, .json; .md and .json have no keywords); dark.mjs injects a highlighted reply and checks four GitHub Dark token colours, and that the request names no theme.
+- Docs: docs/bat.md deleted; none of its facts still hold (all were about the bat binary). New docs/highlight.js.md. bat lines removed from README.md, DEVELOPMENT.md, docs/macOS.md, docs/Page checks.md, docs/architecture.md (diagram, preview row, new highlight row, child list, topic table); docs/requirements.md and docs/functional-requirements.md lines reworded (FR-VIEW-09), CON-MAC-08 removed. CI bat step removed. `git grep -w bat app` finds only an unrelated word in the bundled harness's sessions.py. The prototype storyboards' CSS comments naming bat are left (design history).
+
+Changed 24 (plus this file), added 3 (app/backend/src/highlight.ts, app/backend/src/highlight-child.ts, docs/highlight.js.md), deleted 1 (docs/bat.md).
+
+Verification (load about 5-7, the milestone run going in another worktree):
+- `app/check.sh`: backend pass (types, 832 tests), shell pass, web pass (105 tests), merge pass.
+- Page suites alone: preview 54/54 (the bat check that failed on this Mac is gone, its replacement passes), preview with `PLUMIE_CDP_THEME=dark` 54/54, dark 33/33, restore 64/64, files 29/29, made 58/58.
+
+Not verified:
+- `app/check.sh --page` and CI on Linux (the child's `--experimental-strip-types` on CI's Node 22.x is the same flag the backend runs with: `unverified` there until CI runs).
+- The built app: colours and contrast of GitHub Dark's tokens on the dark panel in WKWebView; the 0.2 s child start for a file over 128 K characters as felt in the app.

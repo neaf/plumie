@@ -3,11 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, chmodSync, rmSync, symlinkSync, mkdirSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  ansiToHtml, planPreview, capText, looksText, color256, themeOf, findBat, parseLanguages, langOf, batArgs, render, previewFile,
-  batEnv, batUsable, loadBat, MAX_LINES, MAX_BYTES,
-} from '../src/preview.ts';
-import type { BatRun, RunBat, PreviewReply, PreviewOpened } from '../src/preview.ts';
+import { planPreview, capText, looksText, render, previewFile, INLINE_CHARS, MAX_LINES, MAX_BYTES } from '../src/preview.ts';
+import type { HighlightRun, PreviewReply, PreviewOpened } from '../src/preview.ts';
+import { byLine, highlightLines, languageOf } from '../src/highlight.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'plumie-preview-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -17,49 +15,55 @@ const file = (name: string, body: string | Buffer = 'x\n', mode = 0o644): string
   chmodSync(p, mode);
   return p;
 };
-const E = '\x1b[';
+// the class names in a line of highlighted HTML
+const classes = (h: string) => [...h.matchAll(/class="([^"]*)"/g)].map((m) => m[1]);
 
-test('ansi: 24-bit colours, resets and plain text', () => {
-  assert.equal(ansiToHtml(`${E}38;2;167;29;93mconst${E}0m a`), '<span style="color:#a71d5d">const</span> a');
-  assert.equal(ansiToHtml(`${E}38;2;1;2;3mx${E}0my${E}mz`), '<span style="color:#010203">x</span>yz');
-  assert.equal(ansiToHtml(`${E}31mred${E}39m back`), '<span style="color:#cf222e">red</span> back');
+test('highlight: the language from the file name, then the extension, from highlight.js\'s names', () => {
+  assert.deepEqual(languageOf('/a/x.ts'), { id: 'ts', name: 'TypeScript' });
+  assert.equal(languageOf('/a/x.TSX')?.name, 'TypeScript');
+  assert.equal(languageOf('/a/run.py')?.name, 'Python');
+  assert.equal(languageOf('/a/App.swift')?.name, 'Swift');
+  assert.equal(languageOf('/a/notes.md')?.name, 'Markdown');
+  assert.equal(languageOf('/a/package.json')?.name, 'JSON');
+  assert.equal(languageOf('/a/Makefile')?.name, 'Makefile');
+  assert.equal(languageOf('/a/Dockerfile')?.name, 'Dockerfile');
+  assert.equal(languageOf('/a/.zshrc')?.name, 'Bash');
+  assert.equal(languageOf('/a/View.m')?.name, 'Objective-C', '.m is Objective-C on a Mac, not Mercury');
+  assert.equal(languageOf('/a/events.jsonl')?.name, 'JSON');
+  // nothing it knows: plain text
+  assert.equal(languageOf('/a/data.unknownext'), null);
+  assert.equal(languageOf('/a/LICENSE'), null);
+  assert.equal(languageOf('/a/go'), null, 'a name without an extension is not read as a language');
 });
 
-test('ansi: bold, italic and 256 colours', () => {
-  assert.equal(ansiToHtml(`${E}1;38;5;196mb${E}22mn`), '<span style="color:#ff0000;font-weight:700">b</span><span style="color:#ff0000">n</span>');
-  assert.equal(ansiToHtml(`${E}3mi${E}0m`), '<span style="font-style:italic">i</span>');
-  assert.equal(color256(16), '#000000');
-  assert.equal(color256(231), '#ffffff');
-  assert.equal(color256(232), '#080808');
-  assert.equal(color256(1), '#cf222e');
-  // a background colour is skipped with its parameters, not read as a foreground
-  assert.equal(ansiToHtml(`${E}48;2;9;9;9mx`), 'x');
+test('highlight: tokens become hljs classes, and the text stays escaped', () => {
+  const h = highlightLines('const a = "<b>" & 1; // c', 'ts') ?? '';
+  assert.ok(classes(h).includes('hljs-keyword') && classes(h).includes('hljs-string') && classes(h).includes('hljs-comment'), h);
+  assert.match(h, /&quot;&lt;b&gt;&quot;/);
+  assert.match(h, /&amp;/);
+  assert.ok(!/<(?!\/?span)/.test(h), 'only spans');
+  for (const [lang, code] of [['python', 'def f(x):\n    return "y"  # z'], ['swift', 'let x: Int = 1 // c'], ['markdown', '# Title\n\n*a* `b`'], ['json', '{"a": [1, true, null]}']]) {
+    assert.ok(classes(highlightLines(code, lang) ?? '').length >= 2, lang);
+  }
 });
 
-test('ansi: the dark theme draws the basic colours from the dark palette, still as escaped style spans', () => {
-  assert.equal(ansiToHtml(`${E}31mred${E}39m <b>`, 'dark'), '<span style="color:#ff7b72">red</span> &lt;b&gt;');
-  assert.equal(ansiToHtml(`${E}38;5;2mg`, 'dark'), '<span style="color:#3fb950">g</span>');
-  assert.equal(color256(1, 'dark'), '#ff7b72');
-  assert.equal(color256(196, 'dark'), '#ff0000'); // the cube and the greys are the same in both
-  assert.equal(themeOf('dark'), 'dark');
-  assert.equal(themeOf('<x>'), 'light');
-  assert.ok(batArgs('/x/a.ts', false, 'dark').includes('--theme=Coldark-Dark'));
-  assert.ok(batArgs('/x/a.ts', false).includes('--theme=GitHub'));
+test('highlight: a span that crosses lines closes at each line end and opens again', () => {
+  const h = highlightLines('/* a\n\n b */ x\ny', 'ts') ?? '';
+  const rows = h.split('\n');
+  assert.equal(rows.length, 4);
+  assert.deepEqual(rows.slice(0, 3).map(classes), [['hljs-comment'], [], ['hljs-comment']], 'an empty line keeps no empty span');
+  assert.equal(rows[0], '<span class="hljs-comment">/* a</span>');
+  assert.equal(rows[2], '<span class="hljs-comment"> b */</span> x');
+  assert.equal(rows[3], 'y');
+  // nested spans: every open one, in order
+  assert.equal(byLine('<span class="a">x<span class="b">y\nz</span></span>'),
+    '<span class="a">x<span class="b">y</span></span>\n<span class="a"><span class="b">z</span></span>');
+  // control characters are dropped
+  assert.equal(highlightLines('a\x07b', 'plaintext'), 'ab');
 });
 
-test('ansi: <, & and quotes inside code are escaped', () => {
-  const h = ansiToHtml(`${E}38;2;24;54;145m"<a href='x'>&amp;"${E}0m`);
-  assert.equal(h, '<span style="color:#183691">&quot;&lt;a href=&#39;x&#39;&gt;&amp;amp;&quot;</span>');
-  assert.ok(!/<(?!\/?span)/.test(h));
-});
-
-test('ansi: spans close at the end of each line, and colour carries to the next', () => {
-  const h = ansiToHtml(`${E}38;2;1;1;1ma\nb${E}0m\n\nc`);
-  assert.deepEqual(h.split('\n'), ['<span style="color:#010101">a</span>', '<span style="color:#010101">b</span>', '', 'c']);
-  // neighbouring runs of one style make one span
-  assert.equal(ansiToHtml(`${E}38;2;1;1;1m'${E}0m${E}38;2;1;1;1mx'${E}0m`), `<span style="color:#010101">&#39;x&#39;</span>`);
-  // other escapes and control characters are dropped
-  assert.equal(ansiToHtml(`${E}2Kx\x07\ry\x1b`), 'xy');
+test('highlight: a language it has no grammar for gives null', () => {
+  assert.equal(highlightLines('x', 'no-such-language'), null);
 });
 
 const how = async (p: unknown) => (await planPreview(p) as { how?: string }).how;
@@ -99,7 +103,7 @@ test('preview: binary detection', async () => {
   assert.equal(await how(file('late', Buffer.concat([Buffer.alloc(9000, 0x61), Buffer.alloc(1)]))), 'preview');
 });
 
-test('preview: truncation at 5,000 lines and 2 MB', () => {
+test('preview: truncation at 5,000 lines and 2 MB', async () => {
   const small = capText(Buffer.from('a\nb\n'), 4);
   assert.deepEqual(small, { text: 'a\nb', lines: 2, truncated: false });
   const many = Buffer.from(Array.from({ length: MAX_LINES + 10 }, (_, i) => `l${i}`).join('\n') + '\n');
@@ -110,65 +114,58 @@ test('preview: truncation at 5,000 lines and 2 MB', () => {
   // a byte cut ends at the last whole line
   const cut = capText(Buffer.from('one\ntwo\nthr'), 100);
   assert.deepEqual(cut, { text: 'one\ntwo', lines: 2, truncated: true });
-  assert.ok(batArgs('/x/a.ts', true).includes(`--line-range=:${MAX_LINES}`));
-  assert.ok(!batArgs('/x/a.ts', false).some((a) => a.startsWith('--line-range')));
   assert.equal(MAX_BYTES, 2097152);
+  // a file past the limits shows its first 5,000 lines, still one row per line
+  const p = file('long.ts', many);
+  const r = await render(p, p, many.length, {});
+  assert.equal(r.lines, MAX_LINES);
+  assert.equal(r.truncated, true);
+  assert.equal(r.html.split('\n').length, MAX_LINES);
 });
 
-test('preview: bat missing gives plain escaped text', async () => {
-  assert.equal(findBat({ PATH: dir }, []), null);
-  const p = file('b.ts', 'if (a < b && c) "q"\n');
-  const r = await render(p, p, 20, { bat: null });
+test('preview: a language it doesn\'t know gives plain escaped text', async () => {
+  const p = file('b.unknownext', 'if (a < b && c) "q"\n');
+  const r = await render(p, p, 20, {});
   assert.equal(r.html, 'if (a &lt; b &amp;&amp; c) &quot;q&quot;');
   assert.equal(r.lang, 'Plain text');
   assert.equal(r.lines, 1);
 });
 
-test('preview: bat output is converted, and a failing bat falls back to plain', async () => {
-  const p = file('c.ts', 'x <y>\n');
-  const langs = parseLanguages('TypeScript:ts,mts\nMakefile:make,Makefile,*.mk\n');
-  assert.equal(langOf('/a/Makefile', { file: '/b', langs }), 'Makefile');
-  assert.equal(langOf('/a/x.TS', { file: '/b', langs }), 'TypeScript');
-  let seen: string[] = [], input = '';
-  const ran = (o: Partial<BatRun>): BatRun => ({ code: 0, out: '', timedOut: false, cut: false, error: null, ...o });
-  const ok: RunBat = async (_f, args, inp) => { seen = args; input = inp; return ran({ out: `${E}38;2;1;2;3mx${E}0m &lt;y>\n` }); };
-  const r = await render(p, p, 6, { bat: { file: '/bin/bat', langs }, run: ok, display: (s) => s.replace(dir, '~') });
-  assert.equal(r.html, '<span style="color:#010203">x</span> &amp;lt;y&gt;');
+test('preview: a known language comes back highlighted, with its name', async () => {
+  const p = file('c.ts', 'const x = <y>1;\n');
+  const r = await render(p, p, 16, { display: (s) => s.replace(dir, '~') });
   assert.equal(r.lang, 'TypeScript');
   assert.equal(r.display, '~/c.ts');
-  assert.equal(input, 'x <y>');
-  assert.ok(seen.includes('--theme=GitHub') && seen.includes('--file-name=c.ts') && seen.includes('--paging=never'));
-  const bat = { file: '/bin/bat', langs };
-  const plain = 'x &lt;y&gt;';
-  assert.equal((await render(p, p, 6, { bat, run: async () => ran({ code: null, timedOut: true }) })).html, plain, 'a timeout');
-  assert.equal((await render(p, p, 6, { bat, run: async () => ran({ code: null, error: 'spawn /bin/bat ENOENT' }) })).html, plain, 'no start');
-  // a failure after the whole output keeps the colours, and the log says so with the code
+  assert.ok(classes(r.html).includes('hljs-keyword'), r.html);
+  assert.ok(!/<(?!\/?span)/.test(r.html), 'only spans');
+});
+
+test('preview: a long text is highlighted in the child; a failure, a timeout or a cut there is plain', async () => {
+  const body = 'const a = 1; // padding the line out\n'.repeat(Math.ceil(INLINE_CHARS / 36) + 10);
+  const p = file('big.ts', body);
+  const size = Buffer.byteLength(body);
+  // the real child: the backend's node runs highlight-child.ts
+  const real = await render(p, p, size, {});
+  assert.ok(classes(real.html.split('\n')[0]).includes('hljs-keyword'), real.html.slice(0, 200));
+  assert.equal(real.html.split('\n').length, real.lines);
+  const ran = (o: Partial<HighlightRun>): HighlightRun => ({ code: 0, out: '', timedOut: false, cut: false, error: null, ...o });
+  let asked = '';
+  const fake = await render(p, p, size, { run: async (lang) => { asked = lang; return ran({ out: '<span class="hljs-keyword">x</span>' }); } });
+  assert.equal(asked, 'ts');
+  assert.equal(fake.html, '<span class="hljs-keyword">x</span>');
   const logs: string[] = [];
   const log = (e: string, f: Record<string, unknown> = {}) => logs.push(`${e} ${JSON.stringify(f)}`);
-  const late = await render(p, p, 6, { bat, log, run: async () => ran({ code: 1, out: `${E}38;2;1;2;3mx${E}0m &lt;y>\n` }) });
-  assert.equal(late.html, '<span style="color:#010203">x</span> &amp;lt;y&gt;');
-  assert.deepEqual(logs, ['preview.batFailed {"code":1,"killed":false,"kept":true}']);
-  const two = file('two.ts', 'a\nb\n');
-  assert.equal((await render(two, two, 4, { bat, run: async () => ran({ code: 1, out: `${E}31ma${E}0m\n` }) })).html, 'a\nb', 'a part of the lines: plain');
-  assert.equal(batUsable(ran({ code: 1, out: 'a\nb\n' }), 2), true);
-  assert.equal(batUsable(ran({ code: 0, out: 'a\n', cut: true }), 1), false);
-});
-
-test('preview: bat runs through child.ts: one that can\'t start leaves the preview plain', async () => {
-  const p = file('f.ts', 'const f = 1;\n');
-  const r = await render(p, p, 13, { bat: { file: join(dir, 'no-such-bat'), langs: new Map() } });
-  assert.equal(r.html, 'const f = 1;');
-  assert.equal(await loadBat({ file: join(dir, 'no-such-bat') }), null);
-});
-
-test('preview: bat always runs with COLORTERM=truecolor', () => {
-  assert.equal(batEnv({ PATH: '/x' }).COLORTERM, 'truecolor');
-  assert.equal(batEnv({ COLORTERM: '' }).COLORTERM, 'truecolor');
+  const plain = body.replace(/\n$/, '');
+  for (const r of [ran({ code: null, timedOut: true }), ran({ code: null, error: 'spawn ENOENT' }), ran({ code: 3 }), ran({ code: 0, cut: true, out: 'x' })]) {
+    assert.equal((await render(p, p, size, { log, run: async () => r })).html, plain);
+  }
+  assert.equal(logs[0], 'preview.highlightFailed {"code":null,"killed":true,"cut":false}');
+  assert.equal(logs.length, 4);
 });
 
 test('preview: the message replies, opens what is not text, or toasts', async () => {
   const got: { reply?: PreviewReply | PreviewOpened; open?: string; toast?: string } = {};
-  const opts = { bat: null, reply: (r: PreviewReply | PreviewOpened) => { got.reply = r; }, open: (p: string) => { got.open = p; }, toast: (t: string) => { got.toast = t; } };
+  const opts = { reply: (r: PreviewReply | PreviewOpened) => { got.reply = r; }, open: (p: string) => { got.open = p; }, toast: (t: string) => { got.toast = t; } };
   await previewFile(file('d.md', '# hi\n'), opts);
   assert.equal(got.reply?.t, 'preview');
   const png = file('e.png');

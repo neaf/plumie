@@ -114,7 +114,7 @@ test('preview: a text file comes back as a preview frame; a missing one is a toa
   const file = join(tmp('router'), 'notes.txt');
   writeFileSync(file, 'one\ntwo\nthree\n');
   const p = await connectPage(d.info);
-  p.send({ t: 'preview', path: file, theme: 'dark' });
+  p.send({ t: 'preview', path: file });
   const r = await p.next('preview');
   assert.equal(r.path, file);
   assert.equal(r.lines, 3);

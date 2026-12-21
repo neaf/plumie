@@ -31,7 +31,7 @@ export const PAGE = {
   /* a folder picker for a page with no native one (dev and checks; the app's shell has its own): answered by
      `picked` from the backend's fallback (main.ts, <state>/pick-folder) */
   pickFolder: {},
-  preview: { path: "str", theme: "str?" },
+  preview: { path: "str" },
   /* reveal: the file selected in its Finder folder, whatever it is */
   open: { path: "str?", url: "str?", reveal: "bool?" },
   /* the session's folder itself, opened in Finder (`open` on a folder shows it in the one above) */

@@ -9,7 +9,6 @@ A macOS app for Claude Code chats. One window shows every chat, tells you which 
 - Node 22.13 or later on your PATH. Check with `node --version`.
 - [Claude Code](https://docs.claude.com/en/docs/claude-code), installed and logged in. Check with `claude --version`, then run `claude` once and log in if it asks.
 - Access to the private repo `neaf/plumie` on GitHub, through an SSH key or the [GitHub CLI](https://cli.github.com) (`gh auth login`).
-- Optional: [bat](https://github.com/sharkdp/bat) (`brew install bat`), for highlighted file previews.
 
 ## Install
 

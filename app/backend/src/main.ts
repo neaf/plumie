@@ -26,7 +26,6 @@ import { Resources, hostOf } from './resources.ts';
 import { reaper } from './reap.ts';
 import { endOrphans } from './orphans.ts';
 import { Mcp, cliRunner } from './mcp.ts';
-import { loadBat } from './preview.ts';
 import { Router, PICK_NONE } from './router.ts';
 import { loadLoginEnv } from './login-env.ts';
 import { Writer } from './writer.ts';
@@ -198,8 +197,6 @@ const publisher = new Publisher({
   files: (sid, items, cwd) => madeFiles.files(sid, items, cwd, transcripts.get(sid)?.rev),
   badgeCounts,
 });
-// bat for the file preview, found once (plain text without it)
-const bat = loadBat({ log });
 // The slash menu and the model list per folder.
 const menus = new Menus({ clients: pages, reply: (c, msg) => publisher.reply(c, msg), log, cacheFile: join(stateDir, 'menu-cache.json'), sdk, plugin: () => plugin });
 // Claude-written titles and Now lines, after each turn and on open.
@@ -303,7 +300,7 @@ const pickFolder = (): { path?: string; error?: string } => {
   try { line = readFileSync(join(stateDir, 'pick-folder'), 'utf8').split('\n')[0].trim(); } catch { /* none */ }
   return line ? { path: expand(line) } : { error: PICK_NONE };
 };
-const router = new Router({ sessions, transcripts, publisher, menus, mcp, terms, detached, store, marks, bat, home, log, dryRun: dryRun || flags['no-open'], fileRefs, assessor: assessor ?? undefined, resources, pickFolder,
+const router = new Router({ sessions, transcripts, publisher, menus, mcp, terms, detached, store, marks, home, log, dryRun: dryRun || flags['no-open'], fileRefs, assessor: assessor ?? undefined, resources, pickFolder,
   events: () => events.frame(), claude: claudeFrame, madeFiles });
 
 try {

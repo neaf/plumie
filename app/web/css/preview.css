@@ -22,6 +22,28 @@
 .pl { display: grid; grid-template-columns: var(--nw, 6ch) max-content; white-space: pre; }
 .pl .no { position: sticky; left: 0; color: var(--faint); text-align: right; box-sizing: border-box; padding: 0 1ch 0 1.5ch; user-select: none; background: var(--sub); border-right: 1px solid var(--line-2); }
 .pl .tx { padding: 0 2ch 0 1ch; }
+
+/* the code's token colours: highlight.js 11.13.0's styles/github.css, copied (the backend's spans carry its
+   classes; dark.css sets GitHub Dark's values); text the theme draws in its plain colour keeps the page's ink */
+:root {
+  --hl-keyword: #D73A49; --hl-entity: #6F42C1; --hl-constant: #005CC5; --hl-string: #032F62; --hl-variable: #E36209;
+  --hl-comment: #6A737D; --hl-tag: #22863A; --hl-heading: #005CC5; --hl-list: #735C0F;
+  --hl-ins: #22863A; --hl-ins-bg: #F0FFF4; --hl-del: #B31D28; --hl-del-bg: #FFEEF0;
+}
+.pv-lines :is(.hljs-doctag, .hljs-keyword, .hljs-template-tag, .hljs-template-variable, .hljs-type, .hljs-variable.language_) { color: var(--hl-keyword); }
+.pv-lines :is(.hljs-title, .hljs-title.class_, .hljs-title.class_.inherited__, .hljs-title.function_) { color: var(--hl-entity); }
+.pv-lines :is(.hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator, .hljs-variable, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id) { color: var(--hl-constant); }
+.pv-lines :is(.hljs-regexp, .hljs-string) { color: var(--hl-string); }
+.pv-lines :is(.hljs-built_in, .hljs-symbol) { color: var(--hl-variable); }
+.pv-lines :is(.hljs-comment, .hljs-code, .hljs-formula) { color: var(--hl-comment); }
+.pv-lines :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) { color: var(--hl-tag); }
+.pv-lines :is(.hljs-subst, .hljs-emphasis, .hljs-strong) { color: var(--ink); }
+.pv-lines .hljs-section { color: var(--hl-heading); font-weight: 700; }
+.pv-lines .hljs-bullet { color: var(--hl-list); }
+.pv-lines .hljs-emphasis { font-style: italic; }
+.pv-lines .hljs-strong { font-weight: 700; }
+.pv-lines .hljs-addition { color: var(--hl-ins); background-color: var(--hl-ins-bg); }
+.pv-lines .hljs-deletion { color: var(--hl-del); background-color: var(--hl-del-bg); }
 /* the line of the current match */
 .pl.found .no { color: var(--ink); }
 ::highlight(pv-find) { background-color: #FFF1B3; }

@@ -20,7 +20,6 @@ export function routerOptions(parts: { [K in keyof RouterOptions]?: unknown }): 
     menus: unset('menus'),
     store: unset('store'),
     marks: unset('marks'),
-    bat: Promise.resolve(null),
     home: '/home-x',
     log: () => {},
   };

@@ -120,7 +120,13 @@
 :root[data-theme="dark"] .kd-shell { --kc: #56D4DD; --kb: #183B3F; }
 :root[data-theme="dark"] .kd-mon { --kc: #79C0FF; --kb: #1C3352; }
 
-/* ---------- the file preview: bat's dark theme comes from the backend; the find marks and change bars here ---------- */
+/* ---------- the file preview: the code's token colours (highlight.js 11.13.0's styles/github-dark.css, copied;
+   preview.css has the light ones and the rules), the find marks and the change bars ---------- */
+:root[data-theme="dark"] {
+  --hl-keyword: #FF7B72; --hl-entity: #D2A8FF; --hl-constant: #79C0FF; --hl-string: #A5D6FF; --hl-variable: #FFA657;
+  --hl-comment: #8B949E; --hl-tag: #7EE787; --hl-heading: #1F6FEB; --hl-list: #F2CC60;
+  --hl-ins: #AFF5B4; --hl-ins-bg: #033A16; --hl-del: #FFDCD7; --hl-del-bg: #67060C;
+}
 :root[data-theme="dark"] ::highlight(pv-find) { background-color: #5C4A16; }
 :root[data-theme="dark"] ::highlight(pv-cur) { background-color: #E3B341; color: #1F2328; }
 :root[data-theme="dark"] ::highlight(tf-find) { background-color: #5C4A16; }

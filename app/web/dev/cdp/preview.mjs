@@ -2,7 +2,7 @@
 // (app/backend/test/fixtures/preview/src/seed-swap.ts), a binary and an HTML file, the last two never committed. The backend runs with --dry-run, so `open` only logs its branch.
 // usage: node preview.mjs make <claude-dir>   writes the session and the files (run.sh does this first)
 //        node preview.mjs <url> <state-dir> <claude-dir>
-// Checks: the overlay, bat's colours, aligned line numbers, the changed lines marked and the view at the first change,
+// Checks: the overlay, highlight.js's GitHub and GitHub Dark colours (.ts, .py, .swift, .md, .json), aligned line numbers, the changed lines marked and the view at the first change,
 // the arrows, Home and End, a letter taken and doing nothing, find with the Find button and Cmd+F, Enter and
 // Shift+Enter, the find bar's Previous, Next and Close, Esc first, a click outside, typing in the box after it, Open in
 // app, a binary and an HTML file falling back to `open`, Alt-click on HTML doing nothing more (P5.3). Paths in a reply
@@ -21,6 +21,14 @@ const SRC = path.join(REPO, REL);
 const line = (o) => JSON.stringify(o) + '\n';
 const ts = (i) => new Date(Date.UTC(2026, 10, 24, 9, 0, i)).toISOString();
 const extra = (dir) => ({ bin: path.join(dir, 'files', 'blob'), html: path.join(dir, 'files', 'report.html'), notes: path.join(dir, 'files', 'notes.txt'), img: path.join(dir, 'files', 'chart.png'), folder: path.join(dir, 'files') });
+// invented files in four more languages: each previews with highlight.js's token colours in both themes
+const SAMPLES = {
+  'packets.py': 'import json\n\n# the packets one member brought\ndef count(packets, kind="bean"):\n    return sum(p["count"] for p in packets if p["kind"] == kind)\n',
+  'Swap.swift': 'import Foundation\n\n// one table at the swap\nstruct Table {\n    let name: String\n    var packets: [String] = []\n    func size() -> Int { return packets.count + 1 }\n}\n',
+  'notes.md': '# Seed swap\n\n- bring **labelled** packets\n- *one* table a club\n\nSee `plan.ts` and [the list](list.md).\n',
+  'tables.json': '{\n  "name": "north",\n  "packets": 12,\n  "open": true,\n  "kinds": ["bean", "pea", null]\n}\n',
+};
+const samplePath = (dir, name) => path.join(dir, 'files', name);
 const REPLY = (x) => `Done. See \`${REL}\`, \`${x.notes}\`, \`${x.img}\`, \`${x.folder}\`, \`${MISSING}\` and \`npm test\`.`;
 
 if (process.argv[2] === 'make') {
@@ -32,6 +40,7 @@ if (process.argv[2] === 'make') {
   fs.writeFileSync(html, '<!doctype html>\n<p class="x">Report &amp; notes</p>\n');
   fs.writeFileSync(x.notes, 'Invented notes for the path check.\n');
   fs.writeFileSync(x.img, png(40, 30));
+  for (const [name, body] of Object.entries(SAMPLES)) fs.writeFileSync(samplePath(dir, name), body);
   const base = (i) => ({ uuid: `p${i}`, timestamp: ts(i), cwd: REPO, sessionId: SID });
   const edit = (id, file, patch) => [
     { ...base(id), type: 'assistant', message: { id: `msg_${id}`, role: 'assistant', content: [{ type: 'tool_use', id: `toolu_${id}`, name: 'Edit', input: { file_path: file, old_string: 'a', new_string: 'b' } }] } },
@@ -88,10 +97,16 @@ const order = await ev(`(() => { const h = document.getElementById('pv-path'), r
 check('header: the name reads in its own order, a leading dot or slash in place', Object.values(order).every(Boolean), JSON.stringify(order));
 const lines = fs.readFileSync(SRC, 'utf8').split('\n').length - 1;
 check('one row per line', (await ev(`document.querySelectorAll('#pv-lines .pl').length`)) === lines, String(lines));
-const colours = await ev(`[...new Set([...document.querySelectorAll('#pv-lines .tx span')].map(s => getComputedStyle(s).color))]`);
-// GitHub's keyword colour, or Coldark-Dark's when the check runs dark (PLUMIE_CDP_THEME)
-const kw = process.env.PLUMIE_CDP_THEME === 'dark' ? 'rgb(198, 153, 227)' : 'rgb(167, 29, 93)';
-check('highlighted with several bat theme colours', Array.isArray(colours) && colours.length >= 4 && colours.includes(kw), JSON.stringify(colours));
+// the token colours shown in each theme, set on <html> as theme-switch.js does: the page's CSS colours the
+// backend's classes, so the file is not asked again
+const tokenColours = () => ev(`(() => { const root = document.documentElement, was = root.dataset.theme, out = {};
+  for (const t of ['light', 'dark']) { root.dataset.theme = t; out[t] = [...new Set([...document.querySelectorAll('#pv-lines .tx span')].map(s => getComputedStyle(s).color))]; }
+  root.dataset.theme = was; return out; })()`);
+// highlight.js's GitHub and GitHub Dark keyword colours (preview.css, dark.css)
+const KW = { light: 'rgb(215, 58, 73)', dark: 'rgb(255, 123, 114)' };
+const hlOk = (cs, kw = true) => ['light', 'dark'].every((t) => cs?.[t]?.length >= 3 && (!kw || cs[t].includes(KW[t]))) && cs.light.every((x) => !cs.dark.includes(x));
+const colours = await tokenColours();
+check('highlighted with at least three GitHub token colours, and GitHub Dark ones in dark mode', hlOk(colours), JSON.stringify(colours));
 check('mono 12px, no wrap', await ev(`(() => { const s = getComputedStyle(document.querySelector('#pv-lines .tx')); return s.fontSize === '12px' && /JetBrains/.test(s.fontFamily) && getComputedStyle(document.querySelector('#pv-lines .pl')).whiteSpace === 'pre'; })()`));
 check('line numbers aligned: one gutter width, right-aligned', await ev(`(() => { const n = [...document.querySelectorAll('#pv-lines .no')]; const w = new Set(n.map(x => Math.round(x.getBoundingClientRect().right))); return w.size === 1 && getComputedStyle(n[0]).textAlign === 'right'; })()`));
 check('a long line scrolls sideways', await ev(`(() => { const c = document.getElementById('pv-code'); return c.scrollWidth > c.clientWidth; })()`));
@@ -213,5 +228,15 @@ const sentBefore = await ev(`__plumie.sent('open', 'preview').length`);
 await clickCode(MISSING); await sleep(300);
 check('a click on the missing one does nothing', (await ev(`__plumie.sent('open', 'preview').length`)) === sentBefore
   && !(await ev(`__plumie.sent('open', 'preview').some(m => String(m.path).includes(${JSON.stringify(path.basename(MISSING))}))`)) && !(await shown()));
+// four more languages: a link to each (any a[data-path] asks for the preview, transcript.js)
+for (const name of Object.keys(SAMPLES)) {
+  const p = samplePath(claudeDir, name);
+  await ev(`(() => { const a = document.createElement('a'); a.href = '#'; a.dataset.path = ${JSON.stringify(p)}; document.getElementById('log').append(a); a.click(); a.remove(); })()`);
+  const open = await until(`__plumie.preview().shown && __plumie.preview().path === ${JSON.stringify(p)} && !!document.querySelector('#pv-lines .tx span')`);
+  const cs = open ? await tokenColours() : null;
+  // Markdown and JSON have no keywords: headings, lists, keys, strings and literals have colours of their own
+  check(`${name}: highlighted in both themes`, open && hlOk(cs, !/\.(md|json)$/.test(name)), JSON.stringify(cs));
+  await K.esc();
+}
 c.print();
 c.close();

@@ -1,20 +1,26 @@
 // The read-only file preview (requirements R5.9): `preview {path}` from the page gets back
-// `preview {path, display, lang, html, lines, truncated, size}`, the file highlighted by `bat` (GitHub
-// theme, or the dark one for `theme: "dark"`) and turned from ANSI colours into escaped HTML spans. Any regular file that looks like text
-// (no NUL byte in the first 8 KB) is shown, whatever its extension or execute bit, except images and
-// PDFs. Anything else gets today's `open` (the caller's fallback). bat runs through child.ts, never a
-// shell, on what this module read (at most 2 MB and 5,000 lines) over stdin, 5 s at most. Without bat
-// the text is shown plain. The file is read off the event loop (a hung mount stalls only its preview).
+// `preview {path, display, lang, html, lines, truncated, size}`, the file highlighted by highlight.js
+// (highlight.ts) as escaped HTML spans with `hljs-*` classes, which the page colours for its theme. Any regular
+// file that looks like text (no NUL byte in the first 8 KB) is shown, whatever its extension or execute bit,
+// except images and PDFs. Anything else gets today's `open` (the caller's fallback). The text is at most 2 MB
+// and 5,000 lines; a language highlight.js doesn't know shows plain. The file is read off the event loop (a hung
+// mount stalls only its preview), and a long text is highlighted in a child process, 5 s at most
+// ([highlight.js](../../../docs/highlight.js.md#quirk-highlighting-is-synchronous)).
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runChild } from './child.ts';
+import { highlightLines, languageOf } from './highlight.ts';
 import type { Log } from './log.ts';
 import { nullLog } from './log.ts';
 
 export const MAX_LINES = 5000;
 export const MAX_BYTES = 2 * 1024 * 1024;
 export const SNIFF_BYTES = 8192;
-export const BAT_TIMEOUT_MS = 5000;
+export const HIGHLIGHT_TIMEOUT_MS = 5000;
+// Texts up to this many characters are highlighted on the event loop (about 0.1 s at most, measured); longer
+// ones in highlight-child.ts.
+export const INLINE_CHARS = 128 * 1024;
 const MEDIA = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp']);
 
 export type PreviewPlan =
@@ -84,197 +90,57 @@ export function capText(buf: Buffer, size: number): { text: string; lines: numbe
   return { text, lines: lines.length, truncated };
 }
 
-/* ---------- ANSI SGR to HTML ---------- */
+/* ---------- highlighting ---------- */
 const ESC_HTML: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ESC_HTML[c]);
-const hex = (r: number, g: number, b: number) => '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0')).join('');
-export type Theme = 'light' | 'dark';
-export const themeOf = (v: unknown): Theme => (v === 'dark' ? 'dark' : 'light');
-// bat has no GitHub Dark theme. Coldark-Dark is the closest of its own (`bat --list-themes`): GitHub Dark's
-// blues and purples, and the only one whose every colour, comments included, keeps about 4.3:1 or more on the dark panel
-export const BAT_THEME: Record<Theme, string> = { light: 'GitHub', dark: 'Coldark-Dark' };
-// The 16 basic colours, as GitHub's light and dark palettes draw them.
-const BASIC: Record<Theme, string[]> = {
-  light: ['#24292f', '#cf222e', '#116329', '#4d2d00', '#0969da', '#8250df', '#1b7c83', '#6e7781',
-    '#57606a', '#a40e26', '#1a7f37', '#633c01', '#218bff', '#a475f9', '#3192aa', '#8c959f'],
-  dark: ['#8b949e', '#ff7b72', '#3fb950', '#d29922', '#58a6ff', '#bc8cff', '#39c5cf', '#b1bac4',
-    '#9198a1', '#ffa198', '#56d364', '#e3b341', '#79c0ff', '#d2a8ff', '#56d4dd', '#f0f6fc'],
-};
-export function color256(n: number, theme: Theme = 'light'): string {
-  if (n < 16) return BASIC[theme][n];
-  if (n < 232) {
-    const v = n - 16, steps = [0, 95, 135, 175, 215, 255];
-    return hex(steps[Math.floor(v / 36)], steps[Math.floor(v / 6) % 6], steps[v % 6]);
-  }
-  const g = 8 + (n - 232) * 10;
-  return hex(g, g, g);
-}
 
-type Sgr = { fg: string | null; bold: boolean; italic: boolean; underline: boolean };
-const plain = (): Sgr => ({ fg: null, bold: false, italic: false, underline: false });
+// One run of highlight-child.ts: its exit code (null: it never ran or was killed), stdout, whether it ran past
+// its time, whether stdout passed its cap, and the spawn's error.
+export type HighlightRun = { code: number | null; out: string; timedOut: boolean; cut: boolean; error: string | null };
+export type RunHighlight = (lang: string, text: string) => Promise<HighlightRun>;
+const CHILD = fileURLToPath(new URL('./highlight-child.ts', import.meta.url));
+// the HTML of 2 MB of JSON is about 45 MB (measured): far under this
+const HIGHLIGHT_MAX_BYTES = 256 * 1024 * 1024;
 
-function applySgr(st: Sgr, params: number[], theme: Theme): Sgr {
-  const s = { ...st };
-  const ps = params.length ? params : [0];
-  for (let i = 0; i < ps.length; i++) {
-    const p = ps[i];
-    if (p === 0) Object.assign(s, plain());
-    else if (p === 1) s.bold = true;
-    else if (p === 3) s.italic = true;
-    else if (p === 4) s.underline = true;
-    else if (p === 22) s.bold = false;
-    else if (p === 23) s.italic = false;
-    else if (p === 24) s.underline = false;
-    else if (p >= 30 && p <= 37) s.fg = BASIC[theme][p - 30];
-    else if (p >= 90 && p <= 97) s.fg = BASIC[theme][p - 90 + 8];
-    else if (p === 39) s.fg = null;
-    else if (p === 38 || p === 48) { // extended colour; the background is not drawn
-      let c: string | null = null;
-      if (ps[i + 1] === 5) { c = color256(ps[i + 2] ?? 0, theme); i += 2; }
-      else if (ps[i + 1] === 2) { c = hex(ps[i + 2] ?? 0, ps[i + 3] ?? 0, ps[i + 4] ?? 0); i += 4; }
-      if (p === 38 && c) s.fg = c;
-    }
-  }
-  return s;
-}
-
-function styleOf(s: Sgr): string {
-  const parts: string[] = [];
-  if (s.fg) parts.push(`color:${s.fg}`);
-  if (s.bold) parts.push('font-weight:700');
-  if (s.italic) parts.push('font-style:italic');
-  if (s.underline) parts.push('text-decoration:underline');
-  return parts.join(';');
-}
-
-// One HTML line per text line ('\n'-joined): every span closes at the end of its line, so the page can
-// split on '\n'. Text is escaped; styles are only the colours and weights built above.
-export function ansiToHtml(input: string, theme: Theme = 'light'): string {
-  const out: string[] = [];
-  let st = plain();
-  let runs: [string, string][] = []; // [style, text] on this line; neighbours with one style merge
-  const flush = () => {
-    out.push(runs.map(([css, t]) => (css ? `<span style="${css}">${escapeHtml(t)}</span>` : escapeHtml(t))).join(''));
-    runs = [];
-  };
-  const re = /\x1b\[([0-9;]*)([A-Za-z])/g;
-  const emit = (text: string) => {
-    if (!text) return;
-    text.split('\n').forEach((t, k) => {
-      if (k > 0) flush();
-      if (!t) return;
-      const css = styleOf(st), prev = runs[runs.length - 1];
-      if (prev && prev[0] === css) prev[1] += t; else runs.push([css, t]);
-    });
-  };
-  let last = 0;
-  for (let m = re.exec(input); m; m = re.exec(input)) {
-    emit(input.slice(last, m.index));
-    last = re.lastIndex;
-    if (m[2] === 'm') st = applySgr(st, m[1] === '' ? [] : m[1].split(';').map((x) => Number(x) || 0), theme);
-  }
-  // other escape sequences are dropped, and so are stray control characters
-  emit(input.slice(last).replace(/\x1b/g, ''));
-  flush();
-  return out.join('\n').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
-}
-
-/* ---------- bat ---------- */
-export type Bat = { file: string; langs: Map<string, string> } | null;
-// One bat run: its exit code (null: it never ran or was killed), stdout, whether it ran past its time,
-// whether stdout passed its cap, and the spawn's error.
-export type BatRun = { code: number | null; out: string; timedOut: boolean; cut: boolean; error: string | null };
-export type RunBat = (file: string, args: string[], input: string) => Promise<BatRun>;
-const BAT_MAX_BYTES = 256 * 1024 * 1024;
-
-// COLORTERM=truecolor always: bat's colours (24-bit, which ansiToHtml maps exactly) don't depend on
-// the environment the daemon started in.
-export const batEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({ ...env, COLORTERM: 'truecolor' });
-
-const runBat: RunBat = async (file, args, input) => {
-  const r = await runChild(file, args, { input, env: batEnv(), timeoutMs: BAT_TIMEOUT_MS, maxBytes: BAT_MAX_BYTES });
+// The backend's own node, with the flags the backend itself runs .ts files with (package.json `start`).
+const runHighlight: RunHighlight = async (lang, text) => {
+  const r = await runChild(process.execPath, ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', CHILD, lang],
+    { input: text, timeoutMs: HIGHLIGHT_TIMEOUT_MS, maxBytes: HIGHLIGHT_MAX_BYTES });
   return { code: r.code, out: r.out, timedOut: r.timedOut, cut: r.cut, error: r.error };
 };
-
-// Whether bat's output can be shown: it exited 0, or it exited with an error after writing a line for every
-// line of the text (bat can fail on its way out with the output whole). Not after a timeout, a cut or no start.
-export function batUsable(r: BatRun, lines: number): boolean {
-  if (r.error || r.timedOut || r.cut || !r.out) return false;
-  if (r.code === 0) return true;
-  return r.out.replace(/\n$/, '').split('\n').length >= lines;
-}
-
-// bat on PATH, then Homebrew's folders (an app started from the Dock has a short PATH), or null.
-export function findBat(env: NodeJS.ProcessEnv = process.env, extra = ['/opt/homebrew/bin', '/usr/local/bin']): string | null {
-  const dirs = [...(env.PATH ?? '').split(':').filter(Boolean), ...extra];
-  for (const d of dirs) {
-    const f = path.join(d, 'bat');
-    try {
-      fs.accessSync(f, fs.constants.X_OK);
-      if (fs.statSync(f).isFile()) return f;
-    } catch { /* next */ }
-  }
-  return null;
-}
-
-// "Name:ext,ext" lines of `bat --list-languages`, keyed by lower-case extension or file name.
-export function parseLanguages(text: string): Map<string, string> {
-  const m = new Map<string, string>();
-  for (const l of text.split('\n')) {
-    const i = l.lastIndexOf(':');
-    if (i <= 0) continue;
-    const name = l.slice(0, i);
-    for (const k of l.slice(i + 1).split(',')) if (k && !k.includes('*') && !m.has(k.toLowerCase())) m.set(k.toLowerCase(), name);
-  }
-  return m;
-}
-
-// Finds bat and reads its language names once, at startup.
-export async function loadBat(opts: { log?: Log; file?: string | null } = {}): Promise<Bat> {
-  const log = opts.log ?? nullLog;
-  const file = opts.file === undefined ? findBat() : opts.file;
-  if (!file) { log('preview.noBat', {}); return null; }
-  const r = await runChild(file, ['--no-config', '--list-languages', '--color=never'], { timeoutMs: BAT_TIMEOUT_MS });
-  if (r.error || r.timedOut || r.code !== 0) { log('preview.noBat', {}); return null; }
-  return { file, langs: parseLanguages(r.out) };
-}
-
-export function langOf(p: string, bat: Bat): string {
-  const base = path.basename(p).toLowerCase(), ext = extOf(p).slice(1);
-  return bat?.langs.get(base) ?? (ext ? bat?.langs.get(ext) : undefined) ?? 'Plain text';
-}
-
-export function batArgs(p: string, truncated: boolean, theme: Theme = 'light'): string[] {
-  return ['--no-config', '--color=always', `--theme=${BAT_THEME[theme]}`, '--style=plain', '--paging=never', '--wrap=never',
-    ...(truncated ? [`--line-range=:${MAX_LINES}`] : []), `--file-name=${path.basename(p)}`, '-'];
-}
 
 export type PreviewReply = { t: 'preview'; path: string; display: string; lang: string; html: string; lines: number; truncated: boolean; size: number };
 export type PreviewOpened = { t: 'preview'; path: string; opened: true };
 
-// Reads, caps and highlights a planned file. Plain escaped text when bat is missing, times out, or fails
-// without its whole output (batUsable); a failure is logged with its exit code either way.
+// Reads, caps and highlights a planned file. Plain escaped text for a language highlight.js doesn't know,
+// and when highlighting fails, runs past 5 s or writes past its cap; a failure is logged.
 export async function render(
   p: string, real: string, size: number,
-  opts: { bat: Bat; theme?: Theme; display?: (p: string) => string; run?: RunBat; log?: Log },
+  opts: { display?: (p: string) => string; run?: RunHighlight; log?: Log },
 ): Promise<PreviewReply> {
   const log = opts.log ?? nullLog;
   const buf = await readHead(real, Math.min(size, MAX_BYTES));
   const { text, lines, truncated } = capText(buf, size);
-  const base = { t: 'preview' as const, path: p, display: opts.display ? opts.display(p) : p, lang: langOf(p, opts.bat), lines, truncated, size };
+  const lang = languageOf(p);
+  const base = { t: 'preview' as const, path: p, display: opts.display ? opts.display(p) : p, lang: lang?.name ?? 'Plain text', lines, truncated, size };
   const plainReply = (): PreviewReply => ({ ...base, html: escapeHtml(text).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '') });
-  if (!opts.bat) return plainReply();
-  const r = await (opts.run ?? runBat)(opts.bat.file, batArgs(p, truncated, opts.theme), text);
-  const usable = batUsable(r, lines);
-  if (r.code !== 0) log('preview.batFailed', { code: r.code, killed: r.timedOut, kept: usable });
-  return usable ? { ...base, html: ansiToHtml(r.out.replace(/\n$/, ''), opts.theme) } : plainReply();
+  if (!lang) return plainReply();
+  if (text.length <= INLINE_CHARS) {
+    const html = highlightLines(text, lang.id);
+    if (html === null) log('preview.highlightFailed', { inline: true });
+    return html === null ? plainReply() : { ...base, html };
+  }
+  const r = await (opts.run ?? runHighlight)(lang.id, text);
+  const ok = r.code === 0 && !r.error && !r.timedOut && !r.cut;
+  if (!ok) log('preview.highlightFailed', { code: r.code, killed: r.timedOut, cut: r.cut });
+  return ok ? { ...base, html: r.out } : plainReply();
 }
 
 // The `preview` message: a preview reply; a file that isn't text is opened as `open` would, and the reply
 // says so (`opened`), so the page stops waiting for it; or a toast.
 export async function previewFile(
   p: unknown,
-  opts: { bat: Bat; theme?: Theme; display?: (p: string) => string; run?: RunBat; log?: Log; open: (p: string) => void; reply: (msg: PreviewReply | PreviewOpened) => void; toast: (text: string) => void },
+  opts: { display?: (p: string) => string; run?: RunHighlight; log?: Log; open: (p: string) => void; reply: (msg: PreviewReply | PreviewOpened) => void; toast: (text: string) => void },
 ): Promise<void> {
   const log = opts.log ?? nullLog;
   const plan = await planPreview(p);
@@ -282,7 +148,7 @@ export async function previewFile(
   if (plan.how === 'open') { log('preview.open', {}); opts.open(p as string); opts.reply({ t: 'preview', path: p as string, opened: true }); return; }
   try {
     const r = await render(p as string, plan.real, plan.size, opts);
-    log('preview', { lines: r.lines, truncated: r.truncated, bat: Boolean(opts.bat) });
+    log('preview', { lines: r.lines, truncated: r.truncated, plain: r.lang === 'Plain text' });
     opts.reply(r);
   } catch {
     log('preview.failed', {});

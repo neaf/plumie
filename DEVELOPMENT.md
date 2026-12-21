@@ -59,7 +59,7 @@ Test states for the "needs you" card: add `?demo=ask`, `ask6`, `multi`, `permiss
 | [docs/Agent SDK.md](docs/Agent%20SDK.md) | How Plumie drives the SDK, its quirks, the scripted SDK, live runs |
 | [docs/Daemon files.md](docs/Daemon%20files.md) | daemon.json, lock, exit codes, log, lifecycle, handover |
 | [docs/macOS.md](docs/macOS.md) | PATH, login shell, signals, `ps`, `footprint`, `taskpolicy`, `script`, privacy folders, `fs.watch`, `open`, `sips`, file locks |
-| [docs/bat.md](docs/bat.md) | The file preview's highlighter |
+| [docs/highlight.js.md](docs/highlight.js.md) | The file preview's highlighter: languages, line splitting, colours, time bound |
 | [docs/WKWebView and AppKit.md](docs/WKWebView%20and%20AppKit.md) | Title bar, keys, links, CSP and WebKit features |
 | [docs/Page checks.md](docs/Page%20checks.md) | The headless page checks, the `__plumie` test API, fixtures, CI |
 | `prototype/app.html` | The UI reference |

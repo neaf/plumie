@@ -7,20 +7,16 @@ const KEY = "plumie.theme";
 const mq = matchMedia("(prefers-color-scheme: dark)");
 let pref = null; // "light" | "dark" | null: follow the system
 try { const h = localStorage.getItem(KEY); if (h === "light" || h === "dark") pref = h; } catch { /* no storage */ }
-let onChange = () => {};
 
 export const themePref = () => pref;
 export const themeNow = () => pref || (mq.matches ? "dark" : "light");
-/* called when the theme shown changes (main.js: the preview asks bat for the other colours) */
-export function onThemeChange(fn) { onChange = fn; }
 
 function apply() {
-  const t = themeNow(), root = document.documentElement, was = root.dataset.theme;
+  const t = themeNow(), root = document.documentElement;
   root.dataset.theme = t;
   const b = document.getElementById("theme"), label = t === "dark" ? "Light mode" : "Dark mode";
   b.setAttribute("aria-label", label);
   b.title = pref ? `${label} (Alt-click follows the system)` : label;
-  if (was && was !== t) onChange();
 }
 /* a choice: "light", "dark" or null (the stored one from hello, or the switch; ui-state.js sends it with
    the next patch, as it does after every click) */

@@ -449,7 +449,7 @@ The conversation pane is one panel from the title down (2026-11-25, prototype/co
   - By default the page follows the system appearance (macOS Light or Dark, `prefers-color-scheme`), live.
   - The switch is a shaded icon at the left of the sidebar footer, before "Open session" and "New session": a moon in light mode ("Dark mode"), a sun in dark mode ("Light mode"), with no border and no background. A click picks the other theme and keeps it with the UI state (R3.9), whatever the system does after. Alt-click follows the system again.
   - The layout reads the same: the frame (`#161D26`, with the grain), where the sidebar sits, stays the darkest surface, and the cards (`#242D38`) are a step lighter (2026-12-02). Lines stay 1px and visible, text keeps WCAG AA contrast, the marks use the sidebar's bright dark set (R8.4), and red stays for needs you.
-  - Everything has a dark variant, so no light patch is left: diffs and their gutters, code, tables, the needs-you cards, the Open list, the slash menu and model picker, toasts, the image viewer, the background panel's tree and the Main conversation card's tints, and the message box's insert band. The file preview asks `bat` for its dark theme (Coldark-Dark, as bat has no GitHub Dark).
+  - Everything has a dark variant, so no light patch is left: diffs and their gutters, code, tables, the needs-you cards, the Open list, the slash menu and model picker, toasts, the image viewer, the background panel's tree and the Main conversation card's tints, and the message box's insert band. The file preview draws its code in GitHub Dark's colours (highlight.js's GitHub Dark theme).
   - The switch is instant, with no transition.
 
 ## 12. Data the app relies on

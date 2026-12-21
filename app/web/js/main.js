@@ -25,7 +25,6 @@ import { applyClaude, troubleHooks, followConns } from "./trouble.js";
 import { applyEvents } from "./diag-copy.js";
 import { renderMemLine } from "./mem-line.js";
 import { toast } from "./toast.js";
-import { onThemeChange } from "./theme-switch.js";
 import { onGraceEnd } from "./tween.js";
 import { installTestApi } from "./test-api.js";
 import { applyFound } from "./find.js";
@@ -229,7 +228,6 @@ transcript.onSession(sid => {
   if (store.sessions.has(sid)) { state.select(sid); renderAll(); return; }
   act({ t: "openSession", sid }, { done: (ok, _error, res) => { if (ok) showWhenThere(res?.sid, renderAll); } });
 });
-onThemeChange(preview.previewRetheme); // bat's colours come from the backend
 installMarkTimes(); // the time a transcript row appeared, over its mark
 onGraceEnd(() => render("side", "rail")); // a finished line's grace is over: it leaves
 installTestApi({ inject: onMessage, render, renderNow, settled, passes: () => passes });

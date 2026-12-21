@@ -21,8 +21,7 @@ import type { Store, ReviewedMarks } from './store.ts';
 import type { Place, Result as LayoutResult } from './layout.ts';
 import type { CardAnswer } from './cards.ts';
 import type { Image } from './sdk.ts';
-import type { Bat } from './preview.ts';
-import { previewFile, themeOf } from './preview.ts';
+import { previewFile } from './preview.ts';
 import { openTarget } from './open.ts';
 import type { FileRefs } from './file-refs.ts';
 import type { MadeFiles } from './made-files.ts';
@@ -54,7 +53,6 @@ export type RouterOptions = {
   detached?: Detached; // the processes Claude left running past its Bash calls (2026-11-30)
   store: Store;
   marks: ReviewedMarks;
-  bat: Promise<Bat>;
   home: string;
   log?: Log;
   dryRun?: boolean; // `open` logs and opens nothing (checks)
@@ -218,10 +216,10 @@ export class Router {
       checkFolders: (client, m) => sessions.folders.check(m.paths as string[], m.chosen === true)
         .then((states) => publisher.reply(client, { t: 'folderState', states })),
       // a text file's read-only preview; anything else opens as `open` does, and the page hears it did
-      preview: (client, m) => this.o.bat.then((bat) => previewFile(m.path, {
-        bat, theme: themeOf(m.theme), log, display: (p) => displayPath(p, this.o.home), reply: (r) => publisher.reply(client, r), toast: toastTo(client),
+      preview: (client, m) => previewFile(m.path, {
+        log, display: (p) => displayPath(p, this.o.home), reply: (r) => publisher.reply(client, r), toast: toastTo(client),
         open: (p) => openTarget({ path: p }, { dryRun: this.o.dryRun, log, onError: toastTo(client) }),
-      })),
+      }),
       // paths named in Claude's replies (R5.9): there or not, file or folder, against the session's folder and home
       resolvePaths: (client, m) => {
         const sid = sessions.resolve(m.sid as string), cwd = sessions.get(sid)?.cwd ?? publisher.meta(sid)?.cwd ?? '';

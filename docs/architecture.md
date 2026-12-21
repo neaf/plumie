@@ -21,7 +21,7 @@ How Synopia is built: modules, data flow, threading, interfaces and who owns wha
                                              | resources <- macos (footprint, taskpolicy) ------+--> each session's tree
                                              | menu  writer  (through sdk)                      |
                                              | store (state.json)  ui-state  layout             |
-                                             | open  preview(bat)  login-env  paths  log        |
+                                             | open  preview(hljs)  login-env  paths  log       |
                                              +--------------------------------------------------+
 ```
 
@@ -103,7 +103,8 @@ Rules the design keeps:
 | `child.ts` | One child command to a settled end (`runChild`): a spawn error resolves it, past its timeout SIGTERM then SIGKILL after a grace, a child that exited while a grandchild holds its stdout resolves a grace later, each stream capped per chunk. An abort signal ends it as the timeout does. Every child but the CLI and the pty goes through it: `macos.ts`, `mcp.ts`, `preview.ts`, `thumbs.ts`. |
 | `open.ts` | `/usr/bin/open` via argv: allow-list, reveal otherwise (and always with `reveal`, "Show in Finder", Plumie P5.2), http/https URLs only. |
 | `made-files.ts` | The files Claude made in a session (used by Plumie P5.2 to P5.7): the main conversation's created and changed files (`madeOf`, from each step's `patch`/`patches`), whether each is still there (a stat when first seen and on every `view` of the chat, protected folders skipped as in `folders.ts`), and which created ones are Ready for you (not read; read marks `file:<item id>\|<path>` in `ReviewedMarks`). Gives the `session` frame's `files {ready, gone}` and the state's `ready` count. Generic, no client branch: a page that doesn't draw file lines ignores both. |
-| `preview.ts` | File preview: plan (text vs open) and the file read, both async, caps, ANSI to escaped HTML, and the bat call through `child.ts` (the bat adapter: flags, themes, language list; output of a bat that failed after writing every line is kept). |
+| `preview.ts` | File preview: plan (text vs open) and the file read, both async, caps (5,000 lines, 2 MB), and the highlight: on the event loop up to 128 K characters, longer in `highlight-child.ts` through `child.ts` (5 s, then plain text). |
+| `highlight.ts`, `highlight-child.ts` | The highlight.js adapter: the language from the file name and extension, its `hljs-*` class spans one line per `\n`, nothing but spans; the child runs the same on stdin. The colours are the page's (`preview.css`, `dark.css`). |
 | `file-refs.ts` | Paths named in replies: `resolvePaths` against the session's folder and home, one stat each (there or not, file or folder; protected folders skipped as in `folders.ts`, a link into one read as a link); the viewer's image of a file it answered for that session (`/api/image` ref `file:<abs>`: image name and bytes, real path outside a protected folder, 20 MB at most). Opening goes through `preview` and `open`. Forgets a chat when it closes. |
 | `thumbs.ts` | The log's thumbnails: `/api/image` with `thumb=1` (`server.ts` passes it, `main.ts` wraps every image source), an image taller than 240 px scaled to that height by macOS `sips` (`--resampleHeight`, `-s format`; the sips adapter), one run at a time and one per image for requests at once, kept by the image's hash within 16 MB; a transcript image's thumbnail is found again by where it sits (`Transcripts.imageKey`, kept per chat until it closes) without a re-read; a GIF, a small image or a failed run goes as it is. |
 | `login-env.ts` | Login shell environment merge once at start, allow-list, fallback PATH. |
@@ -212,7 +213,7 @@ Shell test: `app/shell/test/DaemonFilesTest.swift` decodes the goldens in `app/s
 
 ## Threading and timing model
 
-- Backend: one Node event loop owns all state. No worker threads. No synchronous child process outside the crash exit's one `ps` (`reap.ts` `endAllSync`) (`ps`, the code hash and `procStart` are async; the hash skips files whose size, mtime, ctime and inode are unchanged). Child processes: one CLI per active session, transient menu probes and writer calls, `!` shells, bat, open, ps, the login shell once, a successor daemon during handover.
+- Backend: one Node event loop owns all state. No worker threads. No synchronous child process outside the crash exit's one `ps` (`reap.ts` `endAllSync`) (`ps`, the code hash and `procStart` are async; the hash skips files whose size, mtime, ctime and inode are unchanged). Child processes: one CLI per active session, transient menu probes and writer calls, `!` shells, the preview's highlighter for a long file (`highlight-child.ts`), open, ps, the login shell once, a successor daemon during handover.
 - Timers: stream throttle 50 ms, publisher recheck 60 s, transcript poll 1 s, pid-file poll 2 s, store write 1 s, writer debounce 20 s, update tick 1 s (hash every 10 s), idle exit check up to 60 s, session idle end 30 min in view, 10 min not, 2 min under memory pressure (not while a scheduled task waits; 2026-11-30), writer spacing 2 min per session, detached scan 3 s while Bash calls run else 15 s, process-tree walk 5 s and footprint 15 s (`resources.ts`). All `unref` where they must not hold the process.
 - Re-entrancy: `publisher.flush` sets a guard; a change during a flush marks dirty and re-runs after, so frame order is fixed. A flush that throws does not stop the loop over the other dirty chats.
 - Page: one main thread. Rendering per panel; the log patches by key; marks pin `startTime` inside re-rendered containers only (no document-wide observer walking all animations). No blocking calls.
@@ -396,7 +397,7 @@ Suites use `window.__synopia` (state getters, `ready()`, `spy()`/`sent()`, `inje
 | `mcp.ts` (`claude mcp login`, `logout`) | [Claude Code terminals](Claude%20Code%20terminals.md) |
 | `daemon-files.ts`, `DaemonFiles.swift` | [Daemon files](Daemon%20files.md) |
 | `macos.ts`, `open.ts`, `login-env.ts`, `pty.ts` (`script(1)`), `folders.ts` (privacy folders), `thumbs.ts` (`sips`); `detached.ts` uses `macos.ts` for `ps -E` and `lsof`; `reap.ts` and `orphans.ts` for process trees; `resources.ts` for `footprint` and `taskpolicy`; `HostState.swift` | [macOS](macOS.md) |
-| `preview.ts` (bat) | [bat](bat.md) |
+| `highlight.ts`, `highlight-child.ts`, `preview.ts` (highlight.js) | [highlight.js](highlight.js.md) |
 | `WebView.swift`, `TitleBar.swift`, `AppDelegate.swift`, page `marks.js`/`dnd.js` platform quirks | [WKWebView and AppKit](WKWebView%20and%20AppKit.md) |
 | `app/web/dev/cdp/*`, `chrome-bin.sh` | [Page checks](Page%20checks.md) |
 

@@ -1,6 +1,6 @@
 /* Preview: a text or source file, read-only and highlighted, over the main area (requirements R5.9).
-   A file link asks the backend with `preview {path}`; a text file comes back as `preview` (bat's colours as
-   escaped spans, one line per '\n'), anything else is opened by the backend as `open` would, and its reply says `opened`. HTML opens in
+   A file link asks the backend with `preview {path}`; a text file comes back as `preview` (highlight.js's
+   `hljs-*` class spans, coloured by preview.css and dark.css for either theme, one line per '\n'), anything else is opened by the backend as `open` would, and its reply says `opened`. HTML opens in
    the browser, never here (Plumie P5.3: no hidden Alt-click). Its Find, Open in app and Close are buttons; the find bar has
    Previous, Next and Close. Keys while it is shown, as extras: Esc closes, ⌘F finds, Enter the next match
    (Shift the previous), the arrows, Home and End scroll. A click outside closes it. Lines the turn changed get quiet
@@ -10,9 +10,8 @@
    opens at the top. */
 import { send, request } from "./connection.js";
 import { esc } from "./format.js";
-import { themeNow } from "./theme-switch.js";
 
-/* change: the open file's changes from its file line ({count, diff, first}), kept over a retheme; null otherwise */
+/* change: the open file's changes from its file line ({count, diff, first}); null otherwise */
 export const pv = { el: null, want: null, path: null, line: 0, back: null, hits: [], at: -1, change: null };
 const PV_HTML = /\.html?$/i;
 
@@ -21,13 +20,13 @@ export function previewClick(a) {
   const p = a.dataset.path;
   if (!p || PV_HTML.test(p)) return false;
   pv.want = { path: p, back: a, ...pvChanges(a) };
-  if (!request({ t: "preview", path: p, theme: themeNow() })) pv.want = null; // offline: a toast, and nothing waits
+  if (!request({ t: "preview", path: p })) pv.want = null; // offline: a toast, and nothing waits
   return true;
 }
 /* the file the stored UI state had open (ui-state.js, after a reload): asked again, its find and scroll put back once shown */
 export function restorePreview({ path, scroll, find }) {
   pv.want = { path, back: null, added: new Set(), cut: new Set(), first: 0, restore: { scroll: +scroll || 0, find: String(find || "") } };
-  send({ t: "preview", path, theme: themeNow() });
+  send({ t: "preview", path });
 }
 function restored(r) {
   if (r.find) { pvOpenFind(); const q = document.getElementById("pv-q"); q.value = r.find; pvFind(r.find); }
@@ -91,7 +90,7 @@ export function showPreview(m) {
   document.getElementById("pv-path").innerHTML = `<bdi>${esc(name)}</bdi>`;
   const n = Number(m.lines) || 0, count = `${n.toLocaleString()} line${n === 1 ? "" : "s"}`;
   document.getElementById("pv-meta").textContent = `Text, ${m.truncated ? `the first ${count} of a ${pvSize(m.size)} file` : count}${folder ? `, in ${folder}` : ""}`;
-  /* m.html is escaped by the backend; its only markup is <span style="color:…"> */
+  /* m.html is escaped by the backend; its only markup is <span class="hljs-…"> */
   const rows = String(m.html ?? "").split("\n").slice(0, n || 1);
   const box = document.getElementById("pv-lines");
   box.style.setProperty("--nw", `calc(${String(rows.length).length}ch + 2.5ch + 1px)`); // the digits, the padding, the rule
@@ -134,15 +133,6 @@ function hidePreview() {
   pvNote(null);
   const back = pv.back; pv.back = null;
   if (back && back.isConnected) back.focus({ preventScroll: true });
-}
-/* the theme changed (theme-switch.js, through main.js): the file shown is asked again in bat's other theme, keeping its marks, scroll and find */
-export function previewRetheme() {
-  if (!previewShown() || !pv.path) return;
-  const rows = [...document.querySelectorAll("#pv-lines .pl")], at = cls => new Set(rows.flatMap((r, i) => r.classList.contains(cls) ? [i + 1] : []));
-  const find = document.getElementById("pv-find");
-  pv.want = { path: pv.path, back: pv.back, added: at("chg"), cut: at("cut"), first: 0, change: pv.change,
-    restore: { scroll: document.getElementById("pv-code").scrollTop, find: find.hidden ? "" : document.getElementById("pv-q").value } };
-  send({ t: "preview", path: pv.path, theme: themeNow() });
 }
 
 /* ---------- find: every match marked with the CSS Custom Highlight API (no markup added), the current one stronger ---------- */

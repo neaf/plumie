@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 25b (highlight files with highlight.js)
+Phase: 26 of 27 (day-job data and the last Synopia words)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -21,6 +21,8 @@ Phase: 25b (highlight files with highlight.js)
 
 ## Progress
 - Phase in flight: none.
+- For the author, in the built app (Phase 25b not-verified): the GitHub Dark preview colours.
+- Milestone full page run on cf0758e (2026-12-21, while Phase 25b ran): shell, web 105 pass; page 46/48, 2050 checks; preview (known bat) and bang (one "Waiting for input" timing check, passes 117/117 alone); backend 1 unnamed failure that did not reproduce alone (834 pass). Green after reruns alone. Watch bang's waiting-for-input check at the Stage 6 run.
 - For the author, in the built app (Phase 22 not-verified): hover, focus and the running marks' motion in WKWebView; idle CPU; the page while the window is hidden.
 - Milestone full page run on 69843c9 (2026-12-21): backend 834, shell, web 93 pass; page 47/48, 2044 checks; only the known preview bat check fails. Green otherwise.
 - For the author, in the built app (Phase 21 not-verified): the Dock badge while a menu is open; Stop All Work during a daemon start now waits up to 20 s, then asks.
@@ -65,7 +67,8 @@ Phase: 25b (highlight files with highlight.js)
 - Phase 22 render scheduling (one render per animation frame, 0 ms timeout while hidden; patch.js redraws only changed sidebar and rail rows; field-sizing for the box (min macOS 26); idle 2.8-4.4 ms/s; 251 frames drew 61 times in 62 animation frames; 47 suites pass alone): 4702ab7
 - Phase 23 log builders (transcript.js 1022 to 439 lines; log-keys, log-items, log-steps, diff, log-live; find marks messages from other chats; log goldens byte-identical; 29 suites pass alone): 581fdf9
 - Phase 24 log render and caches (log-scroll.js; transcript.js 439 to 323; heap 7.0 to 5.5 MB; block signatures 1,534 to 7 KB; markdown cache bounded at 6 MB; a no-change render with every page loaded 21 to 26 ms, unchanged at the 160-item window): c4cac42
-- Phase 25 per-chat state, cards and look fixes (one per-chat registry in state.js; answered-card no-hover pinned in asks.mjs; K6, K8 pass; 21 suites pass alone): commit "rearch(phase 25)"
+- Phase 25 per-chat state, cards and look fixes (one per-chat registry in state.js; answered-card no-hover pinned in asks.mjs; K6, K8 pass; 21 suites pass alone): cf0758e
+- Phase 25b highlight.js 11.13.0 (bat gone from code, docs and CI; files over 128 K characters highlight in a child process with the 5 s limit; the page colours class names, so a theme change asks nothing; preview 54/54 in both themes): commit "rearch(phase 25b)"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -87,5 +90,5 @@ Phase: 25b (highlight files with highlight.js)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 25b (highlight files with highlight.js); the milestone full page run on the Phase 25 commit runs in its own worktree meanwhile.
+Next: Phase 26 (day-job data and the last Synopia words).
 ```

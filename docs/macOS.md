@@ -1,16 +1,15 @@
 # macOS
 
-Facts about macOS itself that Plumie's backend, shell and tools depend on. AppKit and WKWebView are in [WKWebView and AppKit](WKWebView%20and%20AppKit.md); `ps` start strings for the daemon are in [Daemon files](Daemon%20files.md#quirk-process-start-strings); bat is in [bat](bat.md). Sources: code, tests, man pages and scripted checks on macOS 26 (shapes only).
+Facts about macOS itself that Plumie's backend, shell and tools depend on. AppKit and WKWebView are in [WKWebView and AppKit](WKWebView%20and%20AppKit.md); `ps` start strings for the daemon are in [Daemon files](Daemon%20files.md#quirk-process-start-strings). Sources: code, tests, man pages and scripted checks on macOS 26 (shapes only).
 
 ## PATH for apps and daemons
 
 ### Quirk: Finder-launched apps lack the shell's PATH
 
-- Symptom: the app can't find `node` (asdf); a daemon started from the Dock can't find `gh`, `brew`, asdf shims or `bat`.
+- Symptom: the app can't find `node` (asdf); a daemon started from the Dock can't find `gh`, `brew` or asdf shims.
 - Cause: GUI launches get launchd's short PATH, not the login shell's.
 - Workaround, shell: `app/build.sh` bakes the absolute node path into the bundle's `config.json`. Rebuild after a Node upgrade. Code: `build.sh` (`node=`, `config.json`); `Backend.swift` `BackendConfig`.
 - Workaround, daemon: at start (not under `--sdk-script`, not in a successor) `login-env.ts` runs `$SHELL -l -i -c 'printf <marker>\0; /usr/bin/env -0'` with a 5 s limit (process group killed on timeout) and merges an allow-list into `process.env`: `PATH`, `MANPATH`, `ASDF_DIR`, `ASDF_DATA_DIR`, `HOMEBREW_PREFIX`, `HOMEBREW_CELLAR`, `HOMEBREW_REPOSITORY`, `LANG`, `LC_*`, `SSH_AUTH_SOCK`, `GOPATH`, `JAVA_HOME`, `PYENV_ROOT`, `NVM_DIR`. Login PATH first, then current folders it lacks. When the shell fails: `/opt/homebrew/bin`, `/usr/local/bin`, the asdf shims and node's own folder are prepended. It sets `PLUMIE_LOGIN_ENV=1` (the identity's `loginEnvFlag`, [Daemon files](Daemon%20files.md#the-apps-identity)) so a successor doesn't ask again. Logged as `env.login how=login|fallback vars=N`, never values. Code: `login-env.ts`; `main.ts` (the `loadLoginEnv` call). Source: a daemon started with `env -i` and launchd's PATH captured it in about 0.2 s.
-- Workaround, preview: `preview.ts` `findBat` ([bat](bat.md#quirk-bat-is-not-on-an-apps-path)).
 
 ### Quirk: login shell noise
 
@@ -97,7 +96,7 @@ Every child command the backend runs, except the Claude Code CLI (the SDK's spaw
 - Past its timeout, or when its abort signal fires (a Cancel), the child gets SIGTERM, then SIGKILL after a grace (1 s by default); a child that ignores SIGTERM still ends.
 - A child that exited while a process it started still holds its stdout resolves a grace after its exit: Node's `close` waits for every holder of the pipe.
 - Each stream keeps at most its cap (64 MB by default), checked per chunk; a cut sets `cut`.
-- `macos.ts` runs `ps`, `lsof`, `footprint`, `taskpolicy` and `sw_vers` through it; `mcp.ts` `claude mcp login|logout` (under `script` for a sign-in), `preview.ts` bat, `thumbs.ts` `sips`. Each settles on a missing binary: `mcp.test.ts` ("the CLI runner settles …"), `preview.test.ts` ("bat runs through child.ts …"), `child.test.ts`.
+- `macos.ts` runs `ps`, `lsof`, `footprint`, `taskpolicy` and `sw_vers` through it; `mcp.ts` `claude mcp login|logout` (under `script` for a sign-in), `preview.ts` the highlighter's child (node on `highlight-child.ts`), `thumbs.ts` `sips`. Each settles on a missing binary: `mcp.test.ts` ("the CLI runner settles …"), `child.test.ts`; a failed highlighter leaves plain text (`preview.test.ts`, "a long text is highlighted in the child …").
 
 ## Memory of a process
 

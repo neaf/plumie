@@ -31,7 +31,7 @@ import type { Client } from './server.ts';
 import type { Store } from './store.ts';
 import type { Log } from './log.ts';
 import { Bang, bashInput, bashNote, bashOutput } from './bang.ts';
-import { movedContext, RESUME_TEXT } from './claude-jsonl.ts';
+import { movedContext } from './claude-jsonl.ts';
 import type { BangRun } from './bang.ts';
 import type { Terms } from './terms.ts';
 import { seedTitle } from './writer.ts';
@@ -180,7 +180,7 @@ export type SessionDeps = {
   onTurnEnded?: (sid: string) => void;
   onWaiting?: (sid: string) => void;
   onCommands?: (sid: string, commands: SlashCommand[]) => void;
-  // Its sign-in expired, or works again (status.ts signed out): creds.ts refreshes the folder's credentials.
+  // Its sign-in expired, or works again (status.ts signed out): main.ts records it (events.ts).
   onSignedOut?: (s: Session, signedOut: boolean) => void;
   // The process reports another id (init of a new session, a reset): sessions.ts moves the record.
   rekey: (s: Session, newId: string, why: 'init' | 'reset' | 'moved') => void;
@@ -232,7 +232,6 @@ export class Session {
   private bang: Bang | null = null; // the `!` command that runs or ran last in the foreground: one at a time
   private bgBangs = new Map<string, Bang>(); // the `!` commands you sent to the background that still run (decision 56)
   private wasSignedOut = false; // what onSignedOut last said
-  private resumed = false; // the latest turn is Plumie's resume after a credential refresh (credentialsRefreshed)
   private ownEnd = 0; // when a process of ours last ended (0: none yet), for feedRunning
   private askId = ''; // the tool use id of the question or plan another process asks (R6.8)
   private closed = false;
@@ -375,20 +374,6 @@ export class Session {
 
   // ---------- sending ----------
 
-  // The folder's credential refresh command succeeded (creds.ts, R8.2, 2026-11-26). A turn still retrying
-  // takes the new credentials at its next retry. A latest main turn that already failed on them is resumed
-  // once, with Plumie's fixed message (claude-jsonl.ts RESUME_TEXT) through the normal send path, never
-  // your prompt again: only with no message of yours since and nothing queued, held or waiting on a card,
-  // and not when that turn was itself the resume (no loop: it stays needs you, sign-in expired).
-  credentialsRefreshed(): void {
-    const failed = this.status.credentialsRefreshed();
-    if (!failed || this.resumed || this.closed || this.gone || this.terminalHolds) return;
-    if (this.cards.size || this.held.length || this.queue.length || this.status.queuedCount || this.outbox.some((o) => !o.landed)) return;
-    const r = this.send(RESUME_TEXT);
-    this.resumed = r.ok;
-    this.d.log('session.resume', { sid: this.id, ok: r.ok });
-  }
-
   // `uuid`: the page's id for the message; the page shows it at once (queued while a turn runs).
   // `by`: the page that sent it.
   send(text: string, images: Image[] = [], uuid?: string, by: By = null, now = false): SendResult {
@@ -399,7 +384,6 @@ export class Session {
     const m: Prompt = { kind: 'prompt', content, uuid: uuid && UUID.test(uuid) ? uuid : randomUUID(), text, images: imagesIn(content, images), by, ...(now ? { now } : {}) };
     if (this.terminal) return this.queueTakeover(m);
     const queues = queuesBehind(this.status.status); // a turn runs: it shows queued until it lands (R5.5)
-    this.resumed = false; // a message of yours: a later credential failure may resume again
     const r = this.deliver(m);
     if (r.ok && uuid && !this.terminalHolds && !this.held.includes(m)) this.sent(uuid, text, images.length, sentImages(content), queues);
     return r;
@@ -998,7 +982,6 @@ export class Session {
       const origin = (m.origin as { kind?: unknown } | undefined)?.kind;
       log('session.result', { sid: this.id, subtype: String(m.subtype), queued: typeof m.queued_turn_count === 'number' ? m.queued_turn_count : -1, origin: typeof origin === 'string' ? origin : '-' });
       this.status.result({ subtype: String(m.subtype), is_error: m.is_error === true, terminal_reason: typeof m.terminal_reason === 'string' ? m.terminal_reason : undefined, text: typeof m.result === 'string' ? m.result : undefined, queued: typeof m.queued_turn_count === 'number' ? m.queued_turn_count : undefined });
-      if (!this.status.signedOutNow) this.resumed = false; // the turn didn't fail on the credentials
       this.d.onTurnEnded?.(this.id);
       this.flushNotes(); // the lines for commands you typed into that ended during it
       this.releaseHeld(); // held behind a card that is gone: they are the next turn

@@ -150,7 +150,6 @@ function onMessage(m) {
     case "events": applyEvents(m); break; // what "Copy what happened" words (diag-copy.js)
     case "harness": state.applyHarness(m); render("card"); break; // the rules line or card (rules.js)
     case "memory": state.applyMemory(m); renderMemLine(); break; // the warning line above the session list (mem-line.js)
-    /* `creds` (the credential refresh, creds.ts) isn't shown: Plumie leaves the typed sign-in refresh out (R2.3) */
     case "picked": applyPicked(m); break; // the folder picker's dev fallback (folder-pick.js)
     case "folderState": applyFolderState(m); applyOpenFolderState(m); break; // the folder list's and Past chats' checks
     case "preview": preview.showPreview(m); break;

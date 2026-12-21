@@ -24,7 +24,6 @@ import type { MadeFiles } from './made-files.ts';
 import { patchUi } from './ui-state.ts';
 import { displayPath } from './paths.ts';
 import type { Mcp, Action as McpAction, McpTarget } from './mcp.ts';
-import type { Creds } from './creds.ts';
 import type { Detached } from './detached.ts';
 import type { Terms } from './terms.ts';
 import type { Log } from './log.ts';
@@ -39,7 +38,6 @@ export const UNREADABLE = `${APP.name} couldn't read that message from the page.
 export const PICK_NONE = 'Choosing a folder needs the app\'s folder picker.';
 const GONE: SendResult = { ok: false, error: "That session isn't open any more." };
 const NO_AGENT = "That subagent isn't in an open session any more.";
-const NO_CREDS: SendResult = { ok: false, error: 'Credentials can\'t be refreshed here.' };
 
 export type RouterOptions = {
   sessions: Sessions;
@@ -47,8 +45,7 @@ export type RouterOptions = {
   publisher: Publisher;
   menus: Menus;
   mcp?: Mcp; // /mcp (R5.15)
-  creds?: Creds; // the machine's credential refresh (2026-11-26; one for the machine since 2026-12-03)
-  terms?: Terms; // the terminals of the runs Synopia holds a pty for (2026-11-27)
+  terms?: Terms; // the terminals of the runs Plumie holds a pty for (2026-11-27)
   detached?: Detached; // the processes Claude left running past its Bash calls (2026-11-30)
   store: Store;
   marks: ReviewedMarks;
@@ -305,9 +302,6 @@ export class Router {
       renameGroup: (_client, m) => sessions.layout.renameGroup(m.group as string, m.name as string),
       moveToGroup: (_client, m) => sessions.layout.toGroup(sessions.resolve(m.sid as string), m.group as string),
       removeGroup: (_client, m) => sessions.layout.removeGroup(m.group as string),
-      // the machine's credential refresh (creds.ts, one command since 2026-12-03)
-      credsSave: (_client, m) => this.act(m.sid, (s) => this.o.creds?.save(s.id, m.command as string) ?? NO_CREDS),
-      credsCancel: (_client, m) => this.act(m.sid, (s) => this.o.creds?.cancel(s.id) ?? NO_CREDS),
       // the rules card (FR-HAR-06): your choice for one conflict
       harness: (_client, m) => m.act !== 'decide' ? { ok: false, error: UNREADABLE }
         : this.o.assessor?.decide(m.key as string, m.choice as string, str(m.text)) ?? { ok: false, error: `${APP.name} runs without its bundled rules here.` },

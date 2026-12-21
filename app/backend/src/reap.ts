@@ -1,6 +1,5 @@
-// The end of a process tree Synopia started (FR-PRC-01..03, 2026-11-30): a session's Claude Code with its
-// tool calls' shells and everything under them, and the command of a `!` run or a credential refresh in its
-// pty. The CLI starts each Bash tool command as a session leader with its own process group (live run PG-1,
+// The end of a process tree Plumie started (FR-PRC-01..03, 2026-11-30): a session's Claude Code with its
+// tool calls' shells and everything under them, and the command of a `!` run in its pty. The CLI starts each Bash tool command as a session leader with its own process group (live run PG-1,
 // docs/Claude Code terminals.md "Process groups of a session's process"), so no one group holds the tree:
 // it is walked by parent pid (macos.ts procRows) and taken while its root still lives, so a child the root
 // leaves behind is still known by pid and start once launchd adopts it. Then:
@@ -161,5 +160,5 @@ function still(rows: Row[], members: Member[]): Member[] {
   });
 }
 
-// The daemon's: every session's process, `!` run and credential refresh ends through it.
+// The daemon's: every session's process and `!` run ends through it.
 export const reaper = new Reaper();

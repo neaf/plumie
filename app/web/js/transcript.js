@@ -618,7 +618,6 @@ function phaseWord(s) {
   const st = s.state.status, r = s.state.detail?.retry;
   if (st === "compacting") return "Tidying up a long chat";
   if (st === "retrying") return `Trying again${r?.attempt ? ` (${r.attempt}${r.max ? ` of ${r.max}` : ""})` : ""}`;
-  if (st === "refreshing") return "Waiting for the sign-in";
   if (st === "stale") return "No sign of progress";
   return null;
 }

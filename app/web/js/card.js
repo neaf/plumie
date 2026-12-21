@@ -410,7 +410,7 @@ export function wireDone(el) {
 /* ---------- the dock: the card, or the status line when Claude needs you without one ----------
    The dock's line when Claude needs you without a card: a red state whose request isn't here, or a turn that
    failed with a sentence. Signed out has none: its line is in the log, at the message that wasn't answered
-   (trouble.js, P1.3; the typed credential refresh is left out of Plumie). Working and your turn have no status
+   (trouble.js, P1.3). Working and your turn have no status
    line (R5.5). A command of yours waiting for input is no state of the session's (R8.2, 2026-12-01): its row, its
    card and its sub-line say so, and its shell view takes the input. */
 function statusLine(s) {

@@ -1,7 +1,7 @@
 // The session states of R8.2 that status.ts wires (queued, compacting, retrying, sign-in expired,
 // no updates, waiting on background work as the scripted writer answers, your turn before it does, running a command), on the states fixture's SDK script, and a finished turn (no word) after a
 // step auto mode blocked (2026-11-27: needs you comes only from the SDK): the sidebar's word and mark per row, the
-// transcript's last line, the signed-out line in the chat (creds.mjs has the rest, P1.3), and the sidebar's sub-lines nested
+// transcript's last line, the signed-out line in the chat (trouble.mjs has the rest, P1.3), and the sidebar's sub-lines nested
 // as the panel's tree (R4.2, 2026-11-27). Writes states-<n>.png in the state folder.
 // usage: run.sh states (or node states.mjs <url> <state-dir>)
 import { connect, sleep } from './cdp.mjs';

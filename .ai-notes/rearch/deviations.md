@@ -251,3 +251,27 @@ Not verified:
 - The shell's daemon on the real state folder: that `stateDir.path` from Swift equals Node's `expand('~/Library/Application Support/Plumie')`, so the app's event log stays in ~/Library/Logs. Both come from the home folder; a symlinked or unusual `HOME` could differ. Check: after the rebuild, `ls -l ~/Library/Logs/Plumie/backend.log` shows a fresh write, and no `backend.log` appears in `~/Library/Application Support/Plumie`.
 - The author's own refused handover and recovery in the app (rebuild, "Stop All Work…", relaunch): the test runs it on a temp folder with the scripted SDK only.
 - `app/check.sh --page`: not run (author's rule); only agenttools and harness ran.
+
+## Phase 9: Drop the typed sign-in refresh (2026-12-21, base 1953d19)
+
+Done as planned, with these changes:
+- creds.mjs is renamed to trouble.mjs, not deleted: besides the refresh it was the only page check of Claude Code missing, the retry line and the signed-out line (FR-ERR-02). Its one refresh check (`#creds-cmd`) went; the "no dock line, no refresh" check stays. run.sh lists `trouble` in creds' slot (same timeout, make step, shots). Its fixed cwd is `/tmp/plumie-trouble-check` (read-only, as Phase 4 left the others).
+- trouble.mjs's retry sentence check now waits up to 4 s for the CLI's sentence: it failed twice in a row, then passed 5 times, with identical code passing in a worktree. The cause given in its comment (the transcript's `api_error` read after the `api_retry` message) is `unverified`; check: log the live line on each poll in a failing run.
+- creds.test.ts held the only `shellPty` test ("pty: one pseudo-terminal for the whole run…"): moved to bang.test.ts (docs/Claude Code terminals.md points there). check.sh MACOS_ONLY and check.yml's macos paths drop the creds files.
+- Also removed: `Sessions` `onGone` (only creds used it), `store.ts` `refreshCommand` and the per-folder `refresh` migration (store.test.ts now pins that both old keys are dropped on write; the credential script name there is gone, invented `bin/sign-in`), `sdk.ts` `skyAuthRefreshOf`, rail.mjs's injected `creds` frame and its check (rail 109 -> 108 checks; the frame's script name and account went with it).
+- Kept on purpose: `claude-jsonl.ts` `RESUME_TEXT` and the `resumed` item (older transcripts hold the resume message; the log still reads it as "Resumed after the credential refresh"); `status.ts` `restored` maps a stored `refreshing` to signed out (test added).
+- Page: `refreshing` dropped from row-state.js, trouble.js, transcript.js; main.js and card.js comments. protocol.js: `credsSave`, `credsCancel`, `creds` out of the schema and ACTIONS without a VERSION bump (the page never sent or read them; hello golden unchanged); architecture.md's wire-11 list still names them, now already gone.
+- Words: Synopia -> Plumie in comments of sdk.ts (stale doc heading links), sessions.ts, status.ts, router.ts, terms.ts, runs.ts, reap.ts, protocol.js. Left for Phase 26: row-state.js, rail.mjs, states.mjs compare Plumie with Synopia's design (a rewrite, not a rename).
+- Left for Phase 25 (dead page branches, not touched): runs.js, bg-view.js and sidebar.js still draw a run waiting for input that is not yours in red with the pause mark (the refresh was the only such run); their comments name the refresh.
+- Left for Stage 6 and Phase 26: docs/requirements.md:342 and docs/functional-requirements.md still describe the refresh; prototype storyboards (shell, status, open-items, conflict-card, working-vs-running) draw the refresh line with a credential script name and a cloud sign-in that may be day-job data. The `creds` mark key (the lock, marks.js, used by MCP sign-in) stays: unrelated.
+
+Changed (32), added 0, deleted 2 (app/backend/src/creds.ts, app/backend/test/creds.test.ts), renamed 1 (app/web/dev/cdp/creds.mjs -> trouble.mjs).
+
+Verification (load 7 to 17):
+- `app/check.sh`: backend pass (types, 715 tests), shell pass, web pass (87 tests), merge pass.
+- Page suites alone: trouble 25/25 (5 passes after 2 failures, see above), rail 108/108, states 45/45.
+- `grep -rn "creds\|Creds" app/backend/src app/web/js`: only the `creds` lock mark (marks.js, mcp-panel.js, trouble.js MCP line). backend-sdk B2, B3, B13 gone with creds.ts.
+
+Not verified:
+- `app/check.sh --page` (author's rule): the page modules changed (row-state.js, trouble.js, transcript.js, main.js, card.js, protocol.js) reach every suite; the orchestrator's milestone run covers them.
+- A live expired sign-in in the app: only the scripted SDK.

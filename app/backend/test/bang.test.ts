@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Bang, bashInput, bashNote, bashOutput, parseBashInput, parseBashOutput, splitBash, took, typedLine, BANG_CAP } from '../src/bang.ts';
 import type { BangRun, BangOptions } from '../src/bang.ts';
-import { InputWatch, looksLikePrompt, plainText } from '../src/pty.ts';
+import { InputWatch, looksLikePrompt, plainText, shellPty } from '../src/pty.ts';
 import { reaper } from '../src/reap.ts';
 import { Terms } from '../src/terms.ts';
 import { cardAt, CARD_AFTER_MS } from '../src/runs.ts';
@@ -300,6 +300,21 @@ test('status: your waiting command is no fact of the session\'s status; a card o
   assert.deepEqual([st.light, st.word, st.mark, st.needsYou], ['green', 'Thinking', 'work', null]);
   assert.deepEqual([sessionState({ status: 'idle', at: 0 }, facts).light, sessionState({ status: 'idle', at: 0 }, facts).word], ['amber', 'Your turn']);
   assert.equal(sessionState({ status: 'waiting', at: 0 }, { ...facts, pending: ['permission'] }).needsYou, 'permission');
+});
+
+test('pty: one pseudo-terminal for the whole run: stdin is a TTY, a typed line reaches it, the exit code comes back', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-pty-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'login.sh'), '#!/bin/sh\n[ -t 0 ] && echo tty\necho "Code: ABCD-1234"\nprintf "Press Enter: "\nread line\necho "got $line"\nexit 3\n', { mode: 0o755 });
+    let out = '';
+    const run = shellPty('./login.sh', { cwd: dir, shell: '/bin/sh', timeoutMs: 10_000, onData: (t) => { out += t; if (out.includes('Press Enter') && !out.includes('typed')) { out += '(typed)'; run.write('yes\n'); } } });
+    const end = await run.done;
+    assert.equal(end.code, 3);
+    assert.match(out, /tty\r?\nCode: ABCD-1234/);
+    assert.match(out, /got yes/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('pty plainText: CRLF as LF, escapes out, a rewritten line as it ended', () => {

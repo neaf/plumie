@@ -1,6 +1,6 @@
 // A command run in one pseudo-terminal for its whole run, its output read live and what you type sent to
-// it as typed: a terminal (R5.13, R7.2, 2026-11-27). creds.ts runs the credential refresh with it, bang.ts
-// your `!` commands. macOS's script(1) gives the pty. Its stdin can't be Node's own pipe, a socket
+// it as typed: a terminal (R5.13, R7.2, 2026-11-27). bang.ts runs your `!` commands
+// with it. macOS's script(1) gives the pty. Its stdin can't be Node's own pipe, a socket
 // ("tcgetattr/ioctl: Operation not supported on socket", MC-2), so `cat` copies Node's pipe into a real one
 // (sh's `|`), which script takes (tcgetattr there is ENOTTY, which it allows) and writes on to the pty; the
 // pty's line discipline then does what a terminal does with it (its echo, Ctrl-C as SIGINT to the
@@ -157,8 +157,7 @@ export function plainText(s: string): string {
 // last line written, by the stream written last (Python writes input()'s prompt to stderr), is left open
 // and ends in `:`, `?` or `>` ("Password: ", "Continue? [y/N] ", "> "), or names Enter or a yes/no choice
 // ("Press Enter when done"), and nothing came for PROMPT_QUIET_MS. Then the run waits for input until
-// output comes again: needs you for the credential refresh (creds.ts), a quiet state of the run alone for your
-// `!` command (R8.2, 2026-12-01). A run quiet for QUIET_HINT_MS without such a line only may wait: a quiet hint.
+// output comes again: a quiet state of the run alone for your `!` command (R8.2, 2026-12-01). A run quiet for QUIET_HINT_MS without such a line only may wait: a quiet hint.
 export const PROMPT_QUIET_MS = 1000;
 export const QUIET_HINT_MS = 10_000;
 const TAIL_KEEP = 2048;

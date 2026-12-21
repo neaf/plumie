@@ -238,7 +238,7 @@ Plumie writes a few messages of its own into a session, which then live in its t
 | Line | When | Constant |
 |---|---|---|
 | `<plumie-moved to="…">This session continues in <folder>. …</plumie-moved>` | a chat goes on in another folder, as a fork ([Agent SDK](Agent%20SDK.md#resume-and-fork-in-another-folder)) | `claude-jsonl.ts` `movedContext` |
-| `Continue: the model's credentials were refreshed.` | a turn that failed on the credentials resumes after the refresh | `claude-jsonl.ts` `RESUME_TEXT` |
+| `Continue: the model's credentials were refreshed.` | an older version's resume of a turn that failed on the credentials, after its sign-in refresh; Plumie reads it, never sends it | `claude-jsonl.ts` `RESUME_TEXT` |
 | `The user ran \`CMD\` interactively for …; it has ended.` | a `!` command you typed into ("Bash mode records") | `bang.ts` `typedLine`, `parseBashOutput` |
 | a recovered report as the CLI's `<task-notification>` | a report whose turn the process didn't live to run ("A subagent its process ended before its report turn") | `claude-jsonl.ts` `agentDoneNote` |
 

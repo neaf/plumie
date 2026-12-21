@@ -8,9 +8,7 @@
 //              "Denied". Your `!` command waiting for input never does (2026-12-01, the user, of a console open
 //              for 48 min: "Well, the console doesn't really need me. I keep it open as it might be useful more
 //              today."): you started it and know it's there, so the session's status is what it is without it,
-//              and only the run's row, card and sub-line say "waiting for input", quietly. Until 2026-12-01 it
-//              read "Needs you, a command waits for input". The credential refresh waiting for input still
-//              reads sign-in expired (creds.ts): that one blocks Claude.
+//              and only the run's row, card and sub-line say "waiting for input", quietly.
 //   idle       your turn: idle after a normal `result`, or the process isn't running
 //   stopped    stopped by you: idle after a turn that ended by interrupt
 //   failed     a `result` that is an error and not an interrupt, or the process failed
@@ -19,9 +17,8 @@
 //              authentication_failed or cloud_credential_error, a `system/api_retry` that is an
 //              authentication failure (isAuthFailure), or an `auth_status` with an `error`. Clears when
 //              a turn starts (system/init or a send), on a main-thread reply without an error
-//              (assistant or stream_event), on an `auth_status` that ends without one, or when the
-//              folder's credential refresh command succeeded (creds.ts). Wins over everything but a card.
-//   refreshing signed out while the folder's credential refresh command runs (creds.ts setRefreshing).
+//              (assistant or stream_event), or on an `auth_status` that ends without one. Wins over
+//              everything but a card.
 //   stale      no updates: a turn runs, no card waits, and no SDK message of any kind came for
 //              STALE_MS (plus the delay of a retry it announced). `keep_alive` is control traffic,
 //              not an SDKMessage, so query() never yields it. Clears on the next message.
@@ -53,19 +50,19 @@
 // it when I can."): a session's scheduled jobs (session.ts setCrons, StateFacts.scheduled) count like background
 // work for the Waiting rule, so a session with one scheduled check and nothing running reads "Waiting" when the
 // writer says so, else "Your turn". With nothing running and nothing scheduled, the rules above stand.
-// A turn in another process (2026-11-23): with no process of Synopia's, a main turn the transcript
+// A turn in another process (2026-11-23): with no process of Plumie's, a main turn the transcript
 // shows running (Transcript.turnRunning: a tool_use without a result, or a turn opened by a prompt
 // and not closed by turn_duration, stop_hook_summary or an interrupt marker, quiet for less than
 // QUIET_MS) is working too. Sessions with no status of our process use transcriptStatus().
 // A permission request nobody answered (claude-jsonl.ts `unanswered`: the process that asked went
 // away) closes the turn in the transcript, so it is your turn at once (2026-11-27).
 // No process at all (2026-11-27): once the pid files are read (cli-terminals.ts `free`: no live
-// Claude Code outside Synopia has the session open) and no process of ours runs it, session.ts marks
+// Claude Code outside Plumie has the session open) and no process of ours runs it, session.ts marks
 // the transcript's process ended as of its last record (Transcript.processEnded). A tool cut off
 // mid-way, the open turn, an ask, subagents, shells and monitors then read ended, so the session is
 // your turn at once, not working for QUIET_MS or for ever. Before the first scan nothing is known and
 // the rules above stand.
-// A card in another process (R6.8, 2026-11-24): with no process of Synopia's, a transcript whose
+// A card in another process (R6.8, 2026-11-24): with no process of Plumie's, a transcript whose
 // thread (main or a running subagent's) ends on an AskUserQuestion or ExitPlanMode with no result
 // (Transcript.pendingAsk) is needs you, over working; its age counts from the tool_use. It clears
 // when the result lands, or once the transcript has been quiet for ASK_STALE_MS (your turn then).
@@ -88,7 +85,7 @@ import type { SDKAssistantMessageError, SDKMessage } from '@anthropic-ai/claude-
 import { toolLine } from './transcript.ts';
 import type { Item, PendingAsk } from './transcript.ts';
 
-export type Status = 'busy' | 'idle' | 'waiting' | 'stopped' | 'failed' | 'signedout' | 'refreshing' | 'stale' | 'retrying' | 'compacting';
+export type Status = 'busy' | 'idle' | 'waiting' | 'stopped' | 'failed' | 'signedout' | 'stale' | 'retrying' | 'compacting';
 type Outcome = 'idle' | 'stopped' | 'failed';
 // text: the result's `result` string, the failure's sentence when it is an error.
 // queued: its `queued_turn_count`, your sends that still run as turns after it.
@@ -97,7 +94,7 @@ export type ResultLike = { subtype: string; is_error?: boolean; terminal_reason?
 // error: the sentence of a failed turn, or of the expired sign-in.
 export type Takeover = 'waiting' | 'taking';
 // external: the status is another process's, read from the transcript (its main turn, or its question
-// or plan), not Synopia's own process's: publisher.ts sends the session as not `driven`.
+// or plan), not Plumie's own process's: publisher.ts sends the session as not `driven`.
 export type Retry = { attempt: number; max: number; at: number; text: string };
 // phase: what the main turn's model does while thinking (phaseOf); tool, verb, obj: the step it writes, for `step`.
 export type StatusDetail = { queued?: number; retry?: Retry; error?: string; terminal?: number; takeover?: Takeover; external?: true; phase?: Phase; tool?: string; verb?: string; obj?: string };
@@ -165,12 +162,12 @@ const realTimer: Timer = (fn, ms) => {
 type Loose = { type: string; subtype?: string; [k: string]: unknown };
 
 // The status a session has when its process isn't running (after a restart): a turn that was
-// working or waiting when Synopia quit is your turn now. Signed out stays until the next turn.
+// working or waiting when Plumie quit is your turn now. Signed out stays until the next turn.
 export function restored(stored: { status?: unknown; at?: unknown } | undefined): StatusEntry | null {
   if (!stored || typeof stored.at !== 'number') return null;
   const st = stored.status;
   if (st === 'stopped' || st === 'failed' || st === 'idle' || st === 'signedout') return { status: st, at: stored.at };
-  if (st === 'refreshing') return { status: 'signedout', at: stored.at }; // its refresh ended with the old process
+  if (st === 'refreshing') return { status: 'signedout', at: stored.at }; // an older version's sign-in refresh status
   return { status: 'idle', at: stored.at };
 }
 
@@ -199,7 +196,6 @@ export class SessionStatus {
   private compacting = false;
   private retry: { attempt: number; max: number; at: number; error: unknown; status: unknown } | null = null;
   private apiError: ApiError | null = null; // the transcript's sentence for the request the CLI retries
-  private refreshing = false; // the folder's credential refresh command runs (creds.ts)
   private errorText = ''; // the sentence of the failed turn or the expired sign-in
   private queued: string[] = []; // uuids pushed during a turn, not yet listed by a reply
   private phase: Phase | null = null; // what the main turn's model does (Phase)
@@ -367,24 +363,7 @@ export class SessionStatus {
     this.update();
   }
 
-  // The folder's credential refresh command runs, or no longer (creds.ts).
-  setRefreshing(on: boolean): void {
-    this.refreshing = on;
-    this.update();
-  }
-
-  // The folder's credential refresh command succeeded: the CLI's next retry takes the new credentials.
-  // True when the latest main turn had already ended failed on them (its retries ran out): session.ts
-  // resumes it once (R8.2, 2026-11-26). A turn still retrying gives false: its next retry goes through.
-  credentialsRefreshed(): boolean {
-    if (!this.signedOut) return false;
-    const failed = !this.running && this.outcome === 'failed';
-    this.signedOut = false;
-    this.update();
-    return failed;
-  }
-
-  // Signed out (needs you, sign-in expired, or refreshing): creds.ts runs the machine's command for it.
+  // Signed out (needs you, sign-in expired): session.ts tells main.ts when it changes.
   get signedOutNow(): boolean {
     return this.signedOut;
   }
@@ -469,7 +448,7 @@ export class SessionStatus {
     const silentFor = this.staleMs + (this.retry ? Math.max(0, this.retry.at - this.last) : 0);
     const stale = this.running && this.pending === 0 && now - this.last >= silentFor;
     const next: Status = this.pending > 0 || this.ask ? 'waiting'
-      : this.signedOut ? (this.refreshing ? 'refreshing' : 'signedout')
+      : this.signedOut ? 'signedout'
         : !this.running ? (this.external ? 'busy' : this.outcome)
           : stale ? 'stale' : this.retry ? 'retrying' : this.compacting ? 'compacting' : 'busy';
     const detail: StatusDetail = {};
@@ -480,7 +459,7 @@ export class SessionStatus {
     }
     if (next === 'retrying' && this.retry) detail.retry = { attempt: this.retry.attempt, max: this.retry.max, at: this.retry.at, text: this.retryText() };
     const why = this.signedOut && this.retry ? this.retryText() : this.errorText;
-    if ((next === 'signedout' || next === 'refreshing' || next === 'failed') && why) detail.error = why;
+    if ((next === 'signedout' || next === 'failed') && why) detail.error = why;
     if (this.terminal) detail.terminal = this.terminal;
     if (this.takeover) detail.takeover = this.takeover;
     if (!this.running && this.pending === 0 && (this.ask || this.external)) detail.external = true;
@@ -498,7 +477,7 @@ export class SessionStatus {
   // One timer while a turn runs and messages may stop: it checks again when the silence would
   // reach the threshold; a message that came meanwhile only moves the next check on.
   private armStale(next: Status, left: number): void {
-    const watch = this.running && this.pending === 0 && next !== 'stale' && next !== 'signedout' && next !== 'refreshing';
+    const watch = this.running && this.pending === 0 && next !== 'stale' && next !== 'signedout';
     if (!watch) {
       this.cancelStale?.();
       this.cancelStale = null;
@@ -557,13 +536,13 @@ function sameDetail(a: StatusDetail, b: StatusDetail): boolean {
 // ---------- what the page shows: the one derivation ----------
 // The page renders `session.state` and decides nothing about status itself.
 //   light    red: needs you (signed out too). green: a turn runs, interruptible (thinking, running a command,
-//            compacting, retrying, no updates), or the credentials are being refreshed. amber: your turn (idle,
+//            compacting, retrying, no updates). amber: your turn (idle,
 //            stopped, failed), idle with background work too.
 //   tone     the state word's colour: red for needs you, amber for retrying, grey for no updates and for resting
 //            (2026-11-27), else the light.
 //   word     "Needs you", "Thinking" (2026-11-27, was "Working"), "Running a command", "Waiting" (2026-11-30; it
 //            replaces "Idle, N running in the background"), "Idle" (a report unread), "Your turn", "Stopped", "Failed", or the turn's phase ("No updates", "Retrying, attempt
-//            4 of 10", "Compacting", "Refreshing credentials…"). "Needs you, sign-in expired": signed out
+//            4 of 10", "Compacting"). "Needs you, sign-in expired": signed out
 //            (2026-11-26). Your `!` command waiting for input changes none of these (R8.2, 2026-12-01).
 //   mark     the session mark's key (marks.js): `k_shell` while a command runs, `s_agent` (the still agent mark)
 //            while resting (2026-11-27). It shows only what the agent does, never a queue: queued messages are in
@@ -580,7 +559,7 @@ function sameDetail(a: StatusDetail, b: StatusDetail): boolean {
 //            another process asks, or `signin`; null when it waits on nothing.
 //   review   finished "For review: …" subagents not marked reviewed (R10.1).
 //   ready    files a step created that no page has opened or marked read since, still there (made-files.ts).
-//   driven   the status comes from Synopia's own process: not the transcript alone (`external`),
+//   driven   the status comes from Plumie's own process: not the transcript alone (`external`),
 //            nor a terminal that holds the session. Only then are Esc Esc, b b and bash mode offered.
 export type Light = 'red' | 'amber' | 'green';
 export type Needs = 'question' | 'permission' | 'plan' | 'signin';
@@ -607,14 +586,13 @@ export type StateFacts = {
 };
 
 const LIGHT: Record<Status, Light> = {
-  waiting: 'red', signedout: 'red', busy: 'green', compacting: 'green', retrying: 'green', stale: 'green', refreshing: 'green',
+  waiting: 'red', signedout: 'red', busy: 'green', compacting: 'green', retrying: 'green', stale: 'green',
   idle: 'amber', stopped: 'amber', failed: 'amber',
 };
 const PHASE: Partial<Record<Status, { word: string; mark: string }>> = {
   stale: { word: 'No updates', mark: 'stale' },
   retrying: { word: 'Retrying', mark: 'ratelimit' },
   compacting: { word: 'Compacting', mark: 'compact' },
-  refreshing: { word: 'Refreshing credentials…', mark: 'work' },
 };
 const NEEDS_WORD: Partial<Record<Needs, string>> = { signin: 'Needs you, sign-in expired' };
 // "Retrying, attempt 4 of 10"
@@ -728,7 +706,7 @@ export function parseBadge(v: string): BadgeCounts | null {
 }
 
 // What a session adds to the Dock badge (R2.6): by default 1 while it needs you, plus its deliverables to review.
-// No updates, retrying, compacting, refreshing, thinking, running a command and idle don't count; signed out needs you (2026-11-26).
+// No updates, retrying, compacting, thinking, running a command and idle don't count; signed out needs you (2026-11-26).
 export const badgeOf = (s: SessionState, c: BadgeCounts = BADGE_DEFAULT): number =>
   (c.needs && s.needsYou ? 1 : 0) + (c.review ? s.review : 0) + (c.ready ? s.ready : 0);
 

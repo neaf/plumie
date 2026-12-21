@@ -47,7 +47,7 @@
 #   app/web/dev/cdp/run.sh agenttools  Plumie's tools for agents (R3.15): a scripted session calls start_session, the permission card, the new session under the caller in its group or a new group, shown only when you look at the caller, Allow for this chat, the step's link, with shots (also in $PLUMIE_SHOTS when set)
 #   app/web/dev/cdp/run.sh wake    chats other chats talk to (decision 54): with no Claude running, "Other chats can't reach this one until you send here or Wake it." on the Works in line and Wake in the chat's menu; Wake sends `wake` and no message, the backend starts its Claude and both go; none on a chat that never talked to another; the Actions list's Wake
 #   app/web/dev/cdp/run.sh mcp    Connections (P6, P7.2): the header menu's item opens the list over the chat, words and mark shapes, only the buttons each state allows, Shared by this folder, Details, Sign in waits for the browser with Cancel then Connected and "Signed in" fades, Sign out, Reconnect, Turn off and on, a failed sign-in's sentence on its row, Close and Esc, the official page; /mcp isn't a way in; a connection failing mid-turn: the line at its step, Reconnect, Open Connections, Copy what happened, "works again"; a Terminal chat; /unknowncmd works only in a terminal (R5.16), with shots (also in $PLUMIE_SHOTS when set)
-#   app/web/dev/cdp/run.sh creds   Claude Code missing (P1.2), retried requests (R8.2) and signed out (P1.3): the missing screen with the official page, Try again and Copy what happened; the retry's attempt, sentence and countdown; the signed-out line at the unanswered message with How to sign in, Try again, Copy what happened and Details, no dock line or refresh command, with shots
+#   app/web/dev/cdp/run.sh trouble   Claude Code missing (P1.2), retried requests (R8.2) and signed out (P1.3): the missing screen with the official page, Try again and Copy what happened; the retry's attempt, sentence and countdown; the signed-out line at the unanswered message with How to sign in, Try again, Copy what happened and Details, no dock line or refresh command, with shots
 #   app/web/dev/cdp/run.sh find    find in the transcript (R5.12e, R9.9) on a generated long transcript: ⌘F with nothing focused and from the box, the header Find, the count, Enter and Shift+Enter, the bar's Previous and Next (greyed with No matches) and Close, ⌘G, a match in an earlier page, one in a collapsed group, Esc and Close keep the place, a subagent's own transcript, with a shot; its main-thread budgets only under `perf` (also in $PLUMIE_SHOTS when set)
 #   app/web/dev/cdp/run.sh harness the rules line and card (R3.17, R5.17, FR-HAR-05 to -07) with an invented bundle and the scripted assessment: the grey line, the card in place, one conflict at a time, picks by click, Choose, Close and Esc, /rules typed in the box, a folder's AGENTS.md never compared, your CLAUDE.md compared again at a process start, the merged wording's field on one click, the decisions in the next process's append, /rules listing every finding and a clash, a changed decision, a question card taking the dock, dark mode, with shots
 #   app/web/dev/cdp/run.sh schedule  scheduled tasks (R7.1, 2026-11-30): a still line per task in the panel's tree with its clock and its schedule in words, the sidebar's mirror, the one-shot's turn with no message of yours (the task's line in the log, Claude's reply, "Worked for"), its line gone after, none left: no panel, with shots
@@ -67,7 +67,7 @@ set -uo pipefail
 # never a Plumie session's mark on a check's processes: run from inside one, they'd show as its detached runs
 unset PLUMIE_SESSION
 here="$(cd "$(dirname "$0")" && pwd)"
-SUITES=(dnd gap grouporder keys menu modes states earlier bigchat peers replies csp files made steps preview tween images rail motion extcard asks restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools wake sendnow mcp creds find harness schedule detached resources memory words flicker)
+SUITES=(dnd gap grouporder keys menu modes states earlier bigchat peers replies csp files made steps preview tween images rail motion extcard asks restore background dark close titles queued bang viewswitch chats tables copy scroll stream agenttools wake sendnow mcp trouble find harness schedule detached resources memory words flicker)
 times=0; [ "${1:-}" = --times ] && { times=1; shift; }
 name="${1:-}"
 # several suite names: those through the pool below, as `all` runs every suite (check.sh --changed)
@@ -130,7 +130,7 @@ load1() { sysctl -n vm.loadavg 2>/dev/null | cut -d' ' -f2 || cut -d' ' -f1 /pro
 limitOf() {
   case $1 in
     detached|memory) echo 600 ;;
-    bigchat|creds|find|harness|mcp|schedule|resources|bang|rail) echo 360 ;;
+    bigchat|trouble|find|harness|mcp|schedule|resources|bang|rail) echo 360 ;;
     *) echo 180 ;;
   esac
 }
@@ -258,7 +258,7 @@ limit="${PLUMIE_CDP_LIMIT:-$(limitOf "$name")}"
 ( exec 3>&2 2>/dev/null; sleep "$limit" && { echo "FAIL timeout: $name ran past ${limit}s" >&3; kill -TERM $$; } ) & dog=$!
 
 if [ "$name" = viewswitch ]; then fix="$state/claude"; node "$here/earlier.mjs" make "$fix" || exit 1; fi
-if [ "$name" = earlier ] || [ "$name" = images ] || [ "$name" = background ] || [ "$name" = close ] || [ "$name" = titles ] || [ "$name" = queued ] || [ "$name" = bang ] || [ "$name" = chats ] || [ "$name" = scroll ] || [ "$name" = stream ] || [ "$name" = agenttools ] || [ "$name" = wake ] || [ "$name" = asks ] || [ "$name" = sendnow ] || [ "$name" = mcp ] || [ "$name" = creds ] || [ "$name" = find ] || [ "$name" = harness ] || [ "$name" = schedule ] || [ "$name" = detached ] || [ "$name" = memory ] || [ "$name" = flicker ] || [ "$name" = peers ] || [ "$name" = replies ] || [ "$name" = bigchat ]; then fix="$state/claude"; node "$here/$name.mjs" make "$fix" || exit 1; fi
+if [ "$name" = earlier ] || [ "$name" = images ] || [ "$name" = background ] || [ "$name" = close ] || [ "$name" = titles ] || [ "$name" = queued ] || [ "$name" = bang ] || [ "$name" = chats ] || [ "$name" = scroll ] || [ "$name" = stream ] || [ "$name" = agenttools ] || [ "$name" = wake ] || [ "$name" = asks ] || [ "$name" = sendnow ] || [ "$name" = mcp ] || [ "$name" = trouble ] || [ "$name" = find ] || [ "$name" = harness ] || [ "$name" = schedule ] || [ "$name" = detached ] || [ "$name" = memory ] || [ "$name" = flicker ] || [ "$name" = peers ] || [ "$name" = replies ] || [ "$name" = bigchat ]; then fix="$state/claude"; node "$here/$name.mjs" make "$fix" || exit 1; fi
 dry=(); if [ "$name" = preview ] || [ "$name" = made ]; then fix="$state/claude"; dry=(--dry-run); node "$here/$name.mjs" make "$fix" || exit 1; fi
 # the menu check runs with the invented harness plugin (FR-HAR-03): its skill's row, and a typed bare name sent as it
 [ "$name" = menu ] && dry=(--harness "$(cd "$here/../../../backend/test/fixtures/harness" && pwd)")
@@ -290,7 +290,7 @@ runCheck "$here/$name.mjs" "$(cat "$state/url")" "$state" "$fix"; code=$?
 case $name in
   menu) echo "picker shot: $state/menu-picker.png" ;; earlier) echo "link shot: $state/earlier-link.png" ;;
   states) echo "shots: $state/states-*.png" ;; files) echo "shot: $state/files-changed.png" ;; steps) echo "shots: $state/steps*.png" ;;
-  gap|grouporder|extcard|asks|preview|made|images|rail|background|dark|close|titles|queued|bang|chats|tables|copy|replies|scroll|agenttools|sendnow|mcp|creds|find|harness|schedule|detached|resources|peers) echo "shots: $state/$name-*.png" ;;
+  gap|grouporder|extcard|asks|preview|made|images|rail|background|dark|close|titles|queued|bang|chats|tables|copy|replies|scroll|agenttools|sendnow|mcp|trouble|find|harness|schedule|detached|resources|peers) echo "shots: $state/$name-*.png" ;;
 esac
 if [ "$name" = dnd ]; then stop; start; runCheck "$here/dnd.mjs" "$(cat "$state/url")" "$state" after-restart || code=1; fi
 # the detached check's second phase, always: the job left running is found again after the restart, and it kills what it started

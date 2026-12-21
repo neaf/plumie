@@ -16,15 +16,13 @@ import { Transcripts } from './transcripts.ts';
 import { Publisher } from './publisher.ts';
 import { Sessions } from './sessions.ts';
 import { CliTerminals, realEnd } from './cli-terminals.ts';
-import { realSdk, mcpProbe, skyAuthRefreshOf, bundledCli, claudeCodeVersion } from './sdk.ts';
+import { realSdk, mcpProbe, bundledCli, claudeCodeVersion } from './sdk.ts';
 import { Events } from './events.ts';
 import { osVersion } from './macos.ts';
-import { Creds, guessCommand, runFolder } from './creds.ts';
 import { Terms } from './terms.ts';
 import { Detached, MARK as DETACHED_MARK } from './detached.ts';
 import { Leftovers } from './leftovers.ts';
 import { Resources, hostOf } from './resources.ts';
-import { shellPty } from './pty.ts';
 import { reaper } from './reap.ts';
 import { endOrphans } from './orphans.ts';
 import { Mcp, cliRunner } from './mcp.ts';
@@ -183,7 +181,7 @@ const transcripts = new Transcripts({
 });
 // The files Claude made (made-files.ts): which a page opened is kept with the reviewed marks.
 const madeFiles = new MadeFiles({ home, isRead: (k) => marks.has(k), markRead: (k) => marks.mark(k), changed: (sid) => publisher.changed(sid) });
-// The terminals of the runs Plumie holds a pty for (terms.ts): your `!` commands and the credential refresh.
+// The terminals of the runs Plumie holds a pty for (terms.ts): your `!` commands.
 const terms = new Terms();
 const publisher = new Publisher({
   transcripts, clients: pages, home, terms,
@@ -236,9 +234,7 @@ const sessions = new Sessions({
   },
   onSignedOut: (sid, cwd, on) => {
     if (on) events.signedOut(cwd, sessions.get(sid)?.status.detail.error ?? null);
-    void creds.signedOut(sid, cwd, on);
   },
-  onGone: (sid) => creds.forget(sid),
 });
 // The processes Claude left running past its Bash calls (detached.ts): found by the mark every session's
 // process carries, again after a restart, one run per Bash call of the transcript; an orphaned Claude Code (the
@@ -278,18 +274,6 @@ const resources = new Resources({
   onView: () => sessions.idleChanged(),
 });
 
-// The credential refresh when a model sign-in expires (creds.ts): the machine's saved command in a
-// pseudo-terminal, `zsh -lc` (`sh -lc` under the script, so a check reads no profile of yours), from the home
-// folder or its script's repo.
-const creds = new Creds({
-  start: shellPty, command: () => store.state.refreshCommand,
-  setCommand: (cmd) => { store.state.refreshCommand = cmd; store.changed(); },
-  prefill: (cwd) => guessCommand(cwd, home, scripted ? async () => '' : skyAuthRefreshOf),
-  runDir: (cmd) => runFolder(cmd, home), send: (msg) => publisher.broadcast(msg),
-  refreshing: (sids, on) => sessions.refreshing(sids, on), refreshed: (sids) => sessions.refreshed(sids),
-  log, shell: scripted ? '/bin/sh' : undefined, againMs: scripted ? 1500 : undefined, terms,
-});
-
 // Something runs that the idle exit must not end: a turn, or one a process owes (a background subagent's report,
 // status.ts settling), a subagent, a background shell or monitor (the ⌥⌘Q confirm's list), or a card waiting on an
 // answer. The update restart waits on the same.
@@ -311,7 +295,7 @@ const pickFolder = (): { path?: string; error?: string } => {
   try { line = readFileSync(join(stateDir, 'pick-folder'), 'utf8').split('\n')[0].trim(); } catch { /* none */ }
   return line ? { path: expand(line) } : { error: PICK_NONE };
 };
-const router = new Router({ sessions, transcripts, publisher, menus, mcp, creds, terms, detached, store, marks, bat, home, log, dryRun: dryRun || flags['no-open'], fileRefs, assessor: assessor ?? undefined, resources, pickFolder,
+const router = new Router({ sessions, transcripts, publisher, menus, mcp, terms, detached, store, marks, bat, home, log, dryRun: dryRun || flags['no-open'], fileRefs, assessor: assessor ?? undefined, resources, pickFolder,
   events: () => events.frame(), claude: claudeFrame, madeFiles });
 
 try {
@@ -324,7 +308,6 @@ try {
     onAuthed: (client) => {
       publisher.hello(client, { code: CODE, layout: sessions.layout.get(), menu: menus.all(), ui: store.state.ui, update: daemon.updatePending });
       publisher.reply(client, claudeFrame()); // whether Claude Code is there
-      for (const f of creds.frames()) publisher.reply(client, f); // a refresh that needs you or runs
       if (resources.pressed) publisher.reply(client, resources.frame()); // the memory warning line
     },
     quitCheck: () => quitSummary(sessions.quitCheck()),
@@ -360,7 +343,6 @@ await daemon.ready({
     assessor?.stop();
     menus.stop();
     mcp.stop();
-    creds.stop();
     terminals.stop();
     detached.stop();
     leftovers.stop();

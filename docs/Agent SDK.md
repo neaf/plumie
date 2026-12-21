@@ -728,7 +728,7 @@ Flag `skillOverrides` merge with the user's key by key, not as one object. A key
 
 Documented shape (sdk.d.ts `SDKAPIRetryMessage`): `attempt`, `max_retries`, `retry_delay_ms`, `error_status` (null for a connection error with no HTTP response), `error` (one of the 13 `SDKAssistantMessageError` values), `no_response` only for the first-byte timeout. It has no error text. The CLI's sentence ("The security token included in the request is expired") is in the transcript's `system/api_error` record, written just before ([Claude Code transcripts](Claude%20Code%20transcripts.md#retried-requests)). A turn whose retries ran out ends with an `assistant` message carrying `error` and a `result` with `is_error: true` whose `result` string is the failure's sentence.
 
-What Plumie does: every `api_retry` is "Retrying, attempt N of M" with the sentence and the countdown, not only throttling. The sentence comes from the transcript, else from `error` and `error_status` (`status.ts` `retrySentence`). One function decides whether it is an authentication failure (`status.ts` `isAuthFailure`). It checks `authentication_failed` or `cloud_credential_error`, then HTTP 401 or 403, then the record's `isCloudCredentialError`, and the sentence only when the error is `unknown` with no status. Such a retry makes the session "Needs you, sign-in expired", and `creds.ts` runs the machine's saved refresh command, one for the machine. A failed result shows its `result` sentence. Code: `status.ts`, `creds.ts`, `pty.ts`. Test: `status.test.ts`, `session.test.ts`, `creds.test.ts`, page check `creds`.
+What Plumie does: every `api_retry` is "Retrying, attempt N of M" with the sentence and the countdown, not only throttling. The sentence comes from the transcript, else from `error` and `error_status` (`status.ts` `retrySentence`). One function decides whether it is an authentication failure (`status.ts` `isAuthFailure`). It checks `authentication_failed` or `cloud_credential_error`, then HTTP 401 or 403, then the record's `isCloudCredentialError`, and the sentence only when the error is `unknown` with no status. Such a retry makes the session "Needs you, sign-in expired" until a reply, a new turn or a good `auth_status`; the chat shows the signed-out line with How to sign in and Try again. Plumie runs no refresh command of its own. A failed result shows its `result` sentence. Code: `status.ts`. Test: `status.test.ts`, `session.test.ts`, page check `trouble`.
 
 ### Live run AR-1
 
@@ -741,8 +741,8 @@ One scripted check, 2026-11-26 (same SDK and CLI). A throwaway `query()` on Skyh
 
 - Symptom: a session whose credentials expired keeps failing, though the user's settings name an `skyAuthRefresh` command.
 - Cause: an SDK-run CLI didn't run `skyAuthRefresh` for credentials that don't load (AR-1). Whether it runs for an expired SSO token under the SDK is `unverified`; it is also reported unreliable in the terminal CLI.
-- Workaround: Plumie doesn't depend on it, and doesn't turn it off. It reads it only to prefill its own refresh command (`sdk.ts` `skyAuthRefreshOf`, through the documented `resolveSettings()`, read from the home folder: the user's own setting, the one the CLI itself would use). That is one command for the machine. Plumie runs it from the home folder, or from the git top level of the absolute script it starts with (`creds.ts` `runFolder`), so a script that calls a helper by a relative path works from any session's folder.
-- Code: `sdk.ts` `skyAuthRefreshOf`; `creds.ts` `runFolder`. Test: `creds.test.ts`. Source: live run AR-1.
+- Workaround: none. Plumie doesn't depend on it, doesn't turn it off and doesn't read it: a session signed out needs you, and you sign in outside Plumie. The setting is readable through the documented `resolveSettings()` (user, project and local sources) if a later feature needs it.
+- Code: none (`status.ts` `isAuthFailure` reads the expiry). Source: live run AR-1.
 
 ## Process cost
 

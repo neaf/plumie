@@ -93,11 +93,7 @@ export const PAGE = {
   removeGroup: { id: "str?", group: "str" },
   /* /mcp (R5.15): one server's action: login, logout, reconnect, enable, disable, or cancel (kills a running sign-in) (mcp.ts); its outcome comes as `mcp` */
   mcpAction: { id: "str?", sid: "str", name: "str", action: "str" },
-  /* the credential refresh of the session's folder (creds.ts, 2026-11-26): save its command and run it now (empty
-     clears it), or stop it; what follows comes as `creds` */
-  credsSave: { id: "str?", sid: "str", command: "str" },
-  /* the terminal of a run Synopia holds a pty for (terms.ts, 2026-11-27; bg: the run's id, a `!` run's or
-     `creds:<folder>`): keys as typed in insert mode, raw ("\x03" is Ctrl-C), and the size the view gives it.
+  /* the terminal of a run Plumie holds a pty for (terms.ts, 2026-11-27; bg: the run's id, a `!` run's): keys as typed in insert mode, raw ("\x03" is Ctrl-C), and the size the view gives it.
      Not actions: no ack, as a terminal's keys have none */
   termInput: { sid: "str", bg: "str", data: "str" },
   termSize: { sid: "str", bg: "str", cols: "num", rows: "num" },
@@ -108,8 +104,7 @@ export const PAGE = {
   stopTask: { id: "str?", sid: "str", bg: "str" },
   /* stop a detached process (detached.ts, x, x in its view, 2026-11-30): SIGTERM, SIGKILL after 3 s; bg: its run id */
   detachedStop: { id: "str?", sid: "str", bg: "str" },
-  credsCancel: { id: "str?", sid: "str" },
-  /* the rules card (assess.ts, FR-HAR-06): act "decide", a conflict's key, choice <the app's id> (identity.ts: synopia, plumie), mine or merged (text: the merged wording) */
+  /* the rules card (assess.ts, FR-HAR-06): act "decide", a conflict's key, choice <the app's id> (identity.ts: plumie; an older version's id loads as it, store.ts), mine or merged (text: the merged wording) */
   harness: { id: "str?", act: "str", key: "str", choice: "str", text: "str?" },
 };
 
@@ -121,7 +116,7 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024;
 
 /* the page's frames that are actions: the router acks each one that has an id */
-export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "wake", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "setMode", "reviewed", "fileRead", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "credsSave", "credsCancel", "bangStop", "bangBackground", "stopTask", "detachedStop", "harness", "chooseFolder", "rename", "moveToGroup", "removeGroup"]);
+export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "wake", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "setMode", "reviewed", "fileRead", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "bangStop", "bangBackground", "stopTask", "detachedStop", "harness", "chooseFolder", "rename", "moveToGroup", "removeGroup"]);
 
 /* backend to page */
 export const SERVER = {
@@ -155,7 +150,7 @@ export const SERVER = {
   /* memory pressure (resources.ts, 2026-11-30), to every page: `low` while under it, what the sessions use in all
      (bytes), and under it the largest session and its bytes */
   memory: { low: "bool", total: "num", sid: "str?", bytes: "num?" },
-  /* a session started another (Synopia's start_session tool, R3.15): a page viewing `from` shows `sid` */
+  /* a session started another (Plumie's start_session tool, R3.15): a page viewing `from` shows `sid` */
   started: { sid: "str", from: "str" },
   /* the sidebar's groups and order, whole, closed sessions' ids included (hidden), after any change */
   layout: { layout: "obj" },
@@ -205,10 +200,6 @@ export const SERVER = {
   events: { app: "str", claude: "any", os: "any", events: "arr" },
   /* whether Claude Code is there: after hello, and to the page that asked again */
   claude: { found: "bool" },
-  /* the credential refresh of a folder (creds.ts, 2026-11-26), to every page, whole: the sessions whose sign-in
-     expired there, `phase` (ask: no command saved; running; failed; idle: nothing to show), the command saved
-     (or the guess to confirm), the running command's output so far (16 KB at most), the last failure's sentence */
-  creds: { root: "str", sids: "arr", phase: "str", command: "str", output: "str", error: "str" },
   /* the rules assessment of a folder (assess.ts, FR-HAR-05 to -07), whole: to the page that views a session there, and to
      every page after a change. Each file named {kind: user, name} (only your CLAUDE.md is compared, 2026-12-01): files compared {…, at}; conflicts {…, key,
      topic, ours, theirs, line, why, merged, choice: <the app's id>|mine|merged|null, text}; overlaps {…, line, both}; effects

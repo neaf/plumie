@@ -66,9 +66,8 @@ export type SessionsOptions = {
   onWaiting?: (sid: string) => void;
   // A running process pushed a new command list (commands_changed).
   onCommands?: (sid: string, commands: SlashCommand[]) => void;
-  // A session's model sign-in expired, or works again (creds.ts); a session closed or took another id.
+  // A session's model sign-in expired, or works again (main.ts records it, events.ts).
   onSignedOut?: (sid: string, cwd: string, signedOut: boolean) => void;
-  onGone?: (sid: string) => void;
   // The terminals that hold sessions (cli-terminals.ts); none without it.
   terminals?: TerminalSource;
   terms?: Terms; // the terminals of the `!` runs (terms.ts)
@@ -308,7 +307,7 @@ export class Sessions {
     return { ok: true, sid: this.newSession(r.abs, '', o) };
   }
 
-  // The folder list (R3.3): every folder a known session ran in, Synopia's and listSessions()'s, newest
+  // The folder list (R3.3): every folder a known session ran in, Plumie's and listSessions()'s, newest
   // first. No folder is read for it (R3.13).
   async listFolders(): Promise<Known[]> {
     const listed = await (this.opts.sdk ?? realSdk).listSessions();
@@ -330,7 +329,7 @@ export class Sessions {
       // Only an id that is open itself: after a /clear the old id is an alias of the new one, but
       // its conversation is a past session of its own (R3.2).
       if (!s.cwd || this.live.has(s.sessionId)) continue;
-      // A session Synopia closed keeps the title Claude wrote for it (section 10's order), so the
+      // A session Plumie closed keeps the title Claude wrote for it (section 10's order), so the
       // Open list names it as the sidebar did.
       const written = this.store.state.written[s.sessionId]?.title;
       const title = (!s.customTitle?.trim() && written?.trim()) || titleOf(s);
@@ -425,7 +424,6 @@ export class Sessions {
     pruneUi(this.store, id); // its scroll, draft and the rest of the page's state for it (R3.9)
     this.layout.sync(); // a placeholder's id goes; a stored one keeps its place, hidden
     this.transcripts.close(id); // the pages get `removed` (publisher.ts)
-    this.opts.onGone?.(id);
     this.log('sessions.close', { sid: id, running });
     return { ok: true, sid: id };
   }
@@ -442,16 +440,6 @@ export class Sessions {
   }
 
   // From the transcripts: what runs by the transcript changed, and an assistant record landed.
-  // The folder's credential refresh runs, or no longer, or succeeded (creds.ts).
-  refreshing(sids: string[], on: boolean): void {
-    for (const sid of sids) this.live.get(sid)?.status.setRefreshing(on);
-  }
-
-  // Succeeded: each of them whose last turn failed on the credentials resumes once (session.ts).
-  refreshed(sids: string[]): void {
-    for (const sid of sids) this.live.get(sid)?.credentialsRefreshed();
-  }
-
   runningChanged(sid: string, r: Running): void {
     this.live.get(sid)?.runningChanged(r);
   }
@@ -460,7 +448,7 @@ export class Sessions {
     this.live.get(sid)?.landed(messageId, types);
   }
 
-  // ---------- Synopia's tools for agents (agent-tools.ts) ----------
+  // ---------- Plumie's tools for agents (agent-tools.ts) ----------
 
   // What the tools reach: the calling session, a new session with its first message, its place
   // under the caller (layout.ts), the pages, and the new session's id once its init gives it.
@@ -550,7 +538,6 @@ export class Sessions {
       return;
     }
     const st = this.store.state;
-    this.opts.onGone?.(old);
     this.aliases.set(old, newId);
     this.live.delete(old);
     s.id = newId;

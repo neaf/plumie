@@ -221,20 +221,14 @@ test('status: an authentication retry is signed out, by its error, its HTTP stat
   assert.equal(d.s.status, 'retrying', 'the sentence is no fallback once the fields say what failed');
 });
 
-test('status: refreshing while the folder\'s refresh command runs; its success clears signed out', () => {
+test('status: signed out on an authentication retry stays until a reply', () => {
   const { s, msg } = clocked();
   s.stateChanged('running');
   msg({ type: 'system', subtype: 'api_retry', attempt: 1, max_retries: 10, retry_delay_ms: 3000, error_status: 401, error: 'authentication_failed' });
   assert.equal(s.signedOutNow, true);
-  s.setRefreshing(true);
-  assert.equal(s.status, 'refreshing');
-  s.setRefreshing(false);
-  assert.equal(s.status, 'signedout', 'it failed');
-  s.setRefreshing(true);
-  s.setRefreshing(false);
-  s.credentialsRefreshed();
-  assert.equal(s.status, 'retrying', 'back to the turn: the CLI retries with the new credentials');
+  assert.equal(s.status, 'signedout');
   msg(reply);
+  assert.equal(s.signedOutNow, false);
   assert.equal(s.status, 'busy');
 });
 
@@ -270,6 +264,7 @@ test('status: needs you wins over signed out and every turn state', () => {
 
 test('status: a restart keeps signed out, and the next turn clears it', () => {
   assert.deepEqual(restored({ status: 'signedout', at: 9 }), { status: 'signedout', at: 9 });
+  assert.deepEqual(restored({ status: 'refreshing', at: 9 }), { status: 'signedout', at: 9 }, 'an older version\'s refresh status');
   assert.deepEqual(restored({ status: 'compacting', at: 9 }), { status: 'idle', at: 9 });
   const { s } = clocked({ status: 'signedout', at: 9 });
   assert.equal(s.status, 'signedout');
@@ -484,7 +479,6 @@ test('state: each status has its light, tone, word and mark (R8.2)', () => {
   assert.deepEqual(show('retrying', {}, { retry: { attempt: 4, max: 10, at: 0, text: 'x' } }), ['green', 'amber', 'Retrying, attempt 4 of 10', 'ratelimit']);
   assert.deepEqual(show('stale'), ['green', 'grey', 'No updates', 'stale']);
   assert.deepEqual(show('signedout'), ['red', 'red', 'Needs you, sign-in expired', 'pause']);
-  assert.deepEqual(show('refreshing'), ['green', 'green', 'Refreshing credentials…', 'work']);
   assert.deepEqual(show('idle'), ['amber', 'amber', 'Your turn', 'stopped']);
   assert.deepEqual(show('stopped'), ['amber', 'amber', 'Stopped', 'stopped']);
   assert.deepEqual(show('failed'), ['amber', 'amber', 'Failed', 'failed']);
@@ -601,7 +595,7 @@ test('backgroundOf: the jobs the Main conversation card counts, and a report tha
 
 test('state: the badge share is needs you plus the deliverables to review (R2.6)', () => {
   const of = (status: Status, f: Partial<StateFacts> = {}) => badgeOf(sessionState({ status, at: 0 }, facts(f)));
-  assert.deepEqual((['waiting', 'signedout', 'refreshing', 'stale', 'retrying', 'compacting', 'busy', 'failed', 'idle', 'stopped'] as Status[]).map((s) => of(s)), [1, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual((['waiting', 'signedout', 'stale', 'retrying', 'compacting', 'busy', 'failed', 'idle', 'stopped'] as Status[]).map((s) => of(s)), [1, 1, 0, 0, 0, 0, 0, 0, 0]);
   assert.equal(of('signedout', { pending: ['question'] }), 1);
   assert.equal(of('busy', { review: 2 }), 2);
   assert.equal(of('waiting', { review: 1 }), 2);

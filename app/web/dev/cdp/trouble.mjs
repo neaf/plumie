@@ -6,15 +6,15 @@
 // of 10" in the sidebar with its countdown, and the live line has the CLI's sentence and the countdown. Signed out:
 // a line at the message that wasn't answered, "You're signed out of Claude, so this message wasn't answered.", with
 // "How to sign in" (the official page), "Try again", "Copy what happened" and Details (the CLI's sentence); no dock
-// line and no refresh command (the typed refresh is left out of Plumie, R2.3); Copy what happened says it with no
-// chat text; Try again sends that message again and the draft stays in the box. Writes creds-*.png.
-// usage: node creds.mjs make <claude-dir>   writes the fixture (run.sh does this first)
-//        node creds.mjs <url> <state-dir> <claude-dir>
+// line and no refresh command; Copy what happened says it with no chat text; Try again sends that message again
+// and the draft stays in the box. Writes trouble-*.png.
+// usage: node trouble.mjs make <claude-dir>   writes the fixture (run.sh does this first)
+//        node trouble.mjs <url> <state-dir> <claude-dir>
 import fs from 'node:fs';
 import path from 'node:path';
 import { records, keyTable, clickOn, spySent, shot as shotTo } from './helpers.mjs';
 
-const X = '/tmp/plumie-creds-check/Release notes', Z = '/tmp/plumie-creds-check/Helpers';
+const X = '/tmp/plumie-trouble-check/Release notes', Z = '/tmp/plumie-trouble-check/Helpers';
 const A1 = 'cdcdcdcd-0000-4000-8000-0000000000a1', A3 = 'cdcdcdcd-0000-4000-8000-0000000000a3', R1 = 'cdcdcdcd-0000-4000-8000-0000000000c1';
 const EXPIRED = 'The security token included in the request is expired';
 const running = (ago = 0) => ({ ago, message: { type: 'system', subtype: 'session_state_changed', state: 'running' } });
@@ -32,7 +32,7 @@ if (process.argv[2] === 'make') {
   write(Z, A3, 'Rename the helper.', 'Done.');
   write(Z, R1, 'Summarise the meeting notes.', 'On it.');
   fs.writeFileSync(path.join(claude, 'sdk-script.json'), JSON.stringify({
-    about: 'creds.mjs: made up',
+    about: 'trouble.mjs: made up',
     sessions: {
       [A1]: { start: true, steps: [running(20000), expired(4)] },
       [A3]: { start: true, state: { status: 'idle', ago: 60000 }, onSend: [running(), expired(1)] },
@@ -51,7 +51,7 @@ const c = await connect();
 const { ev, check, until, key } = c;
 const K = keyTable(key);
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
-const shot = (name) => shotTo(c, path.join(stateDir, `creds-${name}-${theme}.png`));
+const shot = (name) => shotTo(c, path.join(stateDir, `trouble-${name}-${theme}.png`));
 await c.load(url, `document.querySelectorAll('#groups .row').length >= 3`);
 // a chat's state word, the backend's (status.ts); its row says it in Plumie's words (Trying again, Needs you, P8.2)
 const word = (sid) => ev(`__plumie.data().find(s => s.id === '${sid}')?.state.word ?? ''`);
@@ -82,8 +82,10 @@ check('found: New chat works again, its reason gone', await ev(`!document.getEle
 check('retry: the attempt in the state, the row says it in Plumie\'s words with the countdown', await until(`/^Retrying, attempt 4 of 10$/.test(__plumie.data().find(s => s.id === '${R1}')?.state.word ?? '') && /^Trying again \\(4 of 10\\) (in \\d+s|now)$/.test(document.querySelector('.row[data-id="${R1}"] .r-state')?.textContent.trim() ?? '')`, 6000), JSON.stringify(await word(R1)));
 await pick(R1);
 await until(`!!document.querySelector('.liveln')`, 4000);
-const ln = await live();
-check('retry: live line has "Trying again (4 of 10)", the countdown and the sentence (P7.5)', /Trying again \(4 of 10\) in \d+s · Service Unavailable/.test(ln), JSON.stringify(ln));
+// the CLI's sentence comes with the transcript's api_error record, which may be read after the api_retry message:
+// until then the line has the sentence worded from the documented fields (status.ts retrySentence)
+const sentenced = await until(`/Trying again \\(4 of 10\\) in \\d+s · Service Unavailable/.test(document.querySelector('.liveln')?.textContent.replace(/\\s+/g, ' ') ?? '')`, 4000);
+check('retry: live line has "Trying again (4 of 10)", the countdown and the sentence (P7.5)', sentenced, JSON.stringify(await live()));
 check('retry: the amber dashes turning backwards on the row and the live line (R8.2)', await ev(`!!document.querySelector('.row[data-id="${R1}"] .r-side .rl') && !!document.querySelector('#log .liveln .rl')`));
 await shot('retry');
 
@@ -95,7 +97,7 @@ await pick(A1);
 check('signed out: the line in the chat', await until(`document.querySelector('${LINE} .msg')?.textContent.trim() === "You're signed out of Claude, so this message wasn't answered."`, 4000), await ev(`document.getElementById('log').textContent.slice(-300)`));
 check('signed out: its buttons', JSON.stringify(await ev(`[...document.querySelectorAll('${LINE} .acts .btn')].map(b => b.textContent)`)) === '["How to sign in","Try again","Copy what happened","Details"]', JSON.stringify(await ev(`[...document.querySelectorAll('${LINE} .acts .btn')].map(b => b.textContent)`)));
 check('signed out: it comes after the message', await ev(`(() => { const p = [...document.querySelectorAll('#log .prompt')].pop(), l = document.querySelector('${LINE}'); return !!p && /Draft the release notes/.test(p.textContent) && !!(p.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING); })()`));
-check('signed out: no dock line, no refresh command', await ev(`!document.querySelector('.dock .status') && !document.getElementById('creds-cmd') && !/refresh/i.test(document.getElementById('conv').innerText)`), await ev(`document.querySelector('.dock')?.innerText`));
+check('signed out: no dock line, no refresh command', await ev(`!document.querySelector('.dock .status') && !/refresh/i.test(document.getElementById('conv').innerText)`), await ev(`document.querySelector('.dock')?.innerText`));
 await clickOn(c, `${LINE} [data-tr="raw"]`);
 check('signed out: Details shows the CLI\'s sentence', await until(`(document.querySelector('${LINE} .raw')?.textContent ?? '').includes(${JSON.stringify(EXPIRED)})`, 2000), await ev(`document.querySelector('${LINE}')?.textContent`));
 await shot('signed-out');

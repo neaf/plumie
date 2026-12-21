@@ -236,7 +236,7 @@ export type UserBody =
   | { kind: 'system' } // reminders, local command output, hooks: skipped
   | { kind: 'interrupt'; interrupt: Interrupt }
   | { kind: 'moved'; to: string } // Plumie continued the session in another folder (movedContext)
-  | { kind: 'resumed' } // Plumie resumed a turn that failed on the credentials, once they were refreshed (RESUME_TEXT)
+  | { kind: 'resumed' } // an older version resumed a turn that failed on the credentials, once they were refreshed (RESUME_TEXT)
   // A scheduled task fired (CronCreate, ScheduleWakeup, /loop): its prompt starts a turn, though nobody typed it.
   // An isMeta record with `turnOrigin: 'scheduled'` (docs/Claude Code transcripts.md, "A scheduled task's turn").
   | { kind: 'scheduled' }
@@ -330,10 +330,10 @@ export function movedContext(to: string, abs: string, from: string, chosen = fal
   return `<${MOVED_TAG} to="${escAttr(to)}">This session continues in ${abs}. ${why}, so work in ${abs} from here.</${MOVED_TAG}>`;
 }
 
-// Plumie's message that resumes a turn that failed on the model's credentials, once the refresh
-// command succeeded (R8.2, 2026-11-26). It goes as any message you send, so the CLI writes it as a prompt: a
-// plain `user` record whose content is this text (or a `queued_command` holding it). The transcript shows it
-// as "Resumed after the credential refresh", not as your prompt. The one place for its wording.
+// The message an older version sent to resume a turn that failed on the model's credentials, once its
+// sign-in refresh succeeded. Plumie no longer sends it; older transcripts hold it as a prompt: a plain `user`
+// record whose content is this text (or a `queued_command` holding it). The transcript shows it as "Resumed
+// after the credential refresh", not as your prompt.
 export const RESUME_TEXT = 'Continue: the model\'s credentials were refreshed.';
 
 function bodyOf(d: JsonRecord, text: string, images: number, onlyResults: boolean): UserBody {

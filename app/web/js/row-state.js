@@ -32,7 +32,7 @@ export function rowState(s) {
   if (isEmptyChat(s)) return { word: "", text: "", mark: null, tone: "grey" };
   /* the queue is in these words only, never in the mark, short so the line stays whole (R8.2, 2026-12-02) */
   const queued = d.queued ? `, ${esc(d.queued)} queued` : "";
-  const out = st.needsYou === "signin" || st.status === "signedout" || st.status === "refreshing";
+  const out = st.needsYou === "signin" || st.status === "signedout";
   const r = out ? { word: "Signed out", mark: "pause", tone: "red", text: w => `${w}, ${age(st.since)}` }
     : st.light === "red" ? { word: "Needs you", text: w => `${w}, ${age(st.since)}` }
     : st.light !== "green" && signInFor.has(s.id) ? { word: "Needs you, sign-in", mark: "pause", tone: "red", text: w => `${w}, ${age(st.since)}` }

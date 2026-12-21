@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 9 of 27 (drop sign-in refresh)
+Phase: 10 of 27 (pure transcript helpers)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -41,7 +41,8 @@ Phase: 9 of 27 (drop sign-in refresh)
 - Phase 5 page checks part 2 (13 suites: timing, own folders, memory prints renderer memory, scroll's dead shell-view branch removed): 65f81b3
 - Phase 6 Plumie tooling names (PLUMIE_TEST_RUN/LEDGER, PLUMIE_GOLDEN, package plumie-backend; under load the backend part fails 1-3 different tests per run, each passes alone): eccfe1e
 - Phase 7 read the old names (own-tools.ts and text-limit.ts new; old names in transcripts and state.json read; isOurs deleted; mcp and steps suites matter at the next milestone run): c8becd9
-- Phase 8 one identity (Plumie only; old switches exit 2; same-backend.sh deleted; AGENTS.md dual-backend rule gone; upgrade test from the base passes; 87 files still mention Synopia, Phase 26 may split): commit "rearch(phase 8)"
+- Phase 8 one identity (Plumie only; old switches exit 2; same-backend.sh deleted; AGENTS.md dual-backend rule gone; upgrade test from the base passes; 87 files still mention Synopia, Phase 26 may split): 1953d19
+- Phase 9 drop sign-in refresh (creds.ts and its test deleted; creds.mjs renamed trouble.mjs, kept for the missing-Claude, retry and signed-out lines; the credential script name gone from store.test.ts and rail.mjs): commit "rearch(phase 9)"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -63,5 +64,5 @@ Phase: 9 of 27 (drop sign-in refresh)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 9 (drop sign-in refresh), then the milestone full page run.
+Next: Phase 10 (pure transcript helpers); the milestone full page run on the Phase 9 commit runs in its own worktree meanwhile.
 ```

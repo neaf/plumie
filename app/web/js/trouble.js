@@ -83,7 +83,7 @@ function lineHTML(s, t, r, key) {
 }
 
 /* ---------- signed out of Claude (P1.3) ---------- */
-export const signedOut = s => s?.state?.status === "signedout" || s?.state?.status === "refreshing";
+export const signedOut = s => s?.state?.status === "signedout";
 const lastAsk = s => [...(s.items || [])].reverse().find(i => i.k === "you" && typeof i.text === "string" && i.text.trim());
 export function signedOutHTML(s) {
   if (!signedOut(s)) return null;

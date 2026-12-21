@@ -147,3 +147,31 @@ Not verified:
 - The `clickOn` change in suites not run here (every suite using `fromHeadMenu` or testing `clickOn`'s result, creds.mjs among them): the orchestrator's full page run after Phase 5.
 - A failing standalone `node words.mjs` exits 1: read from the code (`process.exit()` keeps the `exitCode` that `print()` sets), not provoked.
 - `app/check.sh --page`: not run (author's rule for this run).
+
+## Phase 5: Page checks, part 2: counts, clocks and missing checks (2026-12-21, base 109e04a)
+
+Done as planned, with these changes:
+- Counts: sendnow's last two counts and wake's second wake filter the spied frames by the chat's `sid`, not by a running total or `.slice(1)`. sendnow's two checks on one line are split. replies' injected `total` grows by the items added (`total + n`), not `items + held - total`.
+- bang: the computed-but-unchecked `top0` is now a check, "the waiting row keeps its place in the log as the message lands below it" (row offset in the log's content, measured before the send and 300 ms after it lands, within 1 px). bang's `!` commands run in `<state>/plumie-bang` beside the run's claude folder, so no fixed `/tmp` folder is written any more (Phase 4 left this). The project folder keeps the name `-tmp-plumie-bang`: Plumie never rebuilds it from the cwd (Claude Code transcripts doc).
+- bigchat: "the typed sentence reached the box whole" is a check in each measure (PLUMIE_PERF only, as the measure is).
+- memory: the renderers are looked up at each cycle (a navigation can start a new one); `lsof` and `ps` errors are kept and printed ("renderer RSS: not read (...)") instead of reading 0; one line prints the renderer RSS of every cycle. Not asserted: NFR-11's RSS bound stays open. Measured here: 276 to 317 MB over 10 cycles.
+- scroll: the shell-view branch is gone (DROP-10: `grew`'s output file, `bg` in the view message, the `.nl-at` divider, the shell time check). The fixture keeps its background shell and output file: they give the chat its background line, which the 560 px layout counts on. `backendHas` also settles on the socket's close instead of waiting out 8 s. The page's own `.nl-at` code (ui-state.js, app.css) is left as is: not in this phase's files; `unverified` whether it is dead too (grep `nl-at` in app/web/js once the run's terminal-only shell view is confirmed).
+- schedule: the turn check also passes when the page already shows the turn at the `spy()` (busy, or the task's line in the log), so a slow load no longer times out.
+- queued: the scroll sample's patches come off the log when the sample throws (it resolves with `error`); the stray blank line is gone.
+- sandboxes: parses each record as JSON, takes every `cwd` at any depth, reads the subagents' files and skips non-folders in `projects/`. On the 25 suites with their own fixture it yields the same folders as before (scripted comparison, /tmp, not kept).
+- made: the two shot names use `THEME`. rail's five copies of the same expression are left (rail.mjs is not in this phase). mcp reads `row('plumie')` once. motion's failure list uses the anchored pattern of its check.
+- Synopia words in comments and one check name of made, schedule and queued replaced (FR-REN-09).
+
+Changed: app/web/dev/cdp/{sendnow,wake,bang,bigchat,memory,made,mcp,motion,queued,scroll,sandboxes,schedule,replies}.mjs, app/web/dev/cdp/run.sh (scroll's line: no shell view), docs/Page checks.md ("Many at a time": bang's own folder, sandboxes, counting sends; the memory suite's RSS reading).
+
+Verification (load 5 to 8):
+- Each suite alone with `app/web/dev/cdp/run.sh <suite>`: sendnow 31/31, wake 18/18, bang 117/117, bigchat 18/18, memory 7/7, made 58/58, mcp 57/57, motion 25/25, queued 72/72, scroll 87/87, schedule 19/19, replies 22/22.
+- `app/check.sh`: shell, web (86 tests), merge pass; backend failed one test each run, a different one: first the backend bang "kill ends the whole group" (passed on the rerun; not touched here), then the known taskpolicy test (this agent runs at background priority).
+
+Not verified:
+- bigchat's new typed check: runs only under `PLUMIE_PERF=1` (`run.sh perf`), not run.
+- memory's error lines: no `lsof` or `ps` failure was provoked; on CI's Linux runner, whether `lsof` exists there (the line then says "not read").
+- sandboxes on the shared fixture tree of the suites without their own `make`: same function, compared only on the 25 suites with one.
+- schedule's early path (turn seen at `spy()`): the normal path ran.
+- `app/check.sh --page`: not run (author's rule for this run).
+- A stale `/tmp/plumie-bang/wait-enter.mjs` from earlier runs is left on this Mac; nothing writes it now.

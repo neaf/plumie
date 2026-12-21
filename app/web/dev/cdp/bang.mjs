@@ -34,10 +34,13 @@ import { records, writeScript, terminal, outPanel, clickOn, boxButtons, shot as 
 const D = 'b4b4b4b4-0000-4000-8000-0000000000d1'; // driven, idle
 const N = 'b4b4b4b4-0000-4000-8000-0000000000e2'; // not driven: a terminal's Claude Code holds it
 const dirOf = (claude) => path.join(claude, 'projects', '-tmp-plumie-bang');
-const { rec, you, said } = records('/tmp/plumie-bang');
 
 if (process.argv[2] === 'make') {
   const dir = dirOf(process.argv[3]);
+  // the commands really run in the session's folder: one of this run's own, beside its claude folder, so parallel
+  // runs share none (Plumie never rebuilds the project folder's name from it)
+  const cwd = path.join(path.dirname(path.resolve(process.argv[3])), 'plumie-bang');
+  const { you, said } = records(cwd);
   fs.mkdirSync(dir, { recursive: true });
   // D also holds one bash-mode command the CLI recorded: it shows the same as one run from Plumie
   fs.writeFileSync(path.join(dir, `${D}.jsonl`), you(D, 'd-u1', 0, 'Read the demo notes.') + said(D, 'd-a1', 1, 'Read them.')
@@ -49,10 +52,10 @@ if (process.argv[2] === 'make') {
     { after: 2500, message: { type: 'result', subtype: 'success', is_error: false, result: '', duration_ms: 1500, num_turns: 1 } },
     { message: { type: 'system', subtype: 'session_state_changed', state: 'idle' } }];
   writeScript(process.argv[3], 'bang.mjs: made up', { [D]: { start: true, state: { status: 'idle', ago: 58000 }, onSend } });
-  terminal(process.argv[3], 90002, N, '/tmp/plumie-bang'); // N: a terminal's Claude Code holds it
-  fs.mkdirSync('/tmp/plumie-bang', { recursive: true }); // the command really runs in the session's folder
+  terminal(process.argv[3], 90002, N, cwd); // N: a terminal's Claude Code holds it
+  fs.mkdirSync(cwd, { recursive: true });
   // a made-up sign-in helper that prints what to do and waits for Enter (R5.13, 2026-11-26: a terminal for the run)
-  fs.writeFileSync('/tmp/plumie-bang/wait-enter.mjs', [
+  fs.writeFileSync(path.join(cwd, 'wait-enter.mjs'), [
     'console.log("Open the demo page and sign in as demo-user.");',
     'console.log(`isatty ${process.stdin.isTTY === true} ${process.stdout.isTTY === true}`);',
     'for (let i = 1; i <= 6; i++) console.log(`step ${i} of 6 noted`);',
@@ -365,10 +368,14 @@ check('the mid-turn ! stays in place, once, nothing left at the end', o.before &
   check('the Main conversation card does not read Needs you, and the dock keeps the message box with no status line', await ev(`document.querySelector('.rail .main-row .w').textContent !== 'Needs you' && document.querySelector('.rail .main-row').dataset.state !== 'red' && !document.querySelector('.dock .status') && !!document.getElementById('msg')`));
   await keep('waiting', `#log .bang[data-bang="${id}"], .rail .now, .side .row[aria-current="true"]`);
   await keep('bang-row', `#log .bang[data-bang="${id}"]`);
-  // a message sent after it goes below it
+  // a message sent after it goes below it, and the waiting row does not move in the log
+  const rowTop = `(() => { const b = document.querySelector('#log .bang[data-bang="${id}"]'), l = document.getElementById('log'); return b ? Math.round(b.getBoundingClientRect().top - l.getBoundingClientRect().top + l.scrollTop) : null; })()`;
+  const top0 = await ev(rowTop);
   await sendText('Sent while the helper waits.');
   check('the message lands', await c.until(`__plumie.cur().items.some(i => i.k === 'you' && i.text === 'Sent while the helper waits.')`, 8000));
-  const top0 = await ev(`document.querySelector('#log .bang[data-bang="${id}"]').getBoundingClientRect().top + document.getElementById('log').scrollTop`);
+  await sleep(300);
+  const top1 = await ev(rowTop);
+  check('the waiting row keeps its place in the log as the message lands below it', top0 != null && top1 != null && Math.abs(top1 - top0) <= 1, JSON.stringify([top0, top1]));
   o = await order(cmd, 'Sent while the helper waits.');
   check('the running row stays where it ran: the later message is below it, the log does not end with it', o.before && !o.lastBang, JSON.stringify(o));
   await ev(`document.querySelector('#log .bang[data-bang="${id}"] .bang-res').click()`);
@@ -407,7 +414,6 @@ check('the mid-turn ! stays in place, once, nothing left at the end', o.before &
   check('a click on the command opens the shell view too', await c.until(`__plumie.view() === '${id}'`, 3000));
   await ev(`document.querySelector('[data-back]').click()`);
   await c.until(`__plumie.view() === null`, 3000);
-  void top0;
 }
 
 // a real terminal (R7.2, 2026-11-27, the user: "It should behave more like normal terminal when waiting for stdread"):

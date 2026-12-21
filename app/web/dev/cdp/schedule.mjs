@@ -52,6 +52,9 @@ const { ev, check } = c;
 const shot = (name) => shotTo(c, path.join(stateDir, name));
 await c.load(`${url}#${S.slice(0, 8)}`, `__plumie.current() === '${S}' && !!__plumie.mounted()`);
 await ev('__plumie.spy()'); // the frames from here on: the task's turn may start and end while the first checks run
+// a slow load can let the turn start, or even end, before spy(): what the page holds at that moment counts too
+const WORKS = (s) => `(${s}.status === 'busy' || ${s}.status === 'thinking' || ${s}.mark === 'work')`;
+const ranBeforeSpy = await ev(`${WORKS('__plumie.cur().state')} || !!document.querySelector('#log .ln.sched')`);
 
 const tree = () => ev(`[...document.querySelectorAll('.rail .now .kid .card.sched')].map(x => ({ n: x.querySelector('.n').textContent, m: x.querySelector('.m').textContent, d: x.querySelector('.d').textContent, clock: !!x.querySelector(':scope > .ind svg'), tag: x.tagName }))`);
 const side = () => ev(`[...document.querySelectorAll('.row[data-id="${S}"] .r-agent.kc-cron')].map(x => ({ t: x.textContent.trim(), clock: !!x.querySelector('.ind svg') }))`);
@@ -77,7 +80,7 @@ await shot('schedule-tree.png');
 // the one-shot fires: a turn with no message of yours
 const bands = await ev(`document.querySelectorAll('#log .prompt').length`);
 // a frame the server sent, not the state at one moment: the 2.5 s turn can end between two polls on a loaded machine
-check('the task\'s turn runs: the session works', await c.until(`__plumie.received('session').some(m => m.id === '${S}' && m.state && (m.state.status === 'busy' || m.state.status === 'thinking' || m.state.mark === 'work'))`, 25000), JSON.stringify(await ev(`__plumie.cur().state`)));
+check('the task\'s turn runs: the session works', ranBeforeSpy || await c.until(`__plumie.received('session').some(m => m.id === '${S}' && m.state && ${WORKS('m.state')})`, 25000), JSON.stringify(await ev(`__plumie.cur().state`)));
 check('its prompt shows as the task\'s line, not your band', await c.until(`!!document.querySelector('#log .ln.sched')`, 5000)
   && await ev(`document.querySelector('#log .ln.sched .name').textContent === 'Scheduled task' && document.querySelector('#log .ln.sched .md').textContent.trim() === ${JSON.stringify(ONCE.prompt)} && !!document.querySelector('#log .ln.sched > .g .ind svg')`)
   && await ev(`document.querySelectorAll('#log .prompt').length`) === bands);
@@ -88,14 +91,14 @@ t = await tree();
 check('the one-shot that fired leaves the tree', t.length === 1 && t[0].n === WEEKDAYS.prompt, JSON.stringify(t));
 await shot('schedule-fired.png');
 
-// Synopia counts a scheduled job like background work for its Waiting (R8.2, 2026-11-30); Plumie doesn't (6163d81): a
-// scheduled task runs nothing until it fires, so with nothing running the row shows no word, whatever the writer says (P8.2)
+// A scheduled task is not background work: it runs nothing until it fires, so with nothing running the row shows no
+// word, whatever the writer says (P8.2)
 const word = () => ev(`(() => { const r = document.querySelector('.row[data-id="${S}"]'); return { row: r?.querySelector('.r-state')?.textContent.trim() ?? null, side: r?.querySelector('.r-side')?.innerHTML ?? null, card: document.querySelector('.rail .main-row .w')?.textContent ?? null, cardMark: document.querySelector('.rail .main-row > .ind')?.innerHTML ?? null, backend: __plumie.cur()?.state.word ?? '' }; })()`);
-// no word, and Synopia's still mark (decision 27): the grey square, or its still ring once the writer says the user waits
+// no word, and the still mark: the grey square, or its still ring once the writer says the user waits
 const quiet = (w, mark = /<rect[^>]*var\(--ink-3\)/) => w.row === null && mark.test(w.side ?? '') && !/class="k (rot|bounce)/.test(w.side ?? '');
 let w = await word();
 check('scheduled, before the writer answers: no word, the still grey square', quiet(w), JSON.stringify(w));
-check('scheduled, the writer says the user waits: the backend says Waiting, the row and the panel\'s chat card still no word, Synopia\'s still ring in both',
+check('scheduled, the writer says the user waits: the backend says Waiting, the row and the panel\'s chat card still no word, the still ring in both',
   await c.until(`__plumie.cur()?.state.word === 'Waiting'`, 40000)
   && quiet(w = await word(), /r="4\.8"/) && w.card === '' && (w.side ?? '').includes(w.cardMark), JSON.stringify(w));
 

@@ -94,17 +94,26 @@ async function measure() {
   const d = (await cdp('Memory.getDOMCounters')).result;
   return { heap, nodes: d.nodes, listeners: d.jsEventListeners, docs: d.documents, rss: rss() };
 }
-// the renderer processes' resident memory (the page's whole process, as `footprint` sees WebKit's), in bytes
-let renderers = null;
+// the renderer processes' resident memory (the page's whole process, as `footprint` sees WebKit's), in bytes; null
+// when it can't be read, with the first reason in rssError. Printed for each cycle, not asserted: the bound is still
+// open. The renderers are looked up at each reading: a navigation can start a new one.
+let rssError = null;
+const firstLine = (e) => String(e.message || e).split('\n')[0];
+// this run's browser is the one listening on its debugging port
+let browser = null;
+try { browser = execFileSync('lsof', ['-ti', `tcp:${process.env.PLUMIE_CHROME_PORT}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).trim().split('\n')[0] || null; }
+catch (e) { rssError = `lsof: ${firstLine(e)}`; }
+if (!browser && !rssError) rssError = `no process listens on port ${process.env.PLUMIE_CHROME_PORT}`;
 function rss() {
-  try { return execFileSync('ps', ['-o', 'rss=', '-p', renderers.join(',')], { encoding: 'utf8' }).trim().split(/\s+/).reduce((a, n) => a + 1024 * +n, 0); } catch { return 0; }
+  if (!browser) return null;
+  try {
+    // ps rows "pid ppid rss(KB) command": the browser's renderers are its children with --type=renderer
+    const rows = execFileSync('ps', ['-axo', 'pid=,ppid=,rss=,command='], { encoding: 'utf8' }).split('\n').map((l) => l.trim().split(/\s+/));
+    const mine = rows.filter(([, ppid, , ...cmd]) => ppid === browser && cmd.includes('--type=renderer'));
+    if (!mine.length) { rssError ||= `no renderer process under the browser ${browser}`; return null; }
+    return mine.reduce((a, [, , kb]) => a + 1024 * +kb, 0);
+  } catch (e) { rssError ||= `ps: ${firstLine(e)}`; return null; }
 }
-// this run's browser: the one listening on its debugging port; its renderers are its children
-try {
-  const browser = execFileSync('lsof', ['-ti', `tcp:${process.env.PLUMIE_CHROME_PORT}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).trim().split('\n')[0];
-  renderers = execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' }).split('\n').map((l) => l.trim().split(/\s+/))
-    .filter(([, ppid, ...cmd]) => ppid === browser && cmd.includes('--type=renderer')).map(([pid]) => pid);
-} catch { renderers = []; }
 await cdp('HeapProfiler.enable');
 const mb = (n) => (n / 1024 / 1024).toFixed(1);
 const restored = (s, v = '') => until(`__plumie.mounted() === '${s}|${v}' && !__plumie.restoring()`, 15000);
@@ -173,7 +182,7 @@ let failed = null;
 for (let n = 0; n < CYCLES && !failed; n++) {
   for (let k = 0; k < K && !failed; k++) { const e = await visit(k, n); if (e) failed = `cycle ${n + 1}, session ${k}: ${e}`; }
   const m = await measure(); runs.push(m);
-  if (LOG) console.log(`cycle ${n + 1}: heap ${mb(m.heap)} MB, renderer ${mb(m.rss)} MB, nodes ${m.nodes}, listeners ${m.listeners}, ${Math.round((Date.now() - t0) / 1000)} s`);
+  if (LOG) console.log(`cycle ${n + 1}: heap ${mb(m.heap)} MB, renderer ${m.rss == null ? '?' : mb(m.rss)} MB, nodes ${m.nodes}, listeners ${m.listeners}, ${Math.round((Date.now() - t0) / 1000)} s`);
 }
 // PLUMIE_MEMORY_DUMP=1: the renderer's memory by allocator at the end (Chrome's memory-infra), for finding what holds it
 if (process.env.PLUMIE_MEMORY_DUMP) {
@@ -198,4 +207,5 @@ check('the heap doesn\'t grow from the second cycle to the last (10% slack)', !!
 check('nor do the DOM\'s nodes (5% slack)', !!last && last.nodes <= second.nodes * 1.05, `${second?.nodes} -> ${last?.nodes}`);
 check('nor its listeners', !!last && last.listeners <= second.listeners, `${second?.listeners} -> ${last?.listeners}`);
 console.log(`heap after GC: cycle 2 ${mb(second?.heap || 0)} MB, cycle ${runs.length} ${mb(last?.heap || 0)} MB; nodes ${second?.nodes} -> ${last?.nodes}`);
+console.log(rssError ? `renderer RSS: not read (${rssError})` : `renderer RSS by cycle (MB): ${runs.map((r) => (r.rss == null ? '?' : mb(r.rss))).join(' ')}`);
 c.print(); c.close();

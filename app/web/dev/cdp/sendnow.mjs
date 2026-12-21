@@ -111,7 +111,8 @@ check('Send now: one sendNow with the draft', s1.length === 1 && s1[0].sid === A
 check('Send now: the box empties and keeps the focus, nothing asked', (await box()) === '' && (await focused()) === 'msg' && !(await ev('!!document.querySelector(".composer.asking")')), JSON.stringify([await box(), await focused()]));
 const acked = await c.until(`__plumie.received('ack').some(a => a.id === ${JSON.stringify(s1[0]?.id ?? '')} && a.ok === true)`);
 check('the backend did it: acked, no toast', acked && (await ev(`__plumie.received('toast').length`)) === 0, JSON.stringify(await ev(`__plumie.received('ack', 'toast')`)));
-check('the queued messages land as your prompts', await c.until(`(s => [${JSON.stringify(FIRST)}, ${JSON.stringify(SECOND)}].every(t => s.items.some(i => i.k === 'you' && i.text === t)))(__plumie.cur())`));check('their bands leave the queue; the draft waits as a queued band', await c.until(`(b => b.length === 1 && b[0].textContent.trim() === ${JSON.stringify(DRAFT)})([...document.querySelectorAll('${Q}')])`),
+check('the queued messages land as your prompts', await c.until(`(s => [${JSON.stringify(FIRST)}, ${JSON.stringify(SECOND)}].every(t => s.items.some(i => i.k === 'you' && i.text === t)))(__plumie.cur())`));
+check('their bands leave the queue; the draft waits as a queued band', await c.until(`(b => b.length === 1 && b[0].textContent.trim() === ${JSON.stringify(DRAFT)})([...document.querySelectorAll('${Q}')])`),
   JSON.stringify(await ev(`[...document.querySelectorAll('${Q}')].map(e => e.textContent.trim())`)));
 
 // the background route: the Bash stays a step, its shell runs on in the background with its card, not struck through,
@@ -131,8 +132,8 @@ await c.until(`document.querySelectorAll('${Q}').length === 2 && !!document.quer
 const LATEST_T = LATEST.slice(0, 40), l0 = await bandShape(c, LATER), m0 = await bandShape(c, LATEST_T);
 check('interrupt route: the long one wraps', m0?.lines >= 2, JSON.stringify(m0));
 await clickOn(c, NOW);
-const s2 = await sent();
-check('interrupt route: Send now sends one sendNow, no draft', s2.length === 2 && s2[1].sid === C && !s2[1].draft, JSON.stringify(s2));
+const s2 = (await sent()).filter(m => m.sid === C);
+check('interrupt route: Send now sends one sendNow, no draft', s2.length === 1 && !s2[0].draft, JSON.stringify(s2));
 check('interrupt route: the queued messages land as your prompts', await c.until(`(s => [${JSON.stringify(LATER)}, ${JSON.stringify(LATEST)}].every(t => s.items.some(i => i.k === 'you' && i.text === t)))(__plumie.cur()) && !document.querySelector('${Q}')`));
 { const l1 = await bandShape(c, LATER), m1 = await bandShape(c, LATEST_T), m = [...shapeMoved(l0, l1), ...shapeMoved(m0, m1).map(x => 'long ' + x)];
   check('landed through Send now, the button gone: both bands keep their height and their line breaks (2026-12-10)', m.length === 0, m.join('; '));
@@ -153,6 +154,6 @@ await ev(`document.querySelector('.row[data-id="${B}"]').click()`); await ev('do
 await c.until(`__plumie.current() === '${B}' && __plumie.cur().state.driven === false`);
 await ev(`(() => { const ta = document.getElementById('msg'); if (ta) { ta.value = 'draft'; ta.dispatchEvent(new Event('input')); ta.blur(); } })()`);
 await K.f();
-check('not driven: no Send now, f types, nothing sent', !(await ev(`!!document.querySelector('[data-send-now]')`)) && (await box()) === 'draftf' && (await sent()).length === 2, JSON.stringify([await box(), (await sent()).length]));
+check('not driven: no Send now, f types, nothing sent', !(await ev(`!!document.querySelector('[data-send-now]')`)) && (await box()) === 'draftf' && (await sent()).every(m => m.sid !== B), JSON.stringify([await box(), await sent()]));
 await sleep(50);
 c.print(); c.close();

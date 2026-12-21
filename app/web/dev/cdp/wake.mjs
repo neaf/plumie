@@ -66,8 +66,8 @@ const rows = await ev(`[...document.querySelectorAll('#slash .it .n')].map(n => 
 check('the Actions list offers Wake', rows[0] === 'Wake', JSON.stringify(rows));
 await K.enter();
 check('picked, it wakes the chat', await c.until(`__plumie.cur().reach === 'awake'`, 10000));
-const w2 = (await sent('wake', 'send')).slice(1);
-check('one wake for it, nothing sent', w2.length === 1 && w2[0].t === 'wake' && w2[0].sid === Q, JSON.stringify(w2));
+const w2 = (await sent('wake', 'send')).filter(m => m.sid === Q);
+check('one wake for it, nothing sent', w2.length === 1 && w2[0].t === 'wake', JSON.stringify(w2));
 check('the box keeps no /wake text', (await ev(`document.getElementById('msg').value`)) === '');
 await sleep(50);
 c.print(); c.close();

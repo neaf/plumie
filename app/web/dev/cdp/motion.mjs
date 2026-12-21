@@ -58,7 +58,8 @@ const bad = (f) => anims.filter(f).map((a) => a.name + ' on ' + a.el).slice(0, 5
 check('every animation is linear', anims.every((a) => a.easing.every((e) => e === 'linear')), bad((a) => a.easing.some((e) => e !== 'linear')));
 check('every animation is infinite', anims.every((a) => a.iterations === null || a.iterations === Infinity), bad((a) => !(a.iterations === null || a.iterations === Infinity)));
 check('no animation alternates', anims.every((a) => !/alternate/.test(a.direction)), bad((a) => /alternate/.test(a.direction)));
-check('animations move shapes only (transform, offsets, positions)', anims.every((a) => a.props.every((p) => /^(transform|strokeDashoffset|backgroundPosition|backgroundPositionX|backgroundPositionY)$/.test(p))), bad((a) => a.props.some((p) => !/^(transform|strokeDashoffset|backgroundPosition)/.test(p))));
+const SHAPE = /^(transform|strokeDashoffset|backgroundPosition|backgroundPositionX|backgroundPositionY)$/;
+check('animations move shapes only (transform, offsets, positions)', anims.every((a) => a.props.every((p) => SHAPE.test(p))), bad((a) => a.props.some((p) => !SHAPE.test(p))));
 check('CSS animations are on running things (marks)', anims.every((a) => a.inMark), bad((a) => !a.inMark));
 // tidying up (2026-12-17, "3 or 4 blocks somehow constantly put together on each other"): its blocks, frame by frame
 // at 60 fps over one whole loop and past its end, at 64 px, as the box clips them: no block moves more than 1 px from

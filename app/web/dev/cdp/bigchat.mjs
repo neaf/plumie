@@ -158,7 +158,8 @@ async function measure(label) {
   await typeWord();
   await until(`__lat.length >= ${WORD.length}`, 10_000);
   out.keys = quant(await ev(`__lat.slice()`)); out.keysTrace = await t();
-  out.typed = await ev(`document.getElementById('msg').value`) === WORD;
+  const typed = await ev(`document.getElementById('msg').value`);
+  check(`${label}: the typed sentence reached the box whole`, typed === WORD, JSON.stringify(typed));
   await ev(`(document.getElementById('msg').value = '', document.getElementById('msg').dispatchEvent(new Event('input')), true)`);
   const box = await center();
   await ev(`(() => { const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; window.__fr = []; let last = performance.now(); const f = (n) => { __fr.push(n - last); last = n; if (!window.__frStop) requestAnimationFrame(f); }; window.__frStop = false; requestAnimationFrame(f); return true; })()`);

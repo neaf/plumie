@@ -131,8 +131,9 @@ check('the mark turns: linear and endless', /linear infinite$/.test(anim) && !an
 k3 = await card(H.r3[0]);
 check('and no reply to go to: its click opens the report', !k3.reply, JSON.stringify(k3));
 await shot('replies-card-reading', `.rail .rv:has([data-agent="${H.r3[0]}"])`);
-const total = await ev(`__plumie.cur().total`);
-const add = (items) => ev(`__plumie.inject({ t: 'items', sid: '${R}', upsert: ${JSON.stringify(items)}, total: ${total} + ${JSON.stringify(items)}.length + __plumie.cur().items.length - ${total} })`);
+// the chat's total grows by each item added, however many of them the page holds
+let total = await ev(`__plumie.cur().total`);
+const add = (items) => { total += items.length; return ev(`__plumie.inject({ t: 'items', sid: '${R}', upsert: ${JSON.stringify(items)}, total: ${total} })`); };
 await add([{ id: 'q-c6', k: 'claude', ts: ts(42), text: 'The fix holds; running the full suite.' }]);
 await sleep(300);
 k3 = await card(H.r3[0]);

@@ -4,17 +4,18 @@
 // background shell; session Y is short. Seen: an item's first line on screen for 1 s with the window focused.
 // usage: node scroll.mjs make <claude-dir>   writes the fixture (run.sh does this first)
 //        node scroll.mjs <url> <state-dir> <claude-dir>
-// Cases, each in the main conversation, the subagent view and the shell view where it applies:
+// Cases, each in the main conversation and, where it applies, the subagent view:
 //   looking at the bottom while it grows: it follows the bottom, and no line comes;
 //   (a) at the bottom, or mid-way, then away on Y while X grows: back on X, the last block you saw is where it was
 //       on screen (mid-way: the same anchor), and the line is in the gap under the last block you saw, above the
 //       first you didn't, with that item's time; nothing moves when it comes or goes; it stays while you scroll
 //       and after scrolling to the end; back from Y with nothing new it is gone; a quick flick through Y and back sees nothing;
-//   (b) the same in X's subagent view (a shell view is a terminal since 2026-11-27, term.js, with its own scrollback:
-//       no line inside its output, and it opens at its end);
+//   (b) the same in X's subagent view (a shell view is a terminal, term.js, with its own scrollback: no line inside
+//       its output, so it has no case here);
 //   (c) the window hidden while the shown view grows: nothing moves, no line, and when it is visible again you are
 //       where you were, with the line;
-//   (d) a reload while away: the same; then a reload on it keeps the line where it was.
+//   (d) a reload while away, in the main conversation: the same; then a reload on it keeps the line where it was;
+//   (e) what you wrote is never new: the line goes under your prompt, and with only your prompt there is none.
 // Writes scroll-divider.png.
 // The page's state for a view it isn't on can't show the backend has read the new records, so the check asks the
 // backend itself: its own socket views the same conversation and waits for the new text (backendHas).
@@ -23,6 +24,7 @@ import path from 'node:path';
 import { records, writeScript, keyTable, shot } from './helpers.mjs';
 
 const X = 'e5e5e5e5-0000-4000-8000-0000000000e5', Y = 'e6e6e6e6-0000-4000-8000-0000000000e6';
+// the background shell gives the chat its background line, which takes room in the log
 const AGENT = 'cccc0001', SHELL = 'toolu_ssh', CWD = '/tmp/plumie-scroll';
 const R = records(CWD);
 const part = (n, what) => `${what} part ${n}.\n\n${Array.from({ length: 5 }, (_, i) => `- point ${i + 1} of part ${n}, made up to fill a line or two of the log`).join('\n')}`;
@@ -72,32 +74,28 @@ await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1100, height: 560, de
 
 // ---------- writing to X, as its CLI would, and knowing the backend has it ----------
 let n = 0;
-const xFile = path.join(projDir(claudeDir), `${X}.jsonl`), outFile = path.join(tasksDir(claudeDir), 'bscroll1.output');
-// what it wrote: its tag, the id the first new item starts with, the output's last line before it
+const xFile = path.join(projDir(claudeDir), `${X}.jsonl`);
+// what it wrote, to 'main' or 'agent': its tag and the id the first new item starts with
 function grow(where, count) {
-  const tag = `grown ${++n}`, last = fs.readFileSync(outFile, 'utf8').trimEnd().split('\n').pop();
-  const first = where === 'main' ? `x-g${n}-0` : where === 'agent' ? `c-g${n}-0` : null;
-  grew(where, count, tag);
-  return { tag, first, last, where };
-}
-function grew(where, count, tag) {
+  const tag = `grown ${++n}`, first = where === 'main' ? `x-g${n}-0` : `c-g${n}-0`;
   if (where === 'main') fs.appendFileSync(xFile, Array.from({ length: count }, (_, i) => R.said(X, `x-g${n}-${i}`, 0, part(i + 1, `${tag},`)).replace(/"timestamp":"[^"]*"/, `"timestamp":"${now()}"`)).join(''));
-  else if (where === 'agent') fs.appendFileSync(agentFile(claudeDir), Array.from({ length: count }, (_, i) => sideSaid(`c-g${n}-${i}`, now(), part(i + 1, `${tag},`))).join(''));
-  else fs.appendFileSync(outFile, Array.from({ length: count * 6 }, (_, i) => `${tag}, line ${i + 1}\n`).join(''));
-  return tag;
+  else fs.appendFileSync(agentFile(claudeDir), Array.from({ length: count }, (_, i) => sideSaid(`c-g${n}-${i}`, now(), part(i + 1, `${tag},`))).join(''));
+  return { tag, first, where };
 }
 // the backend has read the new records: a socket of the check's own views the conversation and waits for the text
 async function backendHas(where, tag) {
   const { WebSocket } = await import('../../../backend/node_modules/ws/wrapper.mjs');
   const u = new URL(url0), ws = new WebSocket(`ws://${u.host}/ws`, { origin: u.origin });
   await new Promise((r, j) => { ws.on('open', r); ws.on('error', j); });
+  const view = JSON.stringify({ t: 'view', sid: X, agent: where === 'agent' ? AGENT : null });
   const got = new Promise((r) => {
     const t = setTimeout(() => r(false), 8000);
+    ws.on('close', () => { clearTimeout(t); r(false); });
     ws.on('message', (d) => {
       const m = JSON.parse(d);
-      if (m.t === 'hello') ws.send(JSON.stringify(where === 'shell' ? { t: 'view', sid: X, agent: null, bg: SHELL } : { t: 'view', sid: X, agent: where === 'agent' ? AGENT : null }));
-      else if ((m.t === 'items' || m.t === 'output') && String(d).includes(tag)) { clearTimeout(t); r(true); }
-      else if (m.t === 'items' || m.t === 'output') setTimeout(() => ws.readyState === 1 && ws.send(JSON.stringify(where === 'shell' ? { t: 'view', sid: X, agent: null, bg: SHELL } : { t: 'view', sid: X, agent: where === 'agent' ? AGENT : null })), 300);
+      if (m.t === 'hello') ws.send(view);
+      else if (m.t === 'items' && String(d).includes(tag)) { clearTimeout(t); r(true); }
+      else if (m.t === 'items') setTimeout(() => ws.readyState === 1 && ws.send(view), 300);
     });
   });
   ws.send(JSON.stringify({ t: 'auth', token: u.searchParams.get('token') }));
@@ -129,15 +127,13 @@ const SEE = 1300; // an item is seen after 1 s on screen with the window focused
 const clock = (ms) => ev(`new Date(${ms}).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })`); // as format.js hhmm
 // where it lands: "kept" (the block you last saw where it was), "end" (the new end) or the pixels it moved
 const where = async (seen) => { const y = await posOf(seen.key); return y == null ? 'gone' : Math.abs(y - seen.y) <= 2 ? 'kept' : (await atBottom()) ? `end (moved ${seen.y - y} px)` : `moved ${seen.y - y} px`; };
-// the "New since" line: on a block (its key, the block before, the gap between them and the label's middle), or in
-// a run's output (the lines either side); null when there is none
+// the "New since" line on a block: its key, the block before, the gap between them and the label's middle; null
+// when there is none
 const divider = () => ev(`(() => { const l = document.getElementById('log'), lt = l.getBoundingClientRect().top, NA = ${NOT_ANCHOR};
-  const all = l.querySelectorAll('.new-at, .nl-at'), m = l.querySelector('.nl-at'), b = l.querySelector('.log-inner > .new-at');
-  if (!m && !b) return null;
-  const lab = (m || b).querySelector('.nlab'), lr = lab.getBoundingClientRect(), mid = Math.round((lr.top + lr.bottom) / 2 - lt);
-  const line = getComputedStyle(m || b, '::before'), color = line.backgroundColor, height = line.height;
-  if (m) return { shell: true, n: all.length, label: lab.textContent, at: m.dataset.at, color, height, mid, y: Math.round(m.getBoundingClientRect().top - lt),
-    before: (m.previousSibling?.data || '').replace(/\\n$/, '').split('\\n').pop(), after: (m.nextSibling?.data || '').split('\\n')[0] };
+  const all = l.querySelectorAll('.new-at'), b = l.querySelector('.log-inner > .new-at');
+  if (!b) return null;
+  const lab = b.querySelector('.nlab'), lr = lab.getBoundingClientRect(), mid = Math.round((lr.top + lr.bottom) / 2 - lt);
+  const line = getComputedStyle(b, '::before'), color = line.backgroundColor, height = line.height;
   const kids = [...l.querySelector('.log-inner').children], i = kids.indexOf(b), prevEl = kids[i - 1], prev = kids.slice(0, i).filter(e => !NA.test(e.dataset.key || '')).pop();
   const d = __plumie.cur(), items = [...(d.items || []), ...(d.agents || []).flatMap(a => a.items || [])], it = items.find(x => x.id === b.dataset.key);
   return { n: all.length, label: lab.textContent, key: b.dataset.key, prev: prev?.dataset.key, color, height, mid, ts: it?.ts || null,
@@ -146,11 +142,10 @@ const divider = () => ev(`(() => { const l = document.getElementById('log'), lt 
 const noMove = () => ev(`(() => { const l = document.getElementById('log');
   const snap = () => JSON.stringify([l.scrollTop, l.scrollHeight, ...[...l.querySelectorAll('.log-inner > *, .log-inner .res, .log-inner .out')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.top * 10), Math.round(r.height * 10), Math.round(r.width * 10)]; })]);
   const a = snap();
-  l.querySelectorAll('.nl-at').forEach(m => { const p = m.parentNode; m.remove(); p.normalize(); });
   l.querySelectorAll('.new-at').forEach(e => { e.classList.remove('new-at'); e.querySelector(':scope > .nlab')?.remove(); });
-  const gone = !l.querySelector('.new-at, .nl-at'), b = snap();
+  const gone = !l.querySelector('.new-at'), b = snap();
   __plumie.render('log');
-  return { same: a === b && b === snap(), gone, back: !!l.querySelector('.new-at, .nl-at') }; })()`);
+  return { same: a === b && b === snap(), gone, back: !!l.querySelector('.new-at') }; })()`);
 // the view's last block: everything above the furthest item you saw counts as seen, so at the end that is it
 const lastKey = () => ev(`[...document.querySelectorAll('#log .log-inner > [data-key]')].map(e => e.dataset.key).filter(k => !${NOT_ANCHOR}.test(k)).pop()`);
 const report = [];
@@ -171,11 +166,11 @@ async function away(name, whereTo, count, viewSel, viewKey, setup) {
   if (viewSel) check(`${name}: the view opens`, await openView(viewSel, viewKey));
   await setup();
   await sleep(SEE);
-  const t0 = Date.now(), seen = await lastSeen(), anc = await ev('JSON.stringify(__plumie.anchor())'), last = await lastKey();
+  const seen = await lastSeen(), anc = await ev('JSON.stringify(__plumie.anchor())'), last = await lastKey();
   check(`${name}: Y shows`, await goTo(Y));
   const gg = grow(whereTo, count);
   check(`${name}: the backend has the new records`, await backendHas(whereTo, gg.tag));
-  return { seen, anc, last, g: gg, t0, t1: Date.now() };
+  return { seen, anc, last, g: gg };
 }
 // back on X: the place you left, and the line exactly between the last block you saw and the first you didn't
 async function back(name, r, viewKey, viewSel) {
@@ -192,12 +187,6 @@ async function lineAfter(name, r) {
   check(`${name}: one line`, d?.n === 1, d);
   if (!d) return null;
   check(`${name}: a 1px line in the link blue`, d.height === '1px' && /^rgb\(/.test(d.color), `${d.height} ${d.color}`);
-  if (r.g.where === 'shell') {
-    const okTime = [await clock(r.t0), await clock(r.t1)].map(t => `New since ${t}`).includes(d.label);
-    check(`${name}: "New since" the time you last saw it`, okTime, d.label);
-    check(`${name}: between the last line you saw and the first you didn't`, d.after === `${r.g.tag}, line 1` && d.before === r.g.last, `${JSON.stringify(d.before)} | ${JSON.stringify(d.after)}`);
-    return d;
-  }
   check(`${name}: above the first item you hadn't seen`, d.key.startsWith(r.g.first), `${d.key} vs ${r.g.first}`);
   check(`${name}: below the last one you saw`, d.prev === r.last, `${d.prev} vs ${r.last}`);
   check(`${name}: in the gap between them`, d.gap[0] <= d.mid && d.mid <= d.gap[1], `${d.mid} in ${d.gap}`);
@@ -205,7 +194,7 @@ async function lineAfter(name, r) {
   return d;
 }
 async function stays(name, d) {
-  const same = (x) => x && x.n === 1 && (d.shell ? x.at === d.at : x.key === d.key) && x.label === d.label;
+  const same = (x) => x && x.n === 1 && x.key === d.key && x.label === d.label;
   const m = await noMove();
   check(`${name}: nothing moves when the line comes or goes`, m.same && m.gone && m.back, m);
   await ev(`document.getElementById('log').scrollTop = 0`); await sleep(SEE);
@@ -293,18 +282,18 @@ if (d) await stays('c', d);
 async function reloadCase(name, whereTo, count, viewSel, viewKey) {
   if (viewSel) check(`${name}: the view opens`, await openView(viewSel, viewKey));
   await toBottom(); await sleep(SEE);
-  const t0 = Date.now(), seen = await lastSeen(), last = await lastKey();
+  const seen = await lastSeen(), last = await lastKey();
   check(`${name}: Y shows`, await goTo(Y));
   await flush();
   const gg = grow(whereTo, count);
   check(`${name}: the backend has the new records`, await backendHas(whereTo, gg.tag));
   check(`${name}: reloaded`, await c.load(url0));
-  const rr = { seen, last, g: gg, t0, t1: Date.now() };
+  const rr = { seen, last, g: gg };
   const dd = await back(name, rr, viewKey, viewSel);
   await flush();
   check(`${name}: reloaded on it`, await c.load(url0));
   const again = await divider();
-  check(`${name}: after a reload the line is where it was`, !!dd && again?.n === 1 && again.label === dd.label && (dd.shell ? again.at === dd.at : again.key === dd.key), again);
+  check(`${name}: after a reload the line is where it was`, !!dd && again?.n === 1 && again.label === dd.label && again.key === dd.key, again);
   await toEnd(); await sleep(SEE);
 }
 await reloadCase('d, main', 'main', 6, null, `${X}|`);

@@ -111,7 +111,8 @@ check('a folder\'s shared connection: "Shared by this folder"', por.word === 'Co
 check('Not working: a square; Reconnect, Details, Turn off; one plain sentence', db.word === 'Not working' && /rect/.test(db.svg) && !db.moving && JSON.stringify(db.acts) === '["Reconnect","Details","Turn off"]' && db.err === 'localdb stopped answering.' && db.raw === null, JSON.stringify(db));
 check('Connecting: the turning mark; only Turn off', srch.word === 'Connecting' && srch.moving && JSON.stringify(srch.acts) === '["Turn off"]', JSON.stringify(srch));
 check('Off: a ring with a bar, still; only Turn on', wk.word === 'Off' && /circle/.test(wk.svg) && !wk.moving && JSON.stringify(wk.acts) === '["Turn on"]', JSON.stringify(wk));
-check('Plumie\'s own connection: only Turn off', JSON.stringify((await row('plumie')).acts) === '["Turn off"]', JSON.stringify(await row('plumie')));
+const own = await row('plumie');
+check('Plumie\'s own connection: only Turn off', JSON.stringify(own.acts) === '["Turn off"]', JSON.stringify(own));
 check('the shapes differ: ring, arc, lock, square, barred ring', new Set([cal.svg, srch.svg, fig.svg, db.svg, wk.svg]).size === 5);
 check('Details shows the raw error, Hide details hides it', await clickAct('localdb', 'details') && await until(`document.querySelector('#mcp-rows .cr[data-name="localdb"] .raw')?.textContent === ${JSON.stringify(RAW)}`, 2000)
   && await clickAct('localdb', 'details') && await until(`!document.querySelector('#mcp-rows .cr[data-name="localdb"] .raw')`, 2000), JSON.stringify(await row('localdb')));

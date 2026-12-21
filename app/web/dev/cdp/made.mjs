@@ -4,7 +4,7 @@
 // usage: node made.mjs make <claude-dir>   writes the chats and their files (run.sh does this first)
 //        node made.mjs <url> <state-dir> <claude-dir>
 // Checks: the heading, its kinds adding up to its total (new, changed, moved or deleted, unnamed), and one line per
-// file as Synopia's Files changed row (2026-12-04): the guide against the name, the name a link, "in
+// file as the Files changed row draws it: the guide against the name, the name a link, "in
 // Desktop" outside the chat's folder, "new" or +N −M in one column, the loupe (Show in Finder, reachable by Tab)
 // always drawn; no kind word, no Ready for you, Done reading, Copy file or Open, and no sidebar line for them; the
 // name opens by kind (a page and a document to `open`, a text file to the preview); a changed file's preview with
@@ -120,7 +120,7 @@ const heads = await ev(`[...document.querySelectorAll('#log .ln.files')].map(b =
 check('a heading per reply: how many files, each kind with its count', JSON.stringify(heads) === JSON.stringify(['1 file: changed', '5 files: 4 new, 1 moved or deleted', '9 files: new', '4 files: 1 new, 3 changed', '10 files: 1 new, 5 changed, 1 moved or deleted, 3 unnamed']), JSON.stringify(heads));
 check('the kinds add up to the total', heads.every((h) => { const [, total, rest] = h.match(/^(\d+) files?: (.*)$/); const ns = rest.split(', ').map((w) => +w.split(' ')[0]); return ns.every(Number.isNaN) || ns.reduce((a, b) => a + b, 0) === +total; }), JSON.stringify(heads));
 
-// folded by default, as Synopia's folded steps (decision 38): the heading and "(click to expand)", no file line on screen
+// folded by default, as folded steps are: the heading and "(click to expand)", no file line on screen
 const THEME = process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light';
 const folds = () => ev(`[...document.querySelectorAll('#log .ln.files')].map(b => b.querySelector(':scope > details.fold')?.open ?? null)`);
 const fz = await ev(`(() => { const bs = [...document.querySelectorAll('#log .ln.files')], step = document.querySelector('#log .ln.tool:not(.files) > details.fold > summary .hint');
@@ -182,7 +182,7 @@ await shot(c, path.join(stateDir, 'made-lines.png'));
 const last = await ev(`(() => { const b = document.querySelectorAll('#log .ln.files')[3]; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect();
   return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 12), width: Math.min(640, r.width + 32), height: r.height + 24, counts: [...b.querySelectorAll('.fx[data-file] .fc')].map(e => e.textContent) }; })()`);
 check('the last reply: 1 new and 3 changed, with their counts', JSON.stringify(last.counts) === JSON.stringify(['new', '+2 −1', '+1 −1', '+3 −2']), JSON.stringify(last.counts));
-await shot(c, path.join(stateDir, `made-reply-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), { x: last.x, y: last.y, width: last.width, height: last.height });
+await shot(c, path.join(stateDir, `made-reply-${THEME}.png`), { x: last.x, y: last.y, width: last.width, height: last.height });
 
 // every kind under one reply: folded, then each line saying what it is once open, no overflow line
 const KINDS = `document.querySelectorAll('#log .ln.files')[4]`;
@@ -218,7 +218,7 @@ check('a click on a new file\'s "new" shows its content in place, cut at 20 line
 const dclip = await ev(`(() => { const b = ${KINDS}; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect();
   return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 12), width: 700, height: Math.min(860, r.height + 24) }; })()`);
 await sleep(100);
-await shot(c, path.join(stateDir, `made-diff-${process.env.PLUMIE_CDP_THEME === 'dark' ? 'dark' : 'light'}.png`), dclip);
+await shot(c, path.join(stateDir, `made-diff-${THEME}.png`), dclip);
 await ev(`${KINDS}.querySelector('.fx[data-file="${W.rota}"] [data-fx="all"]').setAttribute('id', 'dv-all')`);
 await clickOn(c, '#dv-all');
 const d2 = await dv(W.rota);

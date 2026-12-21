@@ -105,7 +105,6 @@ check('the box is the panel\'s last row, a 1px line above it in the default stat
 // width, and the band's edge at the log's own edge, so nothing of it is clipped
 // (the band scrolled into view first: the fixture's running Bash has its card, so the panel narrows the log; 2026-11-26)
 const edge = await ev(`(() => { const log = document.getElementById('log'), b = log.querySelector('.prompt'); const was = log.scrollTop; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(), lr = log.getBoundingClientRect();
-
   const hit = document.elementFromPoint(r.left + 0.5, r.top + r.height / 2), hit2 = document.elementFromPoint(r.left + 2, r.top + r.height / 2);
   const out = { painted: b.clientLeft, from: r.left - lr.left, hit: !!hit && b.contains(hit), hit2: !!hit2 && b.contains(hit2) }; log.scrollTop = was; return out; })()`);
 check('a posted band\'s left edge is 2.5px, whole: it starts at the log\'s edge, not clipped', /(^|\n)\.prompt \{[^}]*border-left: 2\.5px solid/.test(fs.readFileSync(new URL('../../css/app.css', import.meta.url), 'utf8')) && edge.painted >= 2 && Math.abs(edge.from) <= 0.01 && edge.hit && edge.hit2, JSON.stringify(edge));
@@ -180,7 +179,7 @@ check('the live line is on a 1px rule edge to edge through its middle, taking no
   && Math.abs(rule.from) <= 0.5 && Math.abs(rule.to) <= 0.5 && Math.abs(rule.lineH) <= 0.5 && Math.abs(rule.mid) <= 0.01 && rule.under.every((x) => x === rule.panel), JSON.stringify(rule));
 check('the live line keeps its word (the Bash has run past 3 s: Running), without the "queued" sentence', await ev(`(() => { const l = document.querySelector('#log .liveln'); return /^Running Run the demo tests/.test(l.textContent) && !/next step/i.test(l.textContent); })()`), await ev(`document.querySelector('#log .liveln')?.textContent`));
 // the mark shows only what the agent does, the queue is in the words, whole (R8.2, 2026-12-02)
-// the row has Synopia's words, its timer and the 2 queued, with the moving shell mark (R8.2, Plumie decision 30)
+// the row has the agent's words, its timer and the 2 queued, with the moving shell mark (R8.2, Plumie decision 30)
 check('the sidebar says "Running a command, <time>, 2 queued", unclipped, with the shell mark and no queued centre', await ev(`(() => { const r = document.querySelector('.row[data-id="${A}"]'), m = r.querySelector('.r-side'), s = r.querySelector('.r-state');
   return /^Running a command, .+, 2 queued$/.test(s.textContent.trim()) && s.scrollWidth <= s.clientWidth && !m.innerHTML.includes('mk-0550AE') && !!m.querySelector('.bounce') && (st => st.detail.queued === 2 && st.word === 'Running a command')(__plumie.data().find(x => x.id === '${A}').state); })()`),
   await ev(`document.querySelector('.row[data-id="${A}"]').textContent`));
@@ -287,7 +286,9 @@ const SAMPLE = (text) => `new Promise(res => { const T = ${JSON.stringify(text)}
   Object.defineProperty(log, 'scrollTop', { configurable: true, get() { return top.get.call(this); },
     set(v) { calls.push({ set: true, off: this.scrollHeight - this.clientHeight - top.get.call(this) }); top.set.call(this, v); } });
   let still = 0;
-  const f = () => { const bands = [...document.querySelectorAll('#log [data-key^="q:"], #log [data-key^="you:"]')].filter(e => e.textContent.includes(T));
+  // a throw takes the patches off the log too, so the rest of the run sees its own scrollTo and scrollTop
+  const f = () => { try { sample(); } catch (e) { delete log.scrollTo; delete log.scrollTop; res({ error: String(e), from, out, calls }); } };
+  const sample = () => { const bands = [...document.querySelectorAll('#log [data-key^="q:"], #log [data-key^="you:"]')].filter(e => e.textContent.includes(T));
     const copies = [...document.querySelectorAll('.prompt, [data-key^="q:"]')].filter(e => !e.closest('#log') && e.textContent.includes(T)).length
       + [...document.querySelectorAll('body *')].filter(e => e.textContent.includes(T) && /fixed|absolute/.test(getComputedStyle(e).position) && !e.closest('#log .log-inner > *')).length;
     const waits = [...document.querySelectorAll('${Q}')].filter(e => e.textContent.includes(T)).length;

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MadeFiles, madeOf } from '../src/made-files.ts';
-import type { Item, Patch } from '../src/transcript.ts';
+import type { Item, Patch } from '../src/transcript-types.ts';
 
 const patch = (abs: string, created: boolean): Patch => ({ file: abs, abs, add: 1, del: 0, created, cut: false, hunks: [] });
 const items = (): Item[] => [

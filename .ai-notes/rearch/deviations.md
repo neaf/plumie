@@ -296,3 +296,30 @@ Verification (load 3 to 7):
 Not verified:
 - Page suites (author's rule; none edited): steps, files, images and bang read these items; the next milestone run covers them. A 2 KB+ diff line on the page (the `…` end) has no page check.
 - Budgets (`PLUMIE_BUDGETS=1`): none listed for this phase, not run.
+
+## Phase 11: Transcript reducer split (2026-12-21, base 7d2690a)
+
+Done as planned, with these changes:
+- transcript.ts is 778 lines, not about 700 (from 1,449). It keeps `user()` and `assistant()` whole (prompt kinds, bash mode, reports, interrupts: 260 lines with their comments); splitting those further was not in this phase's map. A sixth part, `transcript-titles.ts` (title items and the held rename line, 108 lines), was added to get this far: not in the plan's list. architecture.md (run) and the plan name titles in the facade.
+- The SDK's background moves (`taskStarted`, `backgroundTasks`, `foreground`, `toBackground`) and a tool result's background part went to transcript-background.ts, not the ledger: they need the background entries and the tools' flags, and the ledger stays the base every part imports (no import cycle, type-only ones included). The ledger holds notes, ends, task ids, the live set, `gone` and the process end.
+- `ReadCore` lives in task-ledger.ts (the base module), with `items`, `item`, `changed`, `put`, `rev`, `touch`. Each part keeps its file state in a class rebuilt on `reset()`, as `ReadState` was.
+- Explicit links: Agent tool use id -> helpers (`byTool`, rebuilt when a meta changes) and a helper's shell or monitor id -> helpers (`subWork`, filled by each helper file's `onBackground` notifier and at link time). `refreshTool` is three calls (tools, background, helpers); its loop over all helpers is gone, and so are the loops in `agentOfTool`, `taskStarted` and `getBackground`. A helper's own helpers (nested links) are not registered: transcripts.ts links every helper to the main conversation, so none exist; getBackground would miss one.
+- Cache: a module clock (`tick`); each Transcript's `rev` moves on at every public change and every mark; `agents()`, `getAgent()` and `background()` are cached by the newest revision of the conversation and its linked helper files. The "flush on 140 helpers" budget did not move (0.46 to 0.49 ms before, 0.45 to 0.48 after): that flush builds after changes.
+- Monitor events: `EventRing` per task, newest 20,000 and 4 MiB of UTF-8 text (`MAX_EVENT_BYTES`, value chosen here: NFR-04 left the budget open; a 30 min chatty monitor was not measured). The newest event stays even when it alone is over the budget.
+- B1: `notes` only for body kinds `notification` and `system` (a queued notification is a `notification` body). B10: `<summary>` to its closing tag, `<result>` to its last `</result>`, a notification to a closing tag that ends the text or precedes the next one, else its first.
+- Tests: transcript.test.ts split by a throwaway script into transcript.test.ts (32 tests: turns, titles, reset, modes), transcript-tools.test.ts (14 + 1 new), transcript-background.test.ts (12 + 3 new), transcript-agents.test.ts (17 + 2 new), helpers in test/support/transcript-records.ts (new, not in the plan). A line check found every original line in the new files. No task-ledger test file: its rules are covered through the three part files.
+- The Phase 10 re-export in transcript.ts is gone: publisher.ts, find.ts, made-files.ts, detached.ts, leftovers.ts and 7 tests import the types from transcript-types.ts.
+- Words: Synopia comments in detached.ts, leftovers.ts (a quoted remark dropped), publisher.ts; temp prefixes in detached, find, status, titles, subagent-status and transcript-agents tests; detached.test.ts's invented app path `/Applications/Plumie.app`.
+- Docs: docs/Claude Code transcripts.md (where a notification counts, cut-free summary and result, the monitor event bound, code and test locations), docs/Agent SDK.md (3 code locations), docs/architecture.md (6 module rows, 3 owner rows).
+
+Changed 20 (src: claude-jsonl, detached, find, leftovers, made-files, publisher, transcript; test: claude-jsonl, detached, find, leftovers, made-files, status, subagent-status, titles, transcript; docs: Agent SDK, Claude Code transcripts, architecture; plus this file). Added 9 (src: task-ledger, transcript-agents, transcript-background, transcript-titles, transcript-tools; test: transcript-agents, transcript-background, transcript-tools, support/transcript-records). Deleted 0.
+
+Verification (load 4 to 10):
+- `app/check.sh`: backend pass (types, 728 tests), shell pass, web pass (87 tests, log golden included), merge pass. Items golden unchanged (no golden file in the diff).
+- Budgets (`PLUMIE_BUDGETS=1`, all 9 pass): "50 MB parse" 157 to 163 ms after, 160 to 162 before; "flush on 140 helpers" as above.
+- Import scan by hand of the six transcript modules: no cycle.
+
+Not verified:
+- Page suites (author's rule; none edited): every suite reads these items; rail, background, states, steps and peers matter most at the next milestone run.
+- A real 30 min chatty monitor against the 4 MiB bound.
+- A real CLI notification whose result quotes `</task-notification>` followed by more notifications in one record: only invented text.

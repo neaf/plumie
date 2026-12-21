@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { parseCommands } from '../src/macos.ts';
 import { Leftovers, QUIET_MS, START_SLACK_MS, allEnded, flat, processOf } from '../src/leftovers.ts';
 import type { Leftover } from '../src/leftovers.ts';
-import type { Background } from '../src/transcript.ts';
+import type { Background } from '../src/transcript-types.ts';
 
 const PS = [
   '  700     1 Tue Dec  1 08:00:00 2026     /usr/local/bin/claude --resume',

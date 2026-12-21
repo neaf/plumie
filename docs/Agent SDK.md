@@ -95,7 +95,7 @@ When the process ended in that gap anyway, the transcript recovers the report fr
 - It starts no turn of its own. The CLI's own report starts one, but its process is gone and the resumed CLI only says the subagent "didn't finish"; a turn nobody asked for would cost a model call. It goes as a `shouldQuery: false` message right before your next message, between turns only.
 - Live run RR-1 (2026-12-04, SDK 0.3.330, CLI 2.1.330; `app/backend/perf/recovered-report.mjs`; shapes only): the context message and then a prompt. The CLI wrote `queue-operation` enqueue and dequeue, then one `user` record with the text as sent, `queueTranscriptOnly`, `promptSource: 'sdk'`, the message's uuid, then your prompt's record. Claude answered the prompt from the report's text. The stream had a `system/init` and a `result` with no assistant message for the context, then the prompt's turn, as for bash mode's notes.
 - The record is read as that agent's notification with a `<result>`: the report item stays where it is with the record's text, the agent reads finished (not stopped by the resume's word before it), and the transcript lists it no more, so a restart doesn't send it again. Each `Session` sends one once meanwhile.
-- Code: `session.ts` `recoveredNotes`, `input`; `transcripts.ts` `recovered`; `claude-jsonl.ts` `agentDoneNote`; `transcript.ts` `recover`. Test: `transcript.test.ts` "a report recovered from the subagent's own handback …".
+- Code: `session.ts` `recoveredNotes`, `input`; `transcripts.ts` `recovered`; `claude-jsonl.ts` `agentDoneNote`; `transcript-agents.ts` `recover`. Test: `transcript-agents.test.ts` "a report recovered from the subagent's own handback …".
 
 ## Scheduled tasks
 
@@ -339,7 +339,7 @@ Moving a running step to the background depends on two facts of the stream: when
 - Symptom: "Send to background" can't move a foreground Bash for its first seconds; a session another process drives never gets a task id.
 - Cause: a foreground Bash gets `task_started` (`is_backgrounded: false`) about 2 s after it starts (4 to 4.6 s in one run); a foreground Agent at once. `task_started` reaches only the process that runs the task.
 - Workaround: "send to background" waits for `task_started` before it calls `backgroundTasks`; a session Plumie doesn't drive shows its foreground Bash's output when it finishes.
-- Code: `transcript.ts` `refreshTool` (`fg`); `session.ts` `nowRoute`. Test: page check `background`. Source: background live run, live run PR-2 (CLI 2.1.330).
+- Code: `transcript-tools.ts` `refresh` (`fg`); `session.ts` `nowRoute`. Test: page check `background`. Source: background live run, live run PR-2 (CLI 2.1.330).
 
 #### Quirk: `backgroundTasks()` with no id says yes to everything
 
@@ -437,7 +437,7 @@ Leave the queued messages in the CLI's queue and change the turn so the queue dr
 
 Not checked: WebFetch and WebSearch, which `'now'` detaches (`{detachedToolCall: true}`) but `backgroundTasks()` may not move. Plumie doesn't count them as movable, so with a queue they take the interrupt route.
 
-Code: `session.ts` `nowRoute`, `sendNow`; `sdk.ts` `SessionProcess.push` (`now`), `interruptKeepingQueue`, `backgroundTasks(toolUseId)`; `transcript.ts` `foreground`. Test: `send-now.test.ts`.
+Code: `session.ts` `nowRoute`, `sendNow`; `sdk.ts` `SessionProcess.push` (`now`), `interruptKeepingQueue`, `backgroundTasks(toolUseId)`; `transcript-background.ts` `foreground`. Test: `send-now.test.ts`.
 
 ## Plumie's tools for agents
 

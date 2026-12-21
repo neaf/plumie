@@ -7,7 +7,7 @@
 // a `!` command and its output, a question with its options and answer, a report, a title, a folder.
 // Matching ignores case, as the file preview's find does (preview.js findIn). Pure but for findSource's
 // reads, which the caller does (publisher.ts).
-import type { Item } from './transcript.ts';
+import type { Item } from './transcript-types.ts';
 import { plainText } from './pty.ts';
 
 export type Hit = { id: string; at: [number, number][] };

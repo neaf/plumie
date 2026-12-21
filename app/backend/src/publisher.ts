@@ -12,7 +12,8 @@ import { APP } from './identity.ts';
 import { transcriptStatus, sessionState, badgeOf, commandOf, backgroundOf, lastWordsMs } from './status.ts';
 import type { BadgeCounts } from './status.ts';
 import type { BadgeCounter, Command, Running, SessionState, Needs, Status, StatusDetail, Thread } from './status.ts';
-import type { Agent, Item, PendingAsk, Transcript } from './transcript.ts';
+import type { Transcript } from './transcript.ts';
+import type { Agent, Item, PendingAsk } from './transcript-types.ts';
 import { Transcripts, WINDOW, effortOf } from './transcripts.ts';
 import type { ReadChanges } from './transcripts.ts';
 import type { Client } from './server.ts';
@@ -95,7 +96,7 @@ export type PublisherOptions = {
   onWorkEnded?: (sid: string) => void;
   // The sidebar's layout (layout.ts), for the `session` frame of an id that changed.
   layout?: () => unknown;
-  // The terminals of the runs Synopia holds a pty for (terms.ts): a page that shows one gets `term` frames.
+  // The terminals of the runs Plumie holds a pty for (terms.ts): a page that shows one gets `term` frames.
   terms?: Terms;
   // A session's detached processes (detached.ts); their views are terminals in `terms`.
   detached?: (sid: string) => DetachedMeta[];
@@ -295,7 +296,7 @@ export class Publisher {
     this.broadcast({ t: 'session', id: sid, held: texts });
   }
 
-  // The SDK's tool_progress for a running tool of a Synopia-driven session (main or subagent). It
+  // The SDK's tool_progress for a running tool of a Plumie-driven session (main or subagent). It
   // carries only the elapsed seconds (sdk.d.ts SDKToolProgressMessage, no output), so the tool's
   // start is now minus those. Kept once per tool, until the tool ends: the page's timer counts from
   // it, so later ones change nothing. The tool's item goes again to the pages that show it, with
@@ -395,7 +396,7 @@ export class Publisher {
   // Returns when the reset went (tests).
   // A `!` run of yours (R5.13, 2026-11-26) has its output in the session, not a file: each frame is a reset
   // with all of it, stdout as `text` and stderr as `err`, sent again when it changed.
-  // A run Synopia holds a pty for (terms.ts, 2026-11-27) is a terminal: one `term` reset with the raw stream
+  // A run Plumie holds a pty for (terms.ts, 2026-11-27) is a terminal: one `term` reset with the raw stream
   // kept, then each part as it comes (termPart).
   viewOutput(client: Client, sid: string, bg: string, from?: string | null): Promise<void> {
     const sub: Sub = { sid, agent: null, from: 0, bg, out: null };
@@ -762,7 +763,7 @@ export class Publisher {
       id: p.id,
       title,
       // R3.4: the CLI's own name for it (its ai-title), shown small in the header so you recognise
-      // its terminal tab; only while another process (a terminal) holds it, not in a session Synopia
+      // its terminal tab; only while another process (a terminal) holds it, not in a session Plumie
       // runs, which has no tab, and left out while it is the title itself.
       name: t.aiTitle && t.aiTitle !== title && (p.statusDetail.terminal || p.statusDetail.external) ? t.aiTitle : '',
       now: w?.now ?? '',
@@ -781,7 +782,7 @@ export class Publisher {
         waiting: w?.waiting === true, // the writer's answer (R8.2, 2026-11-30)
         review: t.agents().filter((a) => a.finished && this.toReview(a)).length,
         ready: files.ready.length, // the files Claude created that you haven't opened (made-files.ts)
-        // a status from Synopia's own process, not the transcript alone nor a terminal that holds it
+        // a status from Plumie's own process, not the transcript alone nor a terminal that holds it
         driven: p.status !== null && !p.statusDetail.terminal && !p.statusDetail.external,
       }),
       ask,

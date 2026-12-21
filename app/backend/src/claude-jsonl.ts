@@ -205,12 +205,36 @@ export function agentDoneNote(n: { agent: string; toolUseId: string; description
     + `<summary>Agent "${n.description}" finished</summary>\n<result>${n.text}</result>\n</task-notification>`;
 }
 
+const OPEN_NOTE = '<task-notification>', CLOSE_NOTE = '</task-notification>';
+
+// Each notification's body. A `<result>` can quote either tag (a report that cites a log), so a body ends at a
+// closing tag that ends the text or comes right before the next notification; else at its first closing tag.
+function noteBodies(text: string): string[] {
+  const out: string[] = [];
+  for (let at = text.indexOf(OPEN_NOTE); at >= 0;) {
+    const from = at + OPEN_NOTE.length;
+    let end = text.indexOf(CLOSE_NOTE, from);
+    if (end < 0) break;
+    for (let c = end; c >= 0; c = text.indexOf(CLOSE_NOTE, c + 1)) {
+      const after = text.slice(c + CLOSE_NOTE.length).trimStart();
+      if (!after || after.startsWith(OPEN_NOTE)) { end = c; break; }
+    }
+    out.push(text.slice(from, end));
+    at = text.indexOf(OPEN_NOTE, end + CLOSE_NOTE.length);
+  }
+  return out;
+}
+
+// A summary or a result can hold `<` (a command, a quoted tag): each is read to its closing tag, a result to its last.
 export function taskNotes(text: string): TaskNote[] {
   const out: TaskNote[] = [];
-  for (const tn of text.matchAll(/<task-notification>([\s\S]*?)<\/task-notification>/g)) {
-    const tag = (name: string) => new RegExp(`<${name}>([^<]+)`).exec(tn[1])?.[1] ?? null;
-    out.push({ taskId: tag('task-id'), toolUseId: tag('tool-use-id'), status: tag('status'), summary: tag('summary'), result: /<result>([\s\S]*?)<\/result>/.exec(tn[1])?.[1] ?? null,
-      event: /<event>([\s\S]*?)<\/event>/.exec(tn[1])?.[1] ?? null, outputFile: tag('output-file'), waiting: WAITING.test(tag('summary') ?? '') });
+  for (const body of noteBodies(text)) {
+    const tag = (name: string) => new RegExp(`<${name}>([^<]+)`).exec(body)?.[1] ?? null;
+    const summary = /<summary>([\s\S]*?)<\/summary>/.exec(body)?.[1] ?? tag('summary');
+    const from = body.indexOf('<result>'), to = body.lastIndexOf('</result>');
+    const result = from >= 0 && to > from ? body.slice(from + '<result>'.length, to) : null;
+    out.push({ taskId: tag('task-id'), toolUseId: tag('tool-use-id'), status: tag('status'), summary, result,
+      event: /<event>([\s\S]*?)<\/event>/.exec(body)?.[1] ?? null, outputFile: tag('output-file'), waiting: WAITING.test(summary ?? '') });
   }
   return out;
 }
@@ -383,7 +407,9 @@ function userOf(d: JsonRecord, base: Base, content: unknown): UserRecord {
   const text = textOf(content);
   const images = imageBlocks(content);
   const body = bodyOf(d, text, images.length, onlyResults);
-  const notes = body.kind === 'results' || body.kind === 'bash-input' || body.kind === 'bash-output' || body.kind === 'meta' ? [] : taskNotes(text);
+  // Only a notification's own record (or a system one) ends tasks: one quoted in a prompt you typed or pasted, in a
+  // command's argument or in a peer's message is text (docs/Claude Code transcripts.md, "Background work").
+  const notes = body.kind === 'notification' || body.kind === 'system' ? taskNotes(text) : [];
   return { ...base, kind: 'user', cwd: str(d.cwd), text, images, results, toolUse, notes, body, unanswered: unansweredOf(d, results), mode: str(d.permissionMode) };
 }
 

@@ -129,6 +129,28 @@ test('task notifications: ids, status, summary and result; a monitor event has n
   assert.equal(user('<bash-input>echo "<task-notification><task-id>x</task-id></task-notification>"</bash-input>').notes.length, 0, 'not inside a ! command');
 });
 
+test('task notifications come only from a notification\'s own record, never from text you typed, a command or a peer', () => {
+  const note = '<task-notification><task-id>b1</task-id><tool-use-id>t1</tool-use-id><status>killed</status><summary>Stopped</summary></task-notification>';
+  assert.equal(user(`Why did this end?\n${note}`).notes.length, 0, 'a prompt that quotes one');
+  assert.equal(user(`<command-name>/explain</command-name>\n<command-args>${note}</command-args>`).notes.length, 0, 'a command argument');
+  const peer = `<cross-session-message from="uds:/tmp/made-up/7.sock" from-name="writer-y">${note}</cross-session-message>`;
+  assert.equal(user(peer, { isMeta: true, promptSource: 'system', turnOrigin: 'peer' }).notes.length, 0, 'a peer message');
+  assert.equal(user(note).notes.length, 1, 'its own record');
+  const q = classify({ type: 'attachment', uuid: 'a1', timestamp: ts, attachment: { type: 'queued_command', commandMode: 'task-notification', prompt: note } });
+  assert.equal(q.kind === 'queued' && q.user?.notes.length, 1, 'queued during a turn');
+});
+
+test('a task notification\'s summary with `<` and a result that quotes the closing tags are read whole', () => {
+  const [n] = taskNotes('<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>t1</tool-use-id>\n<status>completed</status>\n'
+    + '<summary>Agent "Check a < b" finished</summary>\n<result>The log said </result> and </task-notification> in its middle.</result>\n<usage>1</usage>\n</task-notification>');
+  assert.equal(n.summary, 'Agent "Check a < b" finished');
+  assert.equal(n.result, 'The log said </result> and </task-notification> in its middle.');
+  const two = taskNotes('<task-notification><task-id>a</task-id><summary>x</summary></task-notification>\n<task-notification><task-id>b</task-id></task-notification>');
+  assert.deepEqual(two.map((x) => x.taskId), ['a', 'b'], 'two in one record');
+  const after = taskNotes('<task-notification><task-id>c</task-id></task-notification>\nRead the output file to see it.');
+  assert.deepEqual(after.map((x) => x.taskId), ['c'], 'text after the closing tag');
+});
+
 // docs/Claude Code transcripts.md "A subagent waiting on its own background work" (shape scan 2026-11-26, invented text)
 test('a subagent waiting on its own background work: a completed notification that is not its end; a shell result names its task id', () => {
   const [w] = taskNotes('<task-notification>\n<task-id>a1b2c3</task-id>\n<tool-use-id>t9</tool-use-id>\n<output-file>/tmp/t/a1b2c3.output</output-file>\n<status>completed</status>\n'

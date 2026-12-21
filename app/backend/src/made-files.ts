@@ -13,7 +13,7 @@
 //   folders.ts isProtected): it counts as there.
 import fs from 'node:fs';
 import { isProtected } from './folders.ts';
-import type { Item } from './transcript.ts';
+import type { Item } from './transcript-types.ts';
 
 export const READ_PREFIX = 'file:';
 export type Made = { key: string; abs: string; created: boolean };

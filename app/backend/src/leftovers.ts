@@ -1,11 +1,10 @@
-// A subagent left with work the CLI still lists (R7.1, R8.2, FR-BG-10, 2026-12-01; the user: "fix in Synopia what
-// we can"). A background subagent that handed its report back can keep ending its turn "waiting on its own
-// background work" for hours, because the CLI's task bookkeeping still lists shells or monitors of its own whose
+// A subagent left with work the CLI still lists (R7.1, R8.2, FR-BG-10, 2026-12-01). A background subagent that
+// handed its report back can keep ending its turn "waiting on its own background work" for hours, because the CLI's task bookkeeping still lists shells or monitors of its own whose
 // processes are gone (docs/Claude Code transcripts.md, "A subagent left with work the CLI still lists"). The one
 // owner of the finding that none of them runs:
 // - Transcript.leftovers names each such subagent (its report sent, its latest notification "waiting", tasks of
 //   its own with no end) and its tasks. Only then, every EVERY_MS, one `ps` listing (macos.ts procCommands) is
-//   walked from the session's process (its Claude Code: Synopia's, or the terminal's that holds it) with reap.ts's
+//   walked from the session's process (its Claude Code: Plumie's, or the terminal's that holds it) with reap.ts's
 //   tree reader.
 // - A task's process is a member of that tree whose arguments hold the task's command, compared with quotes,
 //   backslashes and runs of white space taken out (the CLI runs it as `zsh -c '… eval '<command>' …'` with its
@@ -22,7 +21,7 @@
 import { procCommands, startMs, unvis } from './macos.ts';
 import type { CmdRow } from './macos.ts';
 import { treeOf } from './reap.ts';
-import type { Background } from './transcript.ts';
+import type { Background } from './transcript-types.ts';
 import type { Log } from './log.ts';
 
 export const EVERY_MS = 15_000;

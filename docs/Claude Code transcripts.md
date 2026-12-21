@@ -43,7 +43,7 @@ Pid files under `~/.claude/sessions/` are in [Claude Code terminals](Claude%20Co
 - Symptom: after an ExitPlanMode approval the JSONL shrinks or changes inode; offsets past the old end read garbage.
 - Cause: the CLI rewrites the session file on plan approval: it shrinks, gets a new inode, or is rewritten in place under the same inode, even grown.
 - Workaround: the tailer resets (reads from 0, rebuilds state) on a shrink, an inode change or a rewrite in place. A same-size file with a new mtime whose first and last 4 KB are unchanged is a bare touch: nothing is read again. A file that grew is an append while the first 4 KB and the 4 KB before the old end are unchanged, else a rewrite. A rewrite in place that changes only the middle is missed.
-- Code: `tail.ts` `step`, `sigOf`, `resetState`; `transcript.ts` `reset` (a new `ReadState`). Test: `tail.test.ts` "a bare touch …", "a rewrite in place that grows resets …". Source: live run S3.
+- Code: `tail.ts` `step`, `sigOf`, `resetState`; `transcript.ts` `reset` (a new `ReadState`, and a new file state in each part). Test: `tail.test.ts` "a bare touch …", "a rewrite in place that grows resets …". Source: live run S3.
 
 ### Clear
 
@@ -51,7 +51,7 @@ Pid files under `~/.claude/sessions/` are in [Claude Code terminals](Claude%20Co
 - The SDK says so: `conversation_reset {new_conversation_id, trigger: 'clear'}`, "Emitted by /clear, plan-mode exit, fresh-session, and onboarding flows. The surface should mount a fresh transcript under new_conversation_id" (`sdk.d.ts` `SDKConversationResetMessage`). `session.ts` rekeys the session on it (`sessions.ts` `rekey`, why `reset`).
 - The files (shape scan, 2026-12-03, 8 files): the new id gets its own `<new id>.jsonl`, with one `sessionId` throughout. Its first records are `mode`, `file-history-snapshot` or `attachment` lines, then the `/clear` command's user records (`<command-name>/clear</command-name>`, about record 4 to 8). The old `<old id>.jsonl` and its `<old id>/subagents/` folder stay as they were, and no record of the new file links to them reliably. So the new file has none of the old subagents.
 - Workaround: on a reset `Transcripts.rekey` carries the old reading's finished "For review: …" subagents, with their own conversations, into the new reading (`Transcript.carry`), so they stay in To review and can be marked until the session closes. A daemon restart reads the new id's file alone, so they are gone then.
-- Code: `transcripts.ts` `rekey`, `transcript.ts` `carry`. Test: `publisher.test.ts` "review: after a /clear …"; page check `rail`.
+- Code: `transcripts.ts` `rekey`, `transcript-agents.ts` `carry`. Test: `publisher.test.ts` "review: after a /clear …"; page check `rail`.
 
 ## Record types
 
@@ -156,8 +156,8 @@ The SDK gives a `result` `success` for it. A second `/rename` later in the sessi
 
 - Symptom: after `/rename`, the "Retitled “…” by you" line would sit above the `/rename` band that caused it.
 - Cause: the title record comes before the command's records.
-- Workaround: `transcript.ts` holds the title item of a `custom-title` until a later record decides: the `/rename` command's record puts it right after the command; any other prompt, reply or turn end puts it before itself; it waits through the CLI's meta and system user records and up to three bookkeeping records (`HOLD_TITLE_FOR`: the `agent-name` and two `queue-operation`), across reads, since the three writes can land in separate reads. The header takes the new title at once. A `custom-title` that is the file's last meaningful record gets its line with the next record.
-- Code: `transcript.ts` `retitle`, `releaseTitle`, `reduce`, `user`. Test: `transcript.test.ts` "a /rename's Retitled line comes after the command", "a rename with no /rename after it"; page check `titles`.
+- Workaround: `transcript-titles.ts` holds the title item of a `custom-title` until a later record decides: the `/rename` command's record puts it right after the command; any other prompt, reply or turn end puts it before itself; it waits through the CLI's meta and system user records and up to three bookkeeping records (`HOLD_TITLE_FOR`: the `agent-name` and two `queue-operation`), across reads, since the three writes can land in separate reads. The header takes the new title at once. A `custom-title` that is the file's last meaningful record gets its line with the next record.
+- Code: `transcript-titles.ts` `retitle`, `release`, `record`; `transcript.ts` `user`. Test: `transcript.test.ts` "a /rename's Retitled line comes after the command", "a rename with no /rename after it"; page check `titles`.
 
 ### A session's name
 
@@ -180,7 +180,7 @@ A `/rename` sent while a turn runs is queued (`queue-operation` enqueue at once)
 - Symptom: in a subagent's transcript, Edit and Write steps had no `+N −M` and no Files changed block, though the files changed.
 - Cause: in an SDK-driven session (`entrypoint: "sdk-ts"`), a subagent's successful Edit or Write result record has no `toolUseResult` at all; it carries `permissionDecision` and `serverClassifierContext` instead. Only an error result has one, a string. The main conversation's records of the same session have the full `{filePath, oldString, newString, originalFile, structuredPatch, userModified, replaceAll, contentNotInModelContext?}` (Edit) and `{type, filePath, content, structuredPatch, originalFile, userModified}` (Write). Same cause as the subagent shells' missing task id below. Seen in two subagents of one live session (2026-11-25, 20 Edits and 2 Writes, keys only).
 - Workaround: a result with no patch takes the change from its `tool_use` input. An Edit is `old_string` against `new_string`, their common first and last lines as context, with no line numbers, because the place in the file isn't in the record. `replace_all` shows the one replacement. A Write is its `content` as added lines from line 1, never marked new, because whether it made or replaced the file isn't recorded. An error result gets no patch.
-- Code: `claude-jsonl.ts` `inputEditOf`, `transcript.ts` `inputEdits`; the page leaves the number column empty for an `unnumbered` patch (`transcript.js` `diffHTML`). Test: `claude-jsonl.test.ts` "inputEditOf", `transcript.test.ts` "a subagent's edit with no toolUseResult", page check `files`.
+- Code: `claude-jsonl.ts` `inputEditOf`, `transcript-tools.ts` `inputEdits`; the page leaves the number column empty for an `unnumbered` patch (`transcript.js` `diffHTML`). Test: `claude-jsonl.test.ts` "inputEditOf", `transcript-tools.test.ts` "a subagent's edit with no toolUseResult", page check `files`.
 
 ### Images and image tags
 
@@ -214,7 +214,7 @@ The reader cuts record text it keeps: prompts and replies at 6,000 characters, a
 - A cut counted in UTF-16 units (`cutAt`, `clip`) stops one unit early when it would split a surrogate pair, so an emoji at the cut goes whole or not at all.
 - A cut counted in bytes (`cutBytes`: previews, diff lines) backs off to the start of the UTF-8 character it would split. A U+FFFD the text itself holds stays.
 - A diff line is kept to 2,048 bytes and then ends in `…`: a Write of a minified bundle is one line of megabytes, and the item keeps its patch while the log is open. The patch's counts and its `cut` (400 lines) still describe the whole diff.
-- Code: `step-display.ts` `cutAt`, `cutBytes`, `clip`, `previewOf`, `patchOf`, `MAX_DIFF_LINE_BYTES`. Test: `step-display.test.ts`, `transcript.test.ts` "a step whose command has an emoji at the 300th unit".
+- Code: `step-display.ts` `cutAt`, `cutBytes`, `clip`, `previewOf`, `patchOf`, `MAX_DIFF_LINE_BYTES`. Test: `step-display.test.ts`, `transcript-tools.test.ts` "a step whose command has an emoji at the 300th unit".
 
 ### Quirk: a message sent during a turn has no prompt record
 
@@ -341,7 +341,7 @@ A tool call a permission check said no to never runs. The CLI writes its `tool_r
 - Allowed calls carry `permissionDecision` with `decision: "accept"` and no `toolDenialKind`.
 - Plumie reads `automode-blocked` (or the content prefix alone) and `user-rejected` as the tool state `denied`, with `denied: "auto"` or `"you"`. The row reads "Blocked by auto mode" or "Denied", not "Failed". A hook or rule block stays failed: Claude reads its reason and carries on.
 - A denied step only reads "Blocked by auto mode" or "Denied" on its line; it doesn't make the session need you: needs you comes only from the SDK's own signal. The auto-mode text is the same in a subagent's file, with `toolDenialKind: automode-blocked`.
-- Code: `claude-jsonl.ts` `Denial`, `toolResultOf`; `transcript.ts` `refreshTool`. Test: `claude-jsonl.test.ts` "a call auto mode blocked …", `transcript.test.ts` "a step auto mode blocked …", `subagent-status.test.ts` "a subagent ended after a step auto mode blocked …", page check `states`. Source: shape scan of local transcripts 2026-11-25 (13 auto-mode blocks, 10 terminal denials, 52 hook or rule blocks).
+- Code: `claude-jsonl.ts` `Denial`, `toolResultOf`; `transcript-tools.ts` `refresh`. Test: `claude-jsonl.test.ts` "a call auto mode blocked …", `transcript-tools.test.ts` "a step auto mode blocked …", `subagent-status.test.ts` "a subagent ended after a step auto mode blocked …", page check `states`. Source: shape scan of local transcripts 2026-11-25 (13 auto-mode blocks, 10 terminal denials, 52 hook or rule blocks).
 
 ## Background work
 
@@ -359,8 +359,10 @@ A tool call a permission check said no to never runs. The CLI writes its `tool_r
 - A monitor's event notification has no `<tool-use-id>` and does not end the monitor.
 - A foreground subagent's shells are stopped by the CLI when that subagent ends.
 - The CLI writes a stop notification to the JSONL only when a turn runs; see [Agent SDK](Agent%20SDK.md#task-notifications).
+- Where a notification counts: only in its own record, a `user` record whose text starts with `<task-notification>` (or another tagged system text), or a `queued_command` attachment that holds one. The same tags in a prompt you typed or pasted, in a slash command's arguments or in a message from another session are text: they end nothing.
+- `<summary>` and `<result>` can hold `<` (a command, a quoted tag). Each is read to its own closing tag, a `<result>` to its last `</result>`. A notification ends at a `</task-notification>` that ends the text or comes right before the next notification, else at its first one, so a result that quotes either closing tag is read whole.
 
-Code: `claude-jsonl.ts` `userOf` (`toolUseResult`), `taskNotes`; `transcript.ts` `note`. Source: live run S4, shape scan 2026-11-24.
+Code: `claude-jsonl.ts` `userOf` (`toolUseResult`, which records give `notes`), `taskNotes`, `noteBodies`; `transcript.ts` `note`. Test: `claude-jsonl.test.ts` "task notifications come only from a notification's own record …", "a task notification's summary with `<` …"; `transcript-background.test.ts` "a task notification you pasted into a prompt does not end the task". Source: live run S4, shape scan 2026-11-24.
 
 ### Tool limits
 
@@ -390,9 +392,10 @@ A shell's or monitor's view shows what it printed. Where that is:
 
 - The files sit in the system's temporary folder, which macOS clears: in a shape scan (2026-11-25) 52 of 79 named shell files were gone. A gone file reads "Its output file is gone".
 - A monitor's `Monitor started (task …)` result names no file.
+- A monitor's events stay in memory only: Plumie keeps the newest per task, at most 20,000 and 4 MiB of text (UTF-8; each event cut at 4,000 characters), so a chatty monitor over 30 minutes stays bounded. Older ones are gone from its view; the numbers go on (`n`).
 - The SDK typings also declare a `get_task_output` control request (the last 8 KiB only), but `Query` has no method for it, so Plumie doesn't use it; `task_notification.output_file` was empty for a shell in live runs.
 
-Code: `claude-jsonl.ts` `OUTPUT_FILE`, `taskNotes` (`event`, `outputFile`); `transcript.ts` `outputOf`; `task-output.ts` (the byte windows). Test: `claude-jsonl.test.ts` "background output", `task-output.test.ts`, `publisher.test.ts` "a shell's and a monitor's view". Source: shape scan 2026-11-25 (key and tag names only).
+Code: `claude-jsonl.ts` `OUTPUT_FILE`, `taskNotes` (`event`, `outputFile`); `transcript-background.ts` `event` (the ring), `transcript-agents.ts` `outputOf`; `task-output.ts` (the byte windows). Test: `claude-jsonl.test.ts` "background output", `task-output.test.ts`, `publisher.test.ts` "a shell's and a monitor's view". Source: shape scan 2026-11-25 (key and tag names only).
 
 ### Quirk: a foreground Bash's output is named nowhere
 
@@ -400,21 +403,21 @@ Code: `claude-jsonl.ts` `OUTPUT_FILE`, `taskNotes` (`event`, `outputFile`); `tra
 - Cause: while a foreground Bash runs, its `tool_use` record has no result, so no record names a file, and the SDK gives no output: `tool_progress` has only the elapsed time, and none came at all for a 5 s and a 10 s command. `get_task_output` (sdk.d.ts `SDKControlGetTaskOutputRequest`, the last 8 KiB of "a shell or Monitor task of this session", by the id from `task_started`) has no `Query` method.
 - Fact (scripted check 2026-12-08, CLI 2.1.330, SDK 0.3.330, an invented throwaway session in a scratch folder running `for i in 1 2 3 4 5; do echo line $i; sleep 1; done` in the foreground, shape only): the CLI writes a running foreground Bash's output to `/tmp/claude-<uid>/<project slug>/<session id>/tasks/<task id>.output` (`/tmp`, not `os.tmpdir()`), the task id being `task_started`'s (`local_bash`, `is_backgrounded: false`). The file was there 1 s after `task_started`, grew by one line a second, and was gone at the `tool_result`; `task_notification` (`completed`) had an empty `output_file`.
 - Workaround: a shell with no named file (a running foreground Bash of the main conversation with a task id, or a background shell before its result names its file) is looked up by its task id in `<root>/*/<session id>/tasks/<task id>.output`, every project folder under the root, so the slug isn't rebuilt. The view streams it as a background shell's; once the step ends the result shows. A session Plumie doesn't drive has no task id, so its foreground Bash shows its output when it finishes.
-- Code: `task-output.ts` `tasksRoot`, `findTaskFile` (the one place the path is built); `transcript.ts` `outputOf` (`task`, `step`); `publisher.ts` `outReset`, `outMore`. Test: `task-output.test.ts` "a running shell's output file …", `publisher.test.ts` "a running foreground Bash's view …", page check `background` (its shell view streams).
+- Code: `task-output.ts` `tasksRoot`, `findTaskFile` (the one place the path is built); `transcript-agents.ts` `outputOf` (`task`, `step`); `publisher.ts` `outReset`, `outMore`. Test: `task-output.test.ts` "a running shell's output file …", `publisher.test.ts` "a running foreground Bash's view …", page check `background` (its shell view streams).
 
 ### Quirk: a background shell starts at its result
 
 - Symptom: a background shell's or monitor's time is longer than it ran: a 30 s loop read "Finished, 1m".
 - Cause: the `tool_use` record is written when Claude calls the tool, before a permission card or check lets it run. The `tool_result` ("Command running in background with ID: …", "Monitor started (task …)") comes when it starts. In a scan of 178 `run_in_background` Bash calls (2026-11-26, times only), the result came a median 1.2 s after the call, 4.9 s at the 90th percentile, and up to 47 s (7 over 10 s). Its end notification's time matched the output file's last write (100 of 100 taken in by a running turn, 34 of 34 between turns, within 6 s).
 - Workaround: a shell or monitor started in the background takes its start from its result record's time when that is later. A foreground Bash moved to the background keeps its call's time: it ran from there. A session another process drives has no `task_started`, so its foreground Bash's time counts from the `tool_use`, the wait for Allow included.
-- Code: `transcript.ts` `user` (the results loop). Test: `transcript.test.ts` "a shell or monitor started in the background runs from its result".
+- Code: `transcript-background.ts` `result`. Test: `transcript-background.test.ts` "a shell or monitor started in the background runs from its result".
 
 ### Quirk: subagent shells have no task id in SDK sessions
 
 - Symptom: a subagent's shell in a session Plumie drives has no id to stop it by.
 - Cause: an SDK-driven CLI writes no `toolUseResult` in a subagent's records (scratch runs 1 to 3). A terminal session's subagents have none either (shape scan 2026-11-26).
 - Workaround: the id comes from the SDK's `system/task_started` (`task_id`, `tool_use_id`, `task_type: local_bash`, `owned_by_subagent`, `is_backgrounded`), kept over a rewrite, else from the result text ("A subagent waiting on its own background work"). A foreground Bash gets `task_started` about 2 s after it starts; a foreground Agent at once.
-- Code: `session.ts` `onMessage` (`task_started`), `transcript.ts` `taskStarted`, `refreshTool` (`fg`).
+- Code: `session.ts` `onMessage` (`task_started`), `transcript-background.ts` `taskStarted`, `transcript-tools.ts` `refresh` (`fg`).
 
 ### A subagent waiting on its own background work
 
@@ -430,7 +433,7 @@ Rules Plumie uses:
 - A subagent whose latest notification says "waiting" runs (`waiting: true` while it is idle). A finished meta with no notification at all is over (see "A subagent that ended without a word"), and a "waiting" notification that follows within moments makes it run again. Woken (records in its file after that notification) it runs as usual. It is over at a later notification that isn't "waiting", or when the process ends (then stopped). The "waiting" `<result>` is not its report.
 - A subagent's shell or monitor has ended when a notification with its tool use id lands in either file, or the SDK's `task_notification` says so; its task id comes from its result text. With none, it runs while its subagent runs. When the subagent is over: stopped ("Ended with its subagent") after a foreground subagent, a stopped or failed one, or the process's end; after a background subagent's "finished" it had ended ("Ended before its subagent finished", status `completed`), because the CLI says "waiting" while any of its own work runs.
 
-Code: `claude-jsonl.ts` `taskNotes` (`waiting`), `toolResultOf` (`taskId`); `transcript.ts` `note`, `agentRunning`, `idleWaiting`, `ownRunning`, `subBackground`. Test: `claude-jsonl.test.ts` "a subagent waiting on its own background work", `transcript.test.ts` "a subagent waiting on its own background work …" (three), page check `rail` (the waiting part).
+Code: `claude-jsonl.ts` `taskNotes` (`waiting`), `toolResultOf` (`taskId`); `transcript.ts` `note`; `transcript-agents.ts` `agentRunning`, `idleWaiting`, `ownRunning`, `subBackground`. Test: `claude-jsonl.test.ts` "a subagent waiting on its own background work", `transcript-agents.test.ts` "a subagent waiting on its own background work …" (three), page check `rail` (the waiting part).
 
 ### A subagent left with work the CLI still lists
 
@@ -455,7 +458,7 @@ Rules Plumie uses:
 - With none of its tasks running it is done (not stopped), and its tasks read `ended` with `leftover: true`, their end the report's time (their own end is unknown). `stopTask` still takes them: the stop is what closes the CLI's bookkeeping. A found process, a tool call, a resume or a real end notification undoes it.
 - Its repeated "waiting" notifications are one quiet item per subagent (`waitnote:<agent id>`, at the first, with `n` and the latest time `last`). A text-only reply in a turn that a repeat opened between turns is `folded` into it; a tool use in that turn unfolds the turn's text.
 
-Code: `transcript.ts` `handedBack`, `leftoverOf`, `leftovers`, `setLeftover`, `subBackground`, `note` (the `waitnote` item), `unfold`; `leftovers.ts`; `macos.ts` `procCommands`. Test: `transcript.test.ts` "a subagent left with work the CLI still lists …" (two), `leftovers.test.ts`, page check `rail`.
+Code: `transcript-agents.ts` `handedBack`, `leftoverOf`, `leftovers`, `setLeftover`, `subBackground`; `transcript.ts` `note` (the `waitnote` item), `unfold`; `leftovers.ts`; `macos.ts` `procCommands`. Test: `transcript-agents.test.ts` "a subagent left with work the CLI still lists …" (two), `leftovers.test.ts`, page check `rail`.
 
 ### A subagent that ended without a word
 
@@ -463,7 +466,7 @@ Seen 2026-12-01 in a live session (invented terms here): a background subagent's
 
 - Rule: a subagent whose meta says `finished: true` and that has no notification of any kind (not even "waiting") is over, whatever its last record, its process alive or not. A resume and a "waiting" wait both follow a notification, so neither is lost. With no report it has `noReport: true`: "ended without a report" on its panel card and Past line, the still mark of an ended subagent. Its Agent step in the main transcript reads done.
 
-Code: `transcript.ts` `agentRunning`, `getAgent` (`noReport`), `refreshTool` (the Agent step). Test: `transcript.test.ts` "a subagent whose meta says finished with no notification …", page check `rail`.
+Code: `transcript-agents.ts` `agentRunning`, `agentOf` (`noReport`); `transcript-tools.ts` `refresh` (the Agent step). Test: `transcript-agents.test.ts` "a subagent whose meta says finished with no notification …", page check `rail`.
 
 ### A subagent its process ended before its report turn
 
@@ -473,7 +476,7 @@ Seen 2026-12-04 in a live SDK-driven session (described here in invented terms),
 - The process ended in between (2 s after the subagent's last record): the main file kept the two enqueues and the dequeue and nothing more, no report record and no notification record. The subagent's own file ends on its `SubagentHandback` result, and its meta says `finished: true`. Read then, it is over with no report (see "A subagent that ended without a word").
 - The next process on resume writes a `queue-operation` enqueue and dequeue and a `user` record (`promptSource: 'system'`, `origin.kind: 'task-notification'`, `queueTranscriptOnly`) whose `<task-notification>` has `<task-id>` (the agent id), `<status>stopped</status>`, `<summary>Background agent "<description>" didn't finish before the previous session ended</summary>`, `<output-file>`, `<note>`, and no `<tool-use-id>` or `<result>`; your prompt's record follows it in the same turn. Plumie reads it as the subagent's stopped end (the agent id maps it to its Agent step). The report it handed back is not in the main file.
 - Plumie keeps its own process through that turn (`status.ts` `settling`). When the process ended there all the same (a quit, a crash, a kill), the report is recovered: a background subagent of this conversation whose own file has a `SubagentHandback` result that isn't an error (no tool call or resume after it), and whose report reached the main file neither as its message nor as a notification's `<result>`, gets its handback's `message` as its report item (`report:<agent id>`, the same "Report from a helper" line), once its process is gone: the process's end after the handback, or a `stopped` notification after it. The page shows no mark for it: the report line has no place that says where a report came from. Claude gets it with your next message ([Agent SDK](Agent%20SDK.md#a-recovered-report)); its record then is the report's, in place of the recovered one.
-- Code: `transcript.ts` `recover`, `recovered`, `note`; `claude-jsonl.ts` `agentDoneNote`. Test: `transcript.test.ts` "a report recovered from the subagent's own handback …".
+- Code: `transcript-agents.ts` `recover`, `recovered`; `transcript.ts` `note`; `claude-jsonl.ts` `agentDoneNote`. Test: `transcript-agents.test.ts` "a report recovered from the subagent's own handback …".
 
 ### A step with no result
 
@@ -481,7 +484,7 @@ Seen 2026-12-01 in the same session (invented terms here): a subagent's Bash `to
 
 - Rule: a tool use with no result reads `stopped` once a later assistant message of the same thread follows it (parallel tool uses share one message id, one block per record), or once its subagent is over by the main conversation's rule (`setOver`). A result that comes after all wins.
 
-Code: `transcript.ts` `assistant` (`passed`), `setOver`, `refreshTool`, `takeChanges` (syncs each subagent). Test: `transcript.test.ts` "a subagent whose meta says finished with no notification …".
+Code: `transcript.ts` `assistant` (`passed`), `setOver`; `transcript-tools.ts` `refresh`; `transcript-agents.ts` `takeChanges` (syncs each subagent). Test: `transcript-agents.test.ts` "a subagent whose meta says finished with no notification …".
 
 ### A subagent resumed by SendMessage
 
@@ -498,9 +501,9 @@ Rules Plumie uses:
 
 - A subagent runs again when a SendMessage result names it (`resumedAgentId`) after its latest end, or when its file has records more than 2 s (`WOKE_MS`) after that end. It is counted in "N running in the background" and in the sidebar. It ends at its next notification (the JSONL's, or the SDK's `task_notification` matched by its `task_id`) or at the process's end (stopped). The end before says nothing about the new run.
 - A shell or monitor of its own with no notification, started in a run before the resume, stays ended with that run.
-- A subagent's own subagent: its meta's `toolUseId` names an Agent step in the parent subagent's file, not the main one; `transcript.ts` `parentOf` sets the `parent` of its `agents` entry, and the sidebar and the panel nest it under that subagent.
+- A subagent's own subagent: its meta's `toolUseId` names an Agent step in the parent subagent's file, not the main one; `transcript-agents.ts` `parentOf` sets the `parent` of its `agents` entry, and the sidebar and the panel nest it under that subagent.
 
-Code: `claude-jsonl.ts` `ToolUseResult.resumedAgentId`; `transcript.ts` `resumedAt`, `agentRunning`, `endedRunOf`, `taskEnded`, `parentOf`, `WOKE_MS`. Test: `claude-jsonl.test.ts` "toolUseResult …", `scripted-sdk.test.ts` "the states fixture …" (f6f6's nested subagent), `subagent-status.test.ts` (fixture `claude-resume`, invented data).
+Code: `claude-jsonl.ts` `ToolUseResult.resumedAgentId`; `transcript-agents.ts` `resumedAt`, `agentRunning`, `endedRunOf`, `parentOf`, `WOKE_MS`; `transcript.ts` `taskEnded`. Test: `claude-jsonl.test.ts` "toolUseResult …", `scripted-sdk.test.ts` "the states fixture …" (f6f6's nested subagent), `subagent-status.test.ts` (fixture `claude-resume`, invented data).
 
 ## Messages between sessions
 
@@ -521,7 +524,7 @@ Rules Plumie uses:
 - A report's text (`reportText`) drops the closing tag and all after it, the first line, the opening tag, `[Subagent hand-back]` or the preface through `The report follows:`, and every paragraph starting `[SYSTEM NOTIFICATION`, `This came from another Claude session` or `That "other Claude session" is`; then two spaces of indent. A notification's `<result>` goes through the same.
 - A SendMessage step's input is its `message`; its `to` reads as the peer's name when a message from that address came earlier in the file.
 
-Code: `claude-jsonl.ts` `peerOf`, `reportText`, `FOR_CLAUDE`; `transcript.ts` (`peer` item, `peerNames`, `note`); `transcripts.ts` `turns`; page `transcript.js` `peerHTML`, `peerChat`, `sentTo`. Test: `claude-jsonl.test.ts` "a message from another session …", "reports: the wrapper and the paragraphs for Claude are left out"; `transcript.test.ts` "a message from another session opens the turn …", "a notification result with the hand-back wrapper …"; page check `peers`.
+Code: `claude-jsonl.ts` `peerOf`, `reportText`, `FOR_CLAUDE`; `transcript.ts` (`peer` item, `peerNames`, `note`); `transcripts.ts` `turns`; page `transcript.js` `peerHTML`, `peerChat`, `sentTo`. Test: `claude-jsonl.test.ts` "a message from another session …", "reports: the wrapper and the paragraphs for Claude are left out"; `transcript.test.ts` "a message from another session opens the turn …"; `transcript-agents.test.ts` "a notification result with the hand-back wrapper …"; page check `peers`.
 
 ## Shell edits (`bashEditDiff`)
 

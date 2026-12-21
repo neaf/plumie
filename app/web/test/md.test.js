@@ -1,7 +1,7 @@
 // md.js: markdown as the CLI renders it, and the answer text of a question card, in Node (DOM-free).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { md, colKinds, colAlign, parseAnswers, parseNotes, linkText, COPY_BUTTON } from "../js/md.js";
+import { md, colKinds, colAlign, parseAnswers, parseNotes, linkText, COPY_BUTTON, mdStats, MD_BYTES } from "../js/md.js";
 
 const A = url => `<a href="${url}" target="_blank" rel="noreferrer">`;
 
@@ -114,4 +114,25 @@ test("a reply's code blocks carry the copy button, their text untouched; other m
   assert.equal(html.split(COPY_BUTTON).length, 3);
   assert.ok(html.includes(`<pre>${COPY_BUTTON}<code>! wt remove demo-branch</code></pre>`));
   assert.ok(!md(src).includes("data-copy"));
+});
+
+test("NFR-11: the cache keeps whole texts, not list items apart, nor a streaming reply's prefixes, within its bytes", () => {
+  const list = "Three:\n\n- cache one\n- cache two\n- cache three";
+  const was = mdStats(true).entries;
+  const html = md(list);
+  assert.equal(mdStats().entries, was + 1, "one entry for the reply, none for its items");
+  assert.equal(md(list), html);
+  assert.deepEqual([mdStats().hits, mdStats().misses], [1, 1]);
+  md("streaming, so far", { live: true });
+  assert.equal(mdStats().entries, was + 1, "a live text stays out");
+  const big = i => `Reply ${i}. ${"word ".repeat(10_000)}`; // about 50 kB of text and as much HTML each
+  for (let i = 0; i < 80; i++) md(big(i));
+  const st = mdStats(true);
+  assert.ok(st.bytes <= MD_BYTES, `${st.bytes} bytes held, bound ${MD_BYTES}`);
+  assert.ok(st.entries < 80, `${st.entries} entries`);
+  md(big(79)); md(big(0));
+  assert.deepEqual([mdStats().hits, mdStats().misses], [1, 1], "the newest kept, the oldest gone");
+  const huge = "x".repeat(MD_BYTES); // one text over the bound alone: kept, everything else let go
+  md(huge);
+  assert.equal(mdStats().entries, 1);
 });

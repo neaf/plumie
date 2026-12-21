@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { itemsHTML } from "../js/log-items.js";
 import { filesHTML } from "../js/made-files.js";
 import { netPatches, toggleDiff, showWholeDiff, diffOpen, diffWhole } from "../js/diff.js";
-import { live, age, until, still } from "../js/format.js";
+import { live, age, until, still, stillSig } from "../js/format.js";
 
 test("the ticking spans don't change a block's signature, other text does", () => {
   const at = Date.now() + 38_000;
@@ -196,4 +196,15 @@ test("open and whole diffs are kept for the newest 200 keys only", () => {
   assert.ok(diffOpen("k50") && diffWhole("k249"), "the newest stay");
   toggleDiff("k249");
   assert.ok(!diffOpen("k249") && diffWhole("k249"), "a second click closes it; shown whole stays");
+});
+
+test("NFR-11: a block keeps a short hash of its HTML: the ticking spans don't change it, any other character does", () => {
+  const at = Date.now() + 38_000;
+  const block = (left, n = 2) => `<div class="ln liveln"><b>Working</b> <span data-until="${at}">${left}</span>, attempt ${n}${"x".repeat(5000)}</div>`;
+  assert.equal(stillSig(block("in 38s")), stillSig(block("in 1s")));
+  assert.notEqual(stillSig(block("in 38s", 3)), stillSig(block("in 38s")));
+  assert.notEqual(stillSig("<p>ab</p>"), stillSig("<p>ba</p>"));
+  assert.ok(stillSig(block("now")).length < 20, stillSig(block("now")));
+  const sigs = new Set(Array.from({ length: 20_000 }, (_, i) => stillSig(`<p>reply ${i}</p>`)));
+  assert.equal(sigs.size, 20_000, "no two of 20,000 blocks read the same");
 });

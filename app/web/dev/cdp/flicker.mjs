@@ -79,7 +79,7 @@ for (const [what, top] of [['near the top', 40], ['mid-way', Math.round(H / 2)],
 await ev('__plumie.spy()');
 await ev(`(() => { const ta = document.getElementById('msg'); ta.focus(); ta.value = 'Summarise the demo run.'; ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
 check('the reply streams', await c.until(`!!__plumie.cur().stream && !!document.querySelector('#log [data-key="stream"]') && __plumie.received('stream').length >= 5`, 15000));
-await sleep(1000); // the sent message's band has landed, and the log's chase to its end after a send is over (transcript.js toEnd)
+await sleep(1000); // the sent message's band has landed, and the log's chase to its end after a send is over (log-scroll.js toEnd)
 // scrolled up, mid-way: what you read stays where it is
 await ev(`(() => { const l = document.getElementById('log'); l.scrollTop = Math.round(l.scrollHeight / 2); return true; })()`);
 await sleep(200);

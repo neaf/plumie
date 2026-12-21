@@ -42,6 +42,16 @@ export const until = at => `<span data-until="${esc(at)}">${esc(left(at))}</span
 /* A block's signature (transcript.js, card.js): the ticking spans' text doesn't count as a change, so a
    block or card isn't replaced each second. */
 export const still = html => html.replace(/(<span data-(?:live|age|until)="[^"]*">)[^<]*/g, "$1");
+/* `still` as a short hash, the signature a log block keeps beside its DOM (transcript.js) instead of its whole HTML:
+   the length and a 53-bit hash (cyrb53), so two different blocks read the same about once in 2^53 */
+export function stillSig(html) {
+  const s = still(html);
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${s.length}:${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)}`;
+}
 
 /* ---------- clocks ---------- */
 /* times follow macOS's 12- or 24-hour setting, which the app passes in as window.PLUMIE_CLOCK24 (the web

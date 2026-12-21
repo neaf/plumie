@@ -659,3 +659,32 @@ Verification (load about 3):
 Not verified:
 - The other page suites (the milestone run after Phase 25), dark and preview among them.
 - In WKWebView: nothing here is engine-specific beyond what the suites cover in headless Chrome.
+
+## Phase 24: Page: log render, scroll and caches (2026-12-21, base 581fdf9)
+
+Main had not moved past the run branch. Done as planned, with these changes:
+- log-scroll.js (137 lines, new): the end-of-log choreography moved whole (room, tail, held, chasing, `toEnd`, the scroll and visibility listeners). transcript.js calls `settle(log, follow, release)`; it hands its `renderLog` over with `onRenderLog`, so there is no import back. transcript.js 439 to 323 lines. log-live.js unchanged: it owns no live updates (the 1 s ticker in main.js does).
+- Signatures: `format.js` `stillSig` (length plus a 53-bit cyrb53 of `still(html)`), used by `patchChildren` and `renderStream`. rail.js keeps its own `_sig` (not in Touches).
+- md.js: cache bounded at 6 MB counted two bytes a character, least recently used first, the newest entry always kept; list items rendered inside their reply (`render`, not `md`), so not cached apart. `mdStats` and the test API's `mdCache(reset)` (docs/Page checks.md row added).
+- The markdown numbers print in bigchat.mjs too, not only memory.mjs: the 2,600-item chat is bigchat's (memory's chats have 1,200 items).
+- state.js not touched: the stream append needed nothing.
+- Docs: docs/architecture.md (log-scroll.js row; transcript.js and md.js rows); flicker.mjs comment.
+
+Measured (I1-I4), load 2 to 4, before on 581fdf9 with only the counters added:
+- I1, one render that changes nothing (bigchat, best of 5): the 160-item window 1.4 to 1.9 ms; every page loaded (2,614 items) 26 ms with hashed signatures, 21 ms with whole-HTML signatures (the hash costs about 5 ms there, nothing at the window). Not fixed: per-item HTML caching stays open (web-log I1 seam).
+- I2: hit rate 100% in one render both before and after, at the window (89 of 89) and with every page loaded (1,459 of 1,459): bigchat's distinct texts (791 entries with list items) stayed under the old 1,000-entry cap, so the cyclic-eviction failure did not show here. Entries with every page loaded 791 to 677.
+- I3: bytes held 4.06 to 4.03 MB (bigchat, every page loaded), 1.1 MB (memory, unchanged, no lists there); now bounded at 6 MB.
+- I4: block signatures 1,534 KB to 7 KB over 242 blocks (memory suite's last view).
+- Memory suite: heap after GC cycle 2 / cycle 10: 7.0 / 7.2 MB before, 5.5 / 5.8 MB after; nodes 4737 to 4737 both; listeners 101; renderer RSS 276-316 MB before, 286-310 MB after.
+- `run.sh perf` (load about 3.6): stream 11/11, find 59/59, bigchat 31/31 pass. Bigchat window 3.5 ms a key, 4.2 ms a wheel step; back at the end 4 ms a key; while streaming 5.9 ms a key; every page loaded 13.8 ms a key.
+
+Changed 11, added 1 (app/web/js/log-scroll.js), deleted 0 (the moved code only).
+
+Verification:
+- `app/check.sh`: backend pass (types, 834 tests), shell pass, web pass (102 tests, log goldens byte-identical), merge pass.
+- Page suites alone, all pass: memory 7/7, bigchat 18/18, scroll 87, earlier 21, queued 72, sendnow 31, stream 7, restore 64, flicker 10 (0 whole-log builds while streaming), find 56, images 90, asks 93, replies 22, bang 117, copy 26, steps 73.
+
+Not verified:
+- `app/check.sh --page` (the orchestrator's milestone run after Phase 25).
+- The md cache's hit rate on a chat whose distinct texts pass 6 MB (none of the suites reaches it); the LRU's cyclic miss would show there again.
+- In WKWebView: the scroll choreography moved unchanged; nothing engine-specific beyond the suites.

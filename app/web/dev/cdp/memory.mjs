@@ -207,5 +207,9 @@ check('the heap doesn\'t grow from the second cycle to the last (10% slack)', !!
 check('nor do the DOM\'s nodes (5% slack)', !!last && last.nodes <= second.nodes * 1.05, `${second?.nodes} -> ${last?.nodes}`);
 check('nor its listeners', !!last && last.listeners <= second.listeners, `${second?.listeners} -> ${last?.listeners}`);
 console.log(`heap after GC: cycle 2 ${mb(second?.heap || 0)} MB, cycle ${runs.length} ${mb(last?.heap || 0)} MB; nodes ${second?.nodes} -> ${last?.nodes}`);
-console.log(rssError ? `renderer RSS: not read (${rssError})` : `renderer RSS by cycle (MB): ${runs.map((r) => (r.rss == null ? '?' : mb(r.rss))).join(' ')}`);
+// the markdown cache over one whole render of the log at the end (md.js), and the log blocks' signatures
+// (transcript.js patchChildren): printed, not asserted (NFR-11)
+const mdc = await ev(`(__plumie.mdCache(true), __plumie.render('log'), { ...__plumie.mdCache(), sigs: [...document.querySelectorAll('#log .log-inner > *')].reduce((a, e) => a + 2 * (e._sig?.length || 0), 0), blocks: document.querySelectorAll('#log .log-inner > *').length })`);
+console.log(`markdown cache: ${mdc.hits} of ${mdc.hits + mdc.misses} hits in one render, ${mdc.entries} entries, ${mb(mdc.bytes)} MB; block signatures ${(mdc.sigs / 1024).toFixed(1)} KB over ${mdc.blocks} blocks`);
+console.log(rssError ?`renderer RSS: not read (${rssError})` : `renderer RSS by cycle (MB): ${runs.map((r) => (r.rss == null ? '?' : mb(r.rss))).join(' ')}`);
 c.print(); c.close();

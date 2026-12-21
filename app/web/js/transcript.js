@@ -1,12 +1,13 @@
 /* Transcript: the session view (requirements R5): its frame, the header, and the log as keyed blocks, as the
    Claude Code CLI shows a conversation. The blocks come from log-items.js (the items) and log-steps.js (the steps),
    the live line from log-live.js, their keys from log-keys.js; here the view is mounted and renderLog patches the
-   blocks by key, so open steps, diffs and folds stay as they are. */
+   blocks by key, so open steps, diffs and folds stay as they are. Where the log stands after a render (its end, the
+   room an answer keeps) is log-scroll.js. */
 import { store, view, cur, isViewed, selectView, requestsOf, mounted, setMounted, agentById, agentName, agentMs, bgById, keepOnly } from "./state.js";
 import { request, act } from "./connection.js";
 import * as ui from "./ui-state.js";
 import { openSteps } from "./ui-state.js";
-import { esc, took, live, still } from "./format.js";
+import { esc, took, live, stillSig } from "./format.js";
 import { md } from "./md.js";
 import { toast } from "./toast.js";
 import { renderRail } from "./rail.js";
@@ -14,8 +15,8 @@ import { shownBg, bgHeaderHTML, titleWithCrumb, bgLogEntries, loadEarlierOutput,
 import { canStop, stopRun } from "./runs.js";
 import { previewClick } from "./preview.js";
 import { plainClick } from "./plain-click.js";
-import { renderCard, resetCard, withPending, extAsk, withAnswered, answeredLocal, onAnswered, onSending, permSending, wireDone } from "./card.js";
-import { mountComposer, paintBash, unattach, takeSent, sendNowNow, syncActs } from "./composer.js";
+import { renderCard, resetCard, withPending, extAsk, withAnswered, wireDone } from "./card.js";
+import { mountComposer, paintBash, unattach, sendNowNow, syncActs } from "./composer.js";
 import { openFind } from "./find.js";
 import { renderDockOwn } from "./folder-list.js";
 import { ensureChat } from "./new-chat.js";
@@ -26,7 +27,8 @@ import { onDiffRedraw } from "./diff.js";
 import { runView, stepKey, showAll, clearStepAsked, keepOutputs, gotToolOutput } from "./log-steps.js";
 import { itemsHTML, placeAsides, placeBangs, heldHTML, sentHTML, queuedHTML } from "./log-items.js";
 import { liveLine, liveFg } from "./log-live.js";
-import { key as keyOf, EARLIER, STREAM, LIVE, regroups } from "./log-keys.js";
+import { EARLIER, STREAM, LIVE, regroups } from "./log-keys.js";
+import { settle, onRenderLog } from "./log-scroll.js";
 
 const STREAMING = { copy: true, live: true }; // the streaming reply's text changes each frame: md.js doesn't keep it
 let showSession = () => {};
@@ -178,114 +180,10 @@ export function renderLog() {
   /* only the blocks this render made: a kept block's tables were fitted at the log's width, and a new width or an
      opened fold fits them again (table-fit.js watchTables); reading every table's width laid out the whole log */
   for (const el of fresh) { fitTables(el); if (el.classList.contains("ans-card")) wireDone(el); }
-  fillTail(log); // the room under an answered permission's line, filled by what came
-  atEndAgain(log, follow);
-  keepHeld(log); // a permission's answer on its way: the screen as at the click
-  if (room) releaseRoom();
+  settle(log, follow); // the end followed, and an answer's card or line where the dock's card was (log-scroll.js)
   paintBash(s); // the placeholder counts the messages that wait
 }
-/* Send answers: the log draws the answered card at its end and goes to its end, and the dock lets its card go, in one
-   task, so the log's card is where the dock's was (`was`, its box) in the next frame. In a short chat the log's
-   blocks end above the box: the card keeps the room above it (its own top margin), so it still sits where it was.
-   That room goes right after (`releaseRoom`): it left an empty band above the card under every later turn. */
-let room = null; // the answered card that keeps room above it and the blocks under it then, until releaseRoom
-onAnswered((sid, tid, was) => {
-  const log = document.getElementById("log"); if (!log || cur()?.id !== sid || view) return;
-  if (answeredLocal(tid)?.kind === "permission") { permAnswered(log, tid); return; }
-  renderLog();
-  chasing = 0; log.scrollTop = log.scrollHeight;
-  renderCard();
-  const el = log.querySelector(`.log-inner > [data-key="${CSS.escape(keyOf.ans(tid))}"]`);
-  const off = () => was && el ? was.top - el.getBoundingClientRect().top : 0;
-  for (let i = 0, o = off(); i < 2 && o > 0.25; i++, o = off()) el.style.marginTop = `${(parseFloat(el.style.marginTop) || parseFloat(getComputedStyle(el).marginTop) || 0) + o}px`; // a margin collapses with the block's above: measured again
-  ui.note(log);
-  if (el?.style.marginTop) { room = { el, under: new Set(keysAfter(el)) }; setTimeout(releaseRoom, ROOM_MS); }
-});
-const ROOM_MS = 300;
-/* The card's room goes without moving what you see: the log scrolls up by the room's height, so the card stays where
-   it is on screen. A log that can't scroll that far (a short chat) keeps the room until a block comes under the card,
-   then lets it go. Tried after a moment, on a scroll of the log and after each render. */
-const keysAfter = el => { const ks = []; for (let n = el.nextElementSibling; n; n = n.nextElementSibling) if (n.offsetHeight) ks.push(n.dataset.key); return ks; };
-function releaseRoom() {
-  const el = room?.el, log = document.getElementById("log");
-  if (!el || !log || !el.isConnected || !el.style.marginTop) { room = null; return; }
-  const kept = el.style.marginTop, top = el.getBoundingClientRect().top, was = log.scrollTop;
-  el.style.marginTop = "";
-  log.scrollTop += el.getBoundingClientRect().top - top;
-  if (Math.abs(el.getBoundingClientRect().top - top) > 0.5 && keysAfter(el).every(k => room.under.has(k))) { el.style.marginTop = kept; log.scrollTop = was; return; }
-  room = null;
-  ui.note(log);
-}
-document.addEventListener("scroll", e => { if (e.target.id !== "log") return; if (room) releaseRoom(); if (tail) dropTail(e.target); }, true);
-/* Allow once, Allow for this chat or Don't allow: the dock's card goes and the permission's line comes in, in one
-   task, with what was on screen staying where it was. The block above the line keeps its place on screen (the line
-   goes in under it, its step, when there, one line lower); where the log's end can't scroll that far (the dock's
-   card was taller than the line, so the log's end would come down), the log keeps that much room under its blocks
-   (`tail`), which the next blocks fill as they come, so the log's end stays put until they have filled it. The
-   screen is as it was at the click (`held`): Claude's next lines can come before the answer is in. */
-let tail = null; // { inner, sid, h: the blocks' height when the room was made, room }
-let held = null; // { sid, tops: each block's top on screen at the click }, until the answer is in or fails
-const blocksH = inner => inner.getBoundingClientRect().height - (parseFloat(inner.style.paddingBottom) || 0);
-const topsOf = inner => new Map([...inner.children].filter(b => b.offsetHeight).map(b => [b.dataset.key, b.getBoundingClientRect().top]));
-onSending(sid => {
-  const log = document.getElementById("log"); if (!log || cur()?.id !== sid || view) return;
-  held = { sid, tops: topsOf(log.querySelector(".log-inner")) };
-});
-function permAnswered(log, tid) {
-  const tops = held?.sid === cur()?.id ? held.tops : topsOf(log.querySelector(".log-inner"));
-  held = null;
-  renderLog(); renderCard();
-  holdStill(log, tops, tid);
-  ui.note(log);
-}
-/* the block above the line (or the last one) back where it was on screen, with room under the blocks if the log's
-   end can't scroll that far */
-function holdStill(log, tops, tid = null) {
-  const inner = log.querySelector(".log-inner");
-  const kept = [...inner.children].filter(b => b.offsetHeight && tops.has(b.dataset.key));
-  const line = tid && inner.querySelector(`:scope > [data-key="${CSS.escape(keyOf.perm(tid))}"]`);
-  const keep = (line && kept.filter(b => b.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).pop()) || kept.pop();
-  if (!keep) return;
-  chasing = 0;
-  const moved = () => keep.getBoundingClientRect().top - tops.get(keep.dataset.key);
-  log.scrollTop += moved();
-  const short = moved();
-  if (short > 0.5) {
-    const r = (parseFloat(inner.style.paddingBottom) || 0) + short;
-    inner.style.paddingBottom = `${r}px`; log.scrollTop += moved(); tail = { inner, sid: cur()?.id, h: blocksH(inner), room: r };
-  }
-}
-/* while the answer is on its way: each render holds the screen as at the click; a send that failed lets it go */
-function keepHeld(log) {
-  if (!held) return;
-  if (held.sid !== cur()?.id || view || !permSending(held.sid)) { held = null; return; }
-  holdStill(log, held.tops);
-}
-/* the room shrinks by what the blocks grew, so the log's height stays until they fill it; gone with its view */
-function fillTail(log) {
-  const t = tail; if (!t) return;
-  if (!t.inner.isConnected || t.inner !== log.querySelector(".log-inner") || t.sid !== cur()?.id || view) { t.inner.style.paddingBottom = ""; tail = null; return; }
-  const r = Math.min(log.clientHeight, Math.max(0, t.room - (blocksH(t.inner) - t.h)));
-  t.inner.style.paddingBottom = r > 0.5 ? `${r}px` : "";
-  if (r <= 0.5) tail = null;
-}
-/* scrolled up past it: the room goes, nothing on screen moving */
-function dropTail(log) {
-  const r = parseFloat(tail.inner.style.paddingBottom) || 0;
-  if (!tail.inner.isConnected) { tail = null; return; }
-  if (log.scrollTop + log.clientHeight <= log.scrollHeight - r - 1) { tail.inner.style.paddingBottom = ""; tail = null; }
-}
-/* after a render: the log follows its end, and where you are is noted */
-function atEndAgain(log, follow) {
-  const sent = follow && takeSent(id => log.querySelector(`[data-key="${CSS.escape(keyOf.q(id))}"]`) || landedBlock(id));
-  if (sent) toEnd({ smooth: true }); // a message you sent at the end: you see it and the Working line (R5.5)
-  /* the end it scrolls to grew meanwhile: on to the new end, within the same moment. Each render started the moment
-     again, so while a reply streamed (a render every 50 ms) the log chased its end for the whole reply and pulled you
-     back down when you scrolled up */
-  else if (performance.now() < chasing) { const until = chasing; toEnd({ smooth: true }); chasing = until; }
-  else if (follow) log.scrollTop = log.scrollHeight;
-  ui.note(log); // where you are and what you saw (ui-state.js)
-}
+onRenderLog(renderLog);
 /* Claude's reply as it streams: the main conversation's last block but the live line and the queue */
 const streamHTML = s => `<div class="ln claude"><span class="g">●</span><div class="md">${md(s.stream, STREAMING)}</div></div>`;
 /* A `stream` frame (up to 20 a second, session.ts STREAM_MS) changes only the streaming reply: that block alone is
@@ -297,33 +195,19 @@ export function renderStream() {
   const el = s && mounted && !view && s.stream && log && !ui.holding() ? streamBlock(log.querySelector(".log-inner")) : null;
   if (!el) return renderLog();
   const follow = ui.atEnd(log) && document.visibilityState === "visible";
-  const html = streamHTML(s), sig = still(html); if (el._sig === sig) return;
+  const html = streamHTML(s), sig = stillSig(html); if (el._sig === sig) return;
   const tpl = document.createElement("template"); tpl.innerHTML = html.trim();
   const fresh = tpl.content.firstElementChild; fresh.dataset.key = STREAM; fresh._sig = sig;
   carryState(el, fresh); el.replaceWith(fresh);
   fitTables(fresh);
-  fillTail(log);
-  atEndAgain(log, follow);
-  keepHeld(log);
+  settle(log, follow, false);
 }
 /* the stream's block, looked for from the end, where it is */
 function streamBlock(inner) {
   for (let el = inner.lastElementChild; el; el = el.previousElementSibling) if (el.dataset.key === STREAM) return el;
   return null;
 }
-/* a sent message's prompt block, once its record replaced the sent band */
-const landedBlock = id => { const o = (cur()?.outbox || []).find(q => q.id === id); return o?.landed ? conv.querySelector(`#log [data-key="${CSS.escape(keyOf.you(o.landed))}"]`) : null; };
-/* G, and a message you send: the end of the log. `smooth` scrolls there (a jump with reduced motion), and for a
-   moment after, a render that makes the log longer scrolls on to its new end */
-let chasing = 0;
-export function toEnd({ smooth = false } = {}) {
-  const log = document.getElementById("log"); if (!log) return;
-  smooth &&= !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  chasing = smooth ? performance.now() + 600 : 0;
-  if (smooth) log.scrollTo({ top: log.scrollHeight, behavior: "smooth" }); else log.scrollTop = log.scrollHeight;
-}
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") ui.note(document.getElementById("log")); });
-/* returns the blocks it made */
+/* returns the blocks it made. Each block keeps a short hash of its HTML (format.js stillSig), not the HTML itself */
 function patchChildren(parent, entries) {
   const old = new Map([...parent.children].map(el => [el.dataset.key, el]));
   const seen = new Set(), made = []; let prev = null;
@@ -331,7 +215,7 @@ function patchChildren(parent, entries) {
     if (!html) continue;
     let k = key, n = 1; while (seen.has(k)) k = `${key}#${n++}`;
     seen.add(k);
-    let el = old.get(k); const sig = still(html);
+    let el = old.get(k); const sig = stillSig(html);
     if (!el || el._sig !== sig) {
       const tpl = document.createElement("template"); tpl.innerHTML = html.trim();
       const fresh = tpl.content.firstElementChild; fresh.dataset.key = k; fresh._sig = sig;

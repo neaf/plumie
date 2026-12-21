@@ -310,6 +310,7 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 | `mark(kind, size)` | a mark's markup, `size` in px |
 | `render(...parts)` | re-renders `"side"`, `"conv"`, `"header"`, `"log"`, `"card"` or `"rail"`, as a server message does |
 | `redraw()` | re-renders the transcript with every block replaced |
+| `mdCache(reset)` | the markdown cache (`md.js`): entries, bytes held, hits and misses since the last reset; `reset` zeroes the counts. `memory.mjs` and `bigchat.mjs` print it over one render |
 | `resetTweens()` | the sidebar forgets its sub-line tweens, so the next render is a fresh one |
 
 - Nothing is recorded until `spy()`; in use the API costs a null check per frame. While spying, `connection.js` hands each frame to `tap.sent` in `send` and to `tap.got` before the schema check, so `received("ack")` holds the acks. An action is recorded with its `id` (`connection.js` `act`); one refused while the socket is down is not sent, so not recorded.

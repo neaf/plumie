@@ -11,6 +11,7 @@ import { tweens } from "./sidebar.js";
 import * as ui from "./ui-state.js";
 import { renderLog, logBuilds } from "./transcript.js";
 import { pv, previewShown } from "./preview.js";
+import { mdStats } from "./md.js";
 import { attachments } from "./composer.js";
 import { qstate, pendingAsk, askKey } from "./card.js";
 import { openList, pastChatsShown } from "./past-chats.js";
@@ -88,6 +89,8 @@ export function installTestApi({ inject, render, renderNow, settled, passes }) {
     /* renders on demand, as a server message would: for checks that a render keeps something */
     render: (...parts) => { render(...parts); renderNow(); }, // "side", "conv", "header", "log", "stream", "card", "rail", drawn at once
     logBuilds: () => logBuilds, // how many times the log built every block's HTML (transcript.js renderLog); a stream frame doesn't
+    /* the markdown cache (md.js): entries, bytes held, hits and misses since the last reset; `reset` zeroes the counts */
+    mdCache: (reset = false) => mdStats(reset),
     redraw: () => { document.querySelectorAll("#log .log-inner > *").forEach(e => { e._sig = ""; }); renderLog(); }, // every log block replaced
     resetTweens: () => { tweens.clear(); }, // the sidebar forgets its sub-line tweens
   });

@@ -38,15 +38,31 @@ export const COPY_BUTTON = `<button class="copy" type="button" data-copy title="
    replies) each code block has the copy button. */
 export function md(src, o = {}) {
   /* the log renders every reply again on each frame (transcript.js renderLog): a text already rendered is looked up.
-     Pure, so the cache is only a speed-up; the least recently used go past MD_KEEP, and a streaming reply's
-     prefixes (`live`) stay out */
+     Pure, so the cache is only a speed-up. It holds whole texts only (a list item is rendered inside its reply, not
+     kept apart) and at most MD_BYTES of text and HTML, the least recently used going first; the newest entry always
+     stays. A streaming reply's prefixes (`live`) stay out */
   const text = src || "", key = `${o.copy ? 1 : 0}${text}`;
-  const hit = mdSeen.get(key); if (hit !== undefined) { mdSeen.delete(key); mdSeen.set(key, hit); return hit; }
+  const hit = mdSeen.get(key); if (hit !== undefined) { seen.hits++; mdSeen.delete(key); mdSeen.set(key, hit); return hit; }
+  seen.misses++;
   const html = render(text, o);
-  if (!o.live) { mdSeen.set(key, html); if (mdSeen.size > MD_KEEP) mdSeen.delete(mdSeen.keys().next().value); }
+  if (!o.live) {
+    mdSeen.set(key, html); seen.bytes += sizeOf(key, html);
+    while (seen.bytes > MD_BYTES && mdSeen.size > 1) { const [k, v] = mdSeen.entries().next().value; mdSeen.delete(k); seen.bytes -= sizeOf(k, v); }
+  }
   return html;
 }
-const MD_KEEP = 1000, mdSeen = new Map();
+/* Measured 2026-12-21 on the bigchat suite's 2,614 items with every page loaded: 4.0 MB in 677 entries (791 when list
+   items were kept apart), every reply a hit on the next render; the memory suite's six chats hold 1.1 MB. Bytes count
+   two per character (V8 keeps a Latin-1 string in one, so this is the upper bound). */
+export const MD_BYTES = 6 * 1024 * 1024;
+const sizeOf = (key, html) => 2 * (key.length + html.length);
+const mdSeen = new Map(), seen = { hits: 0, misses: 0, bytes: 0 };
+/* the cache's entries, bytes and hits and misses since the last reset (the test API, the memory and bigchat suites) */
+export function mdStats(reset = false) {
+  const r = { entries: mdSeen.size, bytes: seen.bytes, hits: seen.hits, misses: seen.misses };
+  if (reset) seen.hits = seen.misses = 0;
+  return r;
+}
 function render(src, o) {
   const out = []; const lines = (src || "").split("\n"); let i = 0;
   /* Code spans and [text](url) links are cut out of the raw text first and built from escaped parts, so no
@@ -114,7 +130,7 @@ function render(src, o) {
       }
       const tag = ordered ? "ol" : "ul", start = ordered && items[0].n !== 1 ? ` start="${items[0].n}"` : "";
       out.push(`<${tag}${start}>${items.map(it => {
-        const html = md(it.lines.join("\n"), o);
+        const html = render(it.lines.join("\n"), o);
         const one = /^<p>([\s\S]*)<\/p>$/.exec(html); // a one-paragraph item stays tight
         return `<li>${one && !one[1].includes("<p>") ? one[1] : html}</li>`;
       }).join("")}</${tag}>`); continue;

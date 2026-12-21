@@ -185,6 +185,13 @@ const match = () => ev(`(() => { const h = CSS.highlights.get('tf-cur'); if (!h 
 // the window's budgets, only under PLUMIE_PERF (run.sh perf): the main thread's work a key and a wheel step, its longest task
 const per = (tr, n) => +(tr.total / n).toFixed(1);
 const budget = (name, got, max) => check(`${name}: ${got} ms, under ${max}`, got <= max);
+// one whole render of the log that changes nothing (every block's HTML built and compared, web-log I1), and the
+// markdown cache over it (md.js): its time, hit rate and bytes held, the best of five, printed, not asserted (NFR-11)
+const mdPass = async (label) => {
+  const r = await ev(`(() => { let ms = Infinity; for (let i = 0; i < 5; i++) { __plumie.mdCache(true); const t = performance.now(); __plumie.render('log'); ms = Math.min(ms, performance.now() - t); } return { ms, ...__plumie.mdCache() }; })()`);
+  const n = r.hits + r.misses;
+  console.log(`markdown cache, ${label}: a render ${r.ms.toFixed(1)} ms, ${r.hits} of ${n} hits (${n ? Math.round(100 * r.hits / n) : 0}%), ${r.entries} entries, ${(r.bytes / 1024 / 1024).toFixed(2)} MB`);
+};
 const perfOf = (m) => m && `${m.label}: ${per(m.keysTrace, WORD.length)} ms a key (longest ${m.keysTrace.longest}), ${per(m.scrollTrace, 60)} ms a wheel step (longest ${m.scrollTrace.longest}), redraw ${m.redraw} ms, ${m.dom.nodes} nodes`;
 
 // wide: the background work panel beside the chat (under 991 px it goes below it)
@@ -206,6 +213,7 @@ check('typing a sentence changes nothing in the log', mut.log === 0, JSON.string
 check('typing a sentence writes the box\'s row once (Send turns on)', mut.row === 1, JSON.stringify(mut));
 check('the sentence is in the box', (await ev(`document.getElementById('msg').value`)) === WORD);
 await ev(`(() => { const ta = document.getElementById('msg'); ta.value = ''; ta.dispatchEvent(new Event('input')); return true; })()`);
+await mdPass('the window');
 const asLoaded = PERF ? await measure('long chat, as loaded') : null;
 
 // Find reaches the chat's first prompt, outside the window: it loads the earlier pages
@@ -219,6 +227,7 @@ check('Find goes to it: earlier pages loaded, the match on screen', await until(
   && (await items()) > 2500, JSON.stringify({ m: await match(), items: await items() }));
 await c.key('Escape', { code: 'Escape', vk: 27 });
 check('Esc closes the bar', await until(`!__plumie.find().shown`));
+await mdPass(`every page loaded (${await items()} items)`);
 const allLoaded = PERF ? await measure('long chat, every page loaded') : null;
 
 // back at the end: the log asks for its last items again, with no `from`, and holds the window

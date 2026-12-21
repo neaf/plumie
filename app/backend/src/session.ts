@@ -52,7 +52,7 @@ export function idleTime(idleMs: number, c: IdleClass): number {
 // What makes a chat a peer chat (notePeer): a cross-session message came in (a user message or result whose origin is
 // `peer` with no `senderTaskId`, which only an in-process subagent's message has: sdk.d.ts SDKMessageOrigin), it
 // called ListAgents, or you or a session woke it (wake).
-export function peerOrigin(m: { origin?: unknown; message?: unknown }): boolean {
+export function peerOrigin(m: { origin?: unknown; message?: unknown; [k: string]: unknown }): boolean {
   const o = (m.origin ?? (m.message as { origin?: unknown } | undefined)?.origin) as { kind?: unknown; senderTaskId?: unknown } | undefined;
   return o?.kind === 'peer' && o.senderTaskId === undefined;
 }
@@ -752,7 +752,7 @@ export class Session {
     if (this.placeholder) return 'This session has nothing to continue yet.';
     if (this.terminalHolds || (!this.proc && this.d.terminals?.recheck(this.id))) return `This chat is open in a terminal. Change its folder there, or bring it back to ${APP.name} first.`;
     if (abs && abs === this.cwd) return `This chat already works in ${this.d.tilde(abs)}.`;
-    if (this.status.working || this.settling || this.d.transcripts.facts(this.id)?.working || this.bang?.running || this.bgBangs.size) return 'Claude is still working in this chat. Try again once it stops.';
+    if (this.status.working || this.settling || this.d.transcripts.facts(this.id)?.working || this.bang?.run.running || this.bgBangs.size) return 'Claude is still working in this chat. Try again once it stops.';
     if (this.proc && this.state !== 'running') return 'This chat is starting or stopping. Try again in a moment.';
     return '';
   }
@@ -988,7 +988,7 @@ export class Session {
       this.clearStream();
       this.d.rekey(this, m.new_conversation_id, 'reset');
     } else if (m.type === 'stream_event') {
-      if (this.stream.event(m as { event: unknown; parent_tool_use_id: string | null })) this.pushStream(false);
+      if (this.stream.event(m as unknown as { event: unknown; parent_tool_use_id: string | null })) this.pushStream(false);
     } else if (m.type === 'result') {
       this.clearStream();
       // the main turn's end: the SDK-driven CLI writes none to the transcript without a Stop hook

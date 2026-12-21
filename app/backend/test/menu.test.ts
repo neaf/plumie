@@ -24,7 +24,7 @@ const MODELS = [
 
 function client() {
   const got: Msg[] = [];
-  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {} };
+  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {}, buffered: () => 0 };
   return { c, got };
 }
 // The idle probe's process: the shared fake with the menu calls.
@@ -202,7 +202,7 @@ test('menu: commands_changed before any view keeps the models, and the first vie
   a.got.length = 0;
   await fresh.viewed(a.c, '~/y', dir, null);
   assert.equal(q.calls.length, 1, 'probed for the models');
-  const sent = a.got.find((m) => m.t === 'menu') as { models: unknown[]; commands: unknown[] };
+  const sent = a.got.find((m) => m.t === 'menu') as unknown as { models: unknown[]; commands: unknown[] };
   assert.equal(sent.models.length, 2);
   assert.equal(sent.commands.length, 2, 'the commands the process sent, not the probe\'s empty list');
   await fresh.viewed(a.c, '~/y', dir, null);

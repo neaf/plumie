@@ -1,5 +1,6 @@
 # The full gate (docs/Page checks.md "In CI"): every push to main and every pull request.
-#   linux  the backend tests, the web tests and every page suite on chrome-headless-shell (app/check.sh --page),
+#   merge-guard  no merge loses a line one side added (app/web/dev/merge-guard.mjs, docs/Merge guard.md); first
+#   linux  the backend's type check and tests, the web tests and every page suite on chrome-headless-shell (app/check.sh --page),
 #          without the parts that drive macOS itself (app/check.sh's and run.sh's MACOS_ONLY lists)
 #   macos  only when the shell or the backend's macOS-facing modules change (macOS minutes count 10x): the Swift
 #          typecheck and DaemonFilesTest (app/check.sh --shell), or the whole fast part with the macOS-only tests
@@ -53,13 +54,43 @@ jobs:
               - 'app/backend/test/creds.test.ts'
               - 'app/backend/test/daemon-files.test.ts'
               - 'app/backend/test/daemon.test.ts'
+              - 'app/backend/test/detached.test.ts'
+              - 'app/backend/test/macos.test.ts'
               - 'app/backend/test/reap.test.ts'
               - 'app/backend/test/resources.test.ts'
+              - 'app/backend/test/thumbs.test.ts'
               - 'app/backend/test/support/**'
+              # a dependency or the type check's settings change what the macOS-only tests run on
+              - 'app/backend/package.json'
+              - 'app/backend/package-lock.json'
+              - 'app/backend/tsconfig.json'
               - 'app/check.sh'
               - '.github/workflows/check.yml'
 
+  # No merge in the change loses a line one side added (docs/Merge guard.md): a pull request's merges and the
+  # merge GitHub makes of it, or the merges a push to main brings. Seconds, no npm; the page job waits for it.
+  merge-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the whole history: both sides of each merge and their base
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - name: merge guard
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "$BASE_REF" ]; then range="origin/$BASE_REF..HEAD"
+          elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then range="$BEFORE..HEAD"
+          else range="HEAD^..HEAD"; fi
+          node app/web/dev/merge-guard.mjs --range "$range"
+
   linux:
+    needs: merge-guard
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

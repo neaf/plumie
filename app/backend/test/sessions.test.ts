@@ -18,7 +18,7 @@ import type { TerminalSource } from '../src/session.ts';
 import type { Terminal } from '../src/cli-terminals.ts';
 import type { CanUseTool, SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 
-type Msg = { t: string; [k: string]: unknown };
+type Msg = { t: string; [k: string]: any }; // the frames' fields, read as each test knows them
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
 const init = (id: string) => ({ type: 'system', subtype: 'init', session_id: id, uuid: 'u-init' });
@@ -34,7 +34,7 @@ function setup(dir?: string, past: SDKSessionInfo[] = [], extra: { idleMs?: numb
   fs.mkdirSync(path.join(claudeDir, 'projects'), { recursive: true });
   fs.mkdirSync(cwd, { recursive: true });
   const got: Msg[] = [];
-  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {} };
+  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {}, buffered: () => 0 };
   const clients = new Set<Client>([c]);
   const store = openStore(stateDir, { minIntervalMs: 0 });
   store.state.settings.model = 'haiku';
@@ -46,7 +46,9 @@ function setup(dir?: string, past: SDKSessionInfo[] = [], extra: { idleMs?: numb
   const make = sessions.newSession.bind(sessions);
   sessions.newSession = (folder = cwd) => make(folder); // the tests' new sessions start in scratch
   const take = (t?: string) => { const out = got.filter((m) => !t || m.t === t); got.length = 0; return out; };
-  return { root, claudeDir, cwd, c, store, transcripts, publisher, sessions, q, take };
+  // the type says what the tests' stand-in takes: a folder of its own is optional
+  const own = sessions as Sessions & { newSession(folder?: string): string };
+  return { root, claudeDir, cwd, c, store, transcripts, publisher, sessions: own, q, take };
 }
 
 test('sessions: a placeholder takes its real id from system/init', async () => {
@@ -292,7 +294,7 @@ test('needs you: canUseTool parks requests in arrival order, the status is needs
 
   assert.equal(t.sessions.get(REAL)!.answer('rq-2', { questions: [{ picks: ['B'], note: 'because' }] }).ok, true);
   await tick();
-  assert.deepEqual((rb as { updatedInput: Record<string, unknown> }).updatedInput.answers, { 'Which?': 'B' });
+  assert.deepEqual((rb as unknown as { updatedInput: Record<string, unknown> }).updatedInput.answers, { 'Which?': 'B' });
   assert.equal(t.take('session').at(-1)?.state.status, 'busy');
   assert.equal(t.sessions.get(REAL)!.answer('rq-2', { choice: 'once' }).ok, false, 'an answered request is gone');
 });
@@ -464,13 +466,13 @@ test('sessions: the process passes every message to the status: compacting, queu
   await tick();
   sessions.get(REAL)!.send('and this', [], Q_SENT);
   await tick();
-  const s = take('session').at(-1) as { state: { status: string; detail: { queued?: number } } };
+  const s = take('session').at(-1) as unknown as { state: { status: string; detail: { queued?: number } } };
   assert.equal(s.state.status, 'busy');
   assert.deepEqual(s.state.detail, { queued: 1, phase: 'model' });
   emit(q.calls[0], { type: 'assistant', parent_tool_use_id: null, error: 'authentication_failed', user_message_uuids: [Q_SENT], message: { content: [] } });
   emit(q.calls[0], { type: 'system', subtype: 'session_state_changed', state: 'idle' });
   await tick();
-  const end = take('session').at(-1) as { state: { status: string; detail: object } };
+  const end = take('session').at(-1) as unknown as { state: { status: string; detail: object } };
   assert.equal(end.state.status, 'signedout');
   assert.deepEqual(end.state.detail, {});
 });
@@ -1539,7 +1541,7 @@ test('continueSession: a folder that is still there moves (Change folder, Plumie
   emit(t.q.calls[0], RESULT);
   await tick();
   assert.equal((await t.sessions.continueSession(PAST, '~/dev/demo-app')).ok, false, 'the folder it works in already');
-  assert.equal((await t.sessions.continueSession(PAST, '~/dev/nowhere')).error, "There's no folder ~/dev/nowhere.");
+  assert.equal(((await t.sessions.continueSession(PAST, '~/dev/nowhere')) as { error?: string }).error, "There's no folder ~/dev/nowhere.");
   assert.deepEqual(await t.sessions.continueSession(PAST, '~/dev/other'), { ok: true, sid: PAST });
   await until(() => t.q.calls.length === 2, 2000, 'the fork');
   const o = t.q.calls[1].options;

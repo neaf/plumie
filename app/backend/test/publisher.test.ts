@@ -22,6 +22,7 @@ function client(): Client & { got: Msg[]; take: (t?: string) => Msg[] } {
     got,
     send: (m) => got.push(JSON.parse(JSON.stringify(m))),
     close: () => {},
+    buffered: () => 0,
     take(t) {
       const out = got.filter((m) => !t || m.t === t);
       got.length = 0;
@@ -746,7 +747,7 @@ test('toolOutput: the full result read again from its line, also after the file 
   publisher.view(c, id, null);
   const item = (c.take('items')[0].upsert as Msg[]).find((i) => i.id === 'toolu_o') as Msg;
   assert.equal(item.input, 'seq 30');
-  assert.deepEqual({ ...item.out, at: '' }, { text: out.split('\n').slice(0, 20).join('\n'), lines: 30, cut: true, at: '' }, 'the first lines');
+  assert.deepEqual({ ...(item.out as object), at: '' }, { text: out.split('\n').slice(0, 20).join('\n'), lines: 30, cut: true, at: '' }, 'the first lines');
   assert.equal(await publisher.toolOutput(c, id, null, 'toolu_o'), true);
   assert.deepEqual(c.take(), [{ t: 'toolOutput', sid: id, agent: null, toolUseId: 'toolu_o', text: out }]);
   fs.appendFileSync(file, you(4) + you(5));
@@ -892,10 +893,10 @@ test("a shell's and a monitor's view (R7.2): its output as one reset, then what 
   fs.appendFileSync(out, rows);
   const whole = 'Serving demo\nGET / 200\n' + rows;
   await publisher.view(c, id, null, null, 'toolu_sh');
-  const [tail] = c.take('output') as { text: string; from: number; to: number }[];
+  const [tail] = c.take('output') as unknown as { text: string; from: number; to: number }[];
   assert.ok(tail.from > 0 && tail.to === whole.length && whole.slice(tail.from) === tail.text && /^row \d+\n/.test(tail.text));
   await publisher.earlierOutput(c, id, 'toolu_sh', tail.from);
-  const [before] = c.take('output') as { text: string; from: number; to: number; prepend: boolean }[];
+  const [before] = c.take('output') as unknown as { text: string; from: number; to: number; prepend: boolean }[];
   assert.ok(before.prepend && before.to === tail.from && whole.slice(before.from, before.to) === before.text);
   await publisher.view(c, id, null, String(before.from), 'toolu_sh');
   assert.deepEqual(c.take('output').map((m) => [m.from, m.to]), [[before.from, whole.length]]);

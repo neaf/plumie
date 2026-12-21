@@ -33,7 +33,7 @@ function setup() {
   fs.mkdirSync(path.join(claudeDir, 'projects'), { recursive: true });
   fs.mkdirSync(cwd, { recursive: true });
   const got: Msg[] = [];
-  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {} };
+  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {}, buffered: () => 0 };
   const store = openStore(path.join(root, 'state'), { minIntervalMs: 0 });
   let sessions: Sessions | null = null;
   const transcripts = new Transcripts({ claudeDir, home: root, pollMs: 0, watch: false, onAssistant: (sid, mid, types) => sessions?.landed(sid, mid, types) });
@@ -169,7 +169,7 @@ test('agent tools: the card words the call; Always allow keeps a session rule th
   assert.deepEqual(t.store.state.rules[CALLER], [START]);
   t.take();
   const r2 = await canUseTool(START, { prompt: 'Again' }, o('t2'));
-  assert.equal(r2.behavior, 'allow', 'the rule allows it with no card');
+  assert.equal(r2!.behavior, 'allow', 'the rule allows it with no card');
   assert.equal(t.take('pending').length, 0);
   t.sessions.close(CALLER);
   assert.equal(t.store.state.rules[CALLER], undefined, 'the rule goes with the session (Q6)');

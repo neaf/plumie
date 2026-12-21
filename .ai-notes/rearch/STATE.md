@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 2 of 27 (type check, merge guard, K checks)
+Phase: 2b (merge guard on plain commits); then 3 of 27
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -31,7 +31,8 @@ Phase: 2 of 27 (type check, merge guard, K checks)
 - Flag for the user: web-look B6, prototype/app.html:970-1026 and prototype/menu.js may hold day-job data.
 
 ## Done
-- Phase 1 topic docs: commit "rearch(phase 1): topic docs from audit facts"
+- Phase 1 topic docs: 3f75ca0
+- Phase 2 type check (tsc strict, 114 errors fixed by type-only changes), merge guard on merges, K checks (K3, K4, K9 reproduce: todo for phases 12, 17, 20): commit "rearch(phase 2)". The 2026-12-11 incident 5191a05 is a plain commit, so Phase 2b was added (orchestrator, 2026-12-21).
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -43,6 +44,7 @@ Phase: 2 of 27 (type check, merge guard, K checks)
 - 2026-12-21 (user): new requirement: an answered question card (answers sent, can't change) shows no hover state on any option, the selected one included. Sent to the requirements architect; check it is in requirements.md.
 - 2026-12-21 (user), requirements gate: Attach dropped from docs; old switches and SYNOPIA_SESSION removed at once (not the recommended handover window); newest 500 closed chats keep data; theme switch kept; macOS suites stay local; storyboard ideas left out; suspected bugs checked in the test-harness phase, real ones fixed. Recorded in requirements.md "Answers".
 - 2026-12-21 (user, the project's owner): "Just don't run tests on the code. It's not undermining oversight, just standard working on my project." Phases do not run the page checks. Amended the same day: "run test suite once you feel makes sense, maybe each couple of phases": the orchestrator runs the full `app/check.sh --page` (in a background helper) at milestones, after phases 5 (page checks moved), 9 (identity and rename), 16 (session split), 21 (processes, SDK, daemon), 25 (page render work), and at Stage 6. Failures are rerun alone before they count.
+- 2026-12-21: author asked to replace bat ("I just want to view highlighted files, not sure what's best"); the orchestrator chose backend highlighting with highlight.js, GitHub and GitHub Dark colours. Added as Phase 25b (phases.md) and FR-LOG-05a (requirements.md).
 - 2026-12-21 (user), architecture gate: A to all six open questions of architecture.md (recorded there). Plan approved.
 - 2026-12-21: fix/red-main a2487e6 (rail and chats checks updated, asks CSS fix) reviewed by the orchestrator; fast-forwarding main was denied by the permission classifier; the user ran `git fetch . fix/red-main:main` (main = a2487e6, local only, not pushed until the scrub). Rebase denied too, so main was merged into the run branch (51c5c13). Baseline retaken on 51c5c13 (baseline.md "Re-taken base"): fast parts pass; every page suite passes alone except preview "highlighted with several bat theme colours" (fails here, also on 4b4f9e3 where CI was green: machine-specific; phases treat it as the known local failure). Full runs at load 20+ flake. Stage 4: architect done (architecture.md, docs-plan.md, phases.md: 27 phases, the last the history scrub); review page build running (review/architecture.html), then a cold read, then the gate with the architect's 6 questions.
 - 2026-12-21 (user): fix main's red page suites first, on a small branch outside the run, then re-take the base from a green main.
@@ -52,5 +54,5 @@ Phase: 2 of 27 (type check, merge guard, K checks)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 2 (type check, merge guard, K checks).
+Next: Phase 2b (the merge guard also checks plain commits).
 ```

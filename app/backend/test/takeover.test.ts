@@ -34,7 +34,7 @@ function fakeTerminals(events: string[]) {
     },
     source: {
       holder: (sid) => held.get(sid) ?? null,
-      recheck: (sid) => { events.push('recheck'); return r.fresh ? r.fresh(sid) : held.get(sid) ?? null; },
+      recheck: (sid: string): Terminal | null => { events.push('recheck'); return r.fresh ? r.fresh(sid) : held.get(sid) ?? null; },
       onChange: (fn) => { listeners.push(fn); },
       end: async (t, note, sid) => {
         events.push('end');
@@ -57,7 +57,7 @@ function setup(opts: { terminal?: Terminal | null; past?: SDKSessionInfo[] } = {
   fs.mkdirSync(path.join(claudeDir, 'projects'), { recursive: true });
   fs.mkdirSync(cwd, { recursive: true });
   const got: Msg[] = [];
-  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {} };
+  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {}, buffered: () => 0 };
   const store = openStore(path.join(root, 'state'), { minIntervalMs: 0 });
   store.state.open.push({ id: SID, cwd, openedAt: 1, closedAt: null });
   const transcripts = new Transcripts({ claudeDir, home: root, pollMs: 0, watch: false });

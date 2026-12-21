@@ -74,6 +74,17 @@ check('a source file opens the preview', await until(`__plumie.preview().shown`)
 check('it asked for a preview, not open', await ev(`__plumie.sent().some(m => m.t === 'preview') && !__plumie.sent().some(m => m.t === 'open')`));
 const meta = await ev(`document.getElementById('pv-meta').textContent`);
 check('header: the file\'s name, then "Text, N lines, in <folder>" (P5.3), no path', (await ev(`document.getElementById('pv-path').textContent`)) === 'open.ts' && /^Text, \d+ lines, in src$/.test(meta), meta);
+// the name's box is right-to-left, so a long name keeps its end: its letters still read left to right, a leading
+// dot or slash included (the markup preview.js writes, each name in turn, then the real one back)
+const order = await ev(`(() => { const h = document.getElementById('pv-path'), real = h.innerHTML, out = {};
+  for (const name of ['open.ts', '.env.local', '/tmp/x/file.ts', '(draft) notes.md']) {
+    h.innerHTML = '<bdi></bdi>'; h.firstChild.textContent = name;
+    const t = h.firstChild.firstChild, xs = [];
+    for (let i = 0; i < name.length; i++) { const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 1); xs.push(r.getBoundingClientRect().left); }
+    out[name] = xs.every((x, i) => i === 0 || x > xs[i - 1]);
+  }
+  h.innerHTML = real; return out; })()`);
+check('header: the name reads in its own order, a leading dot or slash in place', Object.values(order).every(Boolean), JSON.stringify(order));
 const lines = fs.readFileSync(SRC, 'utf8').split('\n').length - 1;
 check('one row per line', (await ev(`document.querySelectorAll('#pv-lines .pl').length`)) === lines, String(lines));
 const colours = await ev(`[...new Set([...document.querySelectorAll('#pv-lines .tx span')].map(s => getComputedStyle(s).color))]`);

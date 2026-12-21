@@ -40,7 +40,7 @@ async function setup(tree = 'claude', edit?: (s: Script) => void, pretend = fals
   const scripted = openScripted({ file, claudeDir, stateDir });
   const store = openStore(stateDir, { minIntervalMs: 0 });
   const got: Msg[] = [];
-  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {} };
+  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {}, buffered: () => 0 };
   let sessions: Sessions | null = null;
   const transcripts = new Transcripts({ claudeDir, home: scripted.home, pollMs: 0, watch: false, onAssistant: (sid, mid, types) => sessions?.landed(sid, mid, types) });
   const publisher = new Publisher({ transcripts, clients: () => new Set([c]), home: scripted.home, recheckMs: 0, onRunning: (sid, r) => sessions?.runningChanged(sid, r) });
@@ -75,7 +75,7 @@ test('scripted: the main fixture\'s cards, working session and stream preview, o
   try {
     const pending = publisher.pending().map((p) => [p.sid.slice(0, 4), p.request.id, p.request.kind]);
     assert.deepEqual(pending, [['2222', 'req-question-1', 'question'], ['3333', 'req-permission-1', 'permission'], ['5555', 'req-plan-1', 'plan']]);
-    const perm = publisher.pending()[1].request as { always: string | null; cwd: string; since: number };
+    const perm = publisher.pending()[1].request as unknown as { always: string | null; cwd: string; since: number };
     assert.ok(perm.always, 'the suggestion gives an "Always allow"');
     assert.equal(perm.cwd, '~/dev/demo');
     assert.ok(Math.abs(Date.now() - 120_000 - perm.since) < 2000, 'the card is 2 min old (ago)');

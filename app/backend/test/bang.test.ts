@@ -438,7 +438,7 @@ function setup(terms?: Terms) {
   fs.mkdirSync(path.join(claudeDir, 'projects'), { recursive: true });
   fs.mkdirSync(cwd, { recursive: true });
   const got: { t: string; [k: string]: unknown }[] = [];
-  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {} };
+  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {}, buffered: () => 0 };
   const store = openStore(path.join(root, 'state'), { minIntervalMs: 0 });
   const SID = '0c0c0c0c-1111-4222-8333-444444444444';
   store.state.open.push({ id: SID, cwd, openedAt: 1, closedAt: null });

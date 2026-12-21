@@ -19,7 +19,7 @@ export function ps(field: 'lstart' | 'tty' | 'ppid', pid: number, o: PsOptions =
       const out = String(stdout ?? '').trim();
       if (!err) return done(out);
       // ps exits 1 with nothing on stdout when the pid doesn't exist; a kill (timeout) or a spawn error is a failure.
-      const e = err as NodeJS.ErrnoException & { code?: number | string; killed?: boolean; signal?: string | null };
+      const e = err as Omit<NodeJS.ErrnoException, 'code'> & { code?: number | string | null; killed?: boolean; signal?: string | null };
       done(e.code === 1 && !e.killed && !e.signal && out === '' ? '' : null);
     });
   });
@@ -82,7 +82,7 @@ function listing(bin: string, args: string[], timeoutMs: number): Promise<string
     execFile(bin, args, { env: { LC_ALL: 'C', TZ: 'UTC' }, encoding: 'utf8', timeout: timeoutMs, maxBuffer: LIST_MAX }, (err, stdout) => {
       const out = String(stdout ?? '');
       if (!err) return done(out);
-      const e = err as NodeJS.ErrnoException & { code?: number | string; killed?: boolean; signal?: string | null };
+      const e = err as Omit<NodeJS.ErrnoException, 'code'> & { code?: number | string | null; killed?: boolean; signal?: string | null };
       done(e.code === 1 && !e.killed && !e.signal && out.trim() === '' ? '' : null);
     });
   });
@@ -224,7 +224,7 @@ function exitOf(bin: string, args: string[], timeoutMs: number): Promise<number 
   return new Promise((done) => {
     execFile(bin, args, { env: { LC_ALL: 'C', TZ: 'UTC' }, encoding: 'utf8', timeout: timeoutMs, maxBuffer: LIST_MAX }, (err) => {
       if (!err) return done(0);
-      const e = err as NodeJS.ErrnoException & { code?: number | string; killed?: boolean; signal?: string | null };
+      const e = err as Omit<NodeJS.ErrnoException, 'code'> & { code?: number | string | null; killed?: boolean; signal?: string | null };
       done(typeof e.code === 'number' && !e.killed && !e.signal ? e.code : null);
     });
   });

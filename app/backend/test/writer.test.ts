@@ -399,7 +399,7 @@ test('precedence: your rename, then Claude\'s title, then the ai-title; stored a
   const stateDir = tmp('synopia-writer-state-');
   const store = openStore(stateDir);
   const got: { t: string; [k: string]: unknown }[] = [];
-  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {} } as Client;
+  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {}, buffered: () => 0 };
   const clients = new Set<Client>([c]);
   const transcripts = new Transcripts({ claudeDir: claude, home: '/Users/fixture', pollMs: 0, watch: false, written: (sid) => store.state.written[sid] });
   const publisher = new Publisher({ transcripts, clients: () => clients, home: '/Users/fixture', recheckMs: 0, written: (sid) => store.state.written[sid] });

@@ -86,6 +86,10 @@ export function match(query, text) {
    `titleLength(row)`, a tie goes first to the row with more matched letters in its first titleLength code points
    (nota's `total * 64 + min(63, title matches)`). Each hit is { row, score, at }; an empty query keeps every row
    in order, with no positions. */
+/** @template R
+    @param {R[]} rows @param {string} query @param {(row: R) => string} textOf
+    @param {((row: R) => number) | null} [titleLength]
+    @returns {{ row: R, score: number, at: number[] }[]} */
 export function rank(rows, query, textOf, titleLength = null) {
   const ts = terms(query);
   if (!ts.length) return rows.map(row => ({ row, score: 0, at: [] }));

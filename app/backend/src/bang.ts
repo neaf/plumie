@@ -75,7 +75,7 @@ export class Bang {
     this.opts = opts;
     const at = this.now();
     this.run = { id: opts.id, cmd: opts.cmd, out: '', err: '', cut: false, running: true, exit: null, interrupted: false, at, end: null, waiting: false, quiet: false, waitedAt: null, cardAt: cardAt(at, null), typed: false, bg: null };
-    const env = { ...(opts.env ?? process.env), TERM: 'xterm-256color', PAGER: 'cat', GIT_PAGER: 'cat' };
+    const env: NodeJS.ProcessEnv = { ...(opts.env ?? process.env), TERM: 'xterm-256color', PAGER: 'cat', GIT_PAGER: 'cat' };
     const shell = opts.shell || env.SHELL || '/bin/zsh';
     this.term = opts.terms?.open(opts.id, { write: (d) => this.pty?.write(d), resize: (c, r) => this.pty?.resize(c, r) }) ?? null;
     const size = opts.terms?.size;

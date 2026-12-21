@@ -7,7 +7,7 @@ import {
   ansiToHtml, planPreview, capText, looksText, color256, themeOf, findBat, parseLanguages, langOf, batArgs, render, previewFile,
   MAX_LINES, MAX_BYTES,
 } from '../src/preview.ts';
-import type { RunBat, PreviewReply } from '../src/preview.ts';
+import type { RunBat, PreviewReply, PreviewOpened } from '../src/preview.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'synopia-preview-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -139,8 +139,8 @@ test('preview: bat output is converted, and a failing bat falls back to plain', 
 });
 
 test('preview: the message replies, opens what is not text, or toasts', async () => {
-  const got: { reply?: PreviewReply; open?: string; toast?: string } = {};
-  const opts = { bat: null, reply: (r: PreviewReply) => { got.reply = r; }, open: (p: string) => { got.open = p; }, toast: (t: string) => { got.toast = t; } };
+  const got: { reply?: PreviewReply | PreviewOpened; open?: string; toast?: string } = {};
+  const opts = { bat: null, reply: (r: PreviewReply | PreviewOpened) => { got.reply = r; }, open: (p: string) => { got.open = p; }, toast: (t: string) => { got.toast = t; } };
   await previewFile(file('d.md', '# hi\n'), opts);
   assert.equal(got.reply?.t, 'preview');
   const png = file('e.png');

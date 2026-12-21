@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/main.ts",
-    "test": "env -u SYNOPIA_SESSION node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts"
+    "typecheck": "tsc -p .",
+    "test": "tsc -p . && env -u PLUMIE_SESSION -u SYNOPIA_SESSION sh -c 'export SYNOPIA_TEST_RUN=$$ SYNOPIA_TEST_LEDGER=\"$(mktemp)\"; node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts; r=$?; node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/end/*.test.ts || r=1; rm -f \"$SYNOPIA_TEST_LEDGER\"; exit $r'"
   },
   "engines": {
     "node": ">=22.13"
@@ -14,5 +15,10 @@
     "@anthropic-ai/claude-agent-sdk": "0.3.330",
     "ws": "8.23.0",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/ws": "8.18.2",
+    "typescript": "7.1.2"
   }
 }

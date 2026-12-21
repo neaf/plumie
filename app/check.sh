@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runs every check: the backend unit tests, a type check of the shell and its DaemonFilesTest, and a
-# check of the page scripts (classic and modules). Prints one pass or fail line per part, plus
+# Runs every check: the backend's type check and unit tests, a type check of the shell and its DaemonFilesTest, a
+# check of the page scripts (classic and modules), and the merge guard on a merge. Prints one pass or fail line per part, plus
 # the names of failing tests, and exits nonzero if any part fails.
 #   app/check.sh             the fast parts, no Chrome
 #   app/check.sh --changed   then the page suites a change against main can break (run.sh changed): while you work
@@ -54,14 +54,20 @@ backend() {
   done
   [ "$(uname -s)" = Darwin ] || skipped="; macOS only, skipped: ${MACOS_ONLY[*]}"
   perl "$app/web/dev/check-queue.pl" busy && nice=(nice -n 10)
+  # the type check first (tsconfig.json: src, dev and test, no emit); Node only strips the types
+  if [ ! -x "$app/backend/node_modules/.bin/tsc" ]; then
+    echo "backend: fail (no TypeScript: run (cd app/backend && npm ci))"; return 1
+  elif ! ${nice[@]+"${nice[@]}"} "$app/backend/node_modules/.bin/tsc" -p "$app/backend" >"$out" 2>&1; then
+    echo "backend: fail (type check: $(grep -c 'error TS' "$out") errors)"; grep -E 'error TS' "$out" | head -20 | sed 's/^/  /'; return 1
+  fi
   ${nice[@]+"${nice[@]}"} node --experimental-strip-types --disable-warning=ExperimentalWarning \
     --test --test-reporter=tap "${files[@]}" >"$out" 2>&1; suite=$?
   node --experimental-strip-types --disable-warning=ExperimentalWarning \
     --test --test-reporter=tap "$app"/backend/test/end/*.test.ts >"$guard" 2>&1; leaks=$?
   if [ $suite -eq 0 ] && [ $leaks -eq 0 ]; then
-    echo "backend: pass ($(sed -n 's/^# pass //p' "$out" | tail -1) tests, none left running$skipped)$(took $t)"
+    echo "backend: pass (types, $(sed -n 's/^# pass //p' "$out" | tail -1) tests, none left running$skipped)$(took $t)"
   else
-    [ $suite -eq 0 ] || { echo "backend: fail ($(sed -n 's/^# fail //p' "$out" | tail -1) failing)"; grep -E '^ *not ok ' "$out" | sed -E 's/^( *)not ok [0-9]+ - /\1  /'; }
+    [ $suite -eq 0 ] || { echo "backend: fail ($(sed -n 's/^# fail //p' "$out" | tail -1) failing)"; grep -E '^ *not ok ' "$out" | grep -v ' # TODO' | sed -E 's/^( *)not ok [0-9]+ - /\1  /'; }
     [ $leaks -eq 0 ] || { echo "backend: fail (processes left running, now ended)"; grep -E "^ *[+-] +'[0-9]+ " "$guard" | sed 's/^ */  /'; }
     return 1
   fi
@@ -111,13 +117,23 @@ web() {
   fi
 }
 
+# Merge guard: when HEAD is a merge, or a merge is in progress, no line one side added is lost in it
+# (docs/Merge guard.md); otherwise its pass line says it isn't a merge
+merge() {
+  local t=$SECONDS line code
+  line="$(cd "$app/.." && node "$app/web/dev/merge-guard.mjs" 2>&1)"; code=$?
+  echo "$line$( [ $code -eq 0 ] && took $t)"
+  return $code
+}
+
 if [ "$only" = shell ]; then shell; exit $?; fi
 backend >"$tmp/backend.line" 2>&1 & b=$!
 shell >"$tmp/shell.line" 2>&1 & s=$!
 web >"$tmp/web.line" 2>&1 & w=$!
+merge >"$tmp/merge.line" 2>&1 & g=$!
 # a TERM or Ctrl-C here reaches the parts (and the tests' own teardown) at once
-trap 'kill -TERM $b $s $w 2>/dev/null; wait; exit 130' INT TERM
-for part in "$b backend" "$s shell" "$w web"; do
+trap 'kill -TERM $b $s $w $g 2>/dev/null; wait; exit 130' INT TERM
+for part in "$b backend" "$s shell" "$w web" "$g merge"; do
   wait "${part%% *}" || failed=1
   cat "$tmp/${part#* }.line"
 done

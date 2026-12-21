@@ -131,6 +131,12 @@ await clear();
 check('busy: the box row has Actions, Stop and Send', /^actions,/.test(await boxButtons(c)) && /stop,send$/.test(await boxButtons(c)), await boxButtons(c));
 // the turn stays busy on the page until the backend says otherwise: a held session frame keeps Stop up for the second way
 const frame = await ev(`(() => { const s = __plumie.cur(); return { t: 'session', id: s.id, state: s.state }; })()`);
+// the chat's menu open during a turn: Esc closes the menu, nearest first, and Claude goes on
+const intMenu = (await ev(`__plumie.sent('interrupt')`)).length;
+await clickOn(c, '.c-head [data-head-menu]'); await c.until(`__plumie.head().menu`);
+await K.esc();
+check('busy: Esc with the chat\'s menu open closes the menu and stops nothing', await c.until(`!__plumie.head().menu`, 1000)
+  && (await ev(`__plumie.sent('interrupt')`)).length === intMenu && (await ev(`__plumie.cur().state.status`)) === 'busy', JSON.stringify(await ev('__plumie.head()')));
 await ev('document.getElementById("msg").focus()');
 const int0 = (await ev(`__plumie.sent('interrupt')`)).length;
 await K.esc();

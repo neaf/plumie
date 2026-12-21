@@ -32,7 +32,7 @@ function setup(o: { idleMs?: number; idleClass?: (sid: string) => IdleClass; ope
   fs.mkdirSync(path.join(claudeDir, 'projects'), { recursive: true });
   fs.mkdirSync(cwd, { recursive: true });
   const got: Msg[] = [];
-  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {} };
+  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {}, buffered: () => 0 };
   const store = openStore(path.join(root, 'state'), { minIntervalMs: 0 });
   if (!again) for (const id of o.open ?? [SID]) store.state.open.push({ id, cwd, openedAt: 1, closedAt: null });
   const transcripts = new Transcripts({ claudeDir, home: root, pollMs: 0, watch: false });
@@ -149,8 +149,9 @@ test('session: the idle end follows its class, counted from the turn\'s end when
 });
 
 // The Stop hook's `session_crons` (docs/Agent SDK.md, "Scheduled tasks"): what a turn's end gives the hook.
-const stopHook = (c: { options: { hooks?: Record<string, { hooks: ((i: unknown, id: undefined, o: { signal: AbortSignal }) => Promise<unknown>)[] }[]> } }, crons: unknown[], extra: object = {}) =>
-  Promise.all((c.options.hooks?.Stop ?? []).flatMap((m) => m.hooks.map((h) => h({ hook_event_name: 'Stop', session_crons: crons, ...extra }, undefined, { signal: new AbortController().signal }))));
+type Hooks = Record<string, { hooks: ((i: unknown, id: undefined, o: { signal: AbortSignal }) => Promise<unknown>)[] }[]>;
+const stopHook = (c: { options: { hooks?: unknown } }, crons: unknown[], extra: object = {}) =>
+  Promise.all(((c.options.hooks as Hooks | undefined)?.Stop ?? []).flatMap((m) => m.hooks.map((h) => h({ hook_event_name: 'Stop', session_crons: crons, ...extra }, undefined, { signal: new AbortController().signal }))));
 const CRON = { id: 'a1b2c3d4', schedule: '0 9,14 * * 1-5', recurring: true, prompt: 'Look at the overnight build.' };
 
 test('session: a scheduled task keeps the process past the idle time; with none left the idle end applies again (2026-11-30)', async (tc) => {
@@ -489,5 +490,19 @@ test('session: two sessions of one folder whose last turns failed on the credent
   t.sessions.refreshed([SID, OTHER]);
   await tick();
   assert.deepEqual([a.inputs.length, b.inputs.length], [2, 2]);
+  t.sessions.stop();
+});
+
+// ---------- moving a chat to another folder (FR-SES-09) ----------
+
+test('session: a move to another folder is refused while your ! command runs, and allowed once it ended', () => {
+  const t = setup();
+  const s = t.s() as unknown as { bang: { run: { running: boolean } } | null; moveRefusal(abs?: string): string };
+  assert.equal(s.moveRefusal(), '', 'an idle chat moves');
+  s.bang = { run: { running: true } };
+  assert.equal(s.moveRefusal(), 'Claude is still working in this chat. Try again once it stops.');
+  s.bang.run.running = false;
+  assert.equal(s.moveRefusal(), '', 'the command ended');
+  s.bang = null;
   t.sessions.stop();
 });

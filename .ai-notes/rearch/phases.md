@@ -34,6 +34,14 @@ Verify: `npx --prefix app/backend tsc -p app/backend` exits 0; `node --test app/
 Manual checks: none.
 Exit: tsc runs in check.sh and CI and passes (the number of type errors today is `unverified`; settle by running tsc first; if more than about 20 outside session.ts:755, start with the narrowest flags that pass and list each relaxed flag in deviations.md); the merge guard fails its synthetic bad merge and passes on main's last 50 merges; each K check is a passing test or a `todo` naming its phase (K1, K2 and K9: 20; K3: 12; K4: 17; K5: 21; K6 and K8: 25; K10: 13); K7 goes to deviations.md "Not verified" (needs WKWebView).
 
+## Phase 2b: The merge guard also checks plain commits (orchestrator amendment, 2026-12-21)
+Goal: the guard catches the 2026-12-11 incident: 5191a05 is a plain commit (one parent) that removed 70 lines its parent 2b75b76 had just added (verified by the orchestrator: the intersection of 2b75b76's added lines and 5191a05's removed lines). A guard on merges only misses it.
+Covers: FR-TOOL-03 (extended to non-merge commits)
+Touches: app/web/dev/merge-guard.mjs, app/web/test/merge-guard.test.js, docs/Merge guard.md, app/check.sh and .github/workflows/check.yml only if the commit range they pass changes
+Method: first measure on main's history (all non-merge commits): for each commit, the lines it removes that one of the N commits before it added (N in 1..10), with how many such commits a rule would flag. Choose N and a threshold (and an opt-out the commit message can carry, such as a `Drops: <hash>` trailer) so that 5191a05 fails and the false-positive rate on main's history is low; record the numbers and the chosen rule in docs/Merge guard.md and deviations.md.
+Verify: `node --test app/web/test/merge-guard.test.js` with a new case built from a plain commit that drops its parent's lines; the guard run over main's history flags 5191a05; `app/check.sh` (fast parts).
+Exit: the guard fails on 5191a05 and on the synthetic case; the false-positive list on main is in deviations.md.
+
 ## Phase 3: Characterization tests and budgets
 Goal: goldens that the three splits must keep byte for byte, and one budgets file that measures the performance and memory NFRs.
 Covers: NFR-01, NFR-02, NFR-03, NFR-04, NFR-05, NFR-06, NFR-07, NFR-09, NFR-16 (measured), FR-SIDE-06
@@ -144,7 +152,7 @@ Touches: app/backend/src/status.ts, app/backend/src/session-state.ts (new: `sess
 Words only: app/backend/test/subagent-status.test.ts
 Deletes: the moved code in status.ts and publisher.ts
 Hot: publisher.ts, main.ts.
-Verify: K10 test plain; budget "flush time on the 140-helper session" tightened to its new value; protocol goldens unchanged; `app/check.sh --page`.
+Verify: K10 test stays passing (did not reproduce: plain since Phase 2); budget "flush time on the 140-helper session" tightened to its new value; protocol goldens unchanged; `app/check.sh --page`.
 Manual checks: none.
 Exit: backend-status B1-B5, B8 fixed; seams B4 (backend side) fixed; publisher.ts under about 650 lines.
 
@@ -218,7 +226,7 @@ Touches: app/backend/src/sdk.ts (spawn error is a failed start; push after end r
 Words only: app/backend/test/login-env.test.ts
 Deletes: the moved code in sdk.ts
 Hot: none.
-Verify: K1, K2, K9 tests plain; budget "ack gap during a 55 MB open" unchanged or better; `app/web/dev/cdp/run.sh mcp menu harness preview`; `app/check.sh --page`.
+Verify: K9 test plain (K1 and K2 did not reproduce: plain since Phase 2); budget "ack gap during a 55 MB open" unchanged or better; `app/web/dev/cdp/run.sh mcp menu harness preview`; `app/check.sh --page`.
 Manual checks: none.
 Exit: backend-sdk B1, B4-B12, B15, backend-server B4, B5, B10, daemon-and-shell B11 fixed; no synchronous read of a user file on the loop in preview.ts, menu.ts, assess.ts.
 
@@ -229,7 +237,7 @@ Touches: app/backend/src/daemon.ts (stop watchdog; successor fd closed on a thro
 Words only: app/backend/test/daemon-files.test.ts, app/backend/test/shell-contract.test.ts
 Deletes: none
 Hot: none.
-Verify: K5 test plain; budget "daemon start to ready" within bound; `app/check.sh --shell` and `app/check.sh` on the Mac; `app/check.sh --page`.
+Verify: K5 test stays passing (did not reproduce: plain since Phase 2); budget "daemon start to ready" within bound; `app/check.sh --shell` and `app/check.sh` on the Mac; `app/check.sh --page`.
 Manual checks: none.
 Exit: daemon-and-shell B1-B8, B10, backend-server B8 fixed; a test stops a daemon with a socket that never closes within the watchdog time; a log test shows no URL or token in any line (backend-server B6).
 
@@ -270,9 +278,19 @@ Covers: FR-UI-06, FR-UI-07, FR-SES-04 (page), FR-SES-15, FR-NEED-01..06, FR-CONN
 Touches: app/web/js/ui-state.js (open steps and cards of a closed chat dropped), app/web/js/main.js (rekey of per-chat state), app/web/js/mcp-panel.js, app/web/js/trouble.js (no state written while building HTML), app/web/js/model-list.js (keys move through drawn rows), app/web/js/chat-head.js (no DOM writes in `actsHTML`), app/web/js/composer.js (a failed image read can be sent or removed; no `data:` URL revoked), app/web/js/card.js (no state change in `heldOf`; `fit()` only for cards that changed), app/web/js/past-chats.js, app/web/js/connection.js ("Updating…" reset), app/web/js/bg-view.js (`outFrom` goes), app/web/css/app.css (answered-card hover, `.ol-keys` kept for the preview, grain pixelated on `.claude-missing`), app/web/css/dark.css (hover step visible), app/web/css/preview.css (path order with a leading slash), app/web/dev/cdp/asks.mjs (no hover on an answered card)
 Deletes: `outFrom` (bg-view.js)
 Hot: app.css, composer.js, chat-head.js, main.js.
-Verify: K6 and K8 tests plain; `app/web/dev/cdp/run.sh asks dark preview menu mcp close chats`; `app/check.sh --page`.
+Verify: K6 and K8 checks stay passing (neither reproduced: plain since Phase 2); `app/web/dev/cdp/run.sh asks dark preview menu mcp close chats`; `app/check.sh --page`.
 Manual checks: none.
 Exit: web-app B3-B5, B7-B10, B12, B13, web-log B3, B9, web-look B1-B5 fixed; FR-NEED-05 pinned by asks.mjs; the dark suite passes.
+
+## Phase 25b: Highlight files in the backend with highlight.js (author amendment, 2026-12-21)
+Goal: the file preview highlights code on every machine with nothing to install: the backend highlights with the `highlight.js` npm package instead of running bat, with GitHub and GitHub Dark colours.
+Covers: FR-LOG-05 (as amended), FR-LOG-05a (new), CON-BAT-01 (retired)
+Touches: app/backend/package.json and package-lock.json (`highlight.js` dependency), app/backend/src/preview.ts (highlight in-process; drop `findBat`, `loadBat`, `parseLanguages`, `batArgs`, `runBat`, `batEnv`, `ansiToHtml` where only bat used them; language from the file name and extension via highlight.js's own registry; same 5000-line / 2 MB limits; plain escaped text for a language it doesn't know), app/web/css/preview.css (the `.hljs-*` token colours for light and dark, taken from highlight.js's GitHub and GitHub Dark themes, written as CSS variables so dark.css can override), app/web/css/dark.css, app/backend/test/preview.test.ts, app/web/dev/cdp/preview.mjs (expected token colours from the new themes; the bat-specific check replaced by one that checks at least three token colours per theme), .github/workflows/check.yml (the bat install step goes), docs/bat.md (delete; its still-true facts, if any, move to docs/Page checks.md), docs/architecture.md (preview row), AGENTS.md if it names bat
+Deletes: docs/bat.md, the bat code paths in preview.ts, the CI bat step
+Hot: preview.ts, app.css or preview.css.
+Verify: `app/check.sh` (fast parts); `app/web/dev/cdp/run.sh preview dark`. The preview check that failed on this Mac (broken Homebrew bat) passes.
+Manual checks: none.
+Exit: no code runs bat; `git grep -n "\bbat\b" app` finds nothing but unrelated words; a preview of a .ts, .py, .swift, .md and .json file shows highlighted tokens in both themes; files over the limits still show plain text.
 
 ## Phase 26: Day-job data and the last Synopia words
 Goal: no file holds day-job data and no file names Synopia except the read-both names; the tree is ready for the scrub.

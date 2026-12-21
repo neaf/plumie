@@ -26,7 +26,7 @@ function setup() {
   const claudeDir = path.join(root, 'claude'), stateDir = path.join(root, 'state'), home = path.join(root, 'home');
   fs.mkdirSync(path.join(claudeDir, 'projects'), { recursive: true });
   fs.mkdirSync(home, { recursive: true });
-  const c: Client = { send: () => {}, close: () => {} };
+  const c: Client = { send: () => {}, close: () => {}, buffered: () => 0 };
   const store = openStore(stateDir, { minIntervalMs: 0 });
   let sessions: Sessions | null = null;
   const transcripts = new Transcripts({ claudeDir, home, pollMs: 0, watch: false });
@@ -107,7 +107,7 @@ test('sessions: a new session is kept from its folder\'s pick (drafts): open aga
   assert.deepEqual(store.state.drafts, [], 'no folder yet: nothing kept');
   assert.deepEqual(await sessions.chooseFolder(A, '~/Book club'), { ok: true, sid: A });
   assert.deepEqual(await sessions.chooseFolder(B, '~/Chats', true), { ok: true, sid: B });
-  assert.deepEqual(store.state.drafts.map((d) => [d.id, d.cwd, d.newFolderIn]), [[A, book, ''], [B, '', path.join(home, 'Chats')]]);
+  assert.deepEqual(store.state.drafts.map((d: { id: string; cwd: string; newFolderIn: string }) => [d.id, d.cwd, d.newFolderIn]), [[A, book, ''], [B, '', path.join(home, 'Chats')]]);
   assert.deepEqual(store.state.open, [], 'not an open session with an id');
   store.flush();
   // a restart on the same state folder: both open again, as they were, in their places

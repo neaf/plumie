@@ -22,8 +22,8 @@ The recipe, its environment variables and the shell's debug output are in [Daemo
 ## Check
 
 ```sh
-app/check.sh                      # backend tests, shell typecheck and DaemonFilesTest, page scripts and unit tests: one line each
-app/check.sh --page               # the same, then every page check; must print four pass lines
+app/check.sh                      # backend type check and tests, shell typecheck and DaemonFilesTest, page scripts and unit tests, merge guard: one line each
+app/check.sh --page               # the same, then every page check; must print five pass lines
 app/web/dev/cdp/run.sh keys       # one page check over chrome-headless-shell (the list is at the top of run.sh)
 app/web/dev/compare.sh            # screenshots of the page next to the prototype
 app/backend/test/upgrade.sh       # opt-in: a daemon from tag rearch-base hands over to this tree

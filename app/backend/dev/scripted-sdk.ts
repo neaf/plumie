@@ -472,7 +472,7 @@ class ScriptedSession implements QueryLike {
       await this.out.deliver({ type: 'system', subtype: 'api_retry', attempt: r.attempt, max_retries: r.max, retry_delay_ms: r.delayMs, error_status: r.status, error: r.error, uuid: randomUUID(), session_id: this.sid } as unknown as SDKMessage);
     }
     if (step.message) {
-      const m = { uuid: randomUUID(), session_id: this.sid, ...step.message };
+      const m: Record<string, unknown> = { uuid: randomUUID(), session_id: this.sid, ...step.message };
       if (m.type === 'system' && m.subtype === 'init') this.inited = true;
       if (m.type === 'system' && m.subtype === 'session_state_changed') this.running = m.state !== 'idle';
       if (m.type === 'stream_event') this.wrote(m.event as { type?: string; message?: { id?: string }; delta?: { type?: string; text?: string } });

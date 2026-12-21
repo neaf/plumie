@@ -34,7 +34,7 @@ async function setup(o: { bash?: boolean } = {}) {
   fs.writeFileSync(path.join(dir, `${SID}.jsonl`), rec({ type: 'user', uuid: 'n-u1', timestamp: '2026-11-25T10:00:00.000Z', message: { role: 'user', content: 'Build it' } })
     + (o.bash ? rec({ type: 'assistant', uuid: 'n-a1', timestamp: '2026-11-25T10:00:01.000Z', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_nb', name: 'Bash', input: { command: 'sleep 40', description: 'Wait' } }] } }) : ''));
   const got: Msg[] = [];
-  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {} };
+  const c: Client = { send: (m) => got.push(JSON.parse(JSON.stringify(m))), close: () => {}, buffered: () => 0 };
   const store = openStore(path.join(root, 'state'), { minIntervalMs: 0 });
   let sessions: Sessions | null = null;
   const transcripts = new Transcripts({ claudeDir, home: root, pollMs: 0, watch: false });

@@ -227,6 +227,9 @@ const sessions = new Sessions({
   onBash: () => detached.bash(),
   onTurnEnded: (sid) => writer.turnEnded(sid),
   onOpened: (sid) => writer.opened(sid),
+  onClosed: (sid) => writer.closed(sid),
+  onRekeyed: (from, to) => writer.rekeyed(from, to),
+  written: writer.text,
   onWaiting: (sid) => writer.waitingChanged(sid),
   onCommands: (sid, commands) => {
     const folder = publisher.meta(sid)?.cwd;

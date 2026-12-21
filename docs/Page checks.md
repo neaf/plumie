@@ -367,8 +367,8 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 |---|---|---:|
 | 50 MB parse | a generated 50 MB transcript through `Tailer` and `Transcript`, the faster of two reads | 2,000 ms |
 | heap per 55 MB session | the live heap one 55 MB conversation holds after a read | 60 MB |
-| state.json write | the median of 20 writes with 500 chats and 10 drafts (a 0.6 MB file) | 10 ms |
-| map entries after 200 chats | the per-chat maps of `Sessions`, `Transcripts`, `Publisher` and the page's state, after 200 chats opened and closed | 400 |
+| state.json write | the median of 20 writes with 500 chats and 10 drafts (a 0.34 MB file, written compact) | 10 ms |
+| map entries after 200 chats | the per-chat maps of `Sessions`, `Transcripts`, `Publisher` and the page's state, after 200 chats opened and closed | 0 |
 | flush on 140 helpers | the median flush of a session with 140 helpers when its main file grows by one message | 3 ms |
 | fs calls per second, 20 chats | the file-system calls of `Transcripts`' polls with 20 open chats of 2 helpers each, at one poll a second (`fs` wrapped) | 168 |
 | daemon start to ready | the scripted daemon on the fixture tree, spawn to `daemon.json`, the faster of two | 20,000 ms |
@@ -377,9 +377,9 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 
 - The generated transcripts are `test/support/big-transcript.ts`: invented, repeatable text in the fixtures' record shapes.
 - The bounds and the values measured when each was set are in `BOUNDS` at the top of the test. A change that improves a figure lowers its bound there.
-- `map entries after 200 chats` counts `Sessions`' list of Open list rows: each row the Open list or an id search showed stays (200 after the run).
+- `map entries after 200 chats` is 0: an Open list row leaves when its chat opens, and the rows kept are at most four lists' worth (`sessions.ts` `RECENT_KEPT`), so the run leaves none.
 - `stream bytes` depends on timing: each `stream` frame carries the whole reply so far, so the bytes grow with the number of frames as well as the length.
-- What they do not cover: the writer's, the assessor's and the process table's maps and timers; file-system calls outside `Transcripts` (pid files, the code hash); the real Claude Code CLI's `listSessions` (the scripted SDK reads the fixture tree).
+- What they do not cover: the writer's (its maps are pruned on close: `writer.test.ts` "closed"), the assessor's and the process table's maps and timers; file-system calls outside `Transcripts` (pid files, the code hash); the real Claude Code CLI's `listSessions` (the scripted SDK reads the fixture tree).
 
 ### Tests never carry a session's mark
 

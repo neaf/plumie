@@ -43,14 +43,63 @@ export const REVIEWED_MAX = 4000;
 export const ANSWERS_MAX = 2000;
 export const PLANS_MAX = 100;
 
-// Sets `rec[key]` as the newest entry and drops the oldest past `max` (key order is insertion order).
+// Sets `rec[key]` as the newest entry and drops the oldest past `max` (key order is insertion order). The count is
+// kept per record, so an insert costs no walk over its keys; a record not seen before is counted once.
+const counts = new WeakMap<object, number>();
 export function capRecord<T>(rec: Record<string, T>, key: string, value: T, max: number): void {
-  delete rec[key];
+  let n = counts.get(rec) ?? Object.keys(rec).length;
+  if (key in rec) { delete rec[key]; n--; }
   rec[key] = value;
-  const keys = Object.keys(rec);
-  for (const k of keys.slice(0, Math.max(0, keys.length - max))) delete rec[k];
+  n++;
+  for (const k in rec) {
+    if (n <= max) break;
+    delete rec[k];
+    n--;
+  }
+  counts.set(rec, n);
 }
 const newest = <T>(rec: Record<string, T>, max: number): Record<string, T> => Object.fromEntries(Object.entries(rec).slice(-max));
+
+// The closed chats whose entries stay, newest closed first: one reopened from the Open list comes back with its
+// title, model, status, end times and rules. Older ones leave the open list and every per-session section.
+export const CLOSED_KEPT = 500;
+// The sections of state.json keyed by session id. Each has its own writer (docs/architecture.md, "State
+// ownership"); this module moves their keys with an id and drops the keys of chats past CLOSED_KEPT.
+export const PER_SESSION = ['written', 'status', 'models', 'ended', 'endedFailed', 'rules', 'peers'] as const;
+// The sections whose key moves with a stored chat's new id here; `written` moves in writer.ts, `peers` in
+// sessions.ts, their owners.
+const MOVED = ['models', 'rules', 'status', 'ended', 'endedFailed'] as const;
+
+// A stored chat's id changed: its entries in the sections above move to the new id.
+export function moveEntries(state: State, from: string, to: string): void {
+  for (const k of MOVED) {
+    const rec = state[k] as Record<string, unknown>;
+    if (from in rec) { rec[to] = rec[from]; delete rec[from]; }
+  }
+}
+
+// Drops the closed chats past CLOSED_KEPT from the open list, and from every per-session section the entries of
+// any id that is not open, not a draft, not one of the kept closed chats and not `live` (a new chat not stored
+// yet). True when something went.
+export function pruneClosed(state: State, live: (id: string) => boolean = () => false): boolean {
+  let changed = false;
+  const closed = state.open.filter((e) => e.closedAt !== null);
+  if (closed.length > CLOSED_KEPT) {
+    const kept = new Set(closed.sort((a, b) => (b.closedAt as number) - (a.closedAt as number)).slice(0, CLOSED_KEPT));
+    state.open = state.open.filter((e) => e.closedAt === null || kept.has(e));
+    changed = true;
+  }
+  const keep = new Set([...state.open.map((e) => e.id), ...state.drafts.map((d) => d.id)]);
+  for (const k of PER_SESSION) {
+    const rec = state[k] as Record<string, unknown>;
+    for (const id in rec) {
+      if (keep.has(id) || live(id)) continue;
+      delete rec[id];
+      changed = true;
+    }
+  }
+  return changed;
+}
 
 export type State = {
   version: 1;
@@ -68,14 +117,14 @@ export type State = {
   ended: Record<string, number>;
   // That end was a process failure, so a tool left without a result reads as failed.
   endedFailed: Record<string, boolean>;
-  // The open chats that took part in cross-session messaging (session.ts notePeer, Plumie decision 54), with when
-  // they first did: their process has only the forced idle end. Dropped when the chat closes.
+  // The open chats that took part in cross-session messaging (session.ts notePeer tells sessions.ts, the writer),
+  // with when they first did: their process has only the forced idle end. Dropped when the chat closes.
   peers: Record<string, number>;
   // The peer chats whose process ran when the backend last handed over (an update or Restart Backend Now):
   // the next backend starts them again with no message, one at a time (sessions.ts start), then clears it.
   wake: string[];
   // `history`: the titles the writer gave, oldest first (at most 50), for the transcript's title items.
-  // waiting: the writer's answer that the user waits on something running (writer.ts, R8.2, 2026-11-30)
+  // waiting: the writer's answer that the user waits on something running. writer.ts is the only writer.
   written: Record<string, { title?: string; now?: string; waiting?: boolean; at: number; history?: { title: string; at: number }[] }>;
   settings: Settings;
   harness: HarnessState;
@@ -264,7 +313,8 @@ export function openStore(stateDir: string, opts: { log?: Log; minIntervalMs?: n
     if (!dirty) return;
     lastWrite = Date.now();
     try {
-      writeFileSync(tmp, JSON.stringify(store.state, null, 2) + '\n', { mode: 0o600 });
+      // compact: indenting made the file larger, and each write costs its whole length
+      writeFileSync(tmp, JSON.stringify(store.state) + '\n', { mode: 0o600 });
       chmodSync(tmp, 0o600); // the mode above is masked by the umask (docs/macOS.md#file-modes)
       renameSync(tmp, path);
       dirty = false;
@@ -310,11 +360,13 @@ export class ReviewedMarks {
     return this.set.has(agentId);
   }
 
-  // Stores the mark; false when it was there already. The oldest go past REVIEWED_MAX.
+  // Stores the mark; false when it was there already. The oldest go past REVIEWED_MAX, in place: no copy of the list.
   mark(agentId: string): boolean {
     if (this.set.has(agentId)) return false;
-    this.store.state.reviewed = [...this.store.state.reviewed, agentId].slice(-REVIEWED_MAX);
-    this.set = new Set(this.store.state.reviewed);
+    const list = this.store.state.reviewed;
+    list.push(agentId);
+    this.set.add(agentId);
+    for (const gone of list.splice(0, Math.max(0, list.length - REVIEWED_MAX))) this.set.delete(gone);
     this.store.changed();
     return true;
   }

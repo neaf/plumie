@@ -1,14 +1,14 @@
-// Claude-written titles and Now lines (FR-SES-06, R3.4). After a session's turn ends
+// Claude-written titles and Now lines. After a session's turn ends
 // (debounced 20 s, stored text or not), and once when a session opens with no stored text, a one-shot `query()`
 // reads the last turns and writes a title and a Now line. The call can't act: no tools, no MCP
 // servers, no hooks, its own system prompt, no saved session, and a scratch folder of its own.
 // Its result never reaches the sessions, so a writer call can't start another one.
-// The text is stored in state.json `written[sid]`; publisher.ts puts it in the `session` message.
-// The same answer says whether the user waits on something running to come back (`waiting`, R8.2,
-// 2026-11-30): recomputed on every write like the Now line, dropped when a call fails; status.ts reads it.
+// The text is stored in state.json `written[sid]`, written only here (WrittenText); publisher.ts puts it in the
+// `session` message. The same answer says whether the user waits on something running to come back (`waiting`):
+// recomputed on every write like the Now line, dropped when a call fails; status.ts reads it.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Store } from './store.ts';
+import type { State, Store } from './store.ts';
 import type { Log } from './log.ts';
 import { nullLog } from './log.ts';
 import { oneShot, realSdk, writerOptions } from './sdk.ts';
@@ -91,8 +91,11 @@ export function buildPrompt(title: string, turns: Turn[], work: string[] = []): 
   ].join('\n');
 }
 
-function quote(s: string): string {
-  return s.replace(/<(\/?)(transcript|turn|you|claude|work)>/gi, '‹$1$2›');
+// Every form of the prompt's own tags: closing or not, with spaces or attributes, closed by `>` or left open.
+// The `<` (and the `>` that ends it) become ‹ ›, so no text can open or close a block.
+const TAG = /<(\s*\/?\s*(?:transcript|turn|you|claude|work)\b[^<>]*)(>?)/gi;
+export function quote(s: string): string {
+  return s.replace(TAG, (_m, body: string, end: string) => `‹${body}${end ? '›' : ''}`);
 }
 
 // The reply: the first JSON object in it, with string `title` and `now`, cut to the limits, and
@@ -124,16 +127,64 @@ export function withTitle(history: { title: string; at: number }[], title: strin
   return [...history, { title, at }].slice(-MAX_HISTORY);
 }
 
-// A first title given from outside (start_session's `title`, R3.15), stored as written text: shown
-// until the writer writes its own after a turn, then replaced like any written title. No Now line.
-export function seedTitle(store: Store, sid: string, title: string, at: number): void {
-  const t = limit(title, MAX_TITLE);
-  if (!t) return;
-  store.state.written[sid] = { title: t, at, history: withTitle([], t, at) };
-  store.changed();
+// state.json `written`: the one writer of it (docs/architecture.md, "State ownership"). The writer's answers, a
+// first title given from outside, and the moves and drops sessions.ts asks for with an id change or a close.
+export class WrittenText {
+  private store: Store;
+
+  constructor(store: Store) {
+    this.store = store;
+  }
+
+  get(sid: string): State['written'][string] | undefined {
+    return this.store.state.written[sid];
+  }
+
+  // A first title given from outside (start_session's `title`, a new chat's rename before its first message), stored
+  // as written text: shown until the writer writes its own after a turn, then replaced like any written title. No
+  // Now line.
+  seed(sid: string, title: string, at: number): void {
+    const t = limit(title, MAX_TITLE);
+    if (!t) return;
+    this.store.state.written[sid] = { title: t, at, history: withTitle([], t, at) };
+    this.store.changed();
+  }
+
+  // The writer's answer: the title (kept in the history), the Now line and whether you wait.
+  answer(sid: string, w: Written, at: number): void {
+    const history = withTitle(this.get(sid)?.history ?? [], w.title, at);
+    this.store.state.written[sid] = { title: w.title, now: w.now, ...(w.waiting ? { waiting: true } : {}), at, history };
+    this.store.changed();
+  }
+
+  // A failed call: no answer that you wait. False when there was none.
+  dropWaiting(sid: string): boolean {
+    const w = this.get(sid);
+    if (!w?.waiting) return false;
+    delete w.waiting;
+    this.store.changed();
+    return true;
+  }
+
+  // The chat's id changed: its text goes with it.
+  move(from: string, to: string): void {
+    const st = this.store.state;
+    if (!(from in st.written)) return;
+    st.written[to] = st.written[from];
+    delete st.written[from];
+    this.store.changed();
+  }
+
+  drop(sid: string): void {
+    if (!(sid in this.store.state.written)) return;
+    delete this.store.state.written[sid];
+    this.store.changed();
+  }
 }
 
 export class Writer {
+  // the stored text, which sessions.ts seeds, moves and drops through the same owner
+  readonly text: WrittenText;
   private opts: WriterOptions;
   private store: Store;
   private src: WriterSource;
@@ -152,6 +203,7 @@ export class Writer {
   constructor(opts: WriterOptions) {
     this.opts = opts;
     this.store = opts.store;
+    this.text = new WrittenText(opts.store);
     this.src = opts.source;
     this.log = opts.log ?? nullLog;
     this.now = opts.now ?? Date.now;
@@ -177,7 +229,25 @@ export class Writer {
 
   // A session was opened (restart or the Open list): written once if nothing is stored.
   opened(sid: string): void {
-    if (!this.store.state.written[sid]) this.schedule(sid);
+    if (!this.text.get(sid)) this.schedule(sid);
+  }
+
+  // The chat closed: nothing of it waits here any more. Its stored text stays, for a reopen.
+  closed(sid: string): void {
+    const t = this.timers.get(sid);
+    if (t) clearTimeout(t);
+    this.timers.delete(sid);
+    this.last.delete(sid);
+    this.again.delete(sid);
+    this.queue = this.queue.filter((s) => s !== sid);
+  }
+
+  // The chat's id changed: its spacing goes with it (its debounce resolves the id when it fires).
+  rekeyed(from: string, to: string): void {
+    const at = this.last.get(from);
+    if (at === undefined) return;
+    this.last.delete(from);
+    this.last.set(to, at);
   }
 
   stop(): void {
@@ -284,21 +354,14 @@ export class Writer {
     if (!w) { this.noAnswer(sid); return; }
     const cur = this.src.resolve(sid); // the session may have moved to a new id meanwhile
     if (this.src.title(cur) === undefined) return;
-    const at = this.now();
-    const history = withTitle(this.store.state.written[cur]?.history ?? [], w.title, at);
-    this.store.state.written[cur] = { title: w.title, now: w.now, ...(w.waiting ? { waiting: true } : {}), at, history };
-    this.store.changed();
+    this.text.answer(cur, w, this.now());
     this.src.changed(cur);
   }
 
-  // A failed call keeps the title and the Now line, but not the answer that the user waits (R8.2, 2026-11-30):
-  // with no answer the session reads your turn.
+  // A failed call keeps the title and the Now line, but not the answer that the user waits: with no answer the
+  // session reads your turn.
   private noAnswer(sid: string): void {
     const cur = this.src.resolve(sid);
-    const w = this.store.state.written[cur];
-    if (!w?.waiting) return;
-    delete w.waiting;
-    this.store.changed();
-    this.src.changed(cur);
+    if (this.text.dropWaiting(cur)) this.src.changed(cur);
   }
 }

@@ -29,8 +29,8 @@ export type SettingsCore = {
 };
 
 export class ChatSettings {
-  // A placeholder's model and effort, stored once it has its id (sessions.ts rekey).
-  choice: ModelChoice | null = null;
+  // A placeholder's model and effort, stored once it has its id (stored).
+  private choice: ModelChoice | null = null;
   // The permission mode: its process's, by system/init and system/status; the one you chose while no process ran,
   // which the next start passes; the mode before plan mode, for a plan's approval; what its folder's settings
   // allow (null until read).
@@ -46,6 +46,14 @@ export class ChatSettings {
 
   choiceOf(): ModelChoice | undefined {
     return this.c.store.state.models[this.c.id()] ?? this.choice ?? undefined;
+  }
+
+  // A new chat got its id (Session.rekeyTo): the model it chose before is kept under it in state.json `models`.
+  stored(): void {
+    if (!this.choice) return;
+    this.c.store.state.models[this.c.id()] = this.choice;
+    this.c.store.changed();
+    this.choice = null;
   }
 
   // The mode before plan mode, which a plan's approval sets back (cards.ts).

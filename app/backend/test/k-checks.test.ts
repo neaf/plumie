@@ -89,10 +89,10 @@ test('K3: a throw while attaching a found transcript is caught, not an unhandled
 });
 
 // K4: a /clear carries a "For review" helper to the new id (publisher.test.ts "review: after a /clear").
-// A page viewing that helper keeps its view across the new id (state.js applySession), but the backend moves
-// the page's subscription to the main conversation: the page shows the helper, the frames are the main one's.
-// Settled in Phase 17 (one owner for the view).
-test('K4: after a /clear, a page viewing a carried helper and the backend agree on the view', { todo: 'Phase 17' }, () => {
+// A page viewing that helper keeps its view across the new id (state.js applySession); the backend's frames
+// for the new id are that helper's too, not the main conversation's.
+// The backend keeps a carried helper in view (publisher.ts rekeyed).
+test('K4: after a /clear, a page viewing a carried helper and the backend agree on the view', () => {
   const old = 'cccccccc-0000-4000-8000-0000000000d1', next = 'cccccccc-0000-4000-8000-0000000000d2', aid = 'dddd0002';
   const dir = scratch('clear');
   const proj = path.join(dir, 'projects', '-tmp-x');

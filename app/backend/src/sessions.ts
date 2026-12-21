@@ -30,7 +30,8 @@ import { Folders } from './folders.ts';
 import { rank } from '../../web/js/fuzzy.js';
 import { Layouts } from './layout.ts';
 import { toolServer } from './agent-tools.ts';
-import { seedTitle } from './writer.ts';
+import { WrittenText } from './writer.ts';
+import { moveEntries, pruneClosed } from './store.ts';
 import type { Host as ToolHost } from './agent-tools.ts';
 import type { Log } from './log.ts';
 import type { Terms } from './terms.ts';
@@ -40,6 +41,9 @@ import { displayPath, isDir } from './paths.ts';
 import { pruneUi, pruneUiTo, rekeyUi } from './ui-state.ts';
 
 export const RECENT = 50;
+// The Open list rows kept for openSession: the last few lists' worth, so a row clicked while a newer search
+// answers still opens.
+export const RECENT_KEPT = 4 * RECENT;
 export type Recent = { id: string; title: string; cwd: string; lastModified: number; terminal?: number };
 // The Open list's reply: the rows, and the totals its header and last line give (R3.2).
 export type RecentPage = { rows: Recent[]; total: number; folders: number; matched: number };
@@ -62,9 +66,13 @@ export type SessionsOptions = {
   // Which idle end applies to a session now (resources.ts), and one of its Bash calls started or ended (detached.ts).
   idleClass?: (sid: string) => IdleClass;
   onBash?: (sid: string) => void;
-  // The writer: a session's turn ended, and a stored session was opened.
+  // The writer: a session's turn ended, a stored session was opened, one closed, one's id changed.
   onTurnEnded?: (sid: string) => void;
   onOpened?: (sid: string) => void;
+  onClosed?: (sid: string) => void;
+  onRekeyed?: (from: string, to: string) => void;
+  // The stored titles and Now lines (the writer's, main.ts); one over the same store without it.
+  written?: WrittenText;
   // A card waiting on you appeared or ended (ours, or one another process asks): the Now line follows.
   onWaiting?: (sid: string) => void;
   // A running process pushed a new command list (commands_changed).
@@ -101,8 +109,10 @@ export class Sessions {
   private now: () => number;
   private live = new Map<string, Session>();
   private aliases = new Map<string, string>();
-  private recent = new Map<string, Recent>(); // the last Open list, for openSession's folder
+  // the rows of the last Open lists, for openSession's folder: at most RECENT_KEPT, and a row opened leaves
+  private recent = new Map<string, Recent>();
   private idWaits = new Map<string, ((id: string) => void)[]>(); // a new session's id, awaited by start_session
+  private written: WrittenText;
   private pluginToasted = false; // the bundled plugin's load errors are toasted once per daemon (FR-HAR-02)
   private stopped = false; // stop ran: no more wakes after a handover
   // The sidebar's layout (layout.ts): the open list gives it its ids.
@@ -117,6 +127,7 @@ export class Sessions {
     this.log = opts.log ?? nullLog;
     this.home = opts.home ?? os.homedir();
     this.now = opts.now ?? Date.now;
+    this.written = opts.written ?? new WrittenText(opts.store);
     this.folders = opts.folders ?? new Folders(this.home, undefined, opts.pretendFolder);
     this.layout = new Layouts({ store: this.store, entries: () => this.layoutEntries(), publish: (l) => this.publisher.layout(l) });
   }
@@ -137,6 +148,8 @@ export class Sessions {
       s.newFolderIn = d.cwd ? '' : d.newFolderIn;
     }
     pruneUiTo(this.store, (sid) => this.live.has(sid));
+    // the closed chats past the kept ones, and what a new chat that never got its id left (its seeded title)
+    if (pruneClosed(this.store.state, (sid) => this.live.has(sid))) this.store.changed();
     this.layout.sync();
     // the peer chats that ran when the last backend handed over start again, with no message (Plumie decision 54)
     const wake = this.store.state.wake.filter((sid) => this.live.has(sid));
@@ -248,7 +261,7 @@ export class Sessions {
   // a group, else last.
   newSession(cwd: string, title = '', o: NewOptions = {}): string {
     const id = `new-${randomUUID()}`;
-    if (title) seedTitle(this.store, id, title, this.now());
+    if (title) this.written.seed(id, title, this.now());
     const s = this.add(id, o.newFolder || !cwd ? '' : this.expand(cwd), true, null);
     if (o.newFolder) s.newFolderIn = this.expand(cwd);
     this.layout.sync(); // last under Not in a group
@@ -339,7 +352,11 @@ export class Sessions {
       const term = this.opts.terminals?.holder(h.row.id);
       return { ...h.row, ...(term ? { terminal: term.pid } : {}) };
     });
-    for (const r of out) this.recent.set(r.id, r);
+    for (const r of out) { this.recent.delete(r.id); this.recent.set(r.id, r); } // newest last
+    for (const id of this.recent.keys()) {
+      if (this.recent.size <= RECENT_KEPT) break;
+      this.recent.delete(id);
+    }
     return { rows: out.map((r) => ({ ...r, cwd: this.tilde(r.cwd) })), total: past.length, folders: folders.size, matched: hits.length };
   }
 
@@ -376,6 +393,7 @@ export class Sessions {
     const r = this.recent.get(id);
     if (!r) return { ok: false, error: 'That session is no longer in the Open list.' };
     if (this.live.has(id)) return { ok: true, sid: id };
+    this.recent.delete(id); // open now: no Open list row
     // The id names this conversation again, not the one a reset moved it to: page messages with it
     // reach it, and older ids that led through it keep leading where they did.
     if (this.aliases.has(id)) {
@@ -409,15 +427,19 @@ export class Sessions {
     if (!s) return gone;
     const running = s.close();
     this.live.delete(id);
-    if (s.placeholder && id in this.store.state.written) { delete this.store.state.written[id]; this.store.changed(); }
-    if (s.placeholder) this.dropDraft(id); // a chat given a folder and no message: nothing of it stays
+    if (s.placeholder) { this.written.drop(id); this.dropDraft(id); } // a chat given a folder and no message: nothing of it stays
     if (id in this.store.state.peers) { delete this.store.state.peers[id]; this.store.changed(); } // closed: no longer a peer chat
     const e = this.store.state.open.find((x) => x.id === id);
     if (e) {
       e.closedAt = this.now();
       this.store.changed();
     }
-    pruneUi(this.store, id); // its scroll, draft and the rest of the page's state for it (R3.9)
+    if (pruneClosed(this.store.state, (x) => this.live.has(x))) this.store.changed(); // past the kept closed chats
+    for (const k of [...this.aliases.keys()]) if (this.resolve(k) === id) this.aliases.delete(k); // its old ids
+    for (const w of this.idWaits.get(id) ?? []) w(id); // a start_session waiting for its id: it won't come
+    this.idWaits.delete(id);
+    this.opts.onClosed?.(id);
+    pruneUi(this.store, id); // its scroll, draft and the rest of the page's state for it
     this.layout.sync(); // a placeholder's id goes; a stored one keeps its place, hidden
     this.transcripts.close(id); // the pages get `removed` (publisher.ts)
     this.log('sessions.close', { sid: id, running });
@@ -480,7 +502,14 @@ export class Sessions {
       return new Promise((done) => {
         const t = setTimeout(() => finish(), ms);
         t.unref?.();
-        const finish = () => { clearTimeout(t); done(this.resolve(sid)); };
+        const finish = () => {
+          clearTimeout(t);
+          // a wait that ends by its time leaves the list; the last one takes the id's entry with it
+          const left = (this.idWaits.get(sid) ?? []).filter((w) => w !== finish);
+          if (left.length) this.idWaits.set(sid, left);
+          else this.idWaits.delete(sid);
+          done(this.resolve(sid));
+        };
         this.idWaits.set(sid, [...(this.idWaits.get(sid) ?? []), finish]);
       });
     },
@@ -504,6 +533,8 @@ export class Sessions {
       onTurnEnded: this.opts.onTurnEnded, onWaiting: this.opts.onWaiting, onCommands: this.opts.onCommands,
       onSignedOut: (x, on) => this.opts.onSignedOut?.(x.id, x.cwd, on),
       rekey: (x, newId, why) => this.rekey(x, newId, why),
+      onPeer: (x) => this.notePeer(x),
+      seedTitle: (sid, title) => this.written.seed(sid, title, this.now()),
       tools: (caller) => toolServer(this.toolHost, caller),
       terms: this.opts.terms,
       harness: this.opts.harness,
@@ -528,39 +559,48 @@ export class Sessions {
   // the CLI writes to that id now, so the transcript shown is no longer this session's.
   private rekey(s: Session, newId: string, why: 'init' | 'reset' | 'moved'): void {
     const old = s.id;
+    if (newId === old) return; // a reset to its own id: nothing moves
     if (this.live.has(newId)) {
       this.log('sessions.swapRefused', { from: old, to: newId, why });
       this.publisher.toast(`Claude moved a session to an id another open session has (${newId.slice(0, 8)}). Close one of them and open it again.`);
       return;
     }
     const st = this.store.state;
-    const was = s.rekeyTo(newId);
+    const wasNew = s.placeholder;
+    if (wasNew) {
+      st.drafts = st.drafts.filter((d) => d.id !== old);
+      st.open.push({ id: newId, cwd: s.cwd, openedAt: this.now(), closedAt: null });
+      this.written.move(old, newId); // its first title
+    } else {
+      for (const e of st.open) if (e.id === old) { e.id = newId; e.cwd = s.cwd; } // a fork into another folder moves it
+      moveEntries(st, old, newId);
+      if (why === 'reset') this.written.drop(old);
+      else this.written.move(old, newId);
+    }
+    // a peer chat stays one under its new id; a new chat's peer mark is stored now that it has one
+    if (s.isPeer || old in st.peers) { st.peers[newId] = st.peers[old] ?? this.now(); delete st.peers[old]; }
+    s.rekeyTo(newId); // its own fields under the new id: the model a new chat chose, its status
+    this.opts.onRekeyed?.(old, newId);
     this.aliases.set(old, newId);
     this.live.delete(old);
     this.live.set(newId, s);
-    if (was.wasNew) {
-      st.drafts = st.drafts.filter((d) => d.id !== old);
-      st.open.push({ id: newId, cwd: s.cwd, openedAt: this.now(), closedAt: null });
-      if (was.choice) st.models[newId] = was.choice;
-      if (old in st.written) { st.written[newId] = st.written[old]; delete st.written[old]; } // its first title (R3.15)
-    } else {
-      for (const e of st.open) if (e.id === old) { e.id = newId; e.cwd = s.cwd; } // a fork into another folder moves it (R3.11)
-      for (const k of ['models', 'rules', 'status', 'ended', 'endedFailed', 'peers'] as const) {
-        const rec = st[k] as Record<string, unknown>;
-        if (old in rec) { rec[newId] = rec[old]; delete rec[old]; }
-      }
-      if (why === 'reset') delete st.written[old];
-      else if (old in st.written) { st.written[newId] = st.written[old]; delete st.written[old]; }
-    }
     this.layout.rename(old, newId); // before the `session` frame with `replaces`, which carries it
-    st.status[newId] = { status: s.status.status, at: s.status.at };
-    rekeyUi(this.store, old, newId); // the page's state for it moves too (R3.9)
+    rekeyUi(this.store, old, newId); // the page's state for it moves too
     this.store.changed();
     this.transcripts.rekey(old, newId, why === 'reset'); // the reading starts again; the pages follow (publisher.ts)
     this.log('sessions.swap', { from: old, to: newId, why });
     const waits = this.idWaits.get(old);
     this.idWaits.delete(old);
     for (const w of waits ?? []) w(newId);
+  }
+
+  // It became a peer chat (session.ts notePeer): kept in state.json `peers` once it has its id (rekey stores a new
+  // chat's then).
+  private notePeer(s: Session): void {
+    const st = this.store.state;
+    if (s.placeholder || st.peers[s.id] !== undefined) return;
+    st.peers[s.id] = this.now();
+    this.store.changed();
   }
 
   private expand(p: string): string {

@@ -32,9 +32,8 @@ import type { Store } from './store.ts';
 import type { Log } from './log.ts';
 import { movedContext } from './claude-jsonl.ts';
 import type { Terms } from './terms.ts';
-import { seedTitle } from './writer.ts';
 import { UUID } from './session-types.ts';
-import type { By, Context, Input, ModelChoice, Phase, Prompt, Reach, SendResult, TerminalSource } from './session-types.ts';
+import type { By, Context, Input, Phase, Prompt, Reach, SendResult, TerminalSource } from './session-types.ts';
 import { Outbox } from './outbox.ts';
 import { StreamPusher } from './stream-preview.ts';
 import { Idle } from './idle.ts';
@@ -95,6 +94,10 @@ export type SessionDeps = {
   onSignedOut?: (s: Session, signedOut: boolean) => void;
   // The process reports another id (init of a new session, a reset): sessions.ts moves the record (rekeyTo).
   rekey: (s: Session, newId: string, why: 'init' | 'reset' | 'moved') => void;
+  // It became a peer chat (notePeer): sessions.ts stores it in state.json `peers`.
+  onPeer?: (s: Session) => void;
+  // A new chat's title before its first message (rename): the writer's stored text (writer.ts WrittenText).
+  seedTitle?: (sid: string, title: string) => void;
   // Plumie's tools for agents (agent-tools.ts): a fresh server for each process, given the
   // session's id as it is when a tool is called.
   tools?: (caller: () => string) => Record<string, McpSdkServerConfigWithInstance>;
@@ -228,16 +231,18 @@ export class Session {
   }
 
   // The process reports another id (sessions.ts rekey moves the rest of the record): the chat takes it, and a new
-  // chat becomes a stored one. Says what sessions.ts moves: the old id, whether it was new, and a new chat's model
-  // choice, which state.json keeps under the new id from now on.
-  rekeyTo(id: string): { from: string; wasNew: boolean; choice: ModelChoice | null } {
-    const from = this.sid, wasNew = this.isNew, choice = wasNew ? this.settings.choice : null;
+  // chat becomes a stored one, its model choice and its status kept under the new id. Says what sessions.ts moves:
+  // the old id and whether it was new.
+  rekeyTo(id: string): { from: string; wasNew: boolean } {
+    const from = this.sid, wasNew = this.isNew;
     this.sid = id;
     if (wasNew) {
       this.isNew = false;
-      this.settings.choice = null;
+      this.settings.stored();
     }
-    return { from, wasNew, choice };
+    this.d.store.state.status[id] = { status: this.status.status, at: this.status.at };
+    this.d.store.changed();
+    return { from, wasNew };
   }
 
   get phase(): Phase {
@@ -290,18 +295,15 @@ export class Session {
     return this.peer;
   }
 
-  // A cross-session message came in, it called ListAgents, or it was woken: a peer chat from now on, kept in
-  // state.json `peers` (the one owner; sessions.ts moves it with the id and drops it at close) so a restart knows.
+  // A cross-session message came in, it called ListAgents, or it was woken: a peer chat from now on. sessions.ts
+  // keeps it in state.json `peers` (its one writer: a new chat's goes in with its id), so a restart knows.
   private notePeer(why: string): void {
-    if (!this.peer) {
-      this.peer = true;
-      this.d.log('session.peer', { sid: this.id, why });
-      this.d.publisher.changed(this.id);
-      this.idle.changed(); // its idle end is held from now on
-    }
-    if (this.placeholder) return; // stored with its id, at its next peer message
-    const st = this.d.store.state;
-    if (st.peers[this.id] === undefined) { st.peers[this.id] = this.d.now(); this.d.store.changed(); }
+    if (this.peer) return;
+    this.peer = true;
+    this.d.log('session.peer', { sid: this.id, why });
+    this.d.publisher.changed(this.id);
+    this.idle.changed(); // its idle end is held from now on
+    this.d.onPeer?.(this);
   }
 
   // Wake: its process starts with no message, so other sessions reach it again (ListAgents lists it by name and
@@ -541,7 +543,7 @@ export class Session {
     if (!t) return { ok: false, error: 'A session needs a name.' };
     if (this.placeholder) {
       this.renamed = t;
-      seedTitle(this.d.store, this.id, t, this.d.now());
+      this.d.seedTitle?.(this.id, t);
       this.d.publisher.changed(this.id);
       return { ok: true, sid: this.id };
     }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openStore, defaultState, ReviewedMarks, REVIEWED_MAX } from '../src/store.ts';
+import { openStore, defaultState, ReviewedMarks, REVIEWED_MAX, CLOSED_KEPT, PER_SESSION, capRecord, pruneClosed } from '../src/store.ts';
 import { APP } from '../src/identity.ts';
 import { fullName } from '../src/own-tools.ts';
 
@@ -175,6 +175,65 @@ test('a state.json written under the predecessor\'s name: its own-tool rules and
   assert.deepEqual(st.rules, { a: [fullName('start_session'), fullName('wake_session'), 'mcp__calendar__list', 'Bash(ls:*)'] }, 'one rule per tool, a connection\'s and the CLI\'s as they are');
   assert.deepEqual(Object.fromEntries(Object.entries(st.harness.decisions).map(([k, d]) => [k, d.choice])), { k1: APP.id, k2: APP.id, k3: 'mine', k4: 'merged' });
   assert.equal(st.harness.decisions.k4.text, 'Plain and short.');
+});
+
+test('written compact: one line, no indent', () => {
+  const dir = tmp();
+  const s = openStore(dir);
+  s.state.reviewed.push('r1');
+  s.changed();
+  s.flush();
+  const text = readFileSync(join(dir, 'state.json'), 'utf8');
+  assert.equal(text.split('\n').length, 2, 'one line and the final newline');
+  assert.deepEqual(JSON.parse(text).reviewed, ['r1']);
+});
+
+test('capRecord: the newest kept, a key set again moves last, the oldest go past the cap', () => {
+  const rec: Record<string, string> = { t0: 'a', t1: 'b' };
+  for (let i = 2; i < 6; i++) capRecord(rec, `t${i}`, String(i), 4);
+  assert.deepEqual(Object.keys(rec), ['t2', 't3', 't4', 't5']);
+  capRecord(rec, 't3', 'again', 4);
+  capRecord(rec, 't6', '6', 4);
+  assert.deepEqual(rec, { t4: '4', t5: '5', t3: 'again', t6: '6' });
+});
+
+test('pruneClosed: the newest CLOSED_KEPT closed chats stay; the rest, and ids neither open nor drafts, go', () => {
+  const st = defaultState();
+  for (let i = 0; i < CLOSED_KEPT + 2; i++) {
+    const id = `c${i}`;
+    st.open.push({ id, cwd: '/w', openedAt: 0, closedAt: CLOSED_KEPT + 2 - i }); // c0 closed last
+    for (const k of PER_SESSION) (st[k] as Record<string, unknown>)[id] = k === 'status' ? { status: 'idle', at: 1 } : 1;
+  }
+  st.open.push({ id: 'open1', cwd: '/w', openedAt: 0, closedAt: null });
+  st.drafts.push({ id: 'new-d', cwd: '/w', newFolderIn: '', openedAt: 0 });
+  st.written['open1'] = { at: 1 };
+  st.written['new-d'] = { at: 1 };
+  st.written['new-live'] = { at: 1 };
+  st.written['new-gone'] = { at: 1 };
+  assert.equal(pruneClosed(st, (id) => id === 'new-live'), true);
+  assert.equal(st.open.length, CLOSED_KEPT + 1);
+  assert.equal(st.open.some((e) => e.id === `c${CLOSED_KEPT + 1}`), false, 'the one closed first goes');
+  for (const k of PER_SESSION) assert.equal(`c${CLOSED_KEPT}` in st[k], false, k);
+  assert.deepEqual(['open1', 'new-d', 'new-live', 'new-gone', 'c0'].map((id) => id in st.written), [true, true, true, false, true]);
+  assert.equal(pruneClosed(st, (id) => id === 'new-live'), false, 'nothing more');
+});
+
+// One writer per state.json section (docs/architecture.md, "State ownership"): an assignment to an entry, or a
+// delete of one, appears only in its owner's files. store.ts loads, moves and prunes them all.
+test('ownership: each per-session section of state.json is written by its owner only', () => {
+  const src = join(import.meta.dirname, '..', 'src');
+  const owners: Record<string, string[]> = {
+    written: ['writer.ts'], peers: ['sessions.ts'], wake: ['sessions.ts'], status: ['session.ts'], ended: ['session.ts'],
+    endedFailed: ['session.ts'], models: ['chat-settings.ts'], rules: ['cards.ts'], answers: ['cards.ts'], plans: ['cards.ts'],
+    ui: ['ui-state.ts'], layout: ['layout.ts'], harness: ['assess.ts'],
+  };
+  const files = readdirSync(src).filter((f) => f.endsWith('.ts') && f !== 'store.ts');
+  for (const [field, own] of Object.entries(owners)) {
+    // `….written[x] = …`, `delete ….written[x]`, `….wake = …`, `….written.x = …`, but not a comparison
+    const write = new RegExp(`(delete\\s+[\\w.]*\\b(state|st)\\.${field}\\b|\\b(state|st)\\.${field}(\\[[^\\]]+\\]|\\.\\w+)?\\s*=(?!=))`);
+    const writers = files.filter((f) => readFileSync(join(src, f), 'utf8').split('\n').some((l) => !l.trim().startsWith('//') && write.test(l)));
+    assert.deepEqual(writers.filter((f) => !own.includes(f)), [], `${field}: written outside ${own.join(', ')}`);
+  }
 });
 
 test('reviewed marks: a new mark past REVIEWED_MAX drops the oldest', () => {

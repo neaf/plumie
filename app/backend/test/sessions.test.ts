@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { Transcripts } from '../src/transcripts.ts';
 import { Publisher } from '../src/publisher.ts';
-import { Sessions } from '../src/sessions.ts';
+import { Sessions, RECENT_KEPT } from '../src/sessions.ts';
+import { CLOSED_KEPT } from '../src/store.ts';
 import { Folders } from '../src/folders.ts';
 import { STATE_FLAG } from '../src/sdk.ts';
 import { emit, fakeQuery, until } from './support/fake-query.ts';
@@ -1560,4 +1561,127 @@ test('continueSession: a folder that is still there moves (Change folder, Plumie
   assert.deepEqual([o.resume, o.forkSession, o.cwd], [PAST, true, next], 'resume + forkSession in the new folder');
   assert.match(String(t.q.calls[1].inputs[0].message.content), /^<plumie-moved to="~\/dev\/other">This session continues in .*The user moved it here from ~\/dev\/demo-app/);
   assert.equal(t.publisher.meta(PAST)?.cwd, '~/dev/other');
+});
+
+// ---------- one owner per state.json field, and no per-id leftovers ----------
+
+// the private maps, read for their size only
+const inner = (s: Sessions) => s as unknown as { aliases: Map<string, string>; recent: Map<string, unknown>; idWaits: Map<string, unknown> };
+
+test('reset: a conversation_reset to the chat\'s own id moves nothing and raises no toast', async () => {
+  const t = setup();
+  const ph = t.sessions.newSession();
+  t.sessions.get(ph)!.send('hi');
+  emit(t.q.calls[0], init(REAL));
+  await tick();
+  t.take();
+  emit(t.q.calls[0], { type: 'conversation_reset', new_conversation_id: REAL, uuid: 'u-r', session_id: REAL });
+  await tick();
+  assert.equal(t.take('toast').length, 0);
+  assert.equal(t.sessions.get(REAL)?.id, REAL);
+  assert.equal(inner(t.sessions).aliases.has(REAL), false, 'no alias to itself');
+});
+
+test('peer: a new chat that became a peer before its id stays one under its id, and after a restart', async () => {
+  const t = setup();
+  const ph = t.sessions.newSession();
+  t.sessions.get(ph)!.send('list the others');
+  emit(t.q.calls[0], { type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu-1', name: 'ListAgents', input: {} }] }, parent_tool_use_id: null });
+  await tick();
+  assert.equal(t.sessions.get(ph)!.isPeer, true);
+  assert.deepEqual(t.store.state.peers, {}, 'not stored under the placeholder');
+  emit(t.q.calls[0], init(REAL));
+  await tick();
+  assert.equal(typeof t.store.state.peers[REAL], 'number', 'stored with its id');
+  t.sessions.stop();
+  const t2 = setup(t.root);
+  t2.sessions.start();
+  assert.equal(t2.sessions.get(REAL)?.isPeer, true);
+  t2.sessions.stop();
+});
+
+test('start_session: an id wait that times out leaves nothing behind; a close ends the waits', async () => {
+  const t = setup();
+  const ph = t.sessions.newSession();
+  assert.equal(await t.sessions.toolHost.idOf(ph, 5), ph);
+  assert.equal(inner(t.sessions).idWaits.size, 0);
+  const waiting = t.sessions.toolHost.idOf(ph, 60_000);
+  assert.equal(inner(t.sessions).idWaits.size, 1);
+  t.sessions.close(ph);
+  assert.equal(await waiting, ph, 'answered at the close, not after a minute');
+  assert.equal(inner(t.sessions).idWaits.size, 0);
+});
+
+test('start: a new chat\'s seeded title that never got its id is dropped after a restart', () => {
+  const t = setup();
+  const ph = Sessions.prototype.newSession.call(t.sessions, t.cwd, 'Pick the poster colours'); // setup's stand-in takes no title
+  assert.equal(t.store.state.written[ph]?.title, 'Pick the poster colours');
+  t.sessions.stop(); // quit before its first message: no draft, it isn't kept
+  const t2 = setup(t.root);
+  t2.sessions.start();
+  assert.equal(ph in t2.store.state.written, false);
+});
+
+test('Open list rows: an opened row leaves, and at most RECENT_KEPT stay', async () => {
+  const many = Array.from({ length: 300 }, (_, i) => info(`eeeeeeee-0000-4000-8000-${String(i).padStart(12, '0')}`, { lastModified: 3000 + i, summary: `Garden plan ${i}` }));
+  const t = setup(undefined, many);
+  for (let i = 0; i < 6; i++) await t.sessions.searchRecent(`plan ${i}`);
+  assert.ok(inner(t.sessions).recent.size <= RECENT_KEPT, `${inner(t.sessions).recent.size} rows`);
+  const row = (await t.sessions.searchRecent()).rows[0];
+  assert.equal(inner(t.sessions).recent.has(row.id), true);
+  assert.equal((await t.sessions.openSession(row.id)).ok, true);
+  assert.equal(inner(t.sessions).recent.has(row.id), false);
+});
+
+test('close: the chat\'s old ids go with it, and the writer is told', async () => {
+  const closed: string[] = [];
+  const t = setup(undefined, [], {});
+  const s = new Sessions({ store: t.store, transcripts: t.transcripts, publisher: t.publisher, sdk: t.q.sdk, home: t.root, onClosed: (sid) => closed.push(sid) });
+  const ph = s.newSession(t.cwd);
+  s.get(ph)!.send('hi');
+  emit(t.q.calls[0], init(REAL));
+  await tick();
+  emit(t.q.calls[0], { type: 'conversation_reset', new_conversation_id: RESET, uuid: 'u-r', session_id: REAL });
+  await tick();
+  assert.equal(s.get(ph)?.id, RESET, 'both old ids lead to it');
+  assert.equal(inner(s).aliases.size, 2);
+  s.close(RESET);
+  assert.deepEqual([inner(s).aliases.size, closed], [0, [RESET]]);
+});
+
+test('closed chats: the newest CLOSED_KEPT keep their entries; older ones leave the open list and every section', () => {
+  const t = setup();
+  const st = t.store.state;
+  const id = (i: number) => `ffffffff-0000-4000-8000-${String(i).padStart(12, '0')}`;
+  for (let i = 0; i < CLOSED_KEPT + 3; i++) {
+    st.open.push({ id: id(i), cwd: t.cwd, openedAt: i, closedAt: 100 + i });
+    st.written[id(i)] = { title: `Chat ${i}`, at: i };
+    st.status[id(i)] = { status: 'idle', at: i };
+    st.models[id(i)] = { model: 'haiku' };
+    st.ended[id(i)] = i;
+    st.endedFailed[id(i)] = true;
+    st.rules[id(i)] = ['Bash(ls:*)'];
+  }
+  st.written['new-gone'] = { title: 'Never sent', at: 1 };
+  st.status['not-in-the-list'] = { status: 'idle', at: 1 };
+  t.sessions.start();
+  assert.equal(st.open.length, CLOSED_KEPT);
+  assert.deepEqual([0, 1, 2].map((i) => st.open.some((e) => e.id === id(i))), [false, false, false], 'the three oldest closed go');
+  for (const k of ['written', 'status', 'models', 'ended', 'endedFailed', 'rules'] as const) {
+    assert.equal(Object.keys(st[k]).length, CLOSED_KEPT, k);
+    assert.equal(id(0) in st[k], false, k);
+    assert.equal(id(3) in st[k], true, k);
+  }
+  // one more closed: the oldest kept one goes
+  const open = id(9999);
+  st.open.push({ id: open, cwd: t.cwd, openedAt: 1, closedAt: null });
+  st.written[open] = { title: 'Open one', at: 1 };
+  t.store.changed();
+  t.store.flush();
+  const t2 = setup(t.root);
+  t2.sessions.start();
+  assert.equal(t2.sessions.close(open).ok, true);
+  assert.equal(t2.store.state.open.length, CLOSED_KEPT);
+  assert.equal(t2.store.state.open.some((e) => e.id === id(3)), false);
+  assert.equal(t2.store.state.written[open]?.title, 'Open one', 'the chat just closed keeps its title');
 });

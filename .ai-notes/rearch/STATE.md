@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 17 of 27 (state ownership)
+Phase: 18 of 27 (process table)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -21,6 +21,7 @@ Phase: 17 of 27 (state ownership)
 
 ## Progress
 - Phase in flight: none.
+- Milestone full page run on 4700d89 (2026-12-21): backend 770, shell, web 88 pass; page 47/48, 2044 checks; only the known preview bat check fails. Green otherwise.
 - For Stage 6: FR-STAT-04 keeps the badge `ready` count while DROP-03 drops `files.ready`; settle the wording (Phase 14 kept the count).
 - Milestone full page run on 5a7c09d (2026-12-21): backend 715, shell, web pass; page 47/48, 2044 checks; only the known preview bat check fails. Green otherwise.
 - For the author after the run's first install: the backend log should stay at ~/Library/Logs/Plumie/backend.log; recovery from the one refused handover is rebuild, "Stop All Work…", relaunch (Phase 8 not-verified).
@@ -51,7 +52,8 @@ Phase: 17 of 27 (state ownership)
 - Phase 13 status and fan-out (session-state.ts, output-views.ts; ! run output now as output appends, which the page's existing output path handles (orchestrator checked main.js); flush bound 3 to 1 ms; background, bang, detached, states, rail, steps matter at the next milestone run; one temp prefix renamed with sed against the edit-tool rule): b342f7b
 - Phase 14 wire 11 (acks carry results, every request answered, 15 s ack timeout, 6 min for MCP sign-in; dead folder frames removed; 10 suites pass alone): be774c5
 - Phase 15 session split part 1, wire 12 (session-types, stream-preview, outbox, idle, chat-settings; session.ts 1721 to 1416; stream bytes for a 20 kB reply 393 to 23 kB, bound 60 kB; publisher no longer imports session): b755717
-- Phase 16 session split part 2 (bash-mode, takeover, controls; session.ts 1416 to 1119, target 850 missed; B1, B3, B11 fixed; quit dropping queued and held messages matches the base, checked by the orchestrator in 753aadc session.ts stop()): commit "rearch(phase 16)"
+- Phase 16 session split part 2 (bash-mode, takeover, controls; session.ts 1416 to 1119, target 850 missed; B1, B3, B11 fixed; quit dropping queued and held messages matches the base, checked by the orchestrator in 753aadc session.ts stop()): 4700d89
+- Phase 17 state ownership (one writer per state.json field, pinned by a grep test; newest 500 closed chats keep entries, pruned at start and close, older ones also leave the Open list; per-chat maps empty after close; K4 passes): commit "rearch(phase 17)"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -73,5 +75,5 @@ Phase: 17 of 27 (state ownership)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 17 (state ownership); the milestone full page run on the Phase 16 commit runs in its own worktree meanwhile.
+Next: Phase 18 (process table).
 ```

@@ -21,7 +21,7 @@ What the CLI writes to disk is in [Claude Code transcripts](Claude%20Code%20tran
 | `mcpServers` | `{plumie: <a fresh in-process server>}` (the identity's `mcpServer`) | Plumie's tools for agents (below) |
 | `hooks` | `{Stop: [one callback]}` on a session's process | the scheduled tasks (below, "Scheduled tasks"); it returns `{}` |
 | `spawnClaudeCodeProcess` | `sdk.ts` `cliSpawner` | Plumie knows the CLI's pid, so it ends the CLI's whole tree ("Plumie starts the CLI" below) |
-| `title` | unset | the CLI writes it as a `custom-title` record, which Claude's titles never replace; a started session's title is seeded as its written title instead (`writer.ts` `seedTitle`) |
+| `title` | unset | the CLI writes it as a `custom-title` record, which Claude's titles never replace; a started session's title is seeded as its written title instead (`writer.ts` `WrittenText.seed`) |
 
 Code: `sdk.ts` `buildOptions`. Test: `sdk.test.ts`.
 
@@ -155,7 +155,7 @@ So a session is reachable exactly while a Claude Code process holds it, whether 
 
 ### What Plumie does
 
-- A chat is a peer chat once a cross-session message comes in on its process (a `user` message or `result` whose origin is `peer` without `senderTaskId`), it calls ListAgents, or it is woken (`session.ts` `peerOrigin`, `notePeer`). Kept in state.json `peers` until the chat closes.
+- A chat is a peer chat once a cross-session message comes in on its process (a `user` message or `result` whose origin is `peer` without `senderTaskId`), it calls ListAgents, or it is woken (`session.ts` `peerOrigin`, `notePeer`). Kept in state.json `peers` (`sessions.ts`, also for a new chat once it has its id) until the chat closes.
 - A peer chat's idle end is held (`armIdle`) unless the idle class is `forced`: the kernel's critical level or the sessions above half the memory (`resources.ts` `forced`); the kernel's warning alone (`pressed`) doesn't end it. The view and away ends don't apply.
 - A handover (an update, Restart Backend Now) stores the peer chats whose process runs (state.json `wake`); the next backend starts them again with no message, one every 5 s (`sessions.ts` `start`, `WAKE_GAP_MS`). Other stops store none.
 - Wake (the page's `wake` frame; the `wake_session` tool, "Plumie's tools for agents") starts the process with no message (`session.ts` `wake`): the same start as a send, with the folder and terminal checks, and an empty input. `wake_session` answers with the pid file's `name` once the CLI wrote it (`cli-terminals.ts` `nameOf`, at most 20 s), else the chat's title.

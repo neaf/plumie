@@ -472,3 +472,28 @@ Not verified:
 - The other page suites (the milestone run after this phase).
 - Stop All Work and a handover in the app with a `!` command running or a card waiting: only the backend tests through `Sessions.stop`.
 - A real terminal taking a chat while its folder move waits: only takeover.test's fake terminals.
+
+## Phase 17: Sessions, writer and state ownership (2026-12-21, base 4700d89)
+
+Main had not moved past the run branch (main is a2487e6, already merged). Done as planned, with these changes:
+- The closed-chat bound runs in `Sessions.start` and `Sessions.close` (`store.ts` `pruneClosed`), not in `normalize`: normalize does not know the live new chats, and many tests load entries for ids outside `open`. Besides the per-session sections, the closed `open` entries past 500 go too (and so their hidden place in the layout, by `reconcile`): otherwise `open` itself grows with every chat. Any id that is neither open, a draft nor live loses its entries; this also fixes backend-session B8 (a seeded placeholder title stays forever).
+- Ownership: `writer.ts` `WrittenText` is the one writer of `written` (seed, answer, dropWaiting, move, drop); `Writer.text` is it, passed to `Sessions` as `written` by main.ts (Sessions makes its own over the same store without it). `seedTitle` is gone; session.ts gets a `seedTitle` callback for a placeholder's rename. `peers`: session.ts reports through `onPeer`, sessions.ts writes; a placeholder's peer mark is stored at rekey (B5). `models` of a new chat is written by `chat-settings.ts` `stored()` and `status[newId]` by `Session.rekeyTo` (both session parts); `rekeyTo` returns `{from, wasNew}` only. The key moves of models, rules, status, ended, endedFailed are `store.ts` `moveEntries`. A grep test in store.test.ts ("ownership") checks one writer file per section. The peer part stays in session.ts (the flag and `notePeer` are 10 lines; a move would not cut session.ts toward 850, now 1121).
+- Pruned per id: sessions.ts `idWaits` (a timed-out wait leaves; a close answers and drops them: B7), aliases of a closed chat, Open list rows (a row leaves when its chat opens; at most `RECENT_KEPT` = 200 rows); writer.ts `closed(sid)` drops the queue entry, debounce timer, `again` and `last` (main.ts wires `onClosed`, and `onRekeyed` moves `last`). The "map entries after 200 chats" budget measures 0; its bound is 0.
+- A reset to the chat's own id returns before anything moves (B4). `writer.ts` `quote` neutralises every form of its tags: spaces, attributes, other case, no closing `>` (B9).
+- store.ts: compact JSON (the 500-chat budget file 0.6 to 0.34 MB, write 1.7 to 0.9 ms); `ReviewedMarks.mark` pushes and trims in place (B2); `capRecord` keeps a count per record in a WeakMap, no key walk per insert (B3; its caller is cards.ts).
+- K4 reproduced (fails without the fix, checked by reverting publisher.ts alone) and is a plain test now. Fix in publisher.ts (not in Touches): after a rekey a page's subscription keeps a helper the new id carries; any other agent view goes back to the main conversation as before.
+- Words: layout.ts and chats.test.ts lose "Synopia"; the chats test temp prefix is `plumie-newfolder-`. Ids and dates went from the comments touched in writer.ts, store.ts, sessions.ts. Docs: docs/architecture.md (store, sessions and writer rows, state.json bound and compact notes, ownership rows), docs/Page checks.md (the two budget rows), docs/Agent SDK.md (peers writer, `WrittenText.seed`).
+
+Changed 17 (src: chat-settings, layout, main, publisher, session, sessions, store, writer; test: budgets, chats, k-checks, sessions, store, writer; docs: architecture, Agent SDK, Page checks), plus this file. Added 0. Deleted 0 files; deleted code: `seedTitle` and every write of `written` outside writer.ts, the rekey's field loop in sessions.ts, `Session.rekeyTo`'s `choice`, `ChatSettings.choice` as a public field.
+
+Verification (load 3 to 15):
+- `app/check.sh`: backend pass (types, 784 tests), shell pass, web pass (88 tests), merge pass.
+- `PLUMIE_BUDGETS=1 app/check.sh`: 9 budgets pass (state.json write 0.9 ms, map entries 0, flush 0.44 ms, fs calls 48).
+- Page suites, each alone: titles 11/11, agenttools 21/21, wake 18/18, peers 12/12, close 38/38, chats 123/123, replies 22/22, restore 64/64, rail 108/108, menu 60/60.
+- The ownership grep was checked against the source: it finds exactly writer.ts, sessions.ts, session.ts, chat-settings.ts, cards.ts, ui-state.ts, layout.ts for their sections.
+
+Not verified:
+- The other page suites (the next milestone run).
+- An installed app with a real state.json of more than 500 closed chats: only the unit tests with generated entries.
+- The page after a `/clear` while it views a helper that was not carried (a running or not-for-review one): the backend now resets that view as before, the page keeps it (state.js); no check covers it.
+- `test/upgrade.sh` (opt-in): a predecessor reading the compact state.json; JSON either way, so expected fine.

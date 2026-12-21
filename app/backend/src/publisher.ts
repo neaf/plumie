@@ -628,7 +628,9 @@ export class Publisher {
     for (const [client, sub] of this.liveSubs()) {
       if (sub.sid !== from) continue;
       sub.sid = to;
-      sub.agent = null;
+      // a helper that came along (a /clear's "For review" one) stays in view, as the page keeps it; any other
+      // view goes back to the main conversation
+      if (sub.agent && !this.transcripts.get(to, sub.agent)) sub.agent = null;
       this.sendReset(client, sub);
     }
     this.outputs.rekeyed(from, to);

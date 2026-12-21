@@ -2,7 +2,7 @@
 // test/golden/: hello, items (a session and a subagent), session, pending (a request and a clear),
 // agents, and the menu a hello carries once a folder's menu is read. Every frame the page got fits the
 // shared schema (app/web/js/protocol.js), with no field it doesn't name.
-// SYNOPIA_GOLDEN=update rewrites the files (then read the diff).
+// PLUMIE_GOLDEN=update rewrites the files (then read the diff).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -32,7 +32,7 @@ function normal(m: Msg, claudeDir: string): unknown {
 
 function golden(name: string, got: unknown) {
   const file = join(GOLDEN, `${name}.json`);
-  if (process.env.SYNOPIA_GOLDEN === 'update') {
+  if (process.env.PLUMIE_GOLDEN === 'update') {
     mkdirSync(GOLDEN, { recursive: true });
     writeFileSync(file, JSON.stringify(got, null, 2) + '\n');
     return;

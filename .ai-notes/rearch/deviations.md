@@ -175,3 +175,28 @@ Not verified:
 - schedule's early path (turn seen at `spy()`): the normal path ran.
 - `app/check.sh --page`: not run (author's rule for this run).
 - A stale `/tmp/plumie-bang/wait-enter.mjs` from earlier runs is left on this Mac; nothing writes it now.
+
+## Phase 6: Plumie names in tooling (2026-12-21, base 65f81b3)
+
+Done as planned, with these changes:
+- `PLUMIE_PERF` was already the name (bigchat.mjs, run.sh perf); nothing to rename.
+- `SYNOPIA_SESSION` is no longer unset anywhere (check.sh, `npm test`, procs.ts): the author's answer to Q2, no handover window. FR-TOOL-06's "and `SYNOPIA_SESSION` in the window" is void.
+- login-env.test.ts: its sample's begin marker is `APP.envBegin` (identity.ts), not a written-out `__SYNOPIA_ENV_BEGIN__`, so it follows the identity through Phase 8.
+- scripted-sdk.test.ts: the own tool's name is `fullName('start_session')` (agent-tools.ts), as agent-tools.test.ts does, not `mcp__synopia__start_session`. Phase 7 moves `fullName`: its Touches now name this file.
+- identity.ts: one comment line names the tooling as `PLUMIE_TEST_RUN`, `PLUMIE_GOLDEN`, `PLUMIE_BUDGETS` (not in Touches; a stale comment otherwise).
+- bang.test.ts: the dated id in the comment on `!` command ends dropped with its Synopia word.
+- The Verify grep `grep -rn "SYNOPIA_" app --exclude-dir=node_modules` lists identity.ts and sdk.ts, and also identity.test.ts and sessions.test.ts: their asserts pin the default identity's mark and names, which Phase 8 changes (both are in Phase 8's Touches). agent-tools.ts has no `SYNOPIA_` (its names are lowercase `synopia`).
+- Other test files keep `synopia-*` temp prefixes (writer, paths, macos, cli-terminals, sessions): not in this phase's files; FR-REN-08's temp prefixes there go with the phase that touches each, or Phase 26.
+
+Changed: app/check.sh, app/backend/package.json, app/backend/package-lock.json, app/backend/src/identity.ts (comment), app/backend/test/{bang,login-env,protocol-golden,scripted-sdk}.test.ts, app/backend/test/support/procs.ts, app/backend/test/end/leaks.test.ts, docs/Page checks.md.
+
+Verification (load 10 to 20, the milestone page run going in another worktree):
+- `grep -i synopia "docs/Page checks.md"`: empty.
+- `app/check.sh`, twice: shell, web (86 tests), merge pass; backend failed 2, then 3 tests, different ones each run: the known taskpolicy test, then scripted "a message that starts a turn and bash mode's context" and handover "a new daemon silent past the wait". Both files rerun alone: scripted-sdk 15/15 twice, handover 4/4. No leak-guard failure in either run.
+- `npm test` in app/backend: 723 pass, 0 fail, leak guard 1/1 (exercises the package script's new names).
+- Leak guard alone with `PLUMIE_TEST_RUN` and an empty `PLUMIE_TEST_LEDGER`: runs and passes; without them: skips. So it reads the new names.
+
+Not verified:
+- The leak guard catching a real leftover under the new names: no leak was provoked.
+- A test run inside a live Plumie chat (the mark unset): not run from one with a mark set.
+- `app/check.sh --page`: not run (author's rule for this run); no page suite touched.

@@ -26,10 +26,8 @@ trap 'rm -rf "$tmp"' EXIT
 # Run from inside a Plumie session, nothing here may carry its mark: the session would show the tests'
 # processes as its detached runs (docs/macOS.md "Processes by an environment variable"). Everything started
 # is tagged with this run instead, and the processes tests own are listed in the ledger, for the leak guard.
-# The backend's tests are Synopia's own code (the same backend, app/backend/dev/same-backend.sh): they run as
-# Synopia and read its tooling names, SYNOPIA_TEST_RUN and SYNOPIA_TEST_LEDGER.
-unset PLUMIE_SESSION SYNOPIA_SESSION
-export SYNOPIA_TEST_RUN=$$ SYNOPIA_TEST_LEDGER="$ledger"
+unset PLUMIE_SESSION
+export PLUMIE_TEST_RUN=$$ PLUMIE_TEST_LEDGER="$ledger"
 # --times: a part's seconds after its line
 took() { [ $times -eq 1 ] && echo "  ($(( SECONDS - $1 )) s)"; return 0; }
 

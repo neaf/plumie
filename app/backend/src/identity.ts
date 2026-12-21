@@ -9,8 +9,8 @@
 // - env ("SYNOPIA_"): the prefix of the environment names it sets: <env>SESSION, the session mark
 //   (detached.ts), <env>LOGIN_ENV (login-env.ts) and the login shell's begin marker
 // Not here, on purpose: the `<synopia-moved` transcript tag (claude-jsonl.ts), which both apps read in
-// each other's transcripts, and the test and dev tooling's environment names (SYNOPIA_TEST_RUN,
-// SYNOPIA_GOLDEN, SYNOPIA_PERF…), which belong to this code, not to either app.
+// each other's transcripts, and the test and dev tooling's environment names (PLUMIE_TEST_RUN,
+// PLUMIE_GOLDEN, PLUMIE_BUDGETS…), which are fixed, whatever the app's name.
 // Read from process.argv when this module loads, so that the modules' constants can use it; main.ts
 // declares the flag and exits on a bad one (APP_ERROR).
 export type Identity = {

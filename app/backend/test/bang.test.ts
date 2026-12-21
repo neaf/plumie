@@ -22,7 +22,7 @@ import { own, endOwned } from './support/procs.ts';
 import type { Client } from '../src/server.ts';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 
-const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-bang-')));
+const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-bang-')));
 const ID = '0b0b0b0b-1111-4222-8333-444444444444';
 
 function run(cmd: string, o: Partial<BangOptions> = {}): Promise<{ run: BangRun }> {
@@ -33,7 +33,7 @@ function run(cmd: string, o: Partial<BangOptions> = {}): Promise<{ run: BangRun 
 
 test('bang: runs in the folder with the given env, stdout and stderr apart, the exit code', async () => {
   const cwd = tmp();
-  const { run: r } = await run('pwd; echo "v=$SYNOPIA_BANG_T"; echo hi; echo err >&2; exit 3', { cwd, env: { ...process.env, SYNOPIA_BANG_T: 'made-up' } });
+  const { run: r } = await run('pwd; echo "v=$PLUMIE_BANG_T"; echo hi; echo err >&2; exit 3', { cwd, env: { ...process.env, PLUMIE_BANG_T: 'made-up' } });
   assert.equal(r.out, `${cwd}\nv=made-up\nhi\n`);
   assert.equal(r.err, 'err\n');
   assert.equal(r.exit, 3);
@@ -414,7 +414,7 @@ test('transcript: a command a running turn takes in comes as two queued_command 
   assert.ok(ids.indexOf('q-1') < ids.indexOf('a-2:0'), 'in place, before the reply after it');
 });
 
-// R5.13, 2026-11-27: Synopia's `!` command end is one querying message, so the CLI writes it as a prompt
+// Plumie's `!` command end is one querying message, so the CLI writes it as a prompt
 // (no queueTranscriptOnly) when idle, and as one queued_command holding both during a turn (perf/bang-turn.mjs).
 test('transcript: a command sent as a turn opens it (the turn\'s time is its), and one a turn takes in is queued', () => {
   const t = new Transcript({ home: '/Users/fixture' });

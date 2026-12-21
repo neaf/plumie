@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 6 of 27 (Plumie tooling names)
+Phase: 7 of 27 (read the old names)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -21,6 +21,7 @@ Phase: 6 of 27 (Plumie tooling names)
 
 ## Progress
 - Phase in flight: none.
+- Milestone full page run on 65f81b3 (2026-12-21): backend, shell, web pass; page 47/48 suites, 2045 checks; the only failure is the known preview bat check. Green otherwise.
 - For Phase 26 (day-job data): a credential script name that may be day-job data stays in store.test.ts and rail.mjs after Phase 9 deletes creds.ts (Phase 1 report). docs/functional-requirements.md still names a device-management tool; it is deleted at Stage 6.
 - Known local failures: preview "bat theme colours" (Homebrew bat broken on this Mac: dyld error); backend taskpolicy test fails when the checks run inside a Plumie chat at background priority.
 - Baseline done 2026-12-21, red: backend 1 fail (sessions stream preview), page 41/48 (menu, bigchat, preview, rail, asks, bang, find), run at load 21 while 14 auditors ran. CI on main red too since 7b8f0cc (linux page: rail, asks, chats). Rerun alone when audits finish.
@@ -36,7 +37,8 @@ Phase: 6 of 27 (Plumie tooling names)
 - Phase 2b guard on plain commits (window 10, at least 10 and half of the lines removed, half put back; flags only 5191a05 on main): a58031f
 - Phase 3 characterization goldens (18 backend item conversations, 18 page log outputs), 9 opt-in budgets (`PLUMIE_BUDGETS=1`, bounds set with wide headroom: tighten after the splits if useful), the no-scrollbar test: 652eb3b
 - Phase 4 page checks part 1 (clickOn reports misses, no shared /tmp folders, invented preview fixture, `__syn*` globals renamed, exit codes of words and mcp): 109e04a
-- Phase 5 page checks part 2 (13 suites: timing, own folders, memory prints renderer memory, scroll's dead shell-view branch removed): commit "rearch(phase 5)"
+- Phase 5 page checks part 2 (13 suites: timing, own folders, memory prints renderer memory, scroll's dead shell-view branch removed): 65f81b3
+- Phase 6 Plumie tooling names (PLUMIE_TEST_RUN/LEDGER, PLUMIE_GOLDEN, package plumie-backend; under load the backend part fails 1-3 different tests per run, each passes alone): commit "rearch(phase 6)"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -58,5 +60,5 @@ Phase: 6 of 27 (Plumie tooling names)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 6 (Plumie tooling names); the milestone full page run on the Phase 5 commit runs in its own worktree meanwhile.
+Next: Phase 7 (read the old names).
 ```

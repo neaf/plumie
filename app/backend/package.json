@@ -1,12 +1,12 @@
 {
-  "name": "synopia-backend",
+  "name": "plumie-backend",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/main.ts",
     "typecheck": "tsc -p .",
-    "test": "tsc -p . && env -u PLUMIE_SESSION -u SYNOPIA_SESSION sh -c 'export SYNOPIA_TEST_RUN=$$ SYNOPIA_TEST_LEDGER=\"$(mktemp)\"; node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts; r=$?; node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/end/*.test.ts || r=1; rm -f \"$SYNOPIA_TEST_LEDGER\"; exit $r'"
+    "test": "tsc -p . && env -u PLUMIE_SESSION sh -c 'export PLUMIE_TEST_RUN=$$ PLUMIE_TEST_LEDGER=\"$(mktemp)\"; node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts; r=$?; node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/end/*.test.ts || r=1; rm -f \"$PLUMIE_TEST_LEDGER\"; exit $r'"
   },
   "engines": {
     "node": ">=22.13"

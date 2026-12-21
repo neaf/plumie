@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { allowed, fallbackPath, loadLoginEnv, mergeEnv, parseEnv0, LOGIN_ENV_FLAG } from '../src/login-env.ts';
 import { batEnv } from '../src/preview.ts';
+import { APP } from '../src/identity.ts';
 
 // Made-up `env -0` output, with noise a login shell may print before the marker.
 const sample = [
   'Welcome to the shell\nPATH=/noise/before/marker',
-  '__SYNOPIA_ENV_BEGIN__',
+  APP.envBegin,
   'PATH=/opt/homebrew/bin:/home/u/.asdf/shims:/usr/bin:/bin',
   'MANPATH=/opt/homebrew/share/man:',
   'HOMEBREW_PREFIX=/opt/homebrew',

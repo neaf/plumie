@@ -1469,7 +1469,7 @@ body { background: none; image-rendering: auto; }
 :is(.qa-card, .ans-card).ask .nd-foot .fb .btn { margin-left: 0; }
 :is(.qa-card, .ans-card).ask .nd-foot.ro { color: var(--ink-2); }
 /* "Sending…" in the buttons' place keeps a button's box, so the card doesn't shrink under the log (2026-12-17) */
-:is(.qa-card, .ans-card).ask .sending { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); padding: 2.5px 0; border: 1px solid transparent; font-size: 11.5px; line-height: normal; }
+:is(.qa-card, .ans-card).ask .sending { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); padding: 2.5px 0; border: 1px solid transparent; font-size: 11.5px; }
 :is(.qa-card, .ans-card).ask .sending .ind { font-size: 10px; }
 /* a send that failed: one red line in the card, its buttons at the right end (P4.10, P4.11) */
 .nd-err { display: flex; align-items: center; gap: 8px; padding: 6px 12.5px; border-top: 1px solid var(--red-line, #FFCECB); background: var(--red-bg, #FFEBE9); color: var(--ink); font: 12px/1.4 var(--sans); }

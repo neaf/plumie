@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 1 of 27 (topic docs from audit facts)
+Phase: 2 of 27 (type check, merge guard, K checks)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -20,6 +20,9 @@ Phase: 1 of 27 (topic docs from audit facts)
 - The author reviews at each gate; ask gate items together, each with a recommended default.
 
 ## Progress
+- Phase in flight: none.
+- For Phase 26 (day-job data): a credential script name that may be day-job data stays in store.test.ts and rail.mjs after Phase 9 deletes creds.ts (Phase 1 report). docs/functional-requirements.md still names a device-management tool; it is deleted at Stage 6.
+- Known local failures: preview "bat theme colours" (Homebrew bat broken on this Mac: dyld error); backend taskpolicy test fails when the checks run inside a Plumie chat at background priority.
 - Baseline done 2026-12-21, red: backend 1 fail (sessions stream preview), page 41/48 (menu, bigchat, preview, rail, asks, bang, find), run at load 21 while 14 auditors ran. CI on main red too since 7b8f0cc (linux page: rail, asks, chats). Rerun alone when audits finish.
 - Audits done: backend-server (tests by outline only: gap), web-look, backend-sdk, daemon-and-shell, design-history-2 (CSS skimmed: gap), page-suites-2 (22 files `no`, 3 partial: needs a second pass), build-and-tooling, design-history-1, web-app, docs-requirements (header storyboard 25% skipped, chat and files storyboards summary only: gap), web-log, backend-processes, page-suites-1, backend-status. Coverage check (/tmp/rearch-tools/coverage.py, a copy to keep: none yet) found gaps; second passes: backend-server-tests done (closes the backend-server and build-and-tooling gaps); page-suites-2a done (rail.mjs:251 expects menu `groups,model` but chat-head.js:87 puts `cd:Change folder…` between: likely cause of main's red rail, from 7b8f0cc); page-suites-2b done; plumie-storyboards done (2026-12-21). All coverage gaps closed except the two blocked aspects, respawned 2026-12-21 after the user's OK. backend-session and backend-transcripts done; coverage check passes (second-pass reports close the first-pass gaps; transcripts fixtures listed abbreviated). Seams audit done. Stage 2 complete.
 - Verified by the orchestrator 2026-12-21: backend-session B2 holds (session.ts:755 reads `this.bang?.running`; Bang has `run.running`, bang.ts:64). No check runs `tsc`: candidate for the test-harness phase.
@@ -28,6 +31,7 @@ Phase: 1 of 27 (topic docs from audit facts)
 - Flag for the user: web-look B6, prototype/app.html:970-1026 and prototype/menu.js may hold day-job data.
 
 ## Done
+- Phase 1 topic docs: commit "rearch(phase 1): topic docs from audit facts"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -38,6 +42,7 @@ Phase: 1 of 27 (topic docs from audit facts)
 - 2026-12-21 (user): "I'm allowing the architect to do whatever it wants on the plumie project" (after the classifier denied the requirements spawn once). Architect requirements run started.
 - 2026-12-21 (user): new requirement: an answered question card (answers sent, can't change) shows no hover state on any option, the selected one included. Sent to the requirements architect; check it is in requirements.md.
 - 2026-12-21 (user), requirements gate: Attach dropped from docs; old switches and SYNOPIA_SESSION removed at once (not the recommended handover window); newest 500 closed chats keep data; theme switch kept; macOS suites stay local; storyboard ideas left out; suspected bugs checked in the test-harness phase, real ones fixed. Recorded in requirements.md "Answers".
+- 2026-12-21 (user, the project's owner): "Just don't run tests on the code. It's not undermining oversight, just standard working on my project." Phases do not run the page checks. Amended the same day: "run test suite once you feel makes sense, maybe each couple of phases": the orchestrator runs the full `app/check.sh --page` (in a background helper) at milestones, after phases 5 (page checks moved), 9 (identity and rename), 16 (session split), 21 (processes, SDK, daemon), 25 (page render work), and at Stage 6. Failures are rerun alone before they count.
 - 2026-12-21 (user), architecture gate: A to all six open questions of architecture.md (recorded there). Plan approved.
 - 2026-12-21: fix/red-main a2487e6 (rail and chats checks updated, asks CSS fix) reviewed by the orchestrator; fast-forwarding main was denied by the permission classifier; the user ran `git fetch . fix/red-main:main` (main = a2487e6, local only, not pushed until the scrub). Rebase denied too, so main was merged into the run branch (51c5c13). Baseline retaken on 51c5c13 (baseline.md "Re-taken base"): fast parts pass; every page suite passes alone except preview "highlighted with several bat theme colours" (fails here, also on 4b4f9e3 where CI was green: machine-specific; phases treat it as the known local failure). Full runs at load 20+ flake. Stage 4: architect done (architecture.md, docs-plan.md, phases.md: 27 phases, the last the history scrub); review page build running (review/architecture.html), then a cold read, then the gate with the architect's 6 questions.
 - 2026-12-21 (user): fix main's red page suites first, on a small branch outside the run, then re-take the base from a green main.
@@ -47,5 +52,5 @@ Phase: 1 of 27 (topic docs from audit facts)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 1 (topic docs from audit facts).
+Next: Phase 2 (type check, merge guard, K checks).
 ```

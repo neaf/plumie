@@ -1,6 +1,6 @@
 # Page checks
 
-How Synopia's automated checks run, and the browser and test-runner facts they depend on. The automated checks are the contract: no manual checklist exists. Sources: code in `app/check.sh`, `app/web/dev/`, and the commits named below.
+How Plumie's automated checks run, and the browser, test-runner and Node facts they depend on. The automated checks are the contract: no manual checklist exists. Sources: code in `app/check.sh`, `app/web/dev/`, `.github/workflows/check.yml`, and the measurements named below.
 
 ## Commands
 
@@ -8,17 +8,17 @@ How Synopia's automated checks run, and the browser and test-runner facts they d
 |---|---|
 | `app/check.sh` | backend unit tests, `swiftc -typecheck` of the shell, a parse of every page script and the page unit tests (`node --test app/web/test/*.test.js`), the three at once; one pass or fail line each |
 | `app/check.sh --changed` | the above, then `run.sh changed`: only the page suites the change against `main` can break (below, "The cheap path"); four pass lines. While you work, never the gate |
-| `app/check.sh --page` | the above, then `run.sh all` (47 suites); four pass lines. The gate before a merge. `words` is Plumie's principle 4: it reads the visible text of the main screens and fails on any of the word table's "never shown" words, skipping what Claude or the user wrote (a `.theirs` span, replies, titles, names Claude gave); a new string Plumie shows has to pass it |
+| `app/check.sh --page` | the above, then `run.sh all` (every suite in `SUITES` in `run.sh`); four pass lines. The gate before a merge. `words` reads the visible text of the main screens and fails on any of the word table's "never shown" words, skipping what Claude or the user wrote (a `.theirs` span, replies, titles, names Claude gave); a new string Plumie shows has to pass it |
 | `app/check.sh --times …` | with either: each part's seconds, and each page suite's row with its seconds |
 | `app/check.sh --queue` | who holds the machine-wide slot for heavy page runs and who waits, one line each (below, "One heavy run at a time") |
 | `app/web/dev/cdp/run.sh <suite>` | one page suite; the list and what each covers is at the top of `run.sh`. `PLUMIE_CDP_STEPS=1` prints each check as it is recorded, with the seconds since the one before: where a slow suite spends its time |
-| `app/web/dev/cdp/run.sh [--times] all` | every suite, after the machine-wide slot (below, "One heavy run at a time"), one per idle core at a time (`PLUMIE_CDP_JOBS`), the longest first (`SLOW`); prints the failing suites and their failures, then one result line (`pass: 45/45 suites, N checks, S s, J at a time, load L`); `--times` prints every suite's row with its seconds. Each suite's full output stays in the folder it prints |
+| `app/web/dev/cdp/run.sh [--times] all` | every suite, after the machine-wide slot (below, "One heavy run at a time"), one per idle core at a time (`PLUMIE_CDP_JOBS`), the longest first (`SLOW`); prints the failing suites and their failures, then one result line (`pass: N/N suites, N checks, S s, J at a time, load L`); `--times` prints every suite's row with its seconds. Each suite's full output stays in the folder it prints |
 | `app/web/dev/cdp/run.sh [--times] <suite> <suite>…` | those suites, as `all` runs them |
 | `app/web/dev/cdp/run.sh [--times] changed [base]` | the suites a change against `base` (default `main`) can break, as `all` runs them |
 | `app/web/dev/cdp/run.sh perf` | the performance budgets, opt-in and never in `all` or `--page`: `stream`, `find` and `bigchat` with `PLUMIE_PERF=1`, one at a time, the load first (below, "Performance budgets") |
-| `SYNOPIA_CDP_THEME=dark app/web/dev/cdp/run.sh <suite>` | the suite with the system appearance dark |
+| `PLUMIE_CDP_THEME=dark app/web/dev/cdp/run.sh <suite>` | the suite with the system appearance dark |
 | `app/dev.sh --script` | the backend on the scripted SDK over a copy of the fixture tree below (`--claude-dir <tree>` for another), for looking at the page by hand; prints the URL to open |
-| `app/web/dev/compare.sh` | screenshots of `prototype/app.html` and the port side by side in `/tmp/synopia-compare/shots/` |
+| `app/web/dev/compare.sh` | screenshots of `prototype/app.html` and the port side by side in `/tmp/plumie-compare/shots/` |
 
 - Each `run.sh` run starts its own headless browser (a temp `--user-data-dir`, `--remote-debugging-port=0`, the port read from `DevToolsActivePort`) and its own backend (`--port 0`, the port read from the ready line) on a fresh state folder. A `trap` stops both on exit, Ctrl-C and a timeout too, and only its own: its pids, then anything still naming its `--state-dir` or `--user-data-dir`. So two runs, other agents' runs and an open app never share anything, and no `main.ts` outlives its run.
 
@@ -38,15 +38,17 @@ A suite that starts asserting a colour or a layout goes into `STYLE`. A page mod
 
 ### Many at a time
 
-`run.sh all` runs one suite per core at once (8 on the baseline machine). Each run has its own Chrome (its own profile, a debugging port Chrome picks), its own backend (port 0), its own state folder and its own temp files, so runs share nothing: within one `run.sh all`, two at once in other worktrees, or with the app open. What can still meet, and how each is kept apart (2026-12-04):
-- Processes found by a session's mark: `detached`'s jobs carry `PLUMIE_SESSION=<its session id>`, and a backend shows, and the check's teardown kills, every process with a mark of its own sessions. With one fixed id, two `detached` runs at once (two worktrees) saw each other's jobs on the page and killed each other's: the session's id is now made from the run's state folder.
-- Fixed folders under `/tmp` that the made-up sessions' records name (`/tmp/plumie-<suite>`): every run writes the same files there, and the backend only reads them. A check writes a file of its own (a shot, an output) into its state folder, never a fixed folder, and copies shots for people into `$PLUMIE_SHOTS` only when it is set: `agenttools`, `mcp` and `find` copied theirs into fixed `/tmp` folders, where one run's shot replaced another's.
+`run.sh all` runs one suite per idle core at once. Each run has its own Chrome (its own profile, a debugging port Chrome picks), its own backend (port 0), its own state folder and its own temp files, so runs share nothing: within one `run.sh all`, two at once in other worktrees, or with the app open. What can still meet, and how each is kept apart:
+- Processes found by a session's mark: `detached`'s jobs carry `PLUMIE_SESSION=<its session id>`, and a backend shows, and the check's teardown kills, every process with a mark of its own sessions. The session's id is made from the run's state folder, so two `detached` runs at once never see or kill each other's jobs.
+- Fixed folders under `/tmp` that the made-up sessions' records name (`/tmp/plumie-<suite>`): every run writes the same files there, and the backend only reads them. A check writes a file of its own (a shot, an output) into its state folder, never a fixed folder, and copies shots for people into `$PLUMIE_SHOTS` only when it is set.
 - The longest suites start first (`SLOW` in `run.sh`), so none of them starts last and runs alone at the end.
+
+A check that fails with the load is a wall-clock assertion or a race to remove (below, "No wall-clock assertions in `--page`"), not a reason for fewer at a time. `tween` and `motion` sample animation frames, so they are steadier with one browser running; they pass under `all` too.
 
 ### One heavy run at a time
 
-Several agents in their own worktrees each ran `--page` at once (2026-12-08): 42 suites each, one per core, so the load went to 20 to 80 on 8 cores, suites failed on timing, and the reruns made it worse. So a heavy run takes a slot shared by every worktree and clone on the machine first, and the others wait for it.
-- Heavy: `run.sh` with `HEAVY` (6) suites or more through its pool: `all`, so `check.sh --page`; a `changed` that selects 6 or more; 6 or more named. A few named suites never queue, nor do `check.sh`'s fast parts. The backend's tests are light: about 45 s and 1.3 cores (58 s of CPU, measured 2026-12-08 at a load average of 20), against 42 browsers and backends for a page run; they run under `nice -n 10` while a heavy run holds the slot (`check-queue.pl busy`).
+Several page runs at once on one machine (one per worktree, each one suite per core) drive the load to 20 to 80 on 8 cores, and suites fail on timing. So a heavy run takes a slot shared by every worktree and clone on the machine first, and the others wait for it.
+- Heavy: `run.sh` with `HEAVY` (6) suites or more through its pool: `all`, so `check.sh --page`; a `changed` that selects 6 or more; 6 or more named. A few named suites never queue, nor do `check.sh`'s fast parts. The backend's tests are light (about 45 s and 1.3 cores at a load average of 20); they run under `nice -n 10` while a heavy run holds the slot (`check-queue.pl busy`).
 - The code: `app/web/dev/check-queue.pl` (the queue, Perl as macOS ships it) and `check-queue.sh` (`queueTake`, `queueCancelled`, sourced by `run.sh`); `app/web/test/check-queue.test.js` pins it. The folder: `plumie-check-queue` in the user's temp folder by its fixed name (`getconf DARWIN_USER_TEMP_DIR`, not `$TMPDIR`, which a sandbox can point elsewhere); `PLUMIE_CHECK_QUEUE` sets another (the test).
 - The slot is an `flock` on `<folder>/lock`, held by a `take` process started apart from `run.sh` (not its job, so its teardown's `wait` and `pkill -P` never meet it). It ignores INT, TERM and HUP and ends a moment after `run.sh` has exited, teardown done. The kernel frees an `flock` when its process dies however it dies, so a dead holder never blocks the queue; a holder or waiting file whose `take` process is gone is removed by the next reader and never shown.
 - Arrival order: one file per waiting run in `<folder>/waiting`, named by its arrival time. Only the first live one tries the lock. A waiting run prints one line when it starts waiting (`waiting for the check run in <worktree>, started 14:02 (pid 123)`, and `, N more ahead`) and one when it gets the slot (`got the check slot after 3 min 5 s`); nothing when the slot is free. `check.sh` shows `run.sh`'s stderr at once for these. The result line adds `, waited N s`.
@@ -55,86 +57,103 @@ Several agents in their own worktrees each ran `--page` at once (2026-12-08): 42
 
 ### Time limits
 
-- Every suite has a time limit (`limitOf` in `run.sh`): 180 s, or its own for a suite that runs past about 2 minutes on a loaded machine (`detached` and `memory` 600 s; `bang`, `creds`, `find`, `harness`, `mcp`, `rail`, `resources` and `schedule` 360 s). Past it the run prints `FAIL timeout: <suite> ran past N s`, stops its check and runs its teardown. The check's own guard (`connect` in `cdp.mjs`, "FAIL the check timed out") takes the same limit from `run.sh` (`PLUMIE_CDP_CHECK_S`); until 2026-12-04 it was 180 s, and 300 s in `memory`, so a suite given more in `limitOf` was cut short anyway (`memory` at 329 s, `rail` at 181 s at a load average of 13). Under `run.sh all` a run still there 60 s later is SIGKILLed, and so is whatever names its state or profile folder. So one hang fails one suite and never stalls the whole run. `SYNOPIA_CDP_LIMIT=<s>` overrides it for one run.
+- Every suite has a time limit (`limitOf` in `run.sh`): 180 s, or its own for a suite that runs past about 2 minutes on a loaded machine (see `limitOf`). Past it the run prints `FAIL timeout: <suite> ran past N s`, stops its check and runs its teardown. The check's own guard (`connect` in `cdp.mjs`, "FAIL the check timed out") takes the same limit from `run.sh` (`PLUMIE_CDP_CHECK_S`). Under `run.sh all` a run still there 60 s later is SIGKILLed, and so is whatever names its state or profile folder. So one hang fails one suite and never stalls the whole run. `PLUMIE_CDP_LIMIT=<s>` overrides it for one run.
 - A suite that grows past about 2 minutes gets its own limit in `limitOf` in the same change. A limit is a guard against a hang, not a wait: never raise one to make a slow check pass; make the check wait on what it needs (`c.until`).
-- The machine's load shows in every suite's time: at a load average around 30 (other sessions' builds and checks) `detached` and `memory` take 3 to 10 minutes and the full run 20 minutes or more. Note `sysctl -n vm.loadavg` with a run's result. The load average doesn't tell all: on 2026-12-04 `memory` alone took 59 s at 14:49 and 142 s at 18:20 at a load average of 4, on the same commit (40b43c8), with another app holding a core; compare a slow suite with an older commit run now before you look for a regression.
+- The machine's load shows in every suite's time: at a load average around 30 `detached` and `memory` take 3 to 10 minutes and the full run 20 minutes or more. Note `sysctl -n vm.loadavg` with a run's result. The load average doesn't tell all: `memory` alone took 59 s and 142 s on one commit at a load average of 4, with another app holding a core; compare a slow suite with an older commit run now before you look for a regression.
 - A run prints `N/M pass`, the failures and where its shots are. Its exit code is the result: 0 only when every check passed and at least one ran.
 - The backend under the suites runs the real Sessions, status, writer and menu code on the scripted SDK (below), over a copy of `app/backend/test/fixtures/claude/` in the run's state folder with its `sdk-script.json`: a multi-select question (`#22222222`), a permission with an "Always allow" suggestion (`#33333333`), a plan (`#55555555`), a working session with subagents and a stream preview (`#44444444`), an idle session with diffs whose process gives the menu (`#11111111`). `run.sh` passes `--claude-dir <tree> --sdk-script <tree>/sdk-script.json`, `--dry-run` for `preview`, and `--harness app/backend/test/fixtures/harness` for `menu` (the invented plugin: the scripted SDK lists its skill as `harness:greet`, and the check sends a typed `/greet` as it).
-- `states` and `rail` use copies of the trees `claude-states` and `claude-rail`; `rail.mjs make` adds its made-up sessions to the copy, and its /clear session to the copy's script. `earlier`, `viewswitch` (through `earlier.mjs make`), `images`, `background`, `close`, `titles`, `queued`, `bang`, `chats`, `preview`, `extcard`, `steps`, `scroll`, `agenttools`, `sendnow`, `mcp`, `find`, `schedule`, `detached`, `flicker`, `peers`, `replies` and `bigchat` write their own tree and script into the run's state folder first (`node <suite>.mjs make …`, called by `run.sh`; `helpers.mjs` `writeScript`, `running`, `terminal`). `items` also writes its made-up ledger to `/tmp/synopia-items/shop/.ai-notes/checkout-m2/open-items.md`, the folder its records name, and rewrites it twice (the second time with an item Synopia found, for `d` and Undo); `waiting` writes its two ledgers under `/tmp/synopia-waiting/`.
+- `states` and `rail` use copies of the trees `claude-states` and `claude-rail`; `rail.mjs make` adds its made-up sessions to the copy, and its /clear session to the copy's script. The suites with a `make` branch in `run.sh` write their own tree and script into the run's state folder first (`node <suite>.mjs make …`; `helpers.mjs` `writeScript`, `running`, `terminal`).
 - Page hooks: `?agent=<id>` opens a subagent, `&open=1` expands the last diff. `rail.mjs` and `restore.mjs` use them.
 
 ### No wall-clock assertions in `--page`
 
-A suite under `run.sh all`, so under `app/check.sh --page`, never asserts how long something took on the machine's clock: 4 suites run at once beside other sessions' builds and checks, and at a load average of 5 to 30 a timer fires late and a task runs long with no bug. On 2026-12-03 four such checks failed in most full runs at a load average of about 5: `copy` ("still shows the check at 1.3 s", a `sleep`), `queued` ("a few frames between" in 900 ms of a smooth scroll), `stream` (an evaluate's round trip under 500 ms) and `find` (no long task over 200 ms). Assert what the page decided instead:
-- A timer's effect: a fake clock of the page's timers. `helpers.mjs` `CLOCK` (used by `copy` and `bang`) puts the check's own `setTimeout` and `clearTimeout` on the page (a check's global, removed after), `tick(ms)` runs the callbacks due in order, `restore()` hands the rest back to the real timers: "still at 1.3 s, back at 1.5 s" on the page's 1.5 s timer.
+A suite under `run.sh all`, so under `app/check.sh --page`, never asserts how long something took on the machine's clock: several suites run at once beside other builds and checks, and at a load average of 5 to 30 a timer fires late and a task runs long with no bug. Assert what the page decided instead:
+- A timer's effect: a fake clock of the page's timers. `helpers.mjs` `CLOCK` (used by `copy` and `bang`) puts the check's own `setTimeout` and `clearTimeout` on the page (a check's global, removed after), `tick(ms)` runs the callbacks due in order, `restore()` hands the rest back to the real timers: "still at 1.3 s, back at 1.5 s" on the page's 1.5 s timer. A mouse click on real timers also waits out the double-click time, which the fake clock skips.
 - An animation: the page's request and the frames by a count. `queued.mjs` `SAMPLE` reads the log's `scrollTo` calls (smooth or not) and each `scrollTop` set while the log was off its end (a jump), through the element's own `scrollTo` and `scrollTop` for the sample, and samples `requestAnimationFrame` until the log kept still for 10 frames (at least 20, at most 600). "Smooth" is a smooth `scrollTo`, no jump, never back, at the end; how many frames Chrome draws on the way is the machine's speed, so it is printed, not asserted.
-- A tween's start: read in the task of the change, where the timeline hasn't moved (`tween.mjs` `at0`), not at the first frame, which a loaded machine draws late and already into the tween. An animation's phase: wait until it has a `startTime` (`motion.mjs`), not a guessed sleep. `tween` samples its frames with the timeline slowed to 0.1 (`Animation.setPlaybackRate`), so "over several frames" holds at a few frames a second.
+- A tween's start: read in the task of the change, where the timeline hasn't moved (`tween.mjs` `at0`), not at the first frame, which a loaded machine draws late and already into the tween. An animation's phase: wait until it has a `startTime` (`motion.mjs`), not a guessed sleep. `tween` and `queued` sample frames with the timeline slowed to 0.1 (`Animation.setPlaybackRate`, which slows every animation and `document.timeline.currentTime`), so "over several frames" holds at a few frames a second.
 - A run's length: what the page shows for it ("Stopped after 2s", `bang.mjs`), not the check's clock.
-- A state that comes and goes (an outbox entry that lands, then leaves): read from every frame the server sent since `spy()` (`received('session')`) and from each sampled frame, not at one moment.
+- A state that comes and goes (an outbox entry that lands, then leaves, a table drawn between two polls): read from every frame the server sent since `spy()` (`received('session')`), from each sampled frame, or with a `MutationObserver` that keeps the maximum, not at one moment.
 - `c.until(expr, ms)` stays: its `ms` is a hang guard, not an assertion.
 
 ### Performance budgets: `run.sh perf`
 
 The budgets live in an opt-in mode outside `--page`: `run.sh perf` runs `stream`, `find` and `bigchat` with `PLUMIE_PERF=1`, one after the other and never beside another suite, after a line with the load. Without `PLUMIE_PERF` the three suites check only behaviour. Run it on a quiet machine, and read its result with the load it prints.
 - The measure: `c.trace()` (`cdp.mjs`) sets `Emulation.setCPUThrottlingRate {rate: 1}`, records a Chrome trace (`devtools.timeline`) until its `stop()`, and sums the renderer main thread's outermost `RunTask` events (a task run inside another counts once): `{total, longest, tasks, span, inLongest, kinds}` in ms, `inLongest` the three longest events inside the longest task, `kinds` the summed time of script, style, layout, paint and GC events over the whole trace (where the time went; nested events count in each kind). A task's duration includes the time its thread waited for a core, so it grows with the load.
-- The budgets: no main-thread task over 200 ms (a hang you feel), and the summed work with margin over what it measured: `stream` 16 s while it streams and 1.5 s at the reload, `find` 8 s. Measured 2026-12-03, each suite alone but at a load average of 16 from other sessions (no quieter moment came): `stream` 11.4 s of work in a 13 s trace, its longest task 195 ms; the reload 0.46 s, 117 ms; `find` 3.6 s in 5.2 s, its longest task 439 ms (`FunctionCall 436, Layout 204`: loading its earlier pages), so `find` failed its 200 ms there. Lower the budgets after a run on a quiet machine.
+- The budgets: no main-thread task over 200 ms (a hang you feel), and the summed work with margin over what it measured: `stream` 16 s while it streams and 1.5 s at the reload, `find` 8 s. Measured each suite alone at a load average of 16: `stream` 11.4 s of work in a 13 s trace, its longest task 195 ms; the reload 0.46 s, 117 ms; `find` 3.6 s in 5.2 s, its longest task 439 ms (`FunctionCall 436, Layout 204`: loading its earlier pages), so `find` failed its 200 ms there. Lower the budgets after a run on a quiet machine.
 - While it streams the page's main thread is busy most of the trace: the first thing to look at if `stream` fails on a quiet machine.
 - A failure names the longest task's parts (`inLongest`), as above.
-- `bigchat` (2026-12-15, Plumie P3.12a): a chat of a real 51 MB transcript's shape (about 2,600 items, 140 helpers) and a short one beside it. Its budgets are the main thread's work a key and a wheel step on the window (the last 160 items) and back at the end, with the short chat's readings printed beside them. Key-to-frame and frame times are printed only: headless Chrome paces frames unevenly, and the short chat of 700 nodes reads a p90 of about 100 ms. Measured alone, main's page against this one, alternated twice at a load average of 16 to 19 (ms of main-thread work):
+- `bigchat`: a chat of a real 51 MB transcript's shape (about 2,600 items, 140 helpers) and a short one beside it. Its budgets are the main thread's work a key and a wheel step on the window (the last 160 items) and back at the end, with the short chat's readings printed beside them. Key-to-frame and frame times are printed only: headless Chrome paces frames unevenly, and the short chat of 700 nodes reads a p90 of about 100 ms. Measured alone at a load average of 16 to 19 (ms of main-thread work):
 
-| | key, main | key, now | wheel step, main | wheel step, now | redraw, main | redraw, now |
-|---|---:|---:|---:|---:|---:|---:|
-| short chat | 9 to 14 | 4 to 17 | 4 | 3 to 10 | 19 to 49 | 12 to 23 |
-| long chat as opened (160 items) | 57 to 76 | 20 to 46 | 19 to 35 | 12 to 17 | 99 to 2,248 | 67 to 234 |
-| every page loaded (82,000 nodes) | 55 to 256 | 48 to 65 | 63 to 186 | 52 to 246 | 386 to 1,746 | 951 to 2,128 |
-| back at the end | 96 to 108 | 10 to 12 | 81 to 91 | 12 to 18 | 680 to 4,205 | 79 to 80 |
-| typing while Claude streams | 210 to 220 | 29 to 75 | | | | |
+| | key | wheel step | redraw |
+|---|---:|---:|---:|
+| short chat | 4 to 17 | 3 to 10 | 12 to 23 |
+| long chat as opened (160 items) | 20 to 46 | 12 to 17 | 67 to 234 |
+| every page loaded (82,000 nodes) | 48 to 65 | 52 to 246 | 951 to 2,128 |
+| back at the end | 10 to 12 | 12 to 18 | 79 to 80 |
+| typing while Claude streams | 29 to 75 | | |
 
-  On main the end kept every page Find had loaded (and a reload asked for them again); now the end holds the window. The window's typing cost came from the background work panel: each key's box resize laid out its lists again (7.8 ms a key in isolation, 1.2 with `contain: strict`), and the box's row rewrote unchanged buttons, restyling the panel through its `:has()` rules.
+  Typing costs nothing in the chat because the message box's resize lays out neither the log nor the background panel (`contain: strict` on the panel: 7.8 ms a key without it, 1.2 with it), and the box's row rewrites no unchanged button, which would restyle the panel through its `:has()` rules.
 
 ### In CI
 
-The full gate runs on GitHub Actions (`.github/workflows/check.yml`, 2026-12-09), so heavy runs stop loading the author's Mac: on every push to `main` and every pull request. Locally, use `--changed` or named suites. The repository is private, with 2,000 free minutes a month and macOS minutes counted 10 times, so macOS runs stay small.
+The full gate runs on GitHub Actions (`.github/workflows/check.yml`) on every push to `main` and every pull request. Locally, use `--changed` or named suites. The repository is private, with 2,000 free minutes a month and macOS minutes counted 10 times, so macOS runs stay small (`timeout-minutes: 15`).
 - `linux` (`ubuntu-latest`, every run): `npm ci` in `app/backend` (npm's cache), chrome-headless-shell from Playwright (`npx playwright@<PLAYWRIGHT_VERSION> install --with-deps --only-shell chromium`, the download cached in `~/.cache/ms-playwright`), then `app/check.sh --page`. It prints the same pass and fail lines as on the Mac. When it fails, the failing suites' logs (`plumie-cdp-all.*` under `$RUNNER_TEMP/check`) are kept as the `page-logs` artifact for 7 days.
-- `macos` (`macos-26`: the shell targets macOS 26, so it needs that SDK), only when `changes` (`dorny/paths-filter`) sees `app/shell/**` or a backend file behind the macOS-only tests change: `app/check.sh --shell` (the Swift typecheck and DaemonFilesTest) for a shell change, the whole fast part (`app/check.sh`) for the others.
+- `macos` (`macos-26`: the shell targets macOS 26, so it needs that SDK; whether the plan offers the label is `unverified`, check a run in the Actions tab), only when `changes` (`dorny/paths-filter`) sees `app/shell/**` or a backend file behind the macOS-only tests change: `app/check.sh --shell` (the Swift typecheck and DaemonFilesTest) for a shell change, the whole fast part (`app/check.sh`) for the others.
 - One run per branch: a newer push cancels the run still going (`concurrency`, `cancel-in-progress`), as the local queue does.
 - Off macOS the scripts switch where macOS is assumed: `chrome-bin.sh` (and `icon.mjs` through it) finds the shell in `~/.cache/ms-playwright` (`chrome-headless-shell-linux64`) or `$PLAYWRIGHT_BROWSERS_PATH`; `run.sh` counts cores with `nproc`, reads the load from `/proc/loadavg` and, with no `top -l`, runs one suite per core; the queue's folder falls back to `$TMPDIR` (no `DARWIN_USER_TEMP_DIR`).
 - The parts that drive macOS itself are left out on Linux, each named in the result line with `macOS only, skipped: …`, and run on the Mac's fast parts and in the `macos` job. Backend tests (`MACOS_ONLY` in `app/check.sh`): `bang` and `creds` (BSD `script(1)` for the pty), `daemon-files` and `daemon` (the lock is `open(2)`'s `O_EXLOCK`; without it a second daemon never stops and the file hangs), `reap` (`ps`'s stopped state, launchd as the orphans' parent), `resources` (`footprint`, `taskpolicy`). The shell part prints `shell: skip`. Page suites (`MACOS_ONLY` in `run.sh`, for `all` and `changed`; named alone a suite still runs): `bang` (`script(1)`) and `detached` (`ps -E`, lsof). A suite or test that starts using a macOS tool goes on its list in the same change.
-- Checked 2026-12-09 in a Linux container (Node 22, chrome-headless-shell 1255, 4 cores): the fast parts pass, and so do `keys`, `dark`, `memory`, `find`, `menu` and `resources`.
-- Where headless Chrome on Linux differs from the app's WKWebView, the check's browser is made to match it (`chrome.sh`), so the assertions stay the same on both systems. Checked 2026-12-09 in the container, every suite but the macOS-only ones passes; `memory` can time out there under `all` when the container's 4 cores are shared, and passes alone:
-  - Pointer: Linux headless has no pointer and matches `(hover: none)` and `(pointer: none)`, which show the hover-only controls (a group's Edit, a pasted image's ✕) at rest. `--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4` gives a hover-capable fine pointer, as a Mac's mouse or trackpad. `Emulation.setEmulatedMedia` accepts `hover` and `pointer` features but they change nothing.
-  - Text widths: Linux rounds each glyph's advance to whole pixels (a 13px Atkinson line 332 px against 330.83 on a Mac), which widens tables past their measure and moves link text. Off macOS `chrome.sh` adds `--disable-font-subpixel-positioning`, after which the advances keep their fractions as on the Mac. Vertical ink boxes stay rounded: `CanvasRenderingContext2D.measureText` gives ●'s ascent at 12px as 9 (8.04 on a Mac), so a check that needs a glyph's ink measures it at 100 times the size and scales it (`motion`).
-  - Scroll bars: classic 15px bars on both systems in headless (a Mac's own setting doesn't reach it), so nothing to match there.
-  - `bat`: the workflow installs Ubuntu's `bat` and links its `batcat` as `bat` on PATH, for the preview's highlighting (`preview`).
+- `bat`: the workflow installs Ubuntu's `bat` for the preview's highlighting ([bat](bat.md#quirk-ubuntu-names-it-batcat)).
+- Where headless Chrome on Linux differs from the app's WKWebView, the check's browser is made to match it (`chrome.sh`), so the assertions stay the same on both systems (quirks below). Scroll bars need nothing: headless draws classic 15 px bars on both systems (a Mac's own setting doesn't reach it).
+
+### Quirk: Ubuntu's AppArmor stops Chrome
+
+- Symptom: on `ubuntu-latest` chrome-headless-shell dies at start with "Trace/breakpoint trap".
+- Cause: Ubuntu 24.04's AppArmor blocks the unprivileged user namespaces Chrome's sandbox needs.
+- Workaround: the workflow lifts it with `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` before the checks.
+- Code: `.github/workflows/check.yml` (the step before the checks). Source: the workflow's comment; Ubuntu 24.04 release notes on unprivileged user namespaces.
+
+### Quirk: Linux headless has no pointer
+
+- Symptom: on Linux the hover-only controls (a group's Edit, a pasted image's ✕) show at rest, and checks of them fail.
+- Cause: Linux headless Chrome has no pointer and matches `(hover: none)` and `(pointer: none)`. `Emulation.setEmulatedMedia` accepts `hover` and `pointer` features but they change nothing, so no check can emulate `(hover: none)` either.
+- Workaround: `chrome.sh` passes `--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4`, a hover-capable fine pointer as a Mac's mouse or trackpad. Suites that check a `(hover: none)` rule read the stylesheet rule instead.
+- Code: `chrome.sh`; `grouporder.mjs`, `images.mjs` (the stylesheet reads).
+
+### Quirk: Linux rounds glyph advances
+
+- Symptom: on Linux tables widen past their measure and link text moves; a 13px Atkinson line is 332 px against 330.83 on a Mac.
+- Cause: Linux rounds each glyph's advance to whole pixels. Vertical ink boxes stay rounded too: `CanvasRenderingContext2D.measureText` gives ●'s ascent at 12px as 9 (8.04 on a Mac).
+- Workaround: off macOS `chrome.sh` adds `--disable-font-subpixel-positioning`, after which the advances keep their fractions as on the Mac. A check that needs a glyph's ink measures it at 100 times the size and scales it (`motion`). Box comparisons allow 0.25 px (a 0.09 px difference straddled a half-pixel on Linux, `asks`).
+- Code: `chrome.sh`; `motion.mjs`; `asks.mjs`.
 
 ## The scripted SDK
 
-`app/backend/dev/scripted-sdk.ts`, loaded by `main.ts` only with `--sdk-script <file>` (which needs `--claude-dir`). The SDK facts it reproduces are in docs/Agent SDK.md, "The scripted SDK". The script is `<tree>/sdk-script.json`; a missing file is an empty script.
+`app/backend/dev/scripted-sdk.ts`, loaded by `main.ts` only with `--sdk-script <file>` (which needs `--claude-dir`). The SDK facts it reproduces are in [Agent SDK](Agent%20SDK.md#the-scripted-sdk). The script is `<tree>/sdk-script.json`; a missing file is an empty script.
 
 | Field | Meaning |
 |---|---|
 | `home` | `~` in paths shown (the fixtures use `/Users/fixture`) |
 | `menu` | `{commands, models}` in the SDK's `SlashCommand` and `ModelInfo` shapes: what a process and the menu probe answer (a query's `plugins` add their skills' rows, and its `skillOverrides` drop the rows turned `off`) |
-| `writer` | `{title?, now, waiting?}`: the writer's reply, one for every session; without `title` each call keeps the session's current one (the `states` script says `waiting`, 2026-11-30). Without it every writer call fails and nothing is written |
+| `writer` | `{title?, now, waiting?}`: the writer's reply, one for every session; without `title` each call keeps the session's current one. Without it every writer call fails and nothing is written |
 | `assess` | `{reply, ms}`: the rules assessment's reply (`assess.ts`, told apart from the writer by its system prompt) after `ms`; the same reply for every file, so a finding whose quotes aren't in the file compared is dropped as a real one would be. Without it every assessment fails. Only with `--harness` (the `harness` check writes its bundle beside the tree) |
 | `onSend` | steps for a message that starts a turn, in sessions with no `onSend` of their own |
-| `sessions.<id>.state` | seeded into a fresh state folder: `status` and `ago` (ms), `cwd` (the open entry's folder, else the records'), `endedAgo` (Synopia's last process for it ended then: a tool or ask it left reads as stopped) |
+| `sessions.<id>.state` | seeded into a fresh state folder: `status` and `ago` (ms), `cwd` (the open entry's folder, else the records'), `endedAgo` (Plumie's last process for it ended then: a tool or ask it left reads as stopped) |
 | `sessions.<id>.start` | its process starts at load, with no message (`Sessions.startIdle`, test-only, no folder check), as a resumed session waiting for input |
 | `sessions.<id>.steps` | played once, when its first process starts in this daemon |
-| `sessions.<id>.onSend` | played on each message that starts a turn; not on a `/rename <title>` sent between turns, which the scripted CLI runs itself, as the CLI does: its records ("A /rename's records" in Claude Code transcripts.md) and a turn that ends at once |
-| `mcp` | `{servers: [{name, status, kind, scope}], loginMs, pendingMs, failLogin}`: the MCP servers every query reports, and the pretend `claude mcp login` (R5.15; docs/Agent SDK.md, "MCP servers: status, sign-in") |
-| `mcp` | `{servers: [{name, status, kind, scope}], loginMs, pendingMs, failLogin}`: the MCP servers every query reports, and the pretend `claude mcp login` (R5.15; docs/Agent SDK.md, "MCP servers: status, sign-in") |
+| `sessions.<id>.onSend` | played on each message that starts a turn; not on a `/rename <title>` sent between turns, which the scripted CLI runs itself, as the CLI does: its records ([Claude Code transcripts](Claude%20Code%20transcripts.md#a-renames-records)) and a turn that ends at once |
+| `mcp` | `{servers: [{name, status, kind, scope}], loginMs, pendingMs, failLogin}`: the MCP servers every query reports, and the pretend `claude mcp login` ([Agent SDK](Agent%20SDK.md#mcp-servers-status-sign-in)) |
 
-A step has one or more of: `call` (a call of one of Synopia's own tools, `{tool, input, toolUseId}`: the records the CLI writes, `canUseTool`, then the tool itself; the next step waits for it), `message` (an SDK message the query yields; `session_id` and `uuid` filled in), `ask` (a `canUseTool` call: `tool`, `input`, `id` the request id, `toolUseId`, `suggestions`, `agentId`; the next step waits for its answer), `append` (records written to the transcript), `send` (a message you send, through `Sessions.send`), `retry` (a request the CLI retries, `{attempt, max, delayMs, status, error, text, credential?}`: the `system/api_error` record, then the `api_retry` message; 2026-11-26), `crons` (the scheduled tasks `[{id, schedule, recurring, prompt}]` the query's Stop hooks get as `session_crons`, as at a main turn's end; 2026-11-30), `bash` (a real `/bin/sh -c <text>` in the query's cwd with the query's `env`, the session's mark included, waited for as Claude's Bash call is, with the SDK's `tool_use` before it and `tool_result` after it as the CLI yields them, so the detached scan looks at once; what it leaves running with `nohup … &` is a detached process, 2026-11-30; since 2026-12-01 also their transcript records, with the step's `description` in the input, and the shell leads its own process group as the CLI's does, so a leftover is tied to its call), plus `after` (ms after the step before) and `ago` (ms: the step plays in the past).
+A step has one or more of: `call` (a call of one of Plumie's own tools, `{tool, input, toolUseId}`: the records the CLI writes, `canUseTool`, then the tool itself; the next step waits for it), `message` (an SDK message the query yields; `session_id` and `uuid` filled in), `ask` (a `canUseTool` call: `tool`, `input`, `id` the request id, `toolUseId`, `suggestions`, `agentId`; the next step waits for its answer), `append` (records written to the transcript), `send` (a message you send, through `Sessions.send`), `retry` (a request the CLI retries, `{attempt, max, delayMs, status, error, text, credential?}`: the `system/api_error` record, then the `api_retry` message), `crons` (the scheduled tasks `[{id, schedule, recurring, prompt}]` the query's Stop hooks get as `session_crons`, as at a main turn's end), `bash` (a real `/bin/sh -c <text>` in the query's cwd with the query's `env`, the session's mark included, waited for as Claude's Bash call is, with the SDK's `tool_use` before it and `tool_result` after it as the CLI yields them, so the detached scan looks at once; what it leaves running with `nohup … &` is a detached process; it also writes their transcript records, with the step's `description` in the input, and the shell leads its own process group as the CLI's does, so a leftover is tied to its call), plus `after` (ms after the step before) and `ago` (ms: the step plays in the past).
 - The clock: while a step with `ago` plays, Sessions' clock reads that much earlier, so a status, a card's `since` or a stale timer starts in the past. Steps play one at a time across sessions, each handled before the clock moves back.
 - A check that injects a `session` frame to change a status sends the whole `state` the backend would (`background.mjs`, `tween.mjs`): the page derives nothing from `status`.
 - Seeding: a state folder whose `state.json` has no `open` list gets every `projects/*/<id>.jsonl` of the tree in id order, each with the script's status, else "your turn" since its last record. Fields already there stay (titles.mjs writes `written` first). A restart on the same folder seeds nothing and plays the steps again.
-- Terminals: every `<tree>/sessions/<pid>.json` is a live Claude Code that isn't Synopia's, in a terminal (`entrypoint: cli`, `helpers.mjs` `terminal`) or another app's SDK child (`entrypoint: sdk-ts`, `helpers.mjs` `elsewhere`); its process is never asked. A fixture session whose transcript runs in another process needs such a file: with none, the session is free and what its transcript runs reads ended (`claude-states/sessions/`, and the `make` steps of `background`, `extcard`, `items`, `rail`, `steps`). A take-over's signal is logged as `scripted.kill` and the pretend CLI exits. Nothing real is signalled and no login shell runs.
-- What reads as whose: a session with its own process is `driven` (`state.driven`); one a terminal holds, or whose turn or question the transcript alone shows (no process of Synopia's), is not (`status.ts` `detail.external`). A transcript turn left open with recent records reads as another process's: a "driven, idle" session of a check has `start: true`.
-- Folders (R3.11, Plumie P7.8): a session whose folder is missing reads "Folder moved or deleted" on its row and has no message field. Folders under the script's `home` count as there without a stat (`Scripted.pretendFolder`, through `Sessions` `pretendFolder`), and `run.sh` makes the `/tmp/…` folders the tree's records name (`sandboxes.mjs`) for every suite but `chats`, which keeps its moved folder (`<state>/fx/Book club`) missing. `chats.mjs make` writes the run's folders under `<state>/fx/` and its `state.json`: three open chats and one closed, a past chat.
-- New chats (Plumie P2.2): `run.sh` sets `PLUMIE_CHATS_DIR=<state>/Plumie` and `cdp.mjs` hands it to the page before each load, as the shell does, so a check's new chats make their dated folders there, never in `~/Plumie`. "Add a folder…" in a check: write the folder to `<state>/pick-folder` (the backend's dev fallback, docs/WKWebView and AppKit.md "The folder picker") before pressing it.
+- Terminals: every `<tree>/sessions/<pid>.json` is a live Claude Code that isn't Plumie's, in a terminal (`entrypoint: cli`, `helpers.mjs` `terminal`) or another app's SDK child (`entrypoint: sdk-ts`, `helpers.mjs` `elsewhere`); its process is never asked. A fixture session whose transcript runs in another process needs such a file: with none, the session is free and what its transcript runs reads ended (`claude-states/sessions/`, and the `make` steps of `background`, `extcard`, `rail`, `steps`). A take-over's signal is logged as `scripted.kill` and the pretend CLI exits. Nothing real is signalled and no login shell runs.
+- What reads as whose: a session with its own process is `driven` (`state.driven`); one a terminal holds, or whose turn or question the transcript alone shows (no process of Plumie's), is not (`status.ts` `detail.external`). A transcript turn left open with recent records reads as another process's: a "driven, idle" session of a check has `start: true`.
+- Folders: a session whose folder is missing reads "Folder moved or deleted" on its row and has no message field. Folders under the script's `home` count as there without a stat (`Scripted.pretendFolder`, through `Sessions` `pretendFolder`), and `run.sh` makes the `/tmp/…` folders the tree's records name (`sandboxes.mjs`) for every suite but `chats`, which keeps its moved folder (`<state>/fx/Book club`) missing. `chats.mjs make` writes the run's folders under `<state>/fx/` and its `state.json`: three open chats and one closed, a past chat. The backend refuses a send to a folder that is gone, so `images.mjs` points its session's cwd at the claude dir.
+- New chats: `run.sh` sets `PLUMIE_CHATS_DIR=<state>/Plumie` and `cdp.mjs` hands it to the page before each load, as the shell does, so a check's new chats make their dated folders there, never in `~/Plumie`. "Add a folder…" in a check: write the folder to `<state>/pick-folder` (the backend's dev fallback, [WKWebView and AppKit](WKWebView%20and%20AppKit.md#the-folder-picker)) before pressing it.
 - Forks: a query with `resume` and `forkSession` gets a new id and a copy of the old transcript under the new cwd's project folder; a process that took only `shouldQuery: false` context still sends `system/init`.
-- Real processes (2026-11-30): `detached`'s `bash` steps leave two `nohup` jobs running (`sleep 600`, and a shell over an awk loop writing a line a second to the run's state folder, at most 10 min: a shell loop of `sleep 1`s was missed at a load average over 100, since the backend finds a job from a marked process seen in both of its `ps` listings and no 1 s `sleep` lived across both), each from its own Bash call, 3 s apart (a start window is whole seconds). A third call (2026-12-01) is a test run whose double-forked `/bin/sleep 6` and `sh -c 'sleep 8'` re-parent to launchd while it runs and exit within the 30 s minimum life: the check watches every run the page shows, four times a second, and fails if one of them ever does. The jobs show only 30 s after their calls, so the first phase takes about 45 s. `run.sh` always runs its second phase after a backend restart, which stops one with x, x and SIGKILLs every process with the check's made-up session's mark and every pid it saw. It needs `ps -E` to show environments, which a sandboxed shell (the Bash tool's) doesn't (docs/macOS.md); 2026-12-02 an agent's shell showed none with the sandbox off too, so there it fails "the two `nohup` jobs reach the page". Each job's step writes its pid to `<state>/jobs.pids`, and `run.sh`'s teardown SIGKILLs those and their children, so a failed or cut-short run leaves no job behind (the mark alone found none there).
+- Background shells: `@TASKS@` in a fixture's records (an output file's folder) is replaced with the run's own tasks folder when the suite copies the tree (`rail.mjs`), so each run reads its own output files.
+- Real processes: `detached`'s `bash` steps leave two `nohup` jobs running (`sleep 600`, and a shell over an awk loop writing a line a second to the run's state folder, at most 10 min), each from its own Bash call, 3 s apart (a start window is whole seconds). A shell loop of `sleep 1`s is missed at a load average over 100: the backend finds a job from a marked process seen in both of its `ps` listings, and no 1 s `sleep` lives across both. A third call is a test run whose double-forked `/bin/sleep 6` and `sh -c 'sleep 8'` re-parent to launchd while it runs and exit within the 30 s minimum life: the check watches every run the page shows, four times a second, and fails if one of them ever does. The jobs show only 30 s after their calls, so the first phase takes about 45 s. `run.sh` always runs its second phase after a backend restart, which stops one with x, x and SIGKILLs every process with the check's made-up session's mark and every pid it saw. It needs `ps -E` to show environments, which a sandboxed shell (the Bash tool's) doesn't ([macOS](macOS.md#quirk-a-shells-environment-is-hidden)); there it fails "the two `nohup` jobs reach the page". Each job's step writes its pid to `<state>/jobs.pids`, and `run.sh`'s teardown SIGKILLs those and their children, so a failed or cut-short run leaves no job behind.
 - The script writes to the tree's transcripts as a CLI would, so `run.sh`, `dev.sh --script` and the backend tests run on a copy.
 
 ## Comparing with the prototype
@@ -143,16 +162,16 @@ A step has one or more of: `call` (a call of one of Synopia's own tools, `{tool,
 
 Expected differences, all deliberate:
 - no "N open sessions" footer;
-- no "Tab “…”" clause in the header (Synopia knows no terminal tabs);
+- no "Tab “…”" clause in the header (Plumie knows no terminal tabs);
 - "… N earlier items not shown" and "diff cut at 400 lines" without "in this prototype", so a cut diff is a little narrower.
 
 ## Focus rule: chrome-headless-shell only
 
 - Symptom: a check run activates a browser, shows it in the Dock and takes keyboard focus from the desktop.
 - Cause: Google Chrome.app run with `--headless` still registers as a macOS app.
-- Workaround: `chrome-bin.sh` picks `$CHROME`, else the newest Playwright `chrome-headless-shell` under `~/Library/Caches/ms-playwright/chromium_headless_shell-*/`, a plain binary with no app bundle. Install it with `npx playwright install chromium-headless-shell`. With neither, `chrome-bin.sh` exits 1 with that hint and `chrome.sh` and `compare.sh` stop; there is no fallback to a browser app (NFR-04). `chrome.sh` passes no `--headless` flag: the shell is headless already.
-- Never launch Google Chrome.app, Chrome for Testing.app or `build/Synopia.app` from a check, and use no osascript, UI scripting or screencapture.
-- Code: `app/web/dev/chrome-bin.sh`, `cdp/chrome.sh`. Commit c4374af.
+- Workaround: `chrome-bin.sh` picks `$CHROME`, else the newest Playwright `chrome-headless-shell` under the Playwright cache (`~/Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell` on macOS), a plain binary with no app bundle. Install it with `npx playwright install chromium-headless-shell`. With neither, `chrome-bin.sh` exits 1 with that hint and `chrome.sh` and `compare.sh` stop; there is no fallback to a browser app. `chrome.sh` passes no `--headless` flag: the shell is headless already. A rename of Playwright's cache layout breaks the lookup: it then fails with the hint.
+- Never launch Google Chrome.app, Chrome for Testing.app or `build/Plumie.app` from a check, and use no osascript, UI scripting or screencapture.
+- Code: `app/web/dev/chrome-bin.sh`, `cdp/chrome.sh`.
 
 ## Browser quirks the harness handles
 
@@ -160,74 +179,90 @@ Expected differences, all deliberate:
 
 - Symptom: the first key a check sends after navigation has no effect.
 - Cause: headless Chrome can drop the first key event after a load. Cause unknown beyond that.
-- Workaround: before the first key on each document, `c.key()` sends no-op Shift keys (up to 20, with `Page.bringToFront`) until a capture-phase `keydown` listener fires. Checks need no workaround of their own.
-- Code: `cdp.mjs` `raw`, `prime` and `key` (67-87).
+- Workaround: before the first key on each document, `c.key()` sends no-op Shift keys (up to 20, with `Page.bringToFront`) until a capture-phase `keydown` listener fires (`__synKeys`). Checks need no workaround of their own.
+- Code: `cdp.mjs` `raw`, `prime` and `key`.
 
 ### Quirk: hidden or unfocused pages get no frames
 
 - Symptom: animations and `requestAnimationFrame` stall; each CDP mouse event waits about 5 s.
-- Cause: a page that reports hidden or unfocused (display asleep, a settings tab the browser opens itself) gets no animation frames.
-- Workaround: `Emulation.setFocusEmulationEnabled {enabled: true}` and `Page.bringToFront` at connect and before each load; the ready signal requires `visibilityState === 'visible'` and `document.hasFocus()`. `chrome.sh` also passes `--disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding`.
-- Code: `cdp.mjs` 42-45 and `load`; `chrome.sh`.
+- Cause: a page that reports hidden or unfocused (display asleep, a settings tab the browser opens itself, a background tab) gets no animation frames.
+- Workaround: `Emulation.setFocusEmulationEnabled {enabled: true}` and `Page.bringToFront` at connect, before each load and before sampling frames; the ready signal requires `visibilityState === 'visible'` and `document.hasFocus()`. `chrome.sh` also passes `--disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding`.
+- Code: `cdp.mjs` `connect` and `load`; `chrome.sh`; `tween.mjs`.
+
+### Quirk: a covered tab stays visible
+
+- Symptom: a check that needs the window hidden (as when the app is behind another) never sees `visibilitychange`.
+- Cause: chrome-headless-shell keeps a tab visible under another one in front.
+- Workaround: the check overrides `document.visibilityState` and `document.hidden` and dispatches `visibilitychange` itself, as WKWebView does when the window is hidden.
+- Code: `scroll.mjs`.
+
+### Quirk: Enter on a focused control needs its text
+
+- Symptom: Enter sent to a focused `<summary>` or `<button>` does nothing.
+- Cause: Chrome acts on Enter there only when the key event carries `text: '\r'`; the key table's `enter` sends none.
+- Workaround: `helpers.mjs` `enterKey` sends it with the text.
+- Code: `helpers.mjs` `enterKey`; `chats.mjs`, `images.mjs`, `made.mjs`, `rail.mjs`.
 
 ### Injected scripts are outside the page's CSP
 
-A script added with `Page.addScriptToEvaluateOnNewDocument` is not subject to the page's CSP and runs before the page's own scripts. The harness wraps `WebSocket` there to count socket messages by type (`__synSeen`): a listener added in the constructor runs before the `onmessage` the page sets later. `csp.mjs` relies on the same fact to plant a handler and check the page blocks its own inline copy. Code: `cdp.mjs` `SEEN` (7-10); `csp.mjs` 15.
+A script added with `Page.addScriptToEvaluateOnNewDocument` is not subject to the page's CSP and runs before the page's own scripts. The harness wraps `WebSocket` there to count socket messages by type (`__synSeen`): a listener added in the constructor runs before the `onmessage` the page sets later. `csp.mjs` relies on the same fact to plant a handler and check the page blocks its own inline copy. Code: `cdp.mjs` `SEEN`; `csp.mjs`.
 
 ### Web-font swap
 
 - Symptom: a block moves about 52 px between a measurement and a click.
 - Cause: a font face loads only when text first needs it, and text set before it arrives rewraps when it does. The bundled faces (`app/web/fonts`, `app.css` `@font-face`, `font-display: block`) are local, so this is rare, but a weight first used by a later render still loads then.
 - Workaround: checks that measure position wait for `document.fonts.ready`. `csp.mjs` checks that both families load from the bundle and nothing comes from another host.
-- Code: `earlier.mjs` 57-59. Commit 844aba1.
+- Code: `earlier.mjs` (the `document.fonts.ready` wait).
 
-### One browser at a time for animation suites
+### Device scale
 
-Two `run.sh all` at once pass, but `tween` and `motion` sample animation frames, so they are steadier with one browser running. Source: runs on the baseline machine, 2026-11-24.
-
-`run.sh all` ran 4 suites at a time until 2026-12-04: about 80 s for 31 suites (2026-11-26), 259 s for 42 at a load average of 36 (2026-12-04). Since then one per core, the longest first: 95 s for 42 at a load average of 12. A check that fails with the load is a wall-clock assertion or a race to remove (above, "No wall-clock assertions in `--page`"), not a reason for fewer at a time. Source: runs on the baseline machine (8 cores).
+Suites that read borders run at `deviceScaleFactor: 2`: Chrome snaps a 2.5px border to 2px at 1x, and WebKit at 2x draws 2.5px. Such a check reads the CSS source for the width. A smooth scroll at 2x can rest up to 1 px short of the rounded end, and the dock's height is fractional (111.17 px), so end checks allow 1 px. Code: `queued.mjs`.
 
 ### A shell view is a terminal
 
-- Since 2026-11-27 a shell view's output is drawn by xterm.js (term.js), not as text in the DOM: read it with `__synopia.term().lines`, not `.bg-run .out`. Its DOM renderer puts each row in a `.xterm-rows` span with its colour as a computed style, which is how `bang` checks the palette.
+- A shell view's output is drawn by xterm.js (term.js), not as text in the DOM: read it with `__plumie.term().lines`, not `.bg-run .out`. Its DOM renderer puts each row in a `.xterm-rows` span with its colour as a computed style, which is how `bang` checks the palette.
 - A key to the program: focus it with `i` (`term().focused`), then `c.key()` or `Input.insertText`; it goes out as `termInput`, which `spy()`/`sent('termInput')` show. Ctrl-C is `c.key('c', { code: 'KeyC', vk: 67, ctrl: true })`. Enter goes as `"\r"`.
 - A resize: `Emulation.setDeviceMetricsOverride` shrinks the page; the terminal refits and the pty gets SIGWINCH (`bang` reads `stty size` from a WINCH trap). Clear the override after.
+- Each wheel event scrolls the terminal about a line, and ten dispatched at once take about one frame's ack each, so a check scrolls with few, larger steps (`rail.mjs`).
 - `bang` covers the terminal: a `read` prompt gets typed keys and Backspace, Esc in the focused terminal reaches the program as ESC (a raw one-byte read; there are no keyboard modes), Ctrl-C interrupts, resizing changes `stty size`, red drawn in the light and dark palettes (the theme switch). `creds` types into the refresh's terminal; `rail` reads Claude's shells and monitors there, the wheel and "Show earlier output" on its scrollback.
+- macOS `od` pads its columns with spaces and GNU `od` doesn't, so `bang` matches both.
 
 ### Memory over a long run
 
-The `memory` suite (2026-11-30, FR-RES-10) drives a day in about a minute: 6 sessions of 1,200 items (Bash results, tables, code, a 2560 x 1640 screenshot every 40 items, 60 background shells of 1,500 output lines each, a 300-item subagent), 10 cycles over all 6. A visit opens the session from the sidebar (two earlier pages the first time), its subagent and back, another shell's terminal from Past each cycle and back, a 4,000-line "Show all" result (injected `toolOutput`), ⌘F, and leaves it mid-way; the next visit must land on the same block within 1 px with one range ever shown.
+The `memory` suite drives a day in about a minute: 6 sessions of 1,200 items (Bash results, tables, code, a 2560 x 1640 screenshot every 40 items, 60 background shells of 1,500 output lines each, a 300-item subagent), 10 cycles over all 6. A visit opens the session from the sidebar (two earlier pages the first time), its subagent and back, another shell's terminal from Past each cycle and back, a 4,000-line "Show all" result (injected `toolOutput`), ⌘F, and leaves it mid-way; the next visit must land on the same block within 1 px with one range ever shown.
 
 - Measure after a forced GC: `HeapProfiler.collectGarbage` three times, then `Runtime.getHeapUsage` `usedSize` and `Memory.getDOMCounters`. `performance.memory` is coarse (bucketed) and includes garbage.
-- The JS heap is not the process. The renderer's resident memory is read with `ps -o rss` of the browser's `--type=renderer` children (the browser is the one listening on `SYNOPIA_CHROME_PORT`). `SYNOPIA_MEMORY_DUMP=1` prints Chrome's memory-infra dump by allocator (`Tracing.requestMemoryDump` with `disabled-by-default-memory-infra`), which is what showed the decoded images: `cc/image_memory`. `SYNOPIA_MEMORY_LOG=1` prints each cycle.
+- The JS heap is not the process. The renderer's resident memory is read with `ps -o rss` of the browser's `--type=renderer` children (the browser is the one listening on `PLUMIE_CHROME_PORT`, found with `lsof -ti tcp:<port>`; BSD `ps` flags, 0 on error). `PLUMIE_MEMORY_DUMP=1` prints Chrome's memory-infra dump by allocator (`Tracing.requestMemoryDump` with `disabled-by-default-memory-infra`), which is what shows decoded images: `cc/image_memory`. `PLUMIE_MEMORY_LOG=1` prints each cycle.
 - `blink_gc` keeps the pages its sweeps freed (its `allocated_objects` was 24 MB of 170 MB), so the renderer's RSS wanders by 100 MB between cycles with the DOM the same size: the check bounds the JS heap, the nodes and the listeners, not RSS.
 
-Measured on 2026-11-30 (chrome-headless-shell, this Mac), JS heap after GC, cycle 2 then cycle 10, and the renderer's RSS at cycle 10:
+Measured in chrome-headless-shell on a Mac, JS heap after GC, cycle 2 then cycle 10, and the renderer's RSS at cycle 10:
 
 | | heap, cycle 2 | heap, cycle 10 | renderer RSS, cycle 10 | listeners |
 |---|---|---|---|---|
-| before: every session's items, each shell's output and stream, whole results kept; the last terminal left mounted; full-size thumbnails | 20.0 MB | 63.8 MB (+5.5 MB a cycle) | 683 MB, 322 MB of it decoded images | 117 |
-| after (FR-RES-10) | 8.2 MB | 8.5 MB | 508 MB, no decoded image over 2 MB | 82 |
+| every session's items, each shell's output and stream, whole results kept; the last terminal left mounted; full-size thumbnails | 20.0 MB | 63.8 MB (+5.5 MB a cycle) | 683 MB, 322 MB of it decoded images | 117 |
+| the view on screen only, scaled thumbnails ([WKWebView and AppKit](WKWebView%20and%20AppKit.md#quirk-the-web-views-memory-grows-with-what-it-has-shown)) | 8.2 MB | 8.5 MB | 508 MB, no decoded image over 2 MB | 82 |
 
 The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes within 5 %, listeners not more, Past drawing 50 of 61 lines, and no session but the one in view holding items.
 
 ## Writing a check
 
-- `connect()` from `cdp.mjs` needs `SYNOPIA_CHROME_PORT`, which `run.sh` sets. Each check times out after 180 s.
-- `await c.load(url, extra)` navigates and waits for ready: the first `hello`, the sidebar rendered, the message box, the current view's first `items`, no UI restore in flight, the window visible and focused, plus `extra`. The page's half is `__synopia.ready()`; on a timeout the failure prints `__synopia.readiness()`. Do not navigate and sleep.
+- `connect()` from `cdp.mjs` needs `PLUMIE_CHROME_PORT`, which `run.sh` sets. Each check times out at its suite's limit (`PLUMIE_CDP_CHECK_S`).
+- `await c.load(url, extra)` navigates and waits for ready: the first `hello`, the sidebar rendered, the message box, the current view's first `items`, no UI restore in flight, the window visible and focused, plus `extra`. The page's half is `__plumie.ready()`; on a timeout the failure prints `__plumie.readiness()`. Do not navigate and sleep.
 - A check reads the page through the test API below and the DOM only, never through page globals.
 - `c.ev(expr)` returns the expression's value and throws on a page exception (a `PageError` naming the expression). A throw anywhere ends the check with `FAIL the check threw: …` after the checks counted so far, and exit 1.
 - `c.check(name, ok)` passes only when `ok === true`. A truthy string, number or object fails, with what it got. Compare explicitly or use `!!`.
 - `c.print()` prints `N/M pass` and the failures and sets exit code 1 on a failure. A check that recorded nothing prints `FAIL no checks ran`. Never `process.exit(0)` after it.
 - Wait with `c.until(expr, ms)` (default 5000; `until` in `helpers.mjs`), never a fixed sleep, and never assert a duration (above, "No wall-clock assertions in `--page`"). It polls until the value is `=== true`; a throw counts as not yet, and a throw on the last try is rethrown. A suite has no `until` of its own.
-- `helpers.mjs` holds the shared pieces: `until`, `sleep`, `PageError`, `keyTable(c.key)` (letters, Shift letters, `esc`, `enter`, `tab`, `space`, `backspace`, `slash`, arrows, `next`/`prev` for Cmd-Shift-]/[, `cmdF`), `shot(c, file, clip)`, `clickOn(c, sel)` (a real press and release that lands: when a redraw between the measure, the press and the release sent the click elsewhere, it is sent again, at most 3 times; 2026-12-04, `chats` lost the header's "Move to group…" click so under load), the test API wrappers `page(c)`, `spySent(c)` and `inject(c, msg)`, `serverSend(url, ...msgs)` (frames to the backend from a socket of its own, for state the page must find at load, such as a group made with `newGroup` and `moveSession`), and the record builders `line`, `fresh` and `records(cwd, ts)` with `rec`, `you`, `said` and `tool`. It imports nothing from `cdp.mjs`, so `make` modes use it without a browser.
+- `helpers.mjs` holds the shared pieces: `until`, `sleep`, `PageError`, `keyTable(c.key)` (letters, Shift letters, `esc`, `enter`, `tab`, `space`, `backspace`, `slash`, arrows, `next`/`prev` for Cmd-Shift-]/[, `cmdF`), `enterKey`, `shot(c, file, clip)`, `clickOn(c, sel)` (a real press and release that lands: when a redraw between the measure, the press and the release sent the click elsewhere, it is sent again, at most 3 times), the test API wrappers `page(c)`, `spySent(c)` and `inject(c, msg)`, `serverSend(url, ...msgs)` (frames to the backend from a socket of its own, for state the page must find at load, such as a group made with `newGroup` and `moveSession`), and the record builders `line`, `fresh` and `records(cwd, ts)` with `rec`, `you`, `said` and `tool`. It imports nothing from `cdp.mjs`, so `make` modes use it without a browser.
+- A socket of the check's own (`serverSend`, `scroll.mjs`) imports `ws` from `app/backend/node_modules/ws/wrapper.mjs`, sends an `Origin` header equal to the page's origin and a first `auth` frame with the URL's token ([Daemon files](Daemon%20files.md#connection-checks)).
 - When two page actions must both happen before a server reply, do them in one `ev`.
-- `crc32` from `node:zlib` (Node 22.2+) builds the PNG fixtures in `images.mjs` 11.
+- A large stdin pipe to a child `node` can read `EAGAIN` while the child is still loading `sdk.ts`, so a suite hands a big message to a child through a temp file (`images.mjs`).
+- Times on the page follow the locale and the clock setting ("2:14 PM" or "14:14"), so checks match both (`(?: [AP]M)?`).
 - A new suite goes in `SUITES` and the header list in `run.sh`; a fixture it writes goes through the `make` branch there.
 
-## Test API: `window.__synopia`
+## Test API: `window.__plumie`
 
-`app/web/js/test-api.js` defines it, an ES module that `main.js` installs before it connects. Page modules may change freely behind it. A getter returns a copy (`structuredClone`), so a check cannot change the page through it. Write `__synopia.cur()` inside a page expression; `page(c).cur()` from the suite.
+`app/web/js/test-api.js` defines it, an ES module that `main.js` installs before it connects. Page modules may change freely behind it. A getter returns a copy (`structuredClone`), so a check cannot change the page through it. Write `__plumie.cur()` inside a page expression; `page(c).cur()` from the suite.
 
 | Member | Returns |
 |---|---|
@@ -255,7 +290,7 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 | `cards()` | every card's state, keyed `"<sid>:<request id>"` |
 | `preview()` | the file preview: `{shown, path}` |
 | `find()` | the transcript's find bar (find.js): `{shown, q, at, total, count, hits, waiting}`, `count` the text it shows ("3 of 12", "No matches") |
-| `term()` | a shell view's terminal (term.js, 2026-11-27): `{id, writable, cols, rows, focused, lines, top, atTop, atEnd}`, `lines` its scrollback and screen as text (wrapped rows joined, trailing spaces and empty lines off), `top` the first line on screen; null with no terminal |
+| `term()` | a shell view's terminal (term.js): `{id, writable, cols, rows, focused, lines, top, atTop, atEnd}`, `lines` its scrollback and screen as text (wrapped rows joined, trailing spaces and empty lines off), `top` the first line on screen; null with no terminal |
 | `pastChats()` | Past chats (past-chats.js): `{shown, filter, totals, rows: [{id, title}]}` |
 | `folderList()` | the folder list over the box (folder-list.js): `{shown, sid, mode, error, rows: [{path, name, parent, gone}], added}`, `mode` "choose" or "continue", `added` the stored list |
 | `head()` | the header's page state (chat-head.js): `{renaming, groupList}` |
@@ -281,23 +316,53 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 - `stub-dom.js` also stands in for `matchMedia` and `localStorage` (`theme-switch.js` reads both on load). `build-proto-fixture.ts` imports `card.js` the same way, with dynamic imports after the backend's modules have loaded, so those see no `window`.
 - `dev/check-web.mjs` (the `web` line) also fails on an import cycle between page modules and on a module other than `test-api.js` that writes `window`. A module that would need one the other way gets a hook that `main.js` wires (`ui-state.js` `useLog`, `useBox`, `useCards`; `sidebar.js` `onPick`; `theme-switch.js` `onThemeChange`; `tween.js` `onGraceEnd`).
 
+## Node
+
+### Quirk: `node --test` takes no folder
+
+- Symptom: `node --test test/` fails in Node 22.13.
+- Cause: Node 22.13's test runner takes files or globs, not a directory.
+- Workaround: pass a glob: `node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts`.
+- Code: `app/check.sh` (the backend and web parts), `app/backend/package.json` `test`.
+
+### Quirk: `vm.SourceTextModule` needs a flag
+
+- Symptom: the `web` part takes about 8 s instead of well under one.
+- Cause: `vm.SourceTextModule`, which parses a module without running it, exists only with `--experimental-vm-modules`.
+- Workaround: `check.sh` runs `check-web.mjs` with the flag; without it the script falls back to `node --check` per file.
+- Code: `app/web/dev/check-web.mjs` (the `vm.SourceTextModule` branch); `app/check.sh`.
+
+### Quirk: `crc32` needs Node 22.2
+
+- Symptom: `images.mjs make` fails with `crc32` not a function.
+- Cause: `crc32` from `node:zlib` first shipped in Node 22.2.
+- Workaround: none needed: the floor is Node 22.13. It builds the PNG fixtures.
+- Code: `images.mjs` (its import), `helpers.mjs`.
+
 ## Backend tests
 
-- `node --test test/` fails on a directory in Node 22.13; pass a glob: `node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts`. Code: `check.sh` 16-17, `backend/package.json` 8.
 - `daemon.test.ts` spawns the real `main.ts` with `--experimental-strip-types`. The restart test leaves a detached successor that the test must kill.
-- Every daemon a test starts runs on a state folder passed through `own()` (`daemon-harness.ts`; `startDaemon` does it): when the test file ends, is signalled or exits, whatever still names one is SIGKILLed. A daemon left by a check that failed before its own stop kept the test file's process, and so `check.sh`, waiting forever (2026-12-02: `isLive` was false when `ps` took over its 2 s on a loaded machine, and the stale-`daemon.json` test never reached its SIGTERM).
-- No wall-clock assertion here either (2026-12-03: ten runs of the suite beside other sessions' runs, at a load average of 10 to 28, failed 1 to 27 tests each with no bug). Code that times itself (an idle end, a debounce, a spacing) runs on a fake clock: `fakeClock(t)` and `advance(t, ms)` in `test/support/fake-query.ts` (node:test's mock timers for `setTimeout` and `Date`, enabled before the code under test is built). A fake process's exit waits on a gate the test opens (`FakeCall.exit`, with `inputClosed` to wait on), not on a delay. A cost is CPU time (`process.cpuUsage`), not elapsed time: the 50 MB first read in `tail.test.ts`.
-- A wait on a process start (a daemon's `daemon.json`, a new daemon after a handover) is guarded by `START_MS` (`daemon-harness.ts`, 120 s): a start passed 20 s at a load average of 28. Tests that hand over pass `--successor-ms` with it, so the old daemon doesn't give up on a slow new one; and they await the new `daemon.json` before the old daemon's exit, which never comes when the handover failed (that order turned a failure into a hang of the whole suite).
+- Every daemon a test starts runs on a state folder passed through `own()` (`daemon-harness.ts`; `startDaemon` does it): when the test file ends, is signalled or exits, whatever still names one is SIGKILLed, so a daemon left by a check that failed before its own stop never keeps `check.sh` waiting.
+- No wall-clock assertion here either: on a loaded machine (a load average of 10 to 28) timers fire late with no bug. Code that times itself (an idle end, a debounce, a spacing) runs on a fake clock: `fakeClock(t)` and `advance(t, ms)` in `test/support/fake-query.ts` (node:test's mock timers for `setTimeout` and `Date`, enabled before the code under test is built). A fake process's exit waits on a gate the test opens (`FakeCall.exit`, with `inputClosed` to wait on), not on a delay. A cost is CPU time (`process.cpuUsage`), not elapsed time: the 50 MB first read in `tail.test.ts`.
+- A wait on a process start (a daemon's `daemon.json`, a new daemon after a handover) is guarded by `START_MS` (`daemon-harness.ts`, 120 s): a start can pass 20 s at a load average of 28. Tests that hand over pass `--successor-ms` with it, so the old daemon doesn't give up on a slow new one; and they await the new `daemon.json` before the old daemon's exit, which never comes when the handover failed.
 - A test waits on what it needs, not a sleep: a file read the code starts and doesn't await, a shell's fork (`resources.test.ts` tells the shell when to fork through its stdin). A probe that answers `null` (`ps` or `taskpolicy` past its 2 s: unknown) is asked again, as the code does on its next walk.
 - The contract tests run a real daemon through `test/daemon-harness.ts` (`startDaemon`, `shellDaemon`, `connectPage`, `api`, `fixtureCopy`, `backendCopy`, `watchDaemonJson`): `protocol-golden.test.ts` (the server's frames on the fixture tree against `test/golden/*.json`; `SYNOPIA_GOLDEN=update` rewrites them, then read the diff), `router.test.ts` (page frames and what they change), `shell-contract.test.ts` (what `DaemonFiles.swift`, `Backend.swift` and `AppDelegate.swift` decode, a handover's `daemon.json` too) and `handover.test.ts`.
 - `handover.test.ts` runs on a copy of `app/backend` (`backendCopy`) whose `main.ts` each case replaces, and takes under 5 s: the test-only flags `--update-read-ms` and `--successor-ms` cut the 10 s code reading and the 20 s successor wait. Its three cases run concurrently.
 - The handover test makes work start on cue with `send` frames: it shortens its copy of the script so a message that starts a turn is worked on for 400 ms (`sdk-script.json` `onSend`, 3 s in the fixture).
+- `server.test.ts` pauses `ws`'s private `_socket` to stand for a page that doesn't read; a `ws` release that renames the field breaks that test only.
+
+### Tests never carry a session's mark
+
+- Symptom: process trees a test started, stopped (state T) and adopted by launchd, showed as detached runs of a real chat, because the test ran inside one of that chat's agents and inherited its session mark.
+- Cause: a process started from a session's Claude Code inherits its mark ([macOS](macOS.md#processes-by-an-environment-variable)), and a test's leftovers then belong to that chat.
+- Workaround: `app/check.sh` unsets `PLUMIE_SESSION` and `SYNOPIA_SESSION` (the mark of the backend tests' own identity, which runs without `--app`), `cdp/run.sh` unsets `PLUMIE_SESSION`, `npm test` unsets `SYNOPIA_SESSION` only, and `test/support/procs.ts` deletes `SYNOPIA_SESSION` on import. Every test that starts a process tree owns it there (`own`, by pid and start) and ends it in a `finally` and its file's `after`: SIGCONT, then SIGKILL, to the owned processes and what runs under them. `check.sh` tags the run (`SYNOPIA_TEST_RUN=<its pid>`) and lists owned processes in a ledger (`SYNOPIA_TEST_LEDGER`); the guard `test/end/leaks.test.ts` runs after the suite, finds any still alive by either, ends them and fails. Inside the Bash tool's sandbox `ps -E` shows no environment, so there only the ledger counts.
+- Code: `app/check.sh`; `app/web/dev/cdp/run.sh`; `app/backend/package.json` `test`; `test/support/procs.ts`; `test/end/leaks.test.ts`.
 
 ## Date-relative fixtures
 
 Status depends on age: `STALE_MS` 15 min, `QUIET_MS` 30 min, `ASK_STALE_MS` 12 h (`status.ts` constants). A fixture record with a fixed date flips status once it ages past a threshold.
 - Date such records at run time, or touch the fixture file's mtime.
-- `status.test.ts` sets a tracked fixture file's mtime to now (`fs.utimesSync` in the "badge: …" case) and dates an appended answer at run time. Commit 3c6f8c2.
+- `status.test.ts` sets a tracked fixture file's mtime to now (`fs.utimesSync` in the "badge: …" case) and dates an appended answer at run time.
 
 ## Real data
 

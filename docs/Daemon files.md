@@ -1,22 +1,24 @@
 # Daemon files
 
-The files the Node daemon and the Swift shell share, and the rules each side follows. The state folder is `~/Library/Application Support/Synopia` (`--state-dir`, or `SYNOPIA_STATE_DIR` passed by the shell). Each file has one reader per side: `daemon-files.ts` in Node, `DaemonFiles.swift` in the shell. The lifecycle that uses them is `daemon.ts`. Sources: code, `daemon-files.test.ts`, `daemon.test.ts`, `handover.test.ts`, `shell-contract.test.ts`.
+The files the Node daemon and the Swift shell share, and the rules each side follows. The state folder is `~/Library/Application Support/Plumie` (`--state-dir`, which the shell passes when `PLUMIE_STATE_DIR` is set). Each file has one reader per side: `daemon-files.ts` in Node, `DaemonFiles.swift` in the shell. The lifecycle that uses them is `daemon.ts`. Sources: code, `daemon-files.test.ts`, `daemon.test.ts`, `handover.test.ts`, `shell-contract.test.ts`.
 
 ## State folder
 
 - Mode 0700, set with `mkdirSync` and then `chmodSync`: `daemon.json` holds the token. Code: `main.ts` (`chmodSync(stateDir, 0o700)`); `Backend.swift` `spawnDaemon`.
-- `writeFileSync`'s `mode` is masked by the umask; every file that must be 0600 gets an explicit `chmodSync`. Code: `daemon-files.ts` `writeDaemonInfo`, `store.ts` `write`.
+- Every file that must be 0600 gets an explicit `chmodSync` after its write, as `writeFileSync`'s `mode` is masked by the umask ([macOS](macOS.md#file-modes)). Code: `daemon-files.ts` `writeDaemonInfo`, `store.ts` `write`.
 
 | File | Writer | Reader | Holds |
 |---|---|---|---|
 | `daemon.json` | daemon | shell, daemon | where the running daemon listens; `handover` while it hands over |
 | `backend.lock` | daemon | daemon | the flock that makes one daemon per folder; the owner's pid as text |
 | `daemon.log`, `daemon.log.1` | daemon stdout and stderr (opened by the shell or the old daemon) | shell | errors, crash traces and stop lines, for people and the error view |
-| `backend.log` | daemon (`--state-dir` given; else `~/Library/Logs/Synopia/backend.log`) | people | the event log, no secrets |
+| `backend.log` | daemon (`--state-dir` given; else `~/Library/Logs/Plumie/backend.log`) | people | the event log, no secrets |
 | `state.json` | daemon | daemon | open sessions, layout, UI state |
 | `menu-cache.json` | daemon | daemon | each folder's commands and models |
+| `footprint.json` | `footprint` | daemon | the last memory reading ([macOS](macOS.md#quirk-footprint-writes-json-only-to-a-file)) |
 | `drafts/<sid>/` | daemon | daemon | pasted images of a message box draft |
-| `writer/` | writer queries | none | the writer's private cwd |
+| `writer/`, `assess/` | the writer's and the assessment's queries | none | their private cwd ([Agent SDK](Agent%20SDK.md#the-writers-isolated-call)) |
+| `pick-folder` | a check, or you under `dev.sh` | daemon | the folder the picker's fallback answers ([WKWebView and AppKit](WKWebView%20and%20AppKit.md#the-folder-picker)) |
 
 ## daemon.json
 
@@ -43,7 +45,7 @@ The files the Node daemon and the Swift shell share, and the rules each side fol
 ### Quirk: process start strings
 
 - Symptom: a reused pid passes for the daemon, or a live daemon reads stale.
-- Cause: `ps -o lstart=` output depends on locale and zone, and pads a single-digit day with spaces (`Nov  4`).
+- Cause: `ps -o lstart=` output depends on locale and zone, and pads a single-digit day with spaces (`Nov  4`) ([macOS](macOS.md#quirk-lstart-depends-on-locale-and-zone)).
 - Workaround: both sides run `/bin/ps -o lstart= -p <pid>` with env `LC_ALL=C TZ=UTC` and compare strings. Format: `^\w{3} \w{3} +\d+ \d\d:\d\d:\d\d \d{4}$`.
 - Code: `macos.ts` `procStart` (as printed, not squashed), `daemon-files.ts` `ownStart` (asks up to three times; `''` when `ps` never answers, and the app then reads the file as stale), `Backend.swift` `procStart`. Test: `daemon-files.test.ts` "a stale daemon.json is not live", `macos.test.ts`.
 
@@ -61,7 +63,7 @@ The files the Node daemon and the Swift shell share, and the rules each side fol
 |---|---|---|
 | 0 | a stop: "Stop All Work", SIGTERM, SIGINT, the idle exit, or a handover | a handover: waits for the successor; else starts one on the next need |
 | 1 | an uncaught error: state.json written first, daemon.json removed, the trace on stderr | restarts it once; a second loss within 60 s shows the error view |
-| 2 | bad arguments (an unknown flag or a missing value, `--port`, `--sdk-script` without `--claude-dir`) | error view with daemon.log's last line |
+| 2 | bad arguments (an unknown flag or a missing value, `--port`, `--sdk-script` without `--claude-dir`, a bad `--app`) | error view with daemon.log's last line |
 | 3 | another daemon holds the lock; daemon.json left alone | waits for the other daemon's daemon.json |
 | 4 | cannot listen on 127.0.0.1 | error view |
 
@@ -76,38 +78,50 @@ Code: `daemon-files.ts` `EXIT`; `daemon.ts` `startDaemon` (3, 1), `cannotListen`
 
 ## Starting the daemon from the shell
 
-- `posix_spawn` of the baked-in node path (`config.json` in the app bundle, written by `app/build.sh`) with `--disable-warning=ExperimentalWarning --experimental-strip-types <backend>/src/main.ts`, plus `--state-dir`, `--claude-dir <dir> --sdk-script <dir>/sdk-script.json` or `--exit-idle-ms` from `SYNOPIA_STATE_DIR`, `SYNOPIA_SDK_SCRIPT`, `SYNOPIA_EXIT_IDLE_MS`.
-- The app's identity, `--app <Name>` (see below). Plumie's shell passes `--app Plumie`; Synopia's passes none and gets the default.
+- `posix_spawn` of the baked-in node path (`config.json` in the app bundle, written by `app/build.sh`, [macOS](macOS.md#quirk-finder-launched-apps-lack-the-shells-path)) with `--disable-warning=ExperimentalWarning --experimental-strip-types <backend>/src/main.ts`, plus `--app Plumie` (below), and `--state-dir`, `--claude-dir <dir> --sdk-script <dir>/sdk-script.json` or `--exit-idle-ms` from `PLUMIE_STATE_DIR`, `PLUMIE_SDK_SCRIPT`, `PLUMIE_EXIT_IDLE_MS`.
 - stdin `/dev/null`; stdout `daemon.log` opened `O_WRONLY | O_CREAT | O_APPEND` 0600; stderr dup'd to stdout.
-- Flags `POSIX_SPAWN_SETSID` (its own session, so the app's end never reaches it), `POSIX_SPAWN_CLOEXEC_DEFAULT` (none of the app's descriptors), `POSIX_SPAWN_SETSIGDEF` with every signal but SIGKILL and SIGSTOP, and `POSIX_SPAWN_SETSIGMASK` with an empty mask. The app ignores SIGTERM (it quits through a dispatch source), and ignored signals are inherited, so SETSIGDEF is required for the daemon to honour SIGTERM.
-- While the app runs it reaps the child on a thread, so a zombie never passes for alive.
+- Flags `POSIX_SPAWN_SETSID` (its own session, so the app's end never reaches it), `POSIX_SPAWN_CLOEXEC_DEFAULT` (none of the app's descriptors), `POSIX_SPAWN_SETSIGDEF` with every signal but SIGKILL and SIGSTOP, and `POSIX_SPAWN_SETSIGMASK` with an empty mask. The app ignores SIGTERM, and ignored signals are inherited, so SETSIGDEF is required for the daemon to honour SIGTERM ([macOS](macOS.md#quirk-ignored-signals-pass-through-posix_spawn)).
+- While the app runs it reaps the child on a thread, so a zombie never passes for alive. A daemon from a handover is not the shell's child: for it, alive is `kill(pid, 0)` plus a `ps` start-time compare.
 - The shell waits up to 20 s for a live daemon.json; a child that exits other than 3 ends the wait 1 s later.
 - A daemon.json whose process runs with the recorded `procStart` but whose ping gets no answer within 2 s is a slow daemon, not a missing one: the shell keeps asking for up to 20 s and starts none (a second daemon would only exit 3). Still silent after that, the error view says it runs but doesn't answer.
 - All HTTP from the shell is async with a timeout (2 s for ping, badge and quit-check, 3 s for stop and restart); one badge poll at a time. A badge poll with no answer from a process that still has the recorded `procStart` is a slow daemon; one whose pid is gone or has another start time is a lost one.
-- Code: `Backend.swift` `spawnDaemon`, `findOrStart`, `probe`, `poll`; `AppDelegate.swift`.
+- Code: `Backend.swift` `spawnDaemon`, `findOrStart`, `probe`, `poll`, `running`; `AppDelegate.swift`.
+
+### A test app on its own state
+
+The app on a separate state folder with the scripted SDK over a copy of the fixtures, writing a PNG of the web view 1.5 s after the first load (page content only, so no Screen Recording permission). A test passes variables to an app only through `open --env NAME=value <app>`; page checks never launch the app ([Page checks](Page%20checks.md#focus-rule-chrome-headless-shell-only)).
+
+```sh
+cp -R app/backend/test/fixtures/claude /tmp/claude
+open --env PLUMIE_STATE_DIR=/tmp/s --env PLUMIE_SNAPSHOT=/tmp/s.png --env PLUMIE_SDK_SCRIPT=/tmp/claude build/Plumie.app
+pkill -TERM -x Plumie            # quits the app only; stop the daemon with kill -TERM <pid in /tmp/s/daemon.json>
+```
+
+`--env PLUMIE_EXIT_IDLE_MS=3000` shortens the daemon's idle exit (30 min with no page and nothing running). Run `build/Plumie.app/Contents/MacOS/Plumie` directly to see the shell's `Plumie shell: …` lines on stderr; `PLUMIE_DEBUG_DRAG=1` adds the drag strip's frame on every layout.
 
 ### The app's identity
 
-Two apps run this same backend code: Synopia and Plumie, a fork with its own page and shell. Each shell names its app with `--app <Name>` (a capital letter, then letters and digits; anything else exits 2), and every name the backend gives itself follows from it in `identity.ts`, its one owner. Without the flag the app is Synopia, with exactly the names Synopia always had:
+`--app <Name>` (a capital letter, then letters and digits; anything else exits 2) names the app, and every name the backend gives itself follows from it in `identity.ts`, its one owner. Plumie's shell, `dev.sh` and the page checks pass `--app Plumie`; without the flag the backend uses its fallback identity (`DEFAULT_APP`), which the backend's own tests run as.
 
-| Name | From `--app Synopia` (the default) |
+| Name | From `--app Plumie` |
 |---|---|
-| state folder (when no `--state-dir`) | `~/Library/Application Support/Synopia` |
-| event log (when no `--state-dir`) | `~/Library/Logs/Synopia/backend.log` |
-| session mark in each session process's env (`detached.ts`) | `SYNOPIA_SESSION` |
-| login environment flag, login shell begin marker (`login-env.ts`) | `SYNOPIA_LOGIN_ENV`, `__SYNOPIA_ENV_BEGIN__` |
-| in-process MCP server (`agent-tools.ts`) | `synopia` (`mcp__synopia__start_session`) |
-| temp-file prefix (`thumbs.ts`) | `synopia-` |
-| the rules card's tag and its choice for the app's own rule (`assess.ts`, `store.ts`) | `<synopia>`, `synopia` |
-| the app in user-facing sentences and in stderr lines | `Synopia` |
+| state folder (when no `--state-dir`) | `~/Library/Application Support/Plumie` |
+| event log (when no `--state-dir`) | `~/Library/Logs/Plumie/backend.log` |
+| session mark in each session process's env (`detached.ts`) | `PLUMIE_SESSION` |
+| login environment flag, login shell begin marker (`login-env.ts`) | `PLUMIE_LOGIN_ENV`, `__PLUMIE_ENV_BEGIN__` |
+| in-process MCP server (`agent-tools.ts`) | `plumie` (`mcp__plumie__start_session`) |
+| temp-file prefix (`thumbs.ts`) | `plumie-` |
+| the rules card's tag and its choice for the app's own rule (`assess.ts`, `store.ts`) | `<plumie>`, `plumie` |
+| the app in user-facing sentences and in stderr lines | `Plumie` |
+| a new chat's permission mode where its folder allows it | `auto` |
 
-Not part of it: the `<synopia-moved` transcript tag (`claude-jsonl.ts`), which both apps read in each other's transcripts, and the test and dev tooling's names (`SYNOPIA_TEST_RUN`, `SYNOPIA_TEST_LEDGER`, `SYNOPIA_GOLDEN`, `SYNOPIA_PERF`…). A successor inherits `--app` with the rest of its old daemon's command line. `app/backend/dev/same-backend.sh <other repo>` checks that the two apps' backends are the same.
+Not part of it: the moved line's tag `<synopia-moved` ([Claude Code transcripts](Claude%20Code%20transcripts.md#plumies-own-context-lines)), which lives in transcripts written under either name, and the test and dev tooling's names ([Page checks](Page%20checks.md#tests-never-carry-a-sessions-mark)). A successor inherits `--app` with the rest of its old daemon's command line.
 
 ## Stop All Work and Restart Backend Now
 
 - Both ask `GET /api/quit-check` first. Its `summary` is the confirm's sentence after the question (`Stop all work?`, `Restart the backend?`), empty when nothing runs; `counts` counts the work per kind, and `background` lists it, one `{sid, kind}` each. The backend names the kinds (`status.ts` `quitSummary`); the shell shows `summary` as it is.
-- `background` stays a list because the shells built before `summary` decode `{running: [String], background: [{kind}]}` and, when that fails, stop without asking. Such a shell can still be open when its daemon updates itself to this code.
-- An empty `summary` acts at once. A check with no answer, or a reply without `summary` (an older daemon), asks with "Synopia could not tell what is running." One check or sheet at a time.
+- `background` stays a list because shells built before `summary` decode `{running: [String], background: [{kind}]}` and, when that fails, stop without asking. Such a shell can still be open when its daemon updates itself to this code.
+- An empty `summary` acts at once. A check with no answer, or a reply without `summary` (an older daemon), asks with "Plumie could not tell what is running." One check or sheet at a time.
 - Stop: `POST /api/stop`, then the shell waits 15 s for the pid to go, checking each second that the pid still has the recorded `procStart`. Only the same process gets SIGTERM, then 3 s more; a reused pid counts as gone.
 - Code: `AppDelegate.swift` `confirmIfRunning`; `Backend.swift` `stopDaemon`, `waitGone`, `same`; `status.ts` `quitSummary`. Test: `status.test.ts` "quitSummary…", `shell-contract.test.ts`, `DaemonFilesTest.swift`.
 
@@ -115,7 +129,7 @@ Not part of it: the `<synopia-moved` transcript tag (`claude-jsonl.ts`), which b
 
 - The shell (or the old daemon, for a successor) opens it for append and hands it over as stdout and stderr, so the daemon can't rename it. Rotation is copytruncate at 5 MB (`daemon.log.1`), checked at ready and with each idle-exit check; every writer has `O_APPEND`, so truncation is safe. Code: `daemon-files.ts` `rotateLog`.
 - The shell reads only its last 4 KB and takes the last non-empty line as the reason for an error view. Code: `DaemonFiles.swift` `lastLogLine`.
-- At every stop the daemon writes `<ISO time> Synopia backend: stop (<reason>)` to stderr, and at a crash `<ISO time> Synopia backend: <uncaughtException|unhandledRejection>: <stack>`. These lines are for people: no reader acts on their text. Code: `daemon.ts` `stop`, `crash`.
+- At every stop the daemon writes `<ISO time> Plumie backend: stop (<reason>)` to stderr, and at a crash `<ISO time> Plumie backend: <uncaughtException|unhandledRejection>: <stack>` (the app's name from `identity.ts`). These lines are for people: no reader acts on their text, except an old shell's handover check (below). Code: `daemon.ts` `stop`, `crash`.
 
 ## Lifecycle
 
@@ -125,7 +139,7 @@ Not part of it: the `<synopia-moved` transcript tag (`claude-jsonl.ts`), which b
 | ready | `ready`: daemon.json written | the idle exit (30 min, checked each minute) and the update check (a reading every 10 s, a busy check each second); neither under `--no-parent` |
 | stopping | `stop(reason)` | the shutdown order below, then exit 0 |
 
-Shutdown order: the router refuses frames and acks running actions `{ok: false}` "Synopia is restarting…"; then the pages get no more frames (a card cleared on the way out would flash away before "Reconnecting…"); daemon.json is removed, or marked with `handover`; every module stops (sessions end their processes; at a handover state.json's `wake` first lists the peer chats whose process ran, for the successor to start again with no message, docs/Agent SDK.md "Reachable by other sessions"); state.json is written; each page's socket closes; the lock is released; exit 0.
+Shutdown order: the router refuses frames and acks running actions `{ok: false}` "Plumie is restarting…" (`router.ts` `STOPPING`); then the pages get no more frames (a card cleared on the way out would flash away before "Reconnecting…"); daemon.json is removed, or marked with `handover`; every module stops (sessions end their processes; at a handover state.json's `wake` first lists the peer chats whose process ran, for the successor to start again with no message, [Agent SDK](Agent%20SDK.md#reachable-by-other-sessions)); state.json is written; each page's socket closes; the lock is released; exit 0.
 
 An uncaught exception or unhandled rejection writes state.json synchronously, removes daemon.json (unless it is a handover's) and exits 1.
 
@@ -143,7 +157,7 @@ An update (the checkout's code hash changed, read twice the same, nothing runnin
 | 4 | work started meanwhile (update only): aborts the successor (`handover.deferred`) and tries again after the next code reading, once nothing runs | | |
 | 5 | rewrites its daemon.json with `handover: {reason, successor}`, stops (state.json written), exits 0, leaving the file | waits (at most 20 s) for the old pid to go, then takes the lock, keeps the marked daemon.json, and writes its own once it listens | the badge poll sees the daemon gone; daemon.json has `handover` (or already names the successor), so it waits up to 20 s for a live daemon.json and reloads the page from it, not counting a crash |
 
-- The successor inherits the merged login environment (`SYNOPIA_LOGIN_ENV=1`) and does not ask the login shell again.
+- The successor inherits the merged login environment (the identity's `loginEnvFlag`, `PLUMIE_LOGIN_ENV=1`) and does not ask the login shell again.
 - An action sent while the old daemon stops is acked `{ok: false}`; the page keeps it and says so.
 - A successor that loads but fails later is a lost daemon: the shell starts one after its 20 s wait.
 - Under the app the daemon serves the page files it read at start with its code hash, so a reload while an old daemon waits for its work to end gets the old page, not a newer one it can't talk to; a page edit alone is an update. Under `--no-parent` it reads `app/web` (with `dev/`) on each request, so page edits show on reload. Code: `daemon.ts` `CodeHasher.snapshot`, `server.ts` `page`. Test: `daemon.test.ts` "under the app a daemon serves the page it started with…". A page whose protocol version differs from its daemon's (`hello.v`, or no `v` at all) shows "Updating…" in place of "Reconnecting…", retries with the reconnect backoff, and reloads once a daemon of its own version answers; a newer daemon reloads it at once, once per version. The version is checked before the schema, which may differ too. Code: `connection.js` `receive`, `otherVersion`. Test: `app/web/test/connection.test.js`.
@@ -152,7 +166,7 @@ An update (the checkout's code hash changed, read twice the same, nothing runnin
 
 ### The one update from a daemon before these files
 
-The daemons before this format (git tag `rearch-base`) lock with a pid file, write daemon.json without `v` or `handover`, hash only `src/**/*.ts` and `package-lock.json`, and take `--fake` and `--dry-open`. Such a daemon still updates itself to this code, once:
+The daemons at git tag `rearch-base` lock with a pid file, write daemon.json without `v` or `handover`, hash only `src/**/*.ts` and `package-lock.json`, and take `--fake` and `--dry-open`. Such a daemon still updates itself to this code, once:
 
 - It starts the new `main.ts` with its own command line plus `--after <pid>`. The new daemon accepts `--fake` (the scripted SDK with no script, so a check's daemon makes no model call) and `--dry-open` (as `--dry-run`); without them its flag parse would exit and the old daemon would stay.
 - `{t: 'loaded'}` over IPC is the same message. The old daemon removes daemon.json and its `backend.lock`, and exits; the new one waits for its pid, then takes the kernel lock on the same file. A pid file never blocks the kernel lock, so nothing may start a second daemon meanwhile, and nothing does: the old shell waits for the successor, the new shell adopts the old daemon.json while it is live.
@@ -170,4 +184,4 @@ The daemons before this format (git tag `rearch-base`) lock with a pid file, wri
 | a frame over `MAX_PAYLOAD` (32 MB), before auth too | close 1009 |
 | HTTP: `Host` exact; `/api/*` needs `?token=` | 403 |
 
-Code: `server.ts` `startServer` (`serve` for HTTP, the `upgrade` and `connection` handlers for the socket). Test: `server.test.ts`.
+A send with 20 MB of pasted images is about 27 MB of base64, under `MAX_PAYLOAD`; an oversize frame closes the socket with no ack. Back-pressure is `ws.bufferedAmount`: a page that doesn't read is dropped and reconnects, and its `hello` has everything. Code: `server.ts` `startServer` (`serve` for HTTP, the `upgrade` and `connection` handlers for the socket), `MAX_PAYLOAD`. Test: `server.test.ts`.

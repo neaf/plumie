@@ -68,7 +68,7 @@ Exit: page-suites-1 B5, B6, page-suites-2 memory rss, page-suites-2a B2, B4-B7, 
 ## Phase 6: Plumie names in tooling
 Goal: the test and tool env names are `PLUMIE_*` in one change with check.sh.
 Covers: FR-REN-08, FR-PROC-07, FR-TOOL-06
-Touches: app/check.sh (`PLUMIE_TEST_RUN`, `PLUMIE_TEST_LEDGER`; unsets `PLUMIE_SESSION` only), app/backend/package.json (`plumie-backend`), app/backend/package-lock.json, app/backend/test/support/procs.ts, app/backend/test/end/leaks.test.ts, app/backend/test/bang.test.ts (`PLUMIE_BANG_T`), app/backend/test/protocol-golden.test.ts (`PLUMIE_GOLDEN`), app/backend/test/scripted-sdk.test.ts, app/backend/test/login-env.test.ts, docs/Page checks.md (names)
+Touches: app/check.sh (`PLUMIE_TEST_RUN`, `PLUMIE_TEST_LEDGER`; unsets `PLUMIE_SESSION` only), app/backend/package.json (`plumie-backend`), app/backend/package-lock.json, app/backend/test/support/procs.ts, app/backend/test/end/leaks.test.ts, app/backend/test/bang.test.ts (`PLUMIE_BANG_T`), app/backend/test/protocol-golden.test.ts (`PLUMIE_GOLDEN`), app/backend/test/scripted-sdk.test.ts, app/backend/test/login-env.test.ts, docs/Page checks.md (names: "Backend tests" and "Tests never carry a session's mark" name `SYNOPIA_GOLDEN`, `SYNOPIA_TEST_RUN`, `SYNOPIA_TEST_LEDGER`, `SYNOPIA_SESSION`; after this phase `grep -i synopia "docs/Page checks.md"` is empty)
 Deletes: none
 Hot: none.
 Verify: `app/check.sh` (the leak guard passes), `grep -rn "SYNOPIA_" app --exclude-dir=node_modules` lists only identity.ts, sdk.ts and agent-tools.ts (Phase 8 removes them).

@@ -1,40 +1,47 @@
-// Server to page (FR-VIEW-01, -04, -05, -13, -14, -17): the only module that sends frames. It sends
-// `session` meta (with `state` from status.ts), `agents`, `background`, `pending` and `removed` to
-// every page, and `items` and the `stream` preview only to the pages viewing that conversation: a reset with the
-// last WINDOW items (or from the page's `from`) on `view`, then upserts of changed ids, and the WINDOW
-// items before the oldest shown on `earlier`. `restore` and an action's `toast` go to the page that
-// acted, when it is still connected.
-// One flush per change batch, guarded: a change made while a flush runs (status.ts hears what runs
-// and sets the status) marks the session dirty and flushes again after, so the frames of one flush
-// always go in this order: `session`, `agents`, `background`, `items`.
+// Server to page: the only module that sends a chat's frames. It sends `session` meta (with `state` from
+// session-state.ts), `agents`, `background`, `pending` and `removed` to every page, and `items` and the `stream`
+// preview only to the pages viewing that conversation: a reset with the last WINDOW items (or from the page's
+// `from`) on `view`, then upserts of changed ids, and the WINDOW items before the oldest shown on `earlier`.
+// `restore` and an action's `toast` go to the page that acted, when it is still connected. The output views
+// (shells, monitors, `!` runs, terminals) are output-views.ts's.
+// One flush per change batch, guarded: a change made while a flush runs (status.ts hears what runs and sets the
+// status) marks the chat dirty and flushes again after, so the frames of one flush always go in this order:
+// `session`, `agents`, `background`, `items`, then a look for more output. Each chat's flush has its own guard: one
+// that throws keeps its batch for a retry and the other chats' flushes go on.
 import os from 'node:os';
 import { APP } from './identity.ts';
-import { transcriptStatus, sessionState, badgeOf, commandOf, backgroundOf, lastWordsMs } from './status.ts';
-import type { BadgeCounts } from './status.ts';
-import type { BadgeCounter, Command, Running, SessionState, Needs, Status, StatusDetail, Thread } from './status.ts';
+import { transcriptStatus } from './status.ts';
+import type { Running, Status, StatusDetail, Timer } from './status.ts';
+import { sessionState, badgeOf, commandOf, backgroundOf, lastWordsMs, needsOf, interruptedLast } from './session-state.ts';
+import type { BadgeCounter, BadgeCounts, Command, SessionState, Thread } from './session-state.ts';
 import type { Transcript } from './transcript.ts';
 import type { Agent, Item, PendingAsk } from './transcript-types.ts';
 import { Transcripts, WINDOW, effortOf } from './transcripts.ts';
 import type { ReadChanges } from './transcripts.ts';
 import type { Client } from './server.ts';
+import { sentOnce, frameJson } from './server.ts';
 import { displayPath } from './paths.ts';
 import { resolveModel } from './session.ts';
 import type { BangMeta, ModelChoice, QueuedMessage, ShownBang } from './session.ts';
 import type { PendingRequest } from './cards.ts';
 import type { Cron, Returned } from './sdk.ts';
 import { VERSION } from '../../web/js/protocol.js';
-import { outputTail, outputBefore, outputSize, readOutput, eventTail, eventsFrom, eventsBefore, findTaskFile } from './task-output.ts';
-import type { OutputPart } from './task-output.ts';
+import { outputSize, readOutput } from './task-output.ts';
 import { FIND_READ } from './find.ts';
 import type { FindSource } from './find.ts';
-import type { Terms, TermPart } from './terms.ts';
+import type { Terms } from './terms.ts';
 import type { DetachedMeta } from './detached.ts';
 import type { Files } from './made-files.ts';
+import type { Log } from './log.ts';
+import { nullLog } from './log.ts';
+import { OutputViews } from './output-views.ts';
 
 export { WINDOW } from './transcripts.ts';
 export const RECHECK_MS = 60_000;
+// How soon a chat whose flush threw is flushed again, with the batch it kept.
+export const RETRY_MS = 1000;
 
-// A session's permission mode as session.ts knows it: `now` its process's (or the one its next process starts in),
+// A chat's permission mode as session.ts knows it: `now` its process's (or the one its next process starts in),
 // `usual` the one a start without a mode takes in its folder, `offer` the modes its folder's settings allow.
 export type ModeView = { now: string | null; usual: string | null; offer: string[] };
 
@@ -45,19 +52,19 @@ export type SessionMeta = {
   // "Change mode…" offers; null until known.
   mode: string | null; modes: string[];
   ask: PendingAsk | null; outbox: QueuedMessage[]; bang: ShownBang | null; bangs: BangMeta[];
-  gone: boolean; // its folder was checked and isn't there (R3.11)
-  crons: Cron[]; // its process's scheduled tasks (session.ts setCrons, R7.1, 2026-11-30)
-  detached: DetachedMeta[]; // the processes Claude left running past its Bash calls (detached.ts, R7.1, 2026-11-30)
-  mem: number | null; // its processes' memory in bytes, as shown (resources.ts, 2026-11-30); null with none
+  gone: boolean; // its folder was checked and isn't there
+  crons: Cron[]; // its process's scheduled tasks (session.ts setCrons)
+  detached: DetachedMeta[]; // the processes Claude left running past its Bash calls (detached.ts)
+  mem: number | null; // its processes' memory in bytes, as shown (resources.ts); null with none
   files: Files; // the files Claude made: the created ones not opened yet, those gone (made-files.ts)
-  newFolder: boolean; // a new session whose own folder is made with its first message (session.ts newFolderIn)
-  // Whether other sessions reach it (session.ts Reach, Plumie decision 54): 'awake' while its process runs, 'asleep'
-  // when Wake could start one, '' neither; `peer`: it took part in cross-session messaging.
+  newFolder: boolean; // a new chat whose own folder is made with its first message (session.ts newFolderIn)
+  // Whether other chats reach it (session.ts Reach): 'awake' while its process runs, 'asleep' when Wake could
+  // start one, '' neither; `peer`: it took part in cross-chat messaging.
   reach: '' | 'awake' | 'asleep';
   peer: boolean;
 };
 
-// What a session shows that it owns itself (session.ts): its queued messages and its `!` run, and
+// What a chat shows that it owns itself (session.ts): its queued messages and its `!` run, and
 // what it makes of the prompt and bash items that just landed (before the meta is built).
 export type Shown = {
   outbox(): QueuedMessage[];
@@ -67,115 +74,134 @@ export type Shown = {
   landed(items: Item[]): void;
   crons?(): Cron[]; // its process's scheduled tasks
   newFolder?(): boolean; // it waits for a folder of its own, made with its first message
-  reach?(): '' | 'awake' | 'asleep'; // whether other sessions reach it
-  peer?(): boolean; // it took part in cross-session messaging
+  reach?(): '' | 'awake' | 'asleep'; // whether other chats reach it
+  peer?(): boolean; // it took part in cross-chat messaging
 };
 
 export type PublisherOptions = {
   transcripts: Transcripts;
   clients: () => Set<Client>;
   home?: string; // for `~` in paths; the fixtures use their own
-  // A turn running by the transcript alone ends after QUIET_MS without a change: every session is
-  // flushed this often to notice. 0 turns it off (tests).
+  // A turn running by the transcript alone ends after QUIET_MS without a change: the chats whose state can
+  // change with time alone are flushed this often to notice. 0 turns it off (tests).
   recheckMs?: number;
-  // How often a shown shell's output file is looked at for more (R7.2); 0 turns it off (tests).
+  // How often a shown shell's output file is looked at for more; 0 turns it off (tests).
   outputMs?: number;
   // Where the CLI keeps running shells' output files (task-output.ts tasksRoot); tests use their own.
   tasksRoot?: string;
-  // The title and Now line Claude wrote for a session, and whether you wait on what runs (state.json `written`).
+  // The title and Now line Claude wrote for a chat, and whether you wait on what runs (state.json `written`).
   written?: (sid: string) => { title?: string; now?: string; waiting?: boolean } | undefined;
-  // settings.model: what a session with no choice and no model in its transcript starts with.
+  // settings.model: what a chat with no choice and no model in its transcript starts with.
   defaultModel?: () => string | undefined;
-  // Whether a subagent's deliverable was marked reviewed (state.json `reviewed`).
+  // Whether a helper's deliverable was marked reviewed (state.json `reviewed`).
   reviewed?: (agentId: string) => boolean;
-  // The Dock badge's count: each session's share is set whenever its state is worked out.
+  // The Dock badge's count: each chat's share is set whenever its state is worked out.
   badge?: BadgeCounter;
-  // What runs by the transcript changed: subagents and forks, the main turn and its ask.
+  // What runs by the transcript changed: helpers and forks, the main turn and its ask.
   onRunning?: (sid: string, r: Running) => void;
-  // A background shell, monitor or subagent of the session stopped running.
+  // A background shell, monitor or helper of the chat stopped running.
   onWorkEnded?: (sid: string) => void;
   // The sidebar's layout (layout.ts), for the `session` frame of an id that changed.
   layout?: () => unknown;
   // The terminals of the runs Plumie holds a pty for (terms.ts): a page that shows one gets `term` frames.
   terms?: Terms;
-  // A session's detached processes (detached.ts); their views are terminals in `terms`.
+  // A chat's detached processes (detached.ts); their views are terminals in `terms`.
   detached?: (sid: string) => DetachedMeta[];
-  // A session's memory as shown (resources.ts), null with no process.
+  // A chat's memory as shown (resources.ts), null with no process.
   mem?: (sid: string) => number | null;
-  // The files Claude made in a session (made-files.ts): the created ones not opened yet, and the gone ones.
+  // The files Claude made in a chat (made-files.ts): the created ones not opened yet, and the gone ones.
   files?: (sid: string, items: Item[], cwd: string) => Files;
-  // What the Dock badge counts per session (status.ts badgeOf; main.ts --badge); BADGE_DEFAULT without it.
+  // What the Dock badge counts per chat (session-state.ts badgeOf; main.ts --badge); BADGE_DEFAULT without it.
   badgeCounts?: BadgeCounts;
+  log?: Log;
+  // The clock and the one-shot timer (tests pass fake ones).
+  now?: () => number;
+  timer?: Timer;
 };
 
-// What `hello` carries besides the sessions and their cards (main.ts gathers it).
+// What `hello` carries besides the chats and their cards (main.ts gathers it).
 export type Hello = { code: string; layout: unknown; menu: unknown; ui: unknown; update: boolean };
 
-// A page's view: a conversation (`agent` null for the main one), or a background shell or monitor
-// (`bg`, its tool use id) with what the page has of its output (`out`).
-type Sub = {
-  sid: string; agent: string | null; from: number;
-  bg?: string | null; out?: { file: string | null; from: number; to: number } | null;
-  own?: string; // a `!` run of the session (session.ts bangOutput): the signature of the output last sent
-  term?: boolean; // a run with a terminal (terms.ts): its raw stream goes as `term` frames
-  chain?: Promise<void>; more?: boolean; // its output reads, one after the other; a look for more queued
-};
+// A page's view of a conversation (`agent` null for the main one). A page that shows an output instead has
+// its view in output-views.ts; a page has one or the other.
+type Sub = { sid: string; agent: string | null; from: number };
 type Pub = {
   id: string;
   status: Status | null; statusAt: number; statusDetail: StatusDetail; // set by session.ts; null: from the transcript
   choice: ModelChoice | null; pending: PendingRequest[]; held: string[]; stream: string | null;
   mode: ModeView | null; // set by session.ts; the transcript's mode shows between `now` and `usual`
-  sent: string; // the last `session` meta sent
+  sent: string; // the last `session` frame sent, as JSON
   ran: string; // the last Running given to onRunning
-  working: Set<string>; // background work and subagents seen running, to tell when one ends
-  since: Map<string, number>; // tool use id -> when a running tool started, from the SDK's tool_progress (R5.6)
-  cmdTimer: NodeJS.Timeout | null; cmdDue: number; // a flush when the step the main turn waits on has run COMMAND_MS
+  working: Set<string>; // background work and helpers seen running, to tell when one ends
+  since: Map<string, number>; // tool use id -> when a running tool started, from the SDK's tool_progress
+  cancelCmd: (() => void) | null; cmdDue: number; // a flush when the step the main turn waits on has run COMMAND_MS
+  timed: boolean; // its state can change with time alone: the recheck flushes it
+  carry: ReadChanges | null; // the batch of a flush that threw, flushed again with the next one
+  failing: boolean; // its last flush threw (logged once until one works)
+  cancelRetry: (() => void) | null;
   shown: Shown | null;
   queued: boolean;
   gone: boolean;
+};
+
+const realTimer: Timer = (fn, ms) => {
+  const t = setTimeout(fn, ms);
+  t.unref?.();
+  return () => clearTimeout(t);
 };
 
 export class Publisher {
   private opts: PublisherOptions;
   private transcripts: Transcripts;
   private home: string;
+  private log: Log;
+  private now: () => number;
+  private timer: Timer;
   private pubs = new Map<string, Pub>();
   private subs = new Map<Client, Sub>();
+  private outputs: OutputViews;
   private flushing = false;
+  private stopped = false;
   private dirty = new Set<string>();
   private recheck: NodeJS.Timeout | null = null;
-  private outTimer: NodeJS.Timeout | null = null;
 
   constructor(opts: PublisherOptions) {
     this.opts = opts;
     this.transcripts = opts.transcripts;
     this.home = opts.home ?? os.homedir();
+    this.log = opts.log ?? nullLog;
+    this.now = opts.now ?? Date.now;
+    this.timer = opts.timer ?? realTimer;
+    this.outputs = new OutputViews({
+      transcripts: opts.transcripts, clients: opts.clients, terms: opts.terms, outputMs: opts.outputMs, tasksRoot: opts.tasksRoot,
+      own: (sid, id) => this.pubs.get(sid)?.shown?.bangOutput(id) ?? null,
+    });
     this.transcripts.listen({
       changed: (sid) => this.changed(sid),
       closed: (sid) => this.closed(sid),
       rekeyed: (from, to) => this.rekeyed(from, to),
     });
-    opts.terms?.onPart((p) => this.termPart(p));
     const every = opts.recheckMs ?? RECHECK_MS;
     if (every > 0) {
-      this.recheck = setInterval(() => { for (const id of this.transcripts.ids()) this.changed(id); }, every);
+      this.recheck = setInterval(() => this.recheckTimed(), every);
       this.recheck.unref?.();
     }
   }
 
   stop(): void {
+    this.stopped = true;
     if (this.recheck) clearInterval(this.recheck);
     this.recheck = null;
-    if (this.outTimer) clearInterval(this.outTimer);
-    this.outTimer = null;
-    for (const p of this.pubs.values()) this.armCommand(p, null);
+    this.outputs.stop();
+    for (const p of this.pubs.values()) { this.armCommand(p, null); p.cancelRetry?.(); p.cancelRetry = null; }
   }
 
   // ---------- sending ----------
 
-  // To every page.
+  // To every page, turned into JSON once for all of them.
   broadcast(msg: object): void {
-    for (const c of this.opts.clients()) c.send(msg);
+    const frame = sentOnce(msg);
+    for (const c of this.opts.clients()) c.send(frame);
   }
 
   // A reply to the page that asked (`recent`, `preview`, `menu`, an action's `ack`, ...).
@@ -189,7 +215,7 @@ export class Publisher {
     client.send({ t: 'hello', v: VERSION, code: rest.code, sessions: this.sessions(), pending: this.pending(), layout: rest.layout, menu: rest.menu, ui: rest.ui, update: rest.update });
   }
 
-  // A session started `sid` (agent-tools.ts start_session): a page viewing `from` switches to it.
+  // A chat started `sid` (agent-tools.ts start_session): a page viewing `from` switches to it.
   started(sid: string, from: string): void {
     this.broadcast({ t: 'started', sid, from });
   }
@@ -218,16 +244,16 @@ export class Publisher {
     else this.broadcast(msg);
   }
 
-  // ---------- what sessions set ----------
+  // ---------- what chats set ----------
 
-  // The session's own state (session.ts) joins its meta.
+  // The chat's own state (session.ts) joins its meta.
   attach(sid: string, shown: Shown): void {
     const p = this.pub(sid);
     if (p) p.shown = shown;
   }
 
   // detail: the queued count and the retry of status.ts, for the page's words.
-  setStatus(sid: string, status: Status, at = Date.now(), detail: StatusDetail = {}): void {
+  setStatus(sid: string, status: Status, at = this.now(), detail: StatusDetail = {}): void {
     const p = this.pub(sid);
     if (!p) return;
     p.status = status;
@@ -252,7 +278,7 @@ export class Publisher {
     this.changed(sid);
   }
 
-  // The permission mode as the session knows it (session.ts): its process's, or the one its next process starts in.
+  // The permission mode as the chat knows it (session.ts): its process's, or the one its next process starts in.
   // `quiet`: kept for the next frame, none sent for it alone.
   setMode(sid: string, mode: ModeView | null, quiet = false): void {
     const p = this.pub(sid);
@@ -277,15 +303,16 @@ export class Publisher {
     this.queue(sid);
   }
 
-  // The streaming preview (FR-VIEW-17): its text goes to the pages viewing the main conversation,
-  // which get the current text when they start viewing it; its clear goes to every page, so none
-  // keeps an old preview (hello carries each session's).
+  // The streaming preview: its text goes to the pages viewing the main conversation, which get the current
+  // text when they start viewing it; its clear goes to every page, so none keeps an old preview (hello carries
+  // each chat's).
   setStream(sid: string, text: string | null): void {
     const p = this.pub(sid);
     if (!p) return;
     p.stream = text;
     if (text === null) { this.broadcast({ t: 'stream', sid, clear: true }); return; }
-    for (const [client, sub] of this.liveSubs()) if (sub.sid === sid && sub.agent === null && !sub.bg) client.send({ t: 'stream', sid, text });
+    const frame = sentOnce({ t: 'stream', sid, text });
+    for (const [client, sub] of this.liveSubs()) if (sub.sid === sid && sub.agent === null) client.send(frame);
   }
 
   // The messages sent while a card waits, held behind it ("Queued until you answer the card above").
@@ -296,24 +323,24 @@ export class Publisher {
     this.broadcast({ t: 'session', id: sid, held: texts });
   }
 
-  // The SDK's tool_progress for a running tool of a Plumie-driven session (main or subagent). It
-  // carries only the elapsed seconds (sdk.d.ts SDKToolProgressMessage, no output), so the tool's
-  // start is now minus those. Kept once per tool, until the tool ends: the page's timer counts from
-  // it, so later ones change nothing. The tool's item goes again to the pages that show it, with
-  // `since` (ISO). The session's state goes again too: a running command's time counts from it (R8.2, 2026-11-27).
-  toolProgress(sid: string, toolUseId: string, elapsedSeconds: number, now = Date.now()): void {
+  // The SDK's tool_progress for a running tool of a chat Plumie drives (main or helper). It carries only the
+  // elapsed seconds (sdk.d.ts SDKToolProgressMessage, no output), so the tool's start is now minus those. Kept
+  // once per tool, until the tool ends: the page's timer counts from it, so later ones change nothing. The tool's
+  // item goes again to the pages that show it, with `since` (ISO). The chat's state goes again too: a running
+  // command's time counts from it.
+  toolProgress(sid: string, toolUseId: string, elapsedSeconds: number, now = this.now()): void {
     const p = this.pub(sid);
     if (!p || p.since.has(toolUseId) || !Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) return;
     p.since.set(toolUseId, now - Math.round(elapsedSeconds * 1000));
     for (const [client, sub] of this.liveSubs()) {
-      if (sub.sid !== sid || sub.bg) continue;
+      if (sub.sid !== sid) continue;
       const t = this.transcripts.get(sid, sub.agent);
       if (t) this.sendUpserts(client, sub, t, [toolUseId]);
     }
-    this.changed(sid); // a command's time counts from here (status.ts commandOf)
+    this.changed(sid); // a command's time counts from here (session-state.ts commandOf)
   }
 
-  // "Mark reviewed" (the caller stores it): the subagent's line and its session's count change.
+  // "Mark reviewed" (the caller stores it): the helper's line and its chat's count change.
   reviewed(agentId: string): void {
     for (const sid of this.transcripts.ids()) {
       const a = this.transcripts.get(sid)?.getAgent(agentId);
@@ -328,12 +355,15 @@ export class Publisher {
   // `view` from a page: it now watches this conversation, and gets it from the start. `from` is the
   // oldest item the page had loaded for it (its earlier items, ui.js): one reset from that item to
   // the end, so the page renders once. Without it, or when it is gone or within the last WINDOW,
-  // the last WINDOW items.
+  // the last WINDOW items. With `bg`, an output view instead (output-views.ts).
   view(client: Client, sid: string, agent: string | null, from?: string | null, bg?: string | null): Promise<void> | void {
-    if (bg) return this.viewOutput(client, sid, bg, from);
+    if (bg) {
+      this.subs.delete(client);
+      return this.outputs.view(client, sid, bg, from);
+    }
+    this.outputs.leave(client);
     const sub: Sub = { sid, agent: agent || null, from: 0 };
     this.subs.set(client, sub);
-    this.outTimers();
     this.sendReset(client, sub, from);
     const text = this.pubs.get(sid)?.stream ?? null;
     if (sub.agent === null && text !== null) client.send({ t: 'stream', sid, text });
@@ -345,7 +375,7 @@ export class Publisher {
   // (after a rewrite the page gets a reset instead). Returns how many items went out.
   earlier(client: Client, sid: string, agent: string | null, before: string): number {
     const sub = this.subs.get(client);
-    if (!sub || sub.bg || sub.sid !== sid || sub.agent !== (agent || null)) return 0;
+    if (!sub || sub.sid !== sid || sub.agent !== (agent || null)) return 0;
     const t = this.transcripts.get(sub.sid, sub.agent);
     if (!t) return 0;
     const end = t.items.findIndex((i) => i.id === before);
@@ -355,6 +385,11 @@ export class Publisher {
     const upsert = this.dress(sid, t.items.slice(start, end));
     client.send({ t: 'items', sid: sub.sid, agent: sub.agent, upsert, total: t.total, reset: false, prepend: true });
     return upsert.length;
+  }
+
+  // `earlierOutput` from a page: the part before `before` of the output it shows.
+  earlierOutput(client: Client, sid: string, bg: string, before: number): Promise<void> {
+    return this.outputs.earlier(client, sid, bg, before);
   }
 
   // `toolOutput` from a page: the full result of one tool (transcripts.ts reads it again). A toast
@@ -369,7 +404,7 @@ export class Publisher {
     return true;
   }
 
-  // What `find` searches in a view (find.ts, R5.12e): a conversation's items (`view` a subagent's id, null for the
+  // What `find` searches in a view (find.ts): a conversation's items (`view` a helper's id, null for the
   // main one), else a `!` run's output, a monitor's events, or a shell's output file's last FIND_READ bytes.
   async findSource(sid: string, view: string | null): Promise<FindSource | null> {
     const t = this.transcripts.get(sid, view);
@@ -386,166 +421,20 @@ export class Publisher {
     return { id: view, text: part ? part.text : '' };
   }
 
-  // `view` with `bg` (R7.2): the page shows a background shell's or monitor's output, the last part of
-  // it (task-output.ts) or from `from` (where its loaded output began, before a reload), as one
-  // `output` reset. Then what the shell or monitor adds, as `output` appends: on each flush of the
-  // session (a monitor's events, a shell's file named) and each outputMs (a shell's file growing).
-  // A shell's file is the one its transcript names, else the one the CLI writes while it runs, found by its task
-  // id (task-output.ts findTaskFile): a running foreground Bash's view streams its output too (decision 41).
-  // `lost`: "none" when there is no file to read yet, "gone" when it can't be read.
-  // Returns when the reset went (tests).
-  // A `!` run of yours (R5.13, 2026-11-26) has its output in the session, not a file: each frame is a reset
-  // with all of it, stdout as `text` and stderr as `err`, sent again when it changed.
-  // A run Plumie holds a pty for (terms.ts, 2026-11-27) is a terminal: one `term` reset with the raw stream
-  // kept, then each part as it comes (termPart).
-  viewOutput(client: Client, sid: string, bg: string, from?: string | null): Promise<void> {
-    const sub: Sub = { sid, agent: null, from: 0, bg, out: null };
-    this.subs.set(client, sub);
-    const term = this.opts.terms?.get(bg);
-    if (term) {
-      sub.term = true;
-      return this.outRun(client, sub, async () => ({ t: 'term', sid, bg, ...termFields(term.snapshot()), reset: true }));
-    }
-    // a detached process whose stdout isn't a file (detached.ts): its view says where it goes, so an empty reset,
-    // which the page's view waits for before it draws (ui-state.js holding); a terminal opened later sends `term` parts
-    if (bg.startsWith('detached:')) {
-      sub.term = true;
-      return this.outRun(client, sub, async () => this.outFrame(sub, { text: '', from: 0, to: 0, total: 0 }, { reset: true }));
-    }
-    if (this.pubs.get(sid)?.shown?.bangOutput(bg)) {
-      sub.own = '';
-      return this.outRun(client, sub, async () => this.ownFrame(sub));
-    }
-    this.outTimers();
-    const at = from && /^\d+$/.test(from) ? Number(from) : null;
-    return this.outRun(client, sub, () => this.outReset(sub, at));
-  }
-
-  // `earlierOutput` from a page: the part before `before` of the output it shows, as a prepend.
-  earlierOutput(client: Client, sid: string, bg: string, before: number): Promise<void> {
-    const sub = this.subs.get(client);
-    if (!sub || sub.sid !== sid || sub.bg !== bg || !sub.out) return Promise.resolve();
-    return this.outRun(client, sub, async () => {
-      const o = this.transcripts.outputOf(sid, bg), out = sub.out;
-      if (!o || !out) return null;
-      const part = o.kind === 'monitor' ? eventsBefore(o.events, before) : out.file ? await outputBefore(out.file, before) : null;
-      if (!part || part.to > out.from) return null;
-      out.from = part.from;
-      return this.outFrame(sub, part, { prepend: true });
-    });
-  }
-
-  // what a terminal's pty wrote, to each page that shows it
-  private termPart(p: TermPart): void {
-    for (const [client, sub] of this.liveSubs()) {
-      if (sub.term && sub.bg === p.id) void this.outRun(client, sub, async () => ({ t: 'term', sid: sub.sid, bg: p.id, ...termFields(p) }));
-    }
-  }
-
-  private ownFrame(sub: Sub): object | null {
-    const o = this.pubs.get(sub.sid)?.shown?.bangOutput(sub.bg as string);
-    if (!o) return null;
-    const sig = `${o.running}|${o.out.length}|${o.err.length}|${o.out.slice(-64)}|${o.err.slice(-64)}`;
-    if (sig === sub.own) return null;
-    sub.own = sig;
-    return { t: 'output', sid: sub.sid, bg: sub.bg, text: o.out, err: o.err, from: 0, to: o.out.length, total: o.out.length, reset: true };
-  }
-
-  // A look for more output of each shown shell or monitor of the session (all sessions: the timer's).
-  private outMore(sid: string | null): void {
-    for (const [client, sub] of this.liveSubs()) {
-      if (sub.term) continue;
-      if (sub.bg && sub.own !== undefined) {
-        if (sid === null || sub.sid === sid) void this.outRun(client, sub, async () => this.ownFrame(sub));
-        continue;
-      }
-      if (!sub.bg || (sid !== null && sub.sid !== sid) || sub.more) continue;
-      sub.more = true;
-      void this.outRun(client, sub, async () => {
-        sub.more = false;
-        const o = this.transcripts.outputOf(sub.sid, sub.bg as string), out = sub.out;
-        if (!o && out) return null; // none (a foreground step's view, until it moves): its reset said so once
-        if (!o || !out) return this.outReset(sub, null);
-        if (o.kind === 'monitor') {
-          const part = eventsFrom(o.events, out.to);
-          if (part.total < out.to) return this.outReset(sub, null); // the transcript was read again
-          if (!part.text && part.to === out.to) return null;
-          out.to = part.to;
-          return this.outFrame(sub, part, {});
-        }
-        if (o.file && o.file !== out.file) return this.outReset(sub, out.from);
-        if (!out.file) { // none to read yet: looked for again by its task id, a frame only once found
-          const found = o.task ? await findTaskFile(sub.sid, o.task, this.opts.tasksRoot) : null;
-          return found ? this.outReset(sub, null, found) : null;
-        }
-        const size = await outputSize(out.file);
-        if (size < 0 || size < out.to) return this.outReset(sub, null); // gone, or written again from the start
-        if (size === out.to) return null;
-        const part = await readOutput(out.file, out.to, size);
-        if (!part || part.to === out.to) return null;
-        out.to = part.to;
-        return this.outFrame(sub, part, {});
-      });
-    }
-  }
-
-  private async outReset(sub: Sub, from: number | null, found?: string): Promise<object> {
-    const o = this.transcripts.outputOf(sub.sid, sub.bg as string);
-    const empty: OutputPart = { text: '', from: 0, to: 0, total: 0 };
-    if (!o) { sub.out = { file: null, from: 0, to: 0 }; return this.outFrame(sub, empty, { reset: true, lost: 'gone' }); }
-    if (o.kind === 'monitor') {
-      const part = eventTail(o.events, from);
-      sub.out = { file: null, from: part.from, to: part.to };
-      return this.outFrame(sub, part, { reset: true });
-    }
-    const file = o.file ?? found ?? (o.task ? await findTaskFile(sub.sid, o.task, this.opts.tasksRoot) : null);
-    sub.out = { file: null, from: 0, to: 0 };
-    if (!file) return this.outFrame(sub, empty, { reset: true, lost: 'none' });
-    const part = await outputTail(file, from);
-    if (!part) return this.outFrame(sub, empty, { reset: true, lost: 'gone' });
-    sub.out = { file, from: part.from, to: part.to };
-    return this.outFrame(sub, part, { reset: true });
-  }
-
-  private outFrame(sub: Sub, part: OutputPart, how: { reset?: boolean; prepend?: boolean; lost?: string }): object {
-    return { t: 'output', sid: sub.sid, bg: sub.bg, text: part.text, from: part.from, to: part.to, total: part.total, ...how };
-  }
-
-  // One output read of a page's view at a time, in order; its frame goes while the page still shows it.
-  private outRun(client: Client, sub: Sub, job: () => Promise<object | null>): Promise<void> {
-    sub.chain = (sub.chain ?? Promise.resolve()).then(job).then(
-      (m) => { if (m && this.subs.get(client) === sub) client.send(m); },
-      () => {},
-    );
-    return sub.chain;
-  }
-
-  // The look at shown shells' files runs only while a page shows one.
-  private outTimers(): void {
-    const every = this.opts.outputMs ?? 1000;
-    const want = every > 0 && [...this.subs.values()].some((s) => s.bg);
-    if (want && !this.outTimer) {
-      this.outTimer = setInterval(() => { this.outMore(null); this.outTimers(); }, every);
-      this.outTimer.unref?.();
-    } else if (!want && this.outTimer) {
-      clearInterval(this.outTimer);
-      this.outTimer = null;
-    }
-  }
-
   // ---------- what others read ----------
+  // Reads build what they return and change nothing: no timer is armed by a read.
 
   meta(id: string): SessionMeta | undefined {
     const p = this.pub(id);
-    return p && this.metaOf(p);
+    return p && this.build(p).meta;
   }
 
-  // The sessions part of `hello`: meta, status, subagents, background work and the stream preview.
+  // The chats part of `hello`: meta, status, helpers, background work and the stream preview.
   sessions(): object[] {
     return this.transcripts.ids().map((id) => {
       const p = this.pub(id) as Pub;
       const t = this.transcripts.get(id) as Transcript;
-      return { ...this.metaOf(p), agents: this.agentsOut(t.agents()), background: t.background(), stream: p.stream, held: p.held };
+      return { ...this.build(p).meta, agents: this.agentsOut(t.agents()), background: t.background(), stream: p.stream, held: p.held };
     });
   }
 
@@ -554,15 +443,15 @@ export class Publisher {
   }
 
   // For the writer: the transcript's work lines (transcripts.ts), the scheduled jobs, then the cards waiting on you, ours
-  // or the one another process asks (R6.8), so the Now line says so. Undefined when it isn't open.
+  // or the one another process asks, so the Now line says so. Undefined when it isn't open.
   work(id: string): string[] | undefined {
     const out = this.transcripts.work(id);
     const p = this.pub(id);
     if (!out || !p) return undefined;
     const cut = (v: unknown) => String(v ?? '').split('\n')[0].slice(0, 80);
-    // the scheduled jobs, which count like background work for Waiting (R8.2, 2026-11-30)
+    // the scheduled jobs, which count like background work for Waiting
     for (const c of p.shown?.crons?.() ?? []) out.push(`scheduled job “${cut(c.prompt)}”: ${c.recurring ? 'recurring' : 'once'}, cron ${cut(c.schedule)}`);
-    // the detached runs that still run, by their Bash call's name (detached.ts, 2026-11-30, 2026-12-01)
+    // the detached runs that still run, by their Bash call's name (detached.ts)
     for (const d of this.opts.detached?.(id) ?? []) if (d.end === null) out.push(`detached process “${cut(d.description || d.cmd)}”: running`);
     for (const r of p.pending) {
       const input = (r.input && typeof r.input === 'object' ? r.input : {}) as Record<string, unknown>;
@@ -571,7 +460,7 @@ export class Publisher {
         : r.kind === 'plan' ? 'card waiting for you: approve the plan or ask for changes'
           : `card waiting for you: allow ${cut(r.toolName)} “${cut(input.description || input.command || input.file_path || r.title)}”`);
     }
-    const ask = p.pending.length ? null : this.metaOf(p).ask;
+    const ask = this.askOf(p, this.transcripts.running(p.id));
     if (ask) {
       out.push(ask.kind === 'plan' ? 'card waiting for you: approve the plan or ask for changes'
         : `card waiting for you: question “${cut(ask.qs?.[0]?.q)}”${(ask.qs?.length ?? 0) > 1 ? ` and ${ask.qs!.length - 1} more` : ''}`);
@@ -581,7 +470,7 @@ export class Publisher {
 
   // ---------- the flush ----------
 
-  // Something a session shows changed: its frames go now, or right after the flush that runs.
+  // Something a chat shows changed: its frames go now, or right after the flush that runs.
   changed(sid: string): void {
     this.dirty.add(sid);
     if (this.flushing) return;
@@ -590,7 +479,11 @@ export class Publisher {
       while (this.dirty.size) {
         const [next] = this.dirty;
         this.dirty.delete(next);
-        this.flush(next);
+        try {
+          this.flush(next);
+        } catch (e) {
+          this.flushFailed(next, e);
+        }
       }
     } finally {
       this.flushing = false;
@@ -608,12 +501,34 @@ export class Publisher {
     });
   }
 
+  // The 60 s look: only the chats whose state can change with time alone (a turn by the transcript that goes
+  // quiet, an ask that goes stale, a report that stops waiting, a monitor past its timeout).
+  private recheckTimed(): void {
+    for (const id of this.transcripts.ids()) {
+      const p = this.pubs.get(id);
+      if (!p || p.timed) this.changed(id);
+    }
+  }
+
+  // A flush that threw: its batch stays in `carry` and goes with a flush after RETRY_MS (or the next change);
+  // logged once until a flush of that chat works again.
+  private flushFailed(sid: string, e: unknown): void {
+    const p = this.pubs.get(sid);
+    if (!p) return;
+    if (!p.failing) this.log('publisher.flushFailed', { error: String((e as Error)?.name ?? 'error') });
+    p.failing = true;
+    if (this.stopped || p.cancelRetry) return;
+    p.cancelRetry = this.timer(() => { p.cancelRetry = null; if (this.pubs.get(p.id) === p) this.changed(p.id); }, RETRY_MS);
+  }
+
   private flush(sid: string): void {
     const p = this.pub(sid);
     const t = this.transcripts.get(sid);
-    const ch = this.transcripts.takeChanges(sid);
-    if (!p || !t || !ch) return;
-    // What landed: the session settles its queued messages and its `!` run against the new items.
+    if (!p || !t) return;
+    const ch = mergeChanges(p.carry, this.transcripts.takeChanges(sid));
+    if (!ch) return;
+    p.carry = ch; // kept until this flush ends: one that throws loses nothing
+    // What landed: the chat settles its queued messages and its `!` run against the new items.
     const ids = new Set(ch.items);
     p.shown?.landed(ids.size ? t.items.slice(-ids.size - 8).filter((i) => ids.has(i.id)) : []);
     this.trimSince(p, t, ch);
@@ -625,13 +540,7 @@ export class Publisher {
       this.opts.onRunning?.(sid, ran);
     }
     if (this.pubs.get(sid) !== p) return; // closed or moved meanwhile
-    const meta = this.metaOf(p);
-    this.opts.badge?.set(sid, badgeOf(meta.state, this.opts.badgeCounts));
-    const key = JSON.stringify(meta);
-    if (key !== p.sent) {
-      p.sent = key;
-      this.broadcast({ t: 'session', ...meta });
-    }
+    this.sendMeta(p);
     if (ch.agents.length) {
       this.broadcast({ t: 'agents', sid, upsert: this.agentsOut(ch.agents.map((id) => t.getAgent(id)).filter((a): a is Agent => Boolean(a))) });
     }
@@ -639,8 +548,8 @@ export class Publisher {
       this.broadcast({ t: 'background', sid, upsert: ch.background.map((id) => t.getBackground(id)).filter(Boolean) });
     }
     this.sendItems(sid, t, ch);
-    this.outMore(sid);
-    // A shell, monitor or subagent that was running ended (often between turns): the writer
+    this.outputs.changed(sid);
+    // A shell, monitor or helper that was running ended (often between turns): the writer
     // looks again, as after a turn, so the Now line doesn't keep saying it runs.
     let ended = false;
     const track = (key: string, running: boolean) => {
@@ -649,14 +558,40 @@ export class Publisher {
     };
     for (const id of ch.background) { const b = t.getBackground(id); if (b) track(`b:${id}`, b.status === 'running'); }
     for (const id of ch.agents) { const a = t.getAgent(id); if (a) track(`a:${id}`, a.running); }
+    // after a rewrite, work the transcript no longer has ended too
+    if (ch.reset) {
+      for (const key of p.working) {
+        const gone = key.startsWith('a:') ? !t.getAgent(key.slice(2)) : !t.getBackground(key.slice(2));
+        if (gone) { p.working.delete(key); ended = true; }
+      }
+    }
+    p.carry = null;
+    p.failing = false;
     if (ended) this.opts.onWorkEnded?.(sid);
   }
 
+  // The `session` frame, when it differs from the last one sent; the badge share and the command timer with it.
+  private sendMeta(p: Pub): void {
+    const { meta, due, timed } = this.build(p);
+    this.armCommand(p, due);
+    p.timed = timed;
+    this.opts.badge?.set(p.id, badgeOf(meta.state, this.opts.badgeCounts));
+    const frame = sentOnce({ t: 'session', ...meta });
+    const text = frameJson(frame);
+    if (text === p.sent) return;
+    p.sent = text;
+    this.broadcast(frame);
+  }
+
   private sendItems(sid: string, t: Transcript, ch: ReadChanges): void {
+    // the shell view of Claude's foreground Bash: its step is a main item, sent as it changes
+    if (!ch.reset) {
+      for (const [client, bg] of this.outputs.shown(sid)) {
+        if (ch.items.includes(bg)) this.sendUpserts(client, { sid, agent: null, from: 0 }, t, [bg]);
+      }
+    }
     for (const [client, sub] of this.liveSubs()) {
-      // the shell view of Claude's foreground Bash (R7.2, 2026-11-26): its step is a main item, sent as it changes
-      if (sub.sid === sid && sub.bg && !ch.reset && ch.items.includes(sub.bg)) this.sendUpserts(client, { ...sub, from: 0 }, t, [sub.bg]);
-      if (sub.sid !== sid || sub.bg) continue;
+      if (sub.sid !== sid) continue;
       if (sub.agent === null) {
         if (ch.reset) this.sendReset(client, sub);
         else this.sendUpserts(client, sub, t, ch.items);
@@ -669,15 +604,21 @@ export class Publisher {
     }
   }
 
-  // A tool's start goes when it stops running.
+  // A tool's start goes when it stops running; after a rewrite of the chat or a helper, so does one the
+  // transcripts no longer have.
   private trimSince(p: Pub, t: Transcript, ch: ReadChanges): void {
     if (!p.since.size) return;
-    const check = (tr: Transcript | null, ids: string[]) => {
-      for (const id of ids) {
-        if (!p.since.has(id)) continue;
-        const i = tr?.get(id);
-        if (i && (i.k !== 'tool' || i.state !== 'running')) p.since.delete(id);
+    const ends = (i: Item | null | undefined) => !!i && (i.k !== 'tool' || i.state !== 'running');
+    if (ch.reset || [...ch.children.values()].some((c) => c.reset)) {
+      const threads = [t, ...t.agents().map((a) => this.transcripts.get(p.id, a.id)).filter((x): x is Transcript => !!x)];
+      for (const id of p.since.keys()) {
+        const i = threads.map((tr) => tr.get(id)).find(Boolean);
+        if (!i || ends(i)) p.since.delete(id);
       }
+      return;
+    }
+    const check = (tr: Transcript | null, ids: string[]) => {
+      for (const id of ids) if (p.since.has(id) && ends(tr?.get(id))) p.since.delete(id);
     };
     check(t, ch.items);
     for (const [aid, c] of ch.children) check(this.transcripts.get(p.id, aid), c.items);
@@ -687,16 +628,17 @@ export class Publisher {
 
   private closed(id: string): void {
     const p = this.pubs.get(id);
-    if (p) this.armCommand(p, null);
+    if (p) { this.armCommand(p, null); p.cancelRetry?.(); }
     this.pubs.delete(id);
     this.dirty.delete(id);
     this.opts.badge?.drop(id);
     for (const [c, sub] of this.subs) if (sub.sid === id) this.subs.delete(c);
+    this.outputs.closed(id);
     this.broadcast({ t: 'removed', id });
   }
 
   // The whole record moves (status, cards, held messages, the stream preview, the choice, the work
-  // seen running, the session's own state); the reading started again (transcripts.ts). The pages
+  // seen running, the chat's own state); the reading started again (transcripts.ts). The pages
   // viewing it move, and `session` goes with `replaces` once, with the layout that has the new id
   // (layout.ts), so the sidebar keeps the row in its place.
   private rekeyed(from: string, to: string): void {
@@ -709,8 +651,10 @@ export class Publisher {
     next.id = to;
     next.ran = '';
     this.pubs.set(to, next);
-    const meta = this.metaOf(next);
-    next.sent = JSON.stringify(meta);
+    const { meta, due, timed } = this.build(next);
+    this.armCommand(next, due);
+    next.timed = timed;
+    next.sent = frameJson(sentOnce({ t: 'session', ...meta }));
     this.opts.badge?.set(to, badgeOf(meta.state, this.opts.badgeCounts));
     const layout = this.opts.layout?.();
     this.broadcast({ t: 'session', replaces: from, ...meta, ...(layout ? { layout } : {}) });
@@ -718,9 +662,9 @@ export class Publisher {
       if (sub.sid !== from) continue;
       sub.sid = to;
       sub.agent = null;
-      if (sub.bg) void this.outRun(client, sub, () => this.outReset(sub, null));
-      else this.sendReset(client, sub);
+      this.sendReset(client, sub);
     }
+    this.outputs.rekeyed(from, to);
   }
 
   // ---------- helpers ----------
@@ -730,61 +674,73 @@ export class Publisher {
     if (p || !this.transcripts.has(sid)) return p;
     p = {
       id: sid, status: null, statusAt: 0, statusDetail: {}, choice: null, pending: [], held: [], stream: null, mode: null,
-      sent: '', ran: '', working: new Set(), since: new Map(), cmdTimer: null, cmdDue: 0, shown: null, queued: false, gone: false,
+      sent: '', ran: '', working: new Set(), since: new Map(), cancelCmd: null, cmdDue: 0, timed: true,
+      carry: null, failing: false, cancelRetry: null, shown: null, queued: false, gone: false,
     };
     this.pubs.set(sid, p);
     return p;
   }
 
-  private metaOf(p: Pub): SessionMeta {
+  // The question or plan another process asks, which the page shows read-only. Only while it is what makes the
+  // chat need you: not with a request of ours, nor for an ask our own process left behind (status.ts gives that
+  // no waiting, and the page reads "Not answered").
+  private askOf(p: Pub, ran: Running): PendingAsk | null {
+    const status: Status = p.status ?? transcriptStatus(ran);
+    return status === 'waiting' && !p.pending.length ? ran.ask ?? null : null;
+  }
+
+  // The chat's meta; `due`: when the command the main turn waits on reaches COMMAND_MS (the caller arms the
+  // flush); `timed`: its state can change with time alone.
+  private build(p: Pub): { meta: SessionMeta; due: number | null; timed: boolean } {
     const t = this.transcripts.get(p.id) as Transcript;
+    const now = this.now();
     const first = t.items.find((i) => i.k === 'you')?.text ?? '';
     const w = this.opts.written?.(p.id);
     const ran = this.transcripts.running(p.id);
     const status: Status = p.status ?? transcriptStatus(ran);
+    const agents = t.agents();
     let statusAt = p.statusAt;
     if (!p.status) {
       statusAt = this.transcripts.lastAt(p.id);
-      // your turn after background subagents: its age counts from when the last one finished
-      for (const a of t.agents()) if (a.end && !a.running) statusAt = Math.max(statusAt, Date.parse(a.end) || 0);
+      // your turn after background helpers: its age counts from when the last one finished
+      for (const a of agents) if (a.end && !a.running) statusAt = Math.max(statusAt, Date.parse(a.end) || 0);
       if (ran.ask?.since) statusAt = ran.ask.since;
     }
-    // R6.8: the question or plan another process asks, which the page shows read-only. Only while
-    // it is what makes the session need you: not with a request of ours, nor for an ask our own
-    // process left behind (status.ts gives that no waiting, and the page reads "Not answered").
-    const ask = status === 'waiting' && !p.pending.length ? ran.ask ?? null : null;
-    // FR-SES-06: your rename, then Claude's title, then the CLI's ai-title, then the first prompt.
+    const ask = this.askOf(p, ran);
+    // your rename, then Claude's title, then the CLI's ai-title, then the first prompt
     const title = t.customTitle || w?.title || t.aiTitle || first.split('\n')[0].slice(0, 80) || 'New session';
     const files = this.opts.files?.(p.id, t.items, this.transcripts.cwdOf(p.id)) ?? { ready: [], gone: [] };
-    // the session's own mode, else the transcript's last, else the one a start without one takes (sdk.ts ModeSettings)
+    // the chat's own mode, else the transcript's last, else the one a start without one takes (sdk.ts ModeSettings)
     const mode = p.mode?.now ?? t.permissionMode ?? p.mode?.usual ?? null;
     const modes = p.mode?.offer ?? [];
-    return {
+    const { command, due } = this.commandOf(p, t, agents, now);
+    const crons = p.shown?.crons?.() ?? [];
+    // From the transcript until a chat sets it: working while helpers or forks run, else your turn, or the main
+    // turn runs in another process (status.ts transcriptStatus). The page shows what session-state.ts makes of it.
+    const state = sessionState({ status, at: statusAt, detail: p.statusDetail }, {
+      pending: p.pending.map((r) => needsOf(r.kind)),
+      ask,
+      interrupted: interruptedLast(t.items),
+      command,
+      background: this.backgroundOf(t, agents, now),
+      scheduled: crons.length, // counted like background work for Waiting
+      waiting: w?.waiting === true, // the writer's answer
+      review: agents.filter((a) => a.finished && this.toReview(a)).length,
+      ready: files.ready.length, // the files Claude created that you haven't opened (made-files.ts)
+      // a status from Plumie's own process, not the transcript alone nor a terminal that holds it
+      driven: p.status !== null && !p.statusDetail.terminal && !p.statusDetail.external,
+    });
+    const meta: SessionMeta = {
       id: p.id,
       title,
-      // R3.4: the CLI's own name for it (its ai-title), shown small in the header so you recognise
-      // its terminal tab; only while another process (a terminal) holds it, not in a session Plumie
-      // runs, which has no tab, and left out while it is the title itself.
+      // The CLI's own name for it (its ai-title), shown small in the header so you recognise its terminal tab;
+      // only while another process (a terminal) holds it, not in a chat Plumie runs, which has no tab, and left
+      // out while it is the title itself.
       name: t.aiTitle && t.aiTitle !== title && (p.statusDetail.terminal || p.statusDetail.external) ? t.aiTitle : '',
       now: w?.now ?? '',
       cwd: displayPath(this.transcripts.cwdOf(p.id), this.home),
       prs: t.prs,
-      // From the transcript until a session sets it: working while subagents or forks run, else your
-      // turn, or the main turn runs in another process (status.ts transcriptStatus). The page shows
-      // what status.ts sessionState makes of it, words and marks included.
-      state: sessionState({ status, at: statusAt, detail: p.statusDetail }, {
-        pending: p.pending.map((r) => needsOf(r.kind)),
-        ask,
-        interrupted: interruptedLast(t.items),
-        command: this.commandOf(p, t),
-        background: this.backgroundOf(t),
-        scheduled: p.shown?.crons?.().length ?? 0, // counted like background work for Waiting (R8.2, 2026-11-30)
-        waiting: w?.waiting === true, // the writer's answer (R8.2, 2026-11-30)
-        review: t.agents().filter((a) => a.finished && this.toReview(a)).length,
-        ready: files.ready.length, // the files Claude created that you haven't opened (made-files.ts)
-        // a status from Plumie's own process, not the transcript alone nor a terminal that holds it
-        driven: p.status !== null && !p.statusDetail.terminal && !p.statusDetail.external,
-      }),
+      state,
       ask,
       ...resolveModel(p.choice, { model: typeof t.requestedModel === 'string' ? t.requestedModel : null, effort: effortOf(t.effort) }, this.opts.defaultModel?.()),
       mode, modes: mode && modes.length && !modes.includes(mode) ? [...modes, mode] : modes,
@@ -792,7 +748,7 @@ export class Publisher {
       bang: p.shown?.bang() ?? null,
       bangs: p.shown?.bangs() ?? [],
       gone: p.gone,
-      crons: p.shown?.crons?.() ?? [],
+      crons,
       detached: (this.opts.detached?.(p.id) ?? []).map((d) => (d.path ? { ...d, path: displayPath(d.path, this.home) } : d)),
       mem: this.opts.mem?.(p.id) ?? null,
       files,
@@ -800,6 +756,9 @@ export class Publisher {
       reach: p.shown?.reach?.() ?? '',
       peer: p.shown?.peer?.() ?? false,
     };
+    const timed = p.status === null || state.light === 'green' || state.background > 0 || state.resting
+      || ran.turn || ran.agents > 0 || !!ran.ask;
+    return { meta, due, timed };
   }
 
   // Items as the pages get them: a running tool whose start is known carries it as `since`.
@@ -835,70 +794,61 @@ export class Publisher {
     return [...this.subs];
   }
 
-  // The command the main turn waits on (status.ts commandOf, R8.2, 2026-11-27): its own Bash step, or a foreground
-  // subagent's, once it has run COMMAND_MS. A younger one arms a flush for when it gets there.
-  private commandOf(p: Pub, t: Transcript): Command | null {
+  // The command the main turn waits on (session-state.ts commandOf): its own Bash step, or a foreground helper's,
+  // once it has run COMMAND_MS; `due` when a younger one gets there.
+  private commandOf(p: Pub, t: Transcript, agents: Agent[], now: number): { command: Command | null; due: number | null } {
     const threadOf = (tr: Transcript): Thread => ({
       items: tr.items,
       child: (tid) => {
-        const a = t.agents().find((x) => x.toolUseId === tid);
+        const a = agents.find((x) => x.toolUseId === tid);
         const sub = a && this.transcripts.get(p.id, a.id);
         return a && sub ? { thread: threadOf(sub), name: a.description } : null;
       },
     });
     const since = (it: Item) => p.since.get(it.id) ?? (it.ts ? Date.parse(it.ts) || null : null);
-    const { command, due } = commandOf(threadOf(t), since, Date.now());
-    this.armCommand(p, due);
-    return command;
+    return commandOf(threadOf(t), since, now);
   }
 
   private armCommand(p: Pub, due: number | null): void {
-    if (due !== null && p.cmdTimer && p.cmdDue === due) return;
-    if (p.cmdTimer) clearTimeout(p.cmdTimer);
-    p.cmdTimer = null;
+    if (due !== null && p.cancelCmd && p.cmdDue === due) return;
+    p.cancelCmd?.();
+    p.cancelCmd = null;
     p.cmdDue = due ?? 0;
-    if (due === null) return;
-    p.cmdTimer = setTimeout(() => { p.cmdTimer = null; this.changed(p.id); }, Math.max(0, due - Date.now()) + 50);
-    p.cmdTimer.unref?.();
+    if (due === null || this.stopped) return;
+    p.cancelCmd = this.timer(() => { p.cancelCmd = null; this.changed(p.id); }, Math.max(0, due - this.now()) + 50);
   }
 
-  // Claude's background work (status.ts backgroundOf, R8.2, 2026-11-27): what runs, as the Main conversation card counts
-  // it, and whether a job's report waits for Claude to read it. A monitor past its timeout has timed out (runs.js bgState).
-  private backgroundOf(t: Transcript): { running: number; report: boolean } {
-    const now = Date.now();
-    const agents = t.agents().map((a) => ({ id: a.id, running: a.running, stopped: a.stopped, end: a.end, ...(a.parent ? { parent: a.parent } : {}) }));
+  // Claude's background work (session-state.ts backgroundOf): what runs, as the Main conversation card counts it,
+  // and whether a job's report waits for Claude to read it. A monitor past its timeout has timed out (runs.js bgState).
+  private backgroundOf(t: Transcript, agents: Agent[], now: number): { running: number; report: boolean } {
+    const jobs = agents.map((a) => ({ id: a.id, running: a.running, stopped: a.stopped, end: a.end, ...(a.parent ? { parent: a.parent } : {}) }));
     const shells = t.background().map((b) => {
       const out = b.kind === 'monitor' && typeof b.timeout === 'number' && b.timeout > 0 && !b.persistent && b.start && Date.parse(b.start) + b.timeout < now;
       return { running: b.status === 'running' && !out, stopped: b.status === 'killed' || b.status === 'stopped', end: b.end, ...(b.agentId ? { agentId: b.agentId } : {}) };
     });
-    return backgroundOf(agents, shells, lastWordsMs(t.items), now);
+    return backgroundOf(jobs, shells, lastWordsMs(t.items), now);
   }
 
-  // A "For review: …" subagent not marked reviewed yet (R10.1).
+  // A "For review: …" helper not marked reviewed yet.
   private toReview(a: Agent): boolean {
     return a.review && !this.opts.reviewed?.(a.id);
   }
 
-  // Subagents as the pages get them: `review` is true while the deliverable waits to be reviewed.
+  // Helpers as the pages get them: `review` is true while the deliverable waits to be reviewed.
   private agentsOut(list: Agent[]): Agent[] {
     return list.map((a) => (a.review && !this.toReview(a) ? { ...a, review: false } : a));
   }
 }
 
-// The page's kinds for a request: a plan, a permission, else a question.
-function needsOf(kind: string): Needs {
-  return kind === 'plan' ? 'plan' : kind === 'permission' ? 'permission' : 'question';
-}
-
-// Stopped by you: the latest item (a retitle after Esc Esc aside) is the `stop` interrupt marker.
-// claude-jsonl.ts sets `interrupted` for that marker only; a turned-down tool is `turnedDown`.
-function interruptedLast(items: Item[]): boolean {
-  for (let i = items.length - 1; i >= 0; i--) {
-    if (items[i].k === 'title') continue;
-    return items[i].k === 'you' && items[i].interrupted === true;
+// Two batches of a chat's changes as one (a kept batch of a flush that threw, and the next).
+function mergeChanges(a: ReadChanges | null, b: ReadChanges | null): ReadChanges | null {
+  if (!a) return b;
+  if (!b) return a;
+  const union = (x: string[], y: string[]) => [...new Set([...x, ...y])];
+  const children = new Map(a.children);
+  for (const [aid, c] of b.children) {
+    const was = children.get(aid);
+    children.set(aid, was ? { items: union(was.items, c.items), reset: was.reset || c.reset } : c);
   }
-  return false;
+  return { items: union(a.items, b.items), agents: union(a.agents, b.agents), background: union(a.background, b.background), reset: a.reset || b.reset, children };
 }
-
-
-const termFields = (p: TermPart) => ({ data: p.data, from: p.from, to: p.to, live: p.live });

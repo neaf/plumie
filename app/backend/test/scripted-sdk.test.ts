@@ -18,7 +18,7 @@ import { openScripted, seedState, ScriptClock, SCRIPT_FILE } from '../dev/script
 import type { Script } from '../dev/scripted-sdk.ts';
 import { until } from './support/fake-query.ts';
 import type { Client } from '../src/server.ts';
-import type { SessionState } from '../src/status.ts';
+import type { SessionState } from '../src/session-state.ts';
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures');
 const S1 = '11111111-0000-4000-8000-000000000001', S2 = '22222222-0000-4000-8000-000000000002', S4 = '44444444-0000-4000-8000-000000000004';

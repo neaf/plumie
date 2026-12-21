@@ -48,7 +48,7 @@ const line = (o: object) => JSON.stringify(o) + '\n';
 const you = (i: number) => line({ type: 'user', uuid: `u${i}`, timestamp: `2026-11-20T10:00:${String(i % 60).padStart(2, '0')}.000Z`, message: { role: 'user', content: `prompt ${i}` } });
 
 function tempSession(id: string, body: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-publisher-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-publisher-'));
   fs.mkdirSync(path.join(dir, 'projects', '-tmp-x'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'projects', '-tmp-x', `${id}.jsonl`), body);
   return dir;
@@ -163,7 +163,7 @@ test('subagents: agents and background in hello, and a subagent view', async () 
   transcripts.stop(); publisher.stop();
 });
 
-test('status, pending, a stream clear and close are broadcast; the stream text goes to its viewers (FR-VIEW-17)', async () => {
+test('status, pending, a stream clear and close are broadcast; the stream text goes to its viewers', async () => {
   const { clients, transcripts, publisher } = setup(CLAUDE);
   const c = client();
   clients.add(c);
@@ -214,7 +214,7 @@ test('state: a turned-down tool reads "Your turn", an Esc Esc stop "Stopped", a 
   transcripts.stop(); publisher.stop();
 });
 
-test('review: a finished "For review: …" subagent is sent with review until marked, and counts in the state (R10.1)', async () => {
+test('review: a finished "For review: …" subagent is sent with review until marked, and counts in the state', async () => {
   const reviewed = new Set<string>();
   const clients = new Set<Client>();
   const { transcripts, publisher } = reading(CLAUDE, () => clients, { reviewed: (a) => reviewed.has(a) });
@@ -235,7 +235,7 @@ test('review: a finished "For review: …" subagent is sent with review until ma
 
 // An invented /clear (docs/Claude Code transcripts.md#clear): the old id's file and its subagents stay
 // behind; the new id's file starts with the /clear command and holds none of them.
-test('review: after a /clear the deliverables from before it stay to review and can be marked (FR-REV-01, 2026-12-03)', () => {
+test('review: after a /clear the deliverables from before it stay to review and can be marked', () => {
   const old = 'cccccccc-0000-4000-8000-0000000000c1', next = 'cccccccc-0000-4000-8000-0000000000c2';
   const agentStep = (n: number, description: string) => line({
     type: 'assistant', uuid: `a${n}`, timestamp: `2026-11-20T10:00:0${n}.000Z`,
@@ -479,7 +479,7 @@ test('earlier: a subagent view pages its own transcript', () => {
   assert.deepEqual((p.upsert as { text: string }[]).map((i) => i.text), Array.from({ length: 90 }, (_, i) => `step ${i}`));
   transcripts.stop(); publisher.stop();
 });
-test('rekey: a card, the held messages and the stream preview move to the new id (L5)', () => {
+test('rekey: a card, the held messages and the stream preview move to the new id', () => {
   const { transcripts, publisher } = setup(CLAUDE);
   transcripts.open('new-2', { cwd: '/tmp/x' });
   publisher.setPending('new-2', { id: 'r1', kind: 'question', since: 1 });
@@ -494,7 +494,7 @@ test('rekey: a card, the held messages and the stream preview move to the new id
   assert.deepEqual([s.held, s.stream], [['wait'], 'Partly']);
 });
 
-test('meta: the CLI ai-title is the name, shown when it is not the title and a terminal holds it (L3)', () => {
+test('meta: the CLI ai-title is the name, shown when it is not the title and a terminal holds it', () => {
   const id = 'aaaaaaaa-0000-4000-8000-0000000000ce';
   const dir = tempSession(id, you(1) + line({ type: 'ai-title', aiTitle: 'Count the lines', sessionId: id }));
   const clients = new Set<Client>();
@@ -503,15 +503,15 @@ test('meta: the CLI ai-title is the name, shown when it is not the title and a t
   transcripts.open(id);
   assert.deepEqual([publisher.meta(id)?.title, publisher.meta(id)?.name], ['Count the lines', '']);
   written = { title: 'Counting fixture lines' };
-  assert.deepEqual([publisher.meta(id)?.title, publisher.meta(id)?.name], ['Counting fixture lines', ''], 'no tab: Synopia runs it or nothing does');
+  assert.deepEqual([publisher.meta(id)?.title, publisher.meta(id)?.name], ['Counting fixture lines', ''], 'no tab: Plumie runs it or nothing does');
   publisher.setStatus(id, 'idle', 5, { terminal: 4242 });
   assert.deepEqual([publisher.meta(id)?.title, publisher.meta(id)?.name], ['Counting fixture lines', 'Count the lines']);
   publisher.setStatus(id, 'idle', 6);
   assert.equal(publisher.meta(id)?.name, '', 'the terminal let go of it');
 });
 
-test('work: a question or plan another process asks is a work line until answered (R6.8)', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-ext-'));
+test('work: a question or plan another process asks is a work line until answered', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-ext-'));
   fs.cpSync(path.join(import.meta.dirname, 'fixtures', 'claude-ext'), dir, { recursive: true });
   const Q = 'e1e1e1e1-0000-4000-8000-00000000000a', P = 'e2e2e2e2-0000-4000-8000-00000000000b';
   const asks: string[] = [];
@@ -549,7 +549,7 @@ test('work: a background shell ending between turns tells the writer, and its li
   assert.deepEqual(ended, [id], 'once');
 });
 
-test('state: a scheduled job counts like background work, so the writer\'s answer makes it Waiting; its line reaches the writer (R8.2, 2026-11-30)', () => {
+test('state: a scheduled job counts like background work, so the writer\'s answer makes it Waiting; its line reaches the writer', () => {
   // the user: "One simple PR that I still want to track to completion but forget about it when I can." (invented values)
   const id = 'aaaaaaaa-0000-4000-8000-0000000000e1';
   const dir = tempSession(id, you(1) + line({ type: 'assistant', uuid: 'a1', timestamp: '2026-11-20T10:00:02.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'Scheduled the check.' }] } }));
@@ -649,28 +649,46 @@ test("toolProgress: a running tool's start (now minus the elapsed time) goes wit
   transcripts.stop(); publisher.stop();
 });
 
-test('state: thinking, then running a command once the Bash step has run 3 s by its tool_progress; thinking again at its result (R8.2, 2026-11-27)', async () => {
+// A clock the test moves, and one-shot timers it fires (PublisherOptions now, timer).
+function fakeClock(start: number) {
+  let now = start;
+  const due: { at: number; fn: () => void; off: boolean }[] = [];
+  return {
+    now: () => now,
+    timer: (fn: () => void, ms: number) => { const t = { at: now + ms, fn, off: false }; due.push(t); return () => { t.off = true; }; },
+    armed: () => due.filter((t) => !t.off).length,
+    advance(ms: number) {
+      now += ms;
+      for (const t of due.splice(0)) if (!t.off && t.at <= now) t.fn(); else if (!t.off) due.push(t);
+    },
+  };
+}
+
+test('state: thinking, then running a command once the Bash step has run 3 s by its tool_progress; thinking again at its result', () => {
   const id = 'aaaaaaaa-0000-4000-8000-0000000000d2';
+  const start = Date.parse('2026-11-20T10:00:02.000Z');
+  const clock = fakeClock(start + 100);
   const dir = tempSession(id, you(1) + line({
-    type: 'assistant', uuid: 'a1', timestamp: new Date().toISOString(),
+    type: 'assistant', uuid: 'a1', timestamp: new Date(start).toISOString(),
     message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_cmd', name: 'Bash', input: { command: 'git worktree remove ../wt-3', description: 'Remove the worktree' } }] },
   }));
-  const { clients, transcripts, publisher } = setup(dir);
+  const clients = new Set<Client>();
+  const { transcripts, publisher } = reading(dir, () => clients, { now: clock.now, timer: clock.timer });
   const c = client();
   clients.add(c);
   transcripts.open(id);
   transcripts.poll();
-  publisher.setStatus(id, 'busy', Date.now());
+  publisher.setStatus(id, 'busy', clock.now());
   const st = () => publisher.meta(id)!.state;
   assert.deepEqual([st().word, st().mark, st().command], ['Thinking', 'work', null], 'under 3 s: the arc');
   publisher.toolProgress(id, 'toolu_cmd', 2.8); // after Allow once, it has run 2.8 s
   c.take();
-  await new Promise((r) => setTimeout(r, 400));
+  clock.advance(300);
   const sent = c.take('session').at(-1) as { state?: { word: string; mark: string; command: { obj: string; since: number } } } | undefined;
   assert.deepEqual([sent?.state?.word, sent?.state?.mark, sent?.state?.command.obj], ['Running a command', 'k_shell', 'Remove the worktree'], 'a flush when it reached 3 s');
-  assert.ok(Math.abs(Date.now() - 400 - 2800 - (sent?.state?.command.since ?? 0)) < 150, 'its time counts from tool_progress');
+  assert.equal(sent?.state?.command.since, start + 100 - 2800, 'its time counts from tool_progress');
   fs.appendFileSync(path.join(dir, 'projects', '-tmp-x', `${id}.jsonl`), line({
-    type: 'user', uuid: 'r1', timestamp: new Date().toISOString(),
+    type: 'user', uuid: 'r1', timestamp: new Date(start + 1000).toISOString(),
     message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_cmd', content: 'ok' }] },
   }));
   transcripts.poll();
@@ -678,7 +696,103 @@ test('state: thinking, then running a command once the Bash step has run 3 s by 
   transcripts.stop(); publisher.stop();
 });
 
-test('state: a foreground subagent\'s command reaches the row; a background one leaves it waiting when the writer says so, then your turn when it ended and Claude wrote (R8.2, 2026-11-30)', () => {
+test('reads arm no timer: meta and hello leave the command timer to the flush, and none after stop', () => {
+  const id = 'aaaaaaaa-0000-4000-8000-0000000000d9';
+  const start = Date.parse('2026-11-20T10:00:02.000Z');
+  const clock = fakeClock(start + 1000);
+  const dir = tempSession(id, you(1) + line({
+    type: 'assistant', uuid: 'a1', timestamp: new Date(start).toISOString(),
+    message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_cmd', name: 'Bash', input: { command: 'make', description: 'Build' } }] },
+  }));
+  const { transcripts, publisher } = reading(dir, () => new Set(), { now: clock.now, timer: clock.timer });
+  transcripts.open(id);
+  transcripts.poll();
+  const flushed = clock.armed();
+  assert.equal(flushed, 1, 'the flush armed one for when the step reaches 3 s');
+  publisher.stop();
+  assert.equal(clock.armed(), 0, 'stop cancels it');
+  publisher.meta(id);
+  publisher.sessions();
+  assert.equal(clock.armed(), 0, 'a read arms nothing');
+  transcripts.stop();
+});
+
+test('flush: one that throws keeps its batch for a retry, and the other chats\' frames still go', () => {
+  const a = 'aaaaaaaa-0000-4000-8000-0000000000e7', b = 'aaaaaaaa-0000-4000-8000-0000000000e8';
+  const dir = tempSession(a, you(1));
+  fs.writeFileSync(path.join(dir, 'projects', '-tmp-x', `${b}.jsonl`), you(1));
+  const clock = fakeClock(Date.parse('2026-11-20T10:01:00.000Z'));
+  const clients = new Set<Client>();
+  const logged: string[] = [];
+  let broken = false;
+  const { transcripts, publisher } = reading(dir, () => clients, {
+    now: clock.now, timer: clock.timer, log: (e) => logged.push(e),
+    files: (sid) => { if (sid === a && broken) throw new TypeError('made-up'); return { ready: [], gone: [] }; },
+  });
+  const c = client(), d = client();
+  clients.add(c);
+  clients.add(d);
+  transcripts.open(a);
+  transcripts.open(b);
+  transcripts.poll();
+  publisher.view(c, a, null);
+  publisher.view(d, b, null);
+  c.take(); d.take();
+  broken = true;
+  fs.appendFileSync(path.join(dir, 'projects', '-tmp-x', `${a}.jsonl`), you(2));
+  fs.appendFileSync(path.join(dir, 'projects', '-tmp-x', `${b}.jsonl`), you(2));
+  transcripts.poll();
+  transcripts.poll();
+  assert.deepEqual(d.take('items').map((m) => (m.upsert as { id: string }[]).map((i) => i.id)), [['u2']], 'the other chat flushed');
+  assert.deepEqual(c.take('items'), [], 'the broken one sent no items');
+  assert.deepEqual(logged, ['publisher.flushFailed'], 'logged once');
+  broken = false;
+  clock.advance(1000);
+  assert.deepEqual(c.take('items').map((m) => (m.upsert as { id: string }[]).map((i) => i.id)), [['u2']], 'its kept batch went with the retry');
+  transcripts.stop(); publisher.stop();
+});
+
+test('recheck: only chats whose state can change with time alone are flushed', async () => {
+  const quiet = 'aaaaaaaa-0000-4000-8000-0000000000ea', ext = 'aaaaaaaa-0000-4000-8000-0000000000eb';
+  const dir = tempSession(quiet, you(1));
+  fs.writeFileSync(path.join(dir, 'projects', '-tmp-x', `${ext}.jsonl`), you(1));
+  const built: string[] = [];
+  const transcripts = new Transcripts({ claudeDir: dir, home: HOME, pollMs: 0, watch: false });
+  const publisher = new Publisher({ transcripts, clients: () => new Set(), home: HOME, recheckMs: 20, files: (sid) => { built.push(sid); return { ready: [], gone: [] }; } });
+  transcripts.open(quiet);
+  transcripts.open(ext);
+  transcripts.poll();
+  publisher.setStatus(quiet, 'idle', 5); // our process says your turn, nothing runs
+  built.length = 0;
+  await new Promise((r) => setTimeout(r, 70));
+  assert.ok(built.includes(ext), 'a status by the transcript alone is looked at again');
+  assert.ok(!built.includes(quiet), 'an idle chat of ours is not');
+  transcripts.stop(); publisher.stop();
+});
+
+test('since and working: a rewrite drops the starts of tools and the work the file no longer has', () => {
+  const id = 'aaaaaaaa-0000-4000-8000-0000000000ec';
+  const dir = tempSession(id, you(1) + line({
+    type: 'assistant', uuid: 'a1', timestamp: '2026-11-20T10:00:02.000Z',
+    message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_bg', name: 'Bash', input: { command: 'sleep 90', description: 'Wait a while', run_in_background: true } }, { type: 'tool_use', id: 'toolu_run', name: 'Bash', input: { command: 'npm test' } }] },
+  }));
+  const ended: string[] = [];
+  const { transcripts, publisher } = reading(dir, () => new Set(), { onWorkEnded: (sid) => ended.push(sid) });
+  transcripts.open(id);
+  transcripts.poll();
+  publisher.toolProgress(id, 'toolu_run', 5);
+  type Inner = { pubs: Map<string, { since: Map<string, number>; working: Set<string> }> };
+  const p = () => (publisher as unknown as Inner).pubs.get(id)!;
+  assert.deepEqual([p().since.size, [...p().working]], [1, ['b:toolu_bg']]);
+  const file = path.join(dir, 'projects', '-tmp-x', `${id}.jsonl`);
+  fs.writeFileSync(file + '.new', you(9));
+  fs.renameSync(file + '.new', file);
+  transcripts.poll();
+  assert.deepEqual([p().since.size, [...p().working], ended], [0, [], [id]], 'both gone; the writer hears the work ended');
+  transcripts.stop(); publisher.stop();
+});
+
+test('state: a foreground subagent\'s command reaches the row; a background one leaves it waiting when the writer says so, then your turn when it ended and Claude wrote', () => {
   const id = 'aaaaaaaa-0000-4000-8000-0000000000d3';
   const ago = (s: number) => new Date(Date.now() - s * 1000).toISOString();
   const tu = (uuid: string, s: number, tid: string, name: string, input: object) => line({ type: 'assistant', uuid, timestamp: ago(s), message: { role: 'assistant', content: [{ type: 'tool_use', id: tid, name, input }] } });
@@ -706,7 +820,7 @@ test('state: a foreground subagent\'s command reaches the row; a background one 
   fs.mkdirSync(sub2, { recursive: true });
   fs.writeFileSync(path.join(sub2, 'agent-ffff0002.meta.json'), JSON.stringify({ agentType: 'general-purpose', description: 'Profile the resize step', toolUseId: 'toolu_bg', spawnDepth: 1 }));
   fs.writeFileSync(path.join(sub2, 'agent-ffff0002.jsonl'), line({ type: 'user', uuid: 'p-u1', isSidechain: true, timestamp: ago(29), message: { role: 'user', content: 'made-up' } }));
-  // the writer's answer (state.json `written`): none yet, then you wait on what runs, then you can move it (2026-11-30)
+  // the writer's answer (state.json `written`): none yet, then you wait on what runs, then you can move it
   let written: { title?: string; now?: string; waiting?: boolean } | undefined;
   const r2 = reading(dir2, () => new Set(), { written: () => written });
   r2.transcripts.open(id2);
@@ -811,10 +925,10 @@ test('restore and toast: to the page that acted while it is connected, else to e
   transcripts.stop(); publisher.stop();
 });
 
-test('outbox: session.ts owns it; a queued message lands by its record once, an interrupt gives the rest back to the page that sent it (R5.5)', async () => {
+test('outbox: session.ts owns it; a queued message lands by its record once, an interrupt gives the rest back to the page that sent it', async () => {
   const REAL = '11111111-2222-4333-8444-555555555555';
   const U1 = '11111111-0000-4000-8000-000000000001', U2 = '11111111-0000-4000-8000-000000000002';
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-publisher-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-publisher-'));
   const claudeDir = path.join(root, 'claude'), cwd = path.join(root, 'scratch');
   fs.mkdirSync(path.join(claudeDir, 'projects', '-tmp-x'), { recursive: true });
   fs.mkdirSync(cwd, { recursive: true });
@@ -862,9 +976,9 @@ test('outbox: session.ts owns it; a queued message lands by its record once, an 
   store.close();
 });
 
-test("a shell's and a monitor's view (R7.2): its output as one reset, then what it adds, earlier output, nothing of the main conversation", async () => {
+test("a shell's and a monitor's view: its output as one reset, then what it adds, earlier output, nothing of the main conversation", async () => {
   const id = 'aaaaaaaa-0000-4000-8000-00000000b0b0';
-  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-shell-')), 'bsh1.output');
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-shell-')), 'bsh1.output');
   fs.writeFileSync(out, 'Serving demo\n');
   const ts = (s: number) => `2026-11-20T10:00:${String(s).padStart(2, '0')}.000Z`;
   const dir = tempSession(id, you(1)
@@ -927,7 +1041,7 @@ test("a shell's and a monitor's view (R7.2): its output as one reset, then what 
   transcripts.stop(); publisher.stop();
 });
 
-test("a running foreground Bash's view (decision 41): its output from the file its task id finds, as it grows; nothing once it ends", async () => {
+test("a running foreground Bash's view: its output from the file its task id finds, as it grows; nothing once it ends", async () => {
   const id = 'aaaaaaaa-0000-4000-8000-00000000f0f0';
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-tasks-'));
   const tasks = path.join(root, '-tmp-x', id, 'tasks'), out = path.join(tasks, 'bfg1.output');

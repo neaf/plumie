@@ -279,7 +279,7 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 | `mode()` | `"normal"` or `"insert"` |
 | `mounted()` | `"<sid>\|<agent>"` of the view on screen, or null |
 | `restoring()` | `true` while a restored view still waits for its items |
-| `cur()` | the shown session: `{id, title, state, items, total, agents, background, outbox, …}`; `state` is the backend's (`status.ts` `sessionState`: `status`, `since`, `detail`, `light`, `tone`, `word`, `mark`, `stopped`, `needsYou`, `review`, `driven`) |
+| `cur()` | the shown session: `{id, title, state, items, total, agents, background, outbox, …}`; `state` is the backend's (`session-state.ts` `sessionState`: `status`, `since`, `detail`, `light`, `tone`, `word`, `mark`, `stopped`, `needsYou`, `review`, `driven`) |
 | `data()` | every session, in the server's order (only the viewed one holds items) |
 | `pending(sid)` | that session's requests (question, permission, plan), oldest first |
 | `layout()` | the sidebar's groups as the backend sent them, closed sessions' ids included |

@@ -8,9 +8,9 @@ import { Publisher } from '../src/publisher.ts';
 import type { Client } from '../src/server.ts';
 
 // docs/Claude Code transcripts.md "A subagent resumed by SendMessage" and "Denied tool calls": fixtures/claude-resume
-// holds invented data in the shapes of a live session (2026-11-26). Two background subagents: the bank check ends after
-// a step auto mode blocked (R8.2: your turn, not needs you, 2026-11-27); the CSV check ends, a SendMessage resumes it
-// and it ends again (R7.1).
+// holds invented data in the shapes of a live session. Two background subagents: the bank check ends after
+// a step auto mode blocked (your turn, not needs you); the CSV check ends, a SendMessage resumes it
+// and it ends again.
 const SID = '88888888-0000-4000-8000-000000000008';
 const FROM = path.join(import.meta.dirname, 'fixtures', 'claude-resume', 'projects', '-tmp-fixture');
 const HOME = '/Users/fixture';
@@ -65,7 +65,7 @@ test('a subagent resumed by SendMessage runs again, its shell from the run befor
   const s = session();
   s.upTo('09:05:05'); // a SendMessage resumed the CSV check; the main turn is over
   s.transcripts.open(SID);
-  assert.deepEqual([s.running(), s.state().word, s.state().mark], [['rrrr0001'], 'Your turn', 'stopped'], 'running in the background, its meta still says finished; no writer answer: your turn (2026-11-30)');
+  assert.deepEqual([s.running(), s.state().word, s.state().mark], [['rrrr0001'], 'Your turn', 'stopped'], 'running in the background, its meta still says finished; no writer answer: your turn');
   assert.deepEqual([s.agent('rrrr0001').finished, s.agent('rrrr0001').stopped, s.agent('rrrr0001').waiting], [false, false, false]);
   const shell = () => s.main().background().find((b) => b.toolUseId === 'toolu_c2')!;
   assert.deepEqual([shell().status, shell().end], ['completed', '2026-11-24T09:02:00.000Z'], 'ended with the run before');

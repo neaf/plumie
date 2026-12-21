@@ -121,11 +121,11 @@ Code: `identity.ts` `APP`; `main.ts` (the log file); `Backend.swift` `spawnDaemo
 
 ## Stop All Work and Restart Backend Now
 
-- Both ask `GET /api/quit-check` first. Its `summary` is the confirm's sentence after the question (`Stop all work?`, `Restart the backend?`), empty when nothing runs; `counts` counts the work per kind, and `background` lists it, one `{sid, kind}` each. The backend names the kinds (`status.ts` `quitSummary`); the shell shows `summary` as it is.
+- Both ask `GET /api/quit-check` first. Its `summary` is the confirm's sentence after the question (`Stop all work?`, `Restart the backend?`), empty when nothing runs; `counts` counts the work per kind, and `background` lists it, one `{sid, kind}` each. The backend names the kinds (`session-state.ts` `quitSummary`); the shell shows `summary` as it is.
 - `background` stays a list because shells built before `summary` decode `{running: [String], background: [{kind}]}` and, when that fails, stop without asking. Such a shell can still be open when its daemon updates itself to this code.
 - An empty `summary` acts at once. A check with no answer, or a reply without `summary` (an older daemon), asks with "Plumie could not tell what is running." One check or sheet at a time.
 - Stop: `POST /api/stop`, then the shell waits 15 s for the pid to go, checking each second that the pid still has the recorded `procStart`. Only the same process gets SIGTERM, then 3 s more; a reused pid counts as gone.
-- Code: `AppDelegate.swift` `confirmIfRunning`; `Backend.swift` `stopDaemon`, `waitGone`, `same`; `status.ts` `quitSummary`. Test: `status.test.ts` "quitSummary…", `shell-contract.test.ts`, `DaemonFilesTest.swift`.
+- Code: `AppDelegate.swift` `confirmIfRunning`; `Backend.swift` `stopDaemon`, `waitGone`, `same`; `session-state.ts` `quitSummary`. Test: `status.test.ts` "quitSummary…", `shell-contract.test.ts`, `DaemonFilesTest.swift`.
 
 ## daemon.log
 

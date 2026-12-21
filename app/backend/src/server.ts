@@ -13,7 +13,7 @@ import { WebSocketServer } from 'ws';
 import type { WebSocket } from 'ws';
 import type { Log } from './log.ts';
 import { nullLog } from './log.ts';
-import type { QuitCheck } from './status.ts';
+import type { QuitCheck } from './session-state.ts';
 
 export const MAX_PAYLOAD = 32 * 1024 * 1024;
 export const AUTH_TIMEOUT_MS = 10_000;
@@ -24,6 +24,15 @@ const CLOSE_WAIT_MS = 1000;
 // `buffered`: the bytes sent to it that its socket hasn't taken yet.
 export type Client = { send: (msg: object) => void; close: () => void; buffered: () => number };
 
+// A frame that goes to several pages is turned into JSON once: its sender marks it (publisher.ts broadcast) and
+// changes it no more. Any other frame is turned into JSON when it is sent.
+const json = new WeakMap<object, string>();
+export function sentOnce<T extends object>(msg: T): T {
+  if (!json.has(msg)) json.set(msg, JSON.stringify(msg));
+  return msg;
+}
+export const frameJson = (msg: object): string => json.get(msg) ?? JSON.stringify(msg);
+
 export type ServerOptions = {
   port: number;
   token: string;
@@ -33,11 +42,11 @@ export type ServerOptions = {
   page?: ReadonlyMap<string, Buffer>;
   // A page's token was taken: its hello goes out (publisher.ts).
   onAuthed?: (client: Client) => void;
-  // GET /api/quit-check: what Stop All Work and Restart Backend ask with (status.ts quitSummary).
+  // GET /api/quit-check: what Stop All Work and Restart Backend ask with (session-state.ts quitSummary).
   quitCheck: () => QuitCheck;
-  // GET /api/badge: the Dock badge's count, polled by the shell (R2.6).
+  // GET /api/badge: the Dock badge's count, polled by the shell.
   badge?: () => number;
-  // The same poll carries the shell's report of the Mac (2026-11-30): `pressure` (normal, warning, critical),
+  // The same poll carries the shell's report of the Mac: `pressure` (normal, warning, critical),
   // `thermal` (nominal, fair, serious, critical), `front` (1 or 0); resources.ts takes it.
   host?: (q: URLSearchParams) => void;
   // POST /api/stop: "Stop All Work". Called once the 200 has gone out.
@@ -74,7 +83,7 @@ const TYPES: Record<string, string> = {
 // own files only (no inline script, no eval; the fonts are bundled in app/web/fonts); the socket and http
 // to this backend's own origin; images from /api/image, and pasted ones as data: or object (blob:) URLs.
 // Style attributes stay allowed (style-src-attr): the markup sets positions and marks with them, and they
-// can't run script. So are <style> elements a script of the page adds (style-src-elem, 2026-11-27): the
+// can't run script. So are <style> elements a script of the page adds (style-src-elem): the
 // shell view's terminal emulator (vendor/xterm) sizes and colours its rows with them. The page's own
 // markup never holds one (md.js escapes what it renders). The page is only ever served from here, so
 // index.html has no meta copy.
@@ -148,7 +157,7 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
   let closing = false;
   const soft = opts.sendSoft ?? SEND_SOFT, hard = opts.sendHard ?? SEND_HARD;
 
-  // A request handler that throws answers 500 and is logged; the daemon goes on (NFR-07).
+  // A request handler that throws answers 500 and is logged; the daemon goes on.
   const http = createServer((req: IncomingMessage, res: ServerResponse) => {
     serve(req, res).catch((e) => {
       log('http.failed', { error: String((e as Error)?.name ?? 'error') });
@@ -260,7 +269,7 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
           return;
         }
         if (waiting <= soft) dropped = 0;
-        ws.send(JSON.stringify(msg));
+        ws.send(frameJson(msg));
       },
       close() {
         ws.close();
@@ -299,7 +308,7 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
       if (closing || !opts.onMessage) return;
       try {
         opts.onMessage(client, m as { t: string });
-      } catch (e) { // router.ts catches its own; this is the last guard (NFR-07)
+      } catch (e) { // router.ts catches its own; this is the last guard
         log('ws.failed', { t: m.t, error: String((e as Error)?.name ?? 'error') });
       }
     });

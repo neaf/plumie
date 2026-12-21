@@ -39,7 +39,7 @@ const BOUNDS = {
   'heap per 55 MB session': 60, // MB (measured 26)
   'state.json write': 10, // ms (measured 1.7 to 1.8)
   'map entries after 200 chats': 400, // entries; the requirement is none left (measured 200: the Open list's rows)
-  'flush on 140 helpers': 3, // ms (measured 0.47 to 0.52)
+  'flush on 140 helpers': 1, // ms (measured 0.46 after the fan-out work, load 15)
   'fs calls per second, 20 chats': 100, // calls (measured 48)
   'daemon start to ready': 20_000, // ms, NFR-16: the shell's wait (measured 366 to 418)
   'ack gap during a 55 MB open': 500, // ms (measured 66 to 77)

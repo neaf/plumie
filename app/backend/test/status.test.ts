@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { SessionStatus, transcriptStatus, outcomeOf, restored, sessionState, badgeOf, parseBadge, BADGE_DEFAULT, BadgeCounter, quitSummary, commandOf, backgroundOf, lastWordsMs, waitedStep, writingObj, COMMAND_MS, REPORT_MS } from '../src/status.ts';
-import type { StatusEntry, StateFacts, Status, StatusDetail, Thread } from '../src/status.ts';
+import { SessionStatus, transcriptStatus, outcomeOf, restored, writingObj } from '../src/status.ts';
+import type { StatusEntry, Status, StatusDetail } from '../src/status.ts';
+import { sessionState, badgeOf, parseBadge, BADGE_DEFAULT, BadgeCounter, quitSummary, commandOf, backgroundOf, lastWordsMs, waitedStep, COMMAND_MS, REPORT_MS } from '../src/session-state.ts';
+import type { StateFacts, Thread } from '../src/session-state.ts';
 import { Transcripts } from '../src/transcripts.ts';
 import { Publisher } from '../src/publisher.ts';
 import type { Client } from '../src/server.ts';
@@ -645,10 +647,12 @@ function badgeReading(claudeDir = CLAUDE, reviewed: Set<string> = new Set()) {
 
 test('badge: needs-you sessions and deliverables to review, open sessions only', async () => {
   // A question in a transcript whose file is 12 hours quiet is your turn (ASK_STALE_MS): the fixture's
-  // records are older, so its file counts as just changed, whenever it was checked out.
+  // records are older, so a fresh copy of it counts as just changed, whenever it was checked out.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-badge-'));
+  fs.cpSync(CLAUDE, dir, { recursive: true });
   const now = new Date();
-  fs.utimesSync(path.join(CLAUDE, 'projects', '-tmp-fixture', `${ASKS}.jsonl`), now, now);
-  const { transcripts, publisher, badge, reviewed } = badgeReading();
+  fs.utimesSync(path.join(dir, 'projects', '-tmp-fixture', `${ASKS}.jsonl`), now, now);
+  const { transcripts, publisher, badge, reviewed } = badgeReading(dir);
   transcripts.open(IDLE);
   transcripts.open(ASKS);
   transcripts.open(AGENTS);
@@ -675,6 +679,7 @@ test('badge: needs-you sessions and deliverables to review, open sessions only',
   transcripts.close(ASKS);
   assert.equal(badge.count, 1, 'closed sessions are left out');
   transcripts.stop(); publisher.stop();
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('badge: a session whose turn runs in another process, with nothing pending, does not count', () => {

@@ -584,7 +584,7 @@ export class Session {
     return { ok: true, sid: this.id };
   }
 
-  // The panel's list of `!` runs, and one run's output for its shell view (publisher.ts viewOutput).
+  // The panel's list of `!` runs, and one run's output for its shell view (output-views.ts).
   private bangList(): BangMeta[] {
     return this.bangs.map((r) => {
       const landed = this.shownBang?.id === r.id ? this.shownBang.landed : (r as ShownBang).landed;

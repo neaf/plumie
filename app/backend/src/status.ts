@@ -1,75 +1,45 @@
-// One status per session (FR-STAT-02), from the SDK's events and the session's own state,
-// in the page's vocabulary:
-//   busy       thinking (2026-11-27, was working): `session_state_changed: running`, or the session started a turn
-//   waiting    needs you: a pending canUseTool request, which wins over everything. Only the SDK's own signals (a
-//              pending canUseTool request or question, sign-in expired) make a session need you (2026-11-27,
-//              the user: "Use it only when we get the actual sdk flag like it was before."): the transcript-based
-//              blocked or denied rule of 2026-11-26 is gone, and the step still reads "Blocked by auto mode" or
-//              "Denied". Your `!` command waiting for input never does (2026-12-01, the user, of a console open
-//              for 48 min: "Well, the console doesn't really need me. I keep it open as it might be useful more
-//              today."): you started it and know it's there, so the session's status is what it is without it,
-//              and only the run's row, card and sub-line say "waiting for input", quietly.
+// One status per chat, from the SDK's events and the chat's own state, in the page's vocabulary. What the
+// page shows of it (words, marks, the command, background counts) is session-state.ts's.
+//   busy       thinking: `session_state_changed: running`, or the chat started a turn
+//   waiting    needs you: a pending canUseTool request or question, which wins over everything. Only the SDK's
+//              own signals make a chat need you; a blocked or denied step in the transcript only reads so on its
+//              step. A `!` command waiting for input never does: only the run's own row says so.
 //   idle       your turn: idle after a normal `result`, or the process isn't running
 //   stopped    stopped by you: idle after a turn that ended by interrupt
 //   failed     a `result` that is an error and not an interrupt, or the process failed
-// The states of requirements R8.2 that come from one typed message each (sdk.d.ts):
-//   signedout  needs you, sign-in expired (2026-11-26): an `assistant` message whose `error` is
-//              authentication_failed or cloud_credential_error, a `system/api_retry` that is an
-//              authentication failure (isAuthFailure), or an `auth_status` with an `error`. Clears when
-//              a turn starts (system/init or a send), on a main-thread reply without an error
-//              (assistant or stream_event), or on an `auth_status` that ends without one. Wins over
-//              everything but a card.
-//   stale      no updates: a turn runs, no card waits, and no SDK message of any kind came for
-//              STALE_MS (plus the delay of a retry it announced). `keep_alive` is control traffic,
-//              not an SDKMessage, so query() never yields it. Clears on the next message.
-//   retrying   `system/api_retry`, whatever its error (2026-11-26): its attempt, cap and delay, and the
-//              CLI's sentence for it (the transcript's system/api_error, Running.apiError), else one worded
-//              from the documented `error` and `error_status` (retrySentence). Clears on the next reply
-//              (assistant or stream_event), a `system/status`, or the turn's end.
-//   compacting `system/status` with status `compacting`. Clears on a `system/status` with any
-//              other status, a `system/compact_boundary`, or the turn's end.
-// Thinking and running a command (requirements R8.2, 2026-11-27): while the main turn runs, the agent's
-// turning arc and "Thinking" mean it waits on the model, or on a step that isn't a command (MCP and web tools
-// keep the arc, with the tool's name and timer on the live line). Once a Bash step the main turn waits on has
-// run COMMAND_MS (its own newest step, or that of a foreground subagent it waits on, at any depth), the moving
-// shell mark and "Running a command, <time>" (commandOf). Its time counts from the SDK's tool_progress (the
-// elapsed seconds, so it starts at your Allow once), else from its tool_use; publisher.ts flushes again when
-// the step reaches COMMAND_MS. 2026-11-27: the command's `id` is its step's, whose expanded state line takes the
-// shell mark too; and while the model, not a step, has the turn, `detail.phase` says what it does (Phase).
-// Background work (requirements R8.2, 2026-11-27; it replaces 2026-11-26's "your turn whatever runs in the
-// background"): with the main turn over and Claude's background work running (subagents, forks, background
-// shells, monitors), or a job that ended with a report Claude hasn't read yet, the session rests. While work runs
-// (2026-11-30, the user: "is MY (as a person) progress blocked"; it replaces 2026-11-27's "Idle, N running in the
-// background"), the writer's answer decides (writer.ts `waiting`, StateFacts.waiting): "Waiting", the still agent
-// mark in grey, so only the sub-lines move, when the user can't move the topic forward until something running
-// comes back; else "Your turn". No answer yet, or a failed call: your turn. With nothing running and a report
-// unread, "Idle" in grey. It becomes your turn once the last job has ended and Claude wrote after that end (it
-// handled the report), or at once when the job was stopped (no report to read) (backgroundOf). Motion means an
-// agent is doing something: the arc turns only while the main turn runs.
-// Scheduled jobs (2026-11-30, the user: "One simple PR that I still want to track to completion but forget about
-// it when I can."): a session's scheduled jobs (session.ts setCrons, StateFacts.scheduled) count like background
-// work for the Waiting rule, so a session with one scheduled check and nothing running reads "Waiting" when the
-// writer says so, else "Your turn". With nothing running and nothing scheduled, the rules above stand.
-// A turn in another process (2026-11-23): with no process of Plumie's, a main turn the transcript
-// shows running (Transcript.turnRunning: a tool_use without a result, or a turn opened by a prompt
-// and not closed by turn_duration, stop_hook_summary or an interrupt marker, quiet for less than
-// QUIET_MS) is working too. Sessions with no status of our process use transcriptStatus().
-// A permission request nobody answered (claude-jsonl.ts `unanswered`: the process that asked went
-// away) closes the turn in the transcript, so it is your turn at once (2026-11-27).
-// No process at all (2026-11-27): once the pid files are read (cli-terminals.ts `free`: no live
-// Claude Code outside Plumie has the session open) and no process of ours runs it, session.ts marks
-// the transcript's process ended as of its last record (Transcript.processEnded). A tool cut off
-// mid-way, the open turn, an ask, subagents, shells and monitors then read ended, so the session is
-// your turn at once, not working for QUIET_MS or for ever. Before the first scan nothing is known and
-// the rules above stand.
-// A card in another process (R6.8, 2026-11-24): with no process of Plumie's, a transcript whose
-// thread (main or a running subagent's) ends on an AskUserQuestion or ExitPlanMode with no result
-// (Transcript.pendingAsk) is needs you, over working; its age counts from the tool_use. It clears
-// when the result lands, or once the transcript has been quiet for ASK_STALE_MS (your turn then).
-// An ask our own process left behind (a crash) is not one: "Not answered".
-// A terminal (R3.2, 2026-11-24): `detail.terminal` is the pid of the terminal's Claude Code that holds
-// the session (cli-terminals.ts), whatever the status, and `detail.takeover` says a message of yours waits
-// for it (`waiting`: it runs a turn or waits on you) or is taking it back (`taking`).
+// The states that come from one typed message each (sdk.d.ts):
+//   signedout  needs you, sign-in expired: an `assistant` message whose `error` is authentication_failed or
+//              cloud_credential_error, a `system/api_retry` that is an authentication failure (isAuthFailure),
+//              or an `auth_status` with an `error`. Clears when a turn starts (system/init or a send), on a
+//              main-thread reply without an error (assistant or stream_event), or on an `auth_status` that ends
+//              without one. Wins over everything but a card.
+//   stale      no updates: a turn runs, no card waits, and no SDK message of any kind came for STALE_MS (plus the
+//              delay of a retry it announced). `keep_alive` is control traffic, not an SDKMessage, so query()
+//              never yields it. Clears on the next message.
+//   retrying   `system/api_retry`, whatever its error: its attempt, cap and delay, and the CLI's sentence for it
+//              (the transcript's system/api_error, Running.apiError), else one worded from the documented `error`
+//              and `error_status` (retrySentence). Clears on the next reply, a `system/status`, or the turn's end.
+//   compacting `system/status` with status `compacting`. Clears on a `system/status` with any other status, a
+//              `system/compact_boundary`, or the turn's end.
+// While the main turn runs and the model, not a step, has it, `detail.phase` says what the model does (Phase).
+// A turn in another process: with no process of Plumie's, a main turn the transcript shows running
+// (Transcript.turnRunning: a tool_use without a result, or a turn opened by a prompt and not closed by
+// turn_duration, stop_hook_summary or an interrupt marker, quiet for less than QUIET_MS) is working too. Chats
+// with no status of our process use transcriptStatus().
+// A permission request nobody answered (claude-jsonl.ts `unanswered`: the process that asked went away) closes
+// the turn in the transcript, so it is your turn at once.
+// No process at all: once the pid files are read (cli-terminals.ts `free`: no live Claude Code outside Plumie has
+// the chat open) and no process of ours runs it, session.ts marks the transcript's process ended as of its last
+// record (Transcript.processEnded). A tool cut off mid-way, the open turn, an ask, helpers, shells and monitors
+// then read ended, so the chat is your turn at once. Before the first scan nothing is known and the rules above
+// stand.
+// A card in another process: with no process of Plumie's, a transcript whose thread (main or a running helper's)
+// ends on an AskUserQuestion or ExitPlanMode with no result (Transcript.pendingAsk) is needs you, over working;
+// its age counts from the tool_use. It clears when the result lands, or once the transcript has been quiet for
+// ASK_STALE_MS (your turn then). An ask our own process left behind (a crash) is not one: "Not answered".
+// A terminal: `detail.terminal` is the pid of the terminal's Claude Code that holds the chat (cli-terminals.ts),
+// whatever the status, and `detail.takeover` says a message of yours waits for it (`waiting`: it runs a turn or
+// waits on you) or is taking it back (`taking`).
 // Plus `detail.queued` while working: messages pushed during a turn whose uuid no reply has listed
 // yet in `user_message_uuid(s)`, trimmed to a result's `queued_turn_count`, emptied at the end.
 // A main turn runs from the send (or its `system/init`) to its `result`. The state flag
@@ -83,23 +53,22 @@
 import path from 'node:path';
 import type { SDKAssistantMessageError, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { toolLine } from './step-display.ts';
-import type { Item, PendingAsk } from './transcript-types.ts';
+import type { PendingAsk } from './transcript-types.ts';
 
 export type Status = 'busy' | 'idle' | 'waiting' | 'stopped' | 'failed' | 'signedout' | 'stale' | 'retrying' | 'compacting';
 type Outcome = 'idle' | 'stopped' | 'failed';
 // text: the result's `result` string, the failure's sentence when it is an error.
 // queued: its `queued_turn_count`, your sends that still run as turns after it.
 export type ResultLike = { subtype: string; is_error?: boolean; terminal_reason?: string; text?: string; queued?: number };
+export type Takeover = 'waiting' | 'taking';
+export type Retry = { attempt: number; max: number; at: number; text: string };
 // queued: messages waiting for the running turn. retry: the attempt, its cap, when it goes (ms) and why.
 // error: the sentence of a failed turn, or of the expired sign-in.
-export type Takeover = 'waiting' | 'taking';
 // external: the status is another process's, read from the transcript (its main turn, or its question
-// or plan), not Plumie's own process's: publisher.ts sends the session as not `driven`.
-export type Retry = { attempt: number; max: number; at: number; text: string };
-// phase: what the main turn's model does while thinking (phaseOf); tool, verb, obj: the step it writes, for `step`.
+// or plan), not Plumie's own process's: the chat is sent as not `driven`.
+// phase: what the main turn's model does while thinking (Phase); tool, verb, obj: the step it writes, for `step`.
 export type StatusDetail = { queued?: number; retry?: Retry; error?: string; terminal?: number; takeover?: Takeover; external?: true; phase?: Phase; tool?: string; verb?: string; obj?: string };
-// The model's phase on the live line (R5.5, 2026-11-27, prototype/storyboards/working-vs-running-storyboard.html
-// scenario 2), from the SDK's own messages: `model` from a turn's start, a tool's result or a `system/status`
+// The model's phase on the live line, from the SDK's own messages: `model` from a turn's start, a tool's result or a `system/status`
 // `requesting` until the first streamed block; then the streamed block's type: `thinking`, `reply` (text) or
 // `step` (a tool_use whose input it writes). Main thread only (no parent_tool_use_id); none outside a turn.
 export type Phase = 'model' | 'thinking' | 'reply' | 'step';
@@ -115,9 +84,9 @@ export const QUIET_MS = 30 * 60_000;
 // is your turn, not needs you: the process that asked is long gone (Transcript.pendingAsk).
 export const ASK_STALE_MS = 12 * 60 * 60_000;
 // 30 s: how long after its last message a CLI whose run isn't idle yet, with no main turn running, still owes one
-// (SessionStatus.settling): a background task's end and the turn for its report came within a second in live run
-// HG-1, under 2 s in the user's case; a CLI that keeps saying running with nothing to do (a subagent's leftover
-// work it still lists) no longer holds an update or the idle exit back after this.
+// (SessionStatus.settling): a background task's end and the turn for its report come within about 2 s
+// (docs/Agent SDK.md, "A background helper's end and the turn it owes"); a CLI that keeps saying running with
+// nothing to do (a helper's leftover work it still lists) no longer holds an update or the idle exit back after this.
 export const SETTLE_MS = 30_000;
 // What runs by the transcript: subagents and forks, the main turn, and when it last changed (ms),
 // and the question or plan it waits on (null or absent: none).
@@ -126,7 +95,7 @@ export type ApiError = { text: string; status: number | null; credential: boolea
 export type Running = { agents: number; turn: boolean; lastAt: number; ask?: PendingAsk | null; apiError?: ApiError | null };
 export const AUTH_ERRORS: readonly SDKAssistantMessageError[] = ['authentication_failed', 'cloud_credential_error'];
 
-// Whether a retried request failed on its sign-in or credentials (2026-11-26), the one place that decides:
+// Whether a retried request failed on its sign-in or credentials, the one place that decides:
 // the documented `error` (authentication_failed, cloud_credential_error) or `error_status` (401, 403) of the
 // `system/api_retry` first; then the transcript's `isCloudCredentialError`; the sentence only as a fallback,
 // when the error says nothing more (`unknown`, no HTTP status).
@@ -232,7 +201,7 @@ export class SessionStatus {
     return this.flag && this.cliRunning && !this.running && this.now() - this.last < SETTLE_MS;
   }
 
-  // Messages pushed during the turn that no reply has listed yet (f, f sends them now, R9.8).
+  // Messages pushed during the turn that no reply has listed yet (f, f sends them now).
   get queuedCount(): number {
     return this.queued.length;
   }
@@ -324,7 +293,7 @@ export class SessionStatus {
     this.hurrying = false;
   }
 
-  // f, f interrupted the turn so the queued messages run next (R9.8): its aborted result is no Stop
+  // f, f interrupted the turn so the queued messages run next: its aborted result is no Stop
   // and no failure, the next turn follows. Not once the turn's result came.
   hurried(): void {
     if (this.resulted) return;
@@ -491,13 +460,13 @@ export class SessionStatus {
   }
 }
 
-// Whether a turn runs that a message sent now queues behind (R5.5).
+// Whether a turn runs that a message sent now queues behind.
 export function queuesBehind(s: Status): boolean {
   return s === 'busy' || s === 'retrying' || s === 'compacting';
 }
 
 // The status of a session no process of ours set (the transcript alone): busy while its main turn
-// runs, else idle (sessionState reads it idle with background work, or your turn, 2026-11-27). A question or
+// runs, else idle (session-state.ts reads it idle with background work, or your turn). A question or
 // plan waiting there is needs you.
 export function transcriptStatus(r: Running): Status {
   return r.ask ? 'waiting' : r.turn ? 'busy' : 'idle';
@@ -533,239 +502,3 @@ function sameDetail(a: StatusDetail, b: StatusDetail): boolean {
   return a.queued === b.queued && a.phase === b.phase && a.tool === b.tool && a.obj === b.obj && a.terminal === b.terminal && a.takeover === b.takeover && a.external === b.external && a.error === b.error && a.retry?.attempt === b.retry?.attempt && a.retry?.max === b.retry?.max && a.retry?.at === b.retry?.at && a.retry?.text === b.retry?.text;
 }
 
-// ---------- what the page shows: the one derivation ----------
-// The page renders `session.state` and decides nothing about status itself.
-//   light    red: needs you (signed out too). green: a turn runs, interruptible (thinking, running a command,
-//            compacting, retrying, no updates). amber: your turn (idle,
-//            stopped, failed), idle with background work too.
-//   tone     the state word's colour: red for needs you, amber for retrying, grey for no updates and for resting
-//            (2026-11-27), else the light.
-//   word     "Needs you", "Thinking" (2026-11-27, was "Working"), "Running a command", "Waiting" (2026-11-30; it
-//            replaces "Idle, N running in the background"), "Idle" (a report unread), "Your turn", "Stopped", "Failed", or the turn's phase ("No updates", "Retrying, attempt
-//            4 of 10", "Compacting"). "Needs you, sign-in expired": signed out
-//            (2026-11-26). Your `!` command waiting for input changes none of these (R8.2, 2026-12-01).
-//   mark     the session mark's key (marks.js): `k_shell` while a command runs, `s_agent` (the still agent mark)
-//            while resting (2026-11-27). It shows only what the agent does, never a queue: queued messages are in
-//            the words only (R8.2, 2026-12-02; the blue-centred `queued` mark is gone).
-//   command  the Bash step the main turn waits on, once it has run COMMAND_MS (commandOf): its start (ms), its
-//            description, and the foreground subagent that runs it; null otherwise.
-//   background  how many of Claude's background jobs run (backgroundOf), whatever the status.
-//   resting  the main turn is over and background work runs or a job is scheduled, with the writer saying the
-//            user waits on it (2026-11-30), or a finished job's report waits.
-//   stopped  stopped by you: the status `stopped`, or your turn after an Esc Esc interrupt the
-//            transcript shows (the latest item is a `stop` interrupt marker, claude-jsonl.ts
-//            `Interrupt`; a turned-down tool is not one).
-//   needsYou what the session waits on: the oldest request's kind, or the question or plan
-//            another process asks, or `signin`; null when it waits on nothing.
-//   review   finished "For review: …" subagents not marked reviewed (R10.1).
-//   ready    files a step created that no page has opened or marked read since, still there (made-files.ts).
-//   driven   the status comes from Plumie's own process: not the transcript alone (`external`),
-//            nor a terminal that holds the session. Only then are Esc Esc, b b and bash mode offered.
-export type Light = 'red' | 'amber' | 'green';
-export type Needs = 'question' | 'permission' | 'plan' | 'signin';
-// id: its step's item id (the expanded step's state line takes the shell mark, R5.6, 2026-11-27); since: when the
-// command started (ms); obj: its description or command; agent: the foreground subagent that runs it.
-export type Command = { id: string; since: number; obj: string; agent?: string };
-export type SessionState = {
-  status: Status; since: number; detail: StatusDetail;
-  light: Light; tone: Light | 'grey'; word: string; mark: string;
-  command: Command | null; background: number; resting: boolean;
-  stopped: boolean; needsYou: Needs | null; review: number; ready: number; driven: boolean;
-};
-export type StateFacts = {
-  pending: Needs[]; // the session's requests' kinds, oldest first
-  ask: { kind: 'question' | 'plan' } | null; // a card another process waits on
-  interrupted: boolean; // the latest item (titles aside) is a `stop` interrupt marker
-  command?: Command | null; // the command the main turn waits on, past COMMAND_MS (commandOf)
-  background?: { running: number; report: boolean }; // Claude's background work (backgroundOf)
-  scheduled?: number; // the process's scheduled jobs (session.ts setCrons), counted like background work for Waiting
-  waiting?: boolean; // the writer's answer: the user waits on something running to come back (writer.ts, 2026-11-30)
-  review: number;
-  ready?: number; // files created and not opened (made-files.ts)
-  driven: boolean;
-};
-
-const LIGHT: Record<Status, Light> = {
-  waiting: 'red', signedout: 'red', busy: 'green', compacting: 'green', retrying: 'green', stale: 'green',
-  idle: 'amber', stopped: 'amber', failed: 'amber',
-};
-const PHASE: Partial<Record<Status, { word: string; mark: string }>> = {
-  stale: { word: 'No updates', mark: 'stale' },
-  retrying: { word: 'Retrying', mark: 'ratelimit' },
-  compacting: { word: 'Compacting', mark: 'compact' },
-};
-const NEEDS_WORD: Partial<Record<Needs, string>> = { signin: 'Needs you, sign-in expired' };
-// "Retrying, attempt 4 of 10"
-const retryWord = (r: Retry | undefined): string => !r || !r.attempt ? 'Retrying' : `Retrying, attempt ${r.attempt}${r.max ? ` of ${r.max}` : ''}`;
-
-export function sessionState(e: { status: Status; at: number; detail?: StatusDetail }, f: StateFacts): SessionState {
-  const status = e.status, detail = e.detail ?? {};
-  const needsYou: Needs | null = f.pending[0] ?? (status === 'waiting' ? (f.ask?.kind ?? 'permission') : status === 'signedout' ? 'signin' : null);
-  const light: Light = needsYou ? 'red' : LIGHT[status];
-  const phase = light === 'red' ? undefined : PHASE[status];
-  const stopped = light === 'amber' && !phase && status !== 'failed' && (status === 'stopped' || f.interrupted);
-  // a command runs: only while the main turn itself runs, with no phase of its own
-  const command = light === 'green' && status === 'busy' ? f.command ?? null : null;
-  const running = f.background?.running ?? 0;
-  // something runs or is scheduled: a scheduled job counts like background work (2026-11-30)
-  const live = running > 0 || (f.scheduled ?? 0) > 0;
-  // the main turn over: that work runs and the writer says you wait on it (2026-11-30), or its report waits
-  const resting = light === 'amber' && status === 'idle' && !stopped && (live ? f.waiting === true : f.background?.report === true);
-  const word = phase ? (status === 'retrying' ? retryWord(detail.retry) : phase.word) : light === 'red' ? (NEEDS_WORD[needsYou as Needs] ?? 'Needs you')
-    : light === 'green' ? (command ? 'Running a command' : 'Thinking')
-      : resting ? (live ? 'Waiting' : 'Idle')
-        : status === 'failed' ? 'Failed' : stopped ? 'Stopped' : 'Your turn';
-  const tone: Light | 'grey' = light === 'red' ? 'red' : status === 'retrying' ? 'amber' : status === 'stale' || resting ? 'grey' : light;
-  // the mark says what the agent does, never whether messages are queued (2026-12-02)
-  const mark = light === 'red' ? 'pause' : phase ? phase.mark : light === 'green' ? (command ? 'k_shell' : 'work')
-    : resting ? 's_agent' : status === 'failed' ? 'failed' : 'stopped';
-  return { status, since: e.at, detail, light, tone, word, mark, command, background: running, resting, stopped, needsYou, review: f.review, ready: f.ready ?? 0, driven: f.driven };
-}
-
-// ---------- what runs: the command the main turn waits on, and the background work ----------
-// 3 s: a quicker step keeps the arc, so a turn of short git calls doesn't swap the mark (R8.2, 2026-11-27).
-export const COMMAND_MS = 3000;
-// A thread as commandOf reads it: its items, and the foreground subagent a tool use id started (its thread and name).
-export type Thread = { items: Item[]; child: (toolUseId: string) => { thread: Thread; name: string } | null };
-
-// The step a thread waits on: its newest step that isn't background work, while that step runs.
-export function waitedStep(items: Item[]): Item | null {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i];
-    if (it.k === 'tool' && !it.bg) return it.state === 'running' ? it : null;
-  }
-  return null;
-}
-
-// The Bash step the main turn waits on (R8.2, 2026-11-27): its own newest running step, or, when that is a foreground
-// subagent, the one that subagent waits on, at any depth. `since`: when a step started (the SDK's tool_progress,
-// else its tool_use). Gives the command once it has run COMMAND_MS, and `due`, when a younger one reaches it (ms).
-export function commandOf(main: Thread, since: (it: Item) => number | null, now: number): { command: Command | null; due: number | null } {
-  let thread: Thread | null = main;
-  let agent: string | undefined;
-  for (let depth = 0; thread && depth < 8; depth++) {
-    const step = waitedStep(thread.items);
-    if (!step) break;
-    if (step.name === 'Bash') {
-      const at = since(step);
-      if (at === null) break;
-      if (now - at < COMMAND_MS) return { command: null, due: at + COMMAND_MS };
-      return { command: { id: step.id, since: at, obj: step.obj ?? '', ...(agent ? { agent } : {}) }, due: null };
-    }
-    if (step.name !== 'Agent' && step.name !== 'Task') break;
-    const child = thread.child(step.toolUseId ?? step.id);
-    thread = child?.thread ?? null;
-    agent = child?.name;
-  }
-  return { command: null, due: null };
-}
-
-// 60 s: a job that ended with a report keeps the session idle this long at most while Claude hasn't written since.
-// The CLI wakes Claude at once to read it, so a longer wait means it never will (its process went away).
-export const REPORT_MS = 60_000;
-type Job = { running: boolean; stopped: boolean; end: string | null };
-// Claude's background work (R8.2, 2026-11-27): how many jobs run that the Main conversation card counts (a subagent's
-// own shells, monitors and subagents count under it, not here), and whether a job ended, not stopped, after Claude's
-// last words or step (`lastMs`) and less than REPORT_MS ago: its report waits to be read.
-export function backgroundOf(agents: (Job & { id: string; parent?: string })[], shells: (Job & { agentId?: string })[], lastMs: number | null, now: number): { running: number; report: boolean } {
-  const runs = new Set(agents.filter((a) => a.running).map((a) => a.id));
-  const top = (parent: string | undefined) => !parent || !runs.has(parent);
-  const running = agents.filter((a) => a.running && top(a.parent)).length + shells.filter((b) => b.running && top(b.agentId)).length;
-  const waits = (j: Job) => {
-    const end = msOf(j.end);
-    return !j.running && !j.stopped && end !== null && (lastMs === null || end > lastMs) && now - end < REPORT_MS;
-  };
-  return { running, report: agents.some(waits) || shells.some(waits) };
-}
-
-// Claude's last words or step in a thread (ms): where a report counts as read (backgroundOf).
-export function lastWordsMs(items: Item[]): number | null {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i];
-    if (it.k !== 'claude' && it.k !== 'tool') continue;
-    const ms = msOf(it.ts);
-    if (ms !== null) return ms;
-  }
-  return null;
-}
-
-const msOf = (ts: string | null | undefined): number | null => {
-  const ms = ts ? Date.parse(ts) : NaN;
-  return Number.isNaN(ms) ? null : ms;
-};
-
-// What the Dock badge counts, chosen by the client that starts the backend (main.ts --badge): `needs` (1 while a
-// session needs you), `review` (its deliverables to review), `ready` (its created files not opened yet).
-export type BadgeCounts = { needs: boolean; review: boolean; ready: boolean };
-export const BADGE_DEFAULT: BadgeCounts = { needs: true, review: true, ready: false };
-// "needs,ready" to its counts; null for an empty list or an unknown word.
-export function parseBadge(v: string): BadgeCounts | null {
-  const words = v.split(',').map((w) => w.trim()).filter(Boolean);
-  if (!words.length || words.some((w) => w !== 'needs' && w !== 'review' && w !== 'ready')) return null;
-  return { needs: words.includes('needs'), review: words.includes('review'), ready: words.includes('ready') };
-}
-
-// What a session adds to the Dock badge (R2.6): by default 1 while it needs you, plus its deliverables to review.
-// No updates, retrying, compacting, thinking, running a command and idle don't count; signed out needs you (2026-11-26).
-export const badgeOf = (s: SessionState, c: BadgeCounts = BADGE_DEFAULT): number =>
-  (c.needs && s.needsYou ? 1 : 0) + (c.review ? s.review : 0) + (c.ready ? s.ready : 0);
-
-// The Dock badge's count, kept as sessions change: the shell polls it every 2 s and nothing is rebuilt
-// per poll. `onChange` runs when the total moves (the `badge` log line).
-export class BadgeCounter {
-  private per = new Map<string, number>();
-  private total = 0;
-  private onChange: (n: number) => void;
-
-  constructor(onChange: (n: number) => void = () => {}) {
-    this.onChange = onChange;
-  }
-
-  get count(): number {
-    return this.total;
-  }
-
-  set(sid: string, n: number): void {
-    const was = this.per.get(sid) ?? 0;
-    if (n > 0) this.per.set(sid, n);
-    else this.per.delete(sid);
-    if (n === was) return;
-    this.total += n - was;
-    this.onChange(this.total);
-  }
-
-  // A closed session no longer counts.
-  drop(sid: string): void {
-    this.set(sid, 0);
-  }
-}
-
-// GET /api/quit-check, what "Stop All Work…" and "Restart Backend Now…" ask with (FR-PLAT-06): the
-// running turns, the background work (one `{sid, kind}` each), `counts` per kind, and `summary`, the
-// alert's sentence after its question ("2 sessions are working and 1 background shell will stop."),
-// empty when nothing runs. The shell shows `summary` as it is and knows no kind: a new kind is counted
-// and named here. `background` keeps the list shape of the daemons before `summary`: a shell of that
-// time still decodes it and asks first (docs/Daemon files.md).
-export type QuitCheck = { running: string[]; background: { sid: string; kind: string }[]; counts: Record<string, number>; summary: string };
-
-const KIND_WORDS: Record<string, [string, string]> = {
-  subagent: ['subagent', 'subagents'],
-  shell: ['background shell', 'background shells'],
-  monitor: ['monitor', 'monitors'],
-};
-
-export function quitSummary(q: { running: string[]; background: { sid: string; kind: string }[] }): QuitCheck {
-  const counts: Record<string, number> = {};
-  for (const { kind } of q.background) counts[kind] = (counts[kind] ?? 0) + 1;
-  const kinds = [...Object.keys(KIND_WORDS).filter((k) => counts[k]), ...Object.keys(counts).filter((k) => !KIND_WORDS[k]).sort()];
-  const work = kinds.map((k) => {
-    const n = counts[k];
-    const [one, many] = KIND_WORDS[k] ?? [`background ${k}`, `background ${k}s`];
-    return `${n} ${n === 1 ? one : many}`;
-  });
-  const n = q.running.length;
-  const turns = n === 0 ? '' : n === 1 ? '1 session is working' : `${n} sessions are working`;
-  const list = work.length > 1 ? `${work.slice(0, -1).join(', ')} and ${work.at(-1)}` : (work[0] ?? '');
-  const summary = turns && list ? `${turns} and ${list} will stop.` : turns ? `${turns} and will stop.` : list ? `${list} will stop.` : '';
-  return { running: q.running, background: q.background.map(({ sid, kind }) => ({ sid, kind })), counts, summary };
-}

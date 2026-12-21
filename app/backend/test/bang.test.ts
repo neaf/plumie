@@ -12,7 +12,7 @@ import { InputWatch, looksLikePrompt, plainText, shellPty } from '../src/pty.ts'
 import { reaper } from '../src/reap.ts';
 import { Terms } from '../src/terms.ts';
 import { cardAt, CARD_AFTER_MS } from '../src/runs.ts';
-import { sessionState } from '../src/status.ts';
+import { sessionState } from '../src/session-state.ts';
 import { Transcript } from '../src/transcript.ts';
 import { Transcripts } from '../src/transcripts.ts';
 import { Publisher } from '../src/publisher.ts';

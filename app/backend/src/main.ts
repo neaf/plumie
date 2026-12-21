@@ -1,4 +1,4 @@
-// Plumie's backend, a daemon the app starts detached (requirements R2.8): it owns every session's
+// Plumie's backend, a daemon the app starts detached: it owns every session's
 // process and all state, and outlives the app. This file wires the modules; daemon.ts owns the
 // lifecycle (lock, daemon.json, idle exit, updates, handover, shutdown order, crash exit). app/dev.sh
 // runs it with --no-parent: {"port":…,"token":…} as the first stdout line, no idle exit, no updates.
@@ -31,7 +31,7 @@ import { Router, PICK_NONE } from './router.ts';
 import { loadLoginEnv } from './login-env.ts';
 import { Writer } from './writer.ts';
 import { Menus } from './menu.ts';
-import { BadgeCounter, quitSummary, parseBadge } from './status.ts';
+import { BadgeCounter, quitSummary, parseBadge } from './session-state.ts';
 import { startDaemon } from './daemon.ts';
 import { EXIT } from './daemon-files.ts';
 import { draftImage } from './ui-state.ts';
@@ -61,7 +61,7 @@ const OPTIONS = {
   'no-open': { type: 'boolean', default: false }, // `open` only logs, nothing else changes (every page check: no Finder or browser window)
   after: { type: 'string' }, // set by the daemon this one replaces: wait for its pid to go first
   harness: { type: 'string' }, // the agent-harness plugin folder (bundle.ts), from the app's config.json; dev and checks pass none
-  badge: { type: 'string' }, // what the Dock badge counts, a list of needs, review, ready (status.ts parseBadge); default needs,review
+  badge: { type: 'string' }, // what the Dock badge counts, a list of needs, review, ready (session-state.ts parseBadge); default needs,review
 } as const;
 // An unknown flag or a missing value is a bad argument (exit 2), as a bad --port is.
 function parseFlags() {
@@ -126,8 +126,8 @@ if (!scripted) await loadLoginEnv({ log });
 // A daemon started from a session's shell has that session's mark: what it starts carries only its own (detached.ts).
 delete process.env[DETACHED_MARK];
 const store = openStore(stateDir, { log });
-// The bundled agent-harness (R3.17): read at start, its counts logged, and read again in place when the
-// folder changes under the daemon (bundle.ts BundleWatch, FR-HAR-08). Every process a session starts
+// The bundled agent-harness: read at start, its counts logged, and read again in place when the
+// folder changes under the daemon (bundle.ts BundleWatch). Every process a session starts
 // loads the current one as a plugin with its rules appended (built afresh per start: your CLAUDE.md may
 // change), and so does the idle menu probe; the writer, the MCP probe and the assessment never do.
 const bundleWatch = flags.harness === undefined ? null : await BundleWatch.open(expand(flags.harness), log);
@@ -167,7 +167,7 @@ const noClients = new Set<Client>();
 // would flash away before "Reconnecting…").
 let quiet = false;
 const pages = () => (quiet ? noClients : server?.clients ?? noClients);
-// The Dock badge (requirements R2.6): status.ts keeps the count as sessions change; the shell polls
+// The Dock badge: session-state.ts keeps the count as chats change; the shell polls
 // GET /api/badge, and each change is logged.
 const badge = new BadgeCounter((n) => log('badge', { n }));
 const marks = new ReviewedMarks(store);
@@ -184,7 +184,7 @@ const madeFiles = new MadeFiles({ home, isRead: (k) => marks.has(k), markRead: (
 // The terminals of the runs Plumie holds a pty for (terms.ts): your `!` commands.
 const terms = new Terms();
 const publisher = new Publisher({
-  transcripts, clients: pages, home, terms,
+  transcripts, clients: pages, home, terms, log,
   tasksRoot: scripted ? join(claudeDir, 'tmp') : undefined, // the scripted SDK's running shells write under the fixture tree
   written: (sid) => store.state.written[sid],
   defaultModel: () => store.state.settings.model,
@@ -213,7 +213,7 @@ const writer = new Writer({
     work: (sid) => publisher.work(sid),
   },
 });
-// FR-SES-08: the terminals that hold sessions, from the CLI's pid files (cli-terminals.ts). Under the
+// The terminals that hold chats, from the CLI's pid files (cli-terminals.ts). Under the
 // script, its pretend CLIs; with --dry-run a take-over's signal is only logged.
 const dryEnd = { ...realEnd, kill: (pid: number, signal: string) => log('terminals.dryKill', { pid, signal }) };
 const terminals = new CliTerminals({
@@ -282,7 +282,7 @@ function busy(): boolean {
   return q.running.length + q.background.length > 0 || sessions.settling().length > 0 || publisher.pending().length > 0;
 }
 
-// /mcp (R5.15): a session's MCP servers; sign-in and sign-out through the bundled CLI (the script's pretend one).
+// /mcp: a chat's MCP servers; sign-in and sign-out through the bundled CLI (the script's pretend one).
 const mcp = new Mcp({ runner: scripted?.mcpRunner ?? cliRunner, probe: (cwd) => mcpProbe(sdk.query, cwd), send: (msg) => publisher.broadcast(msg), event: (e) => events.mcp(e), log });
 
 // Page frames (router.ts): checked, one module acts, actions acked.

@@ -7,11 +7,11 @@ import { request } from 'node:http';
 import { connect as tcp } from 'node:net';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
-import { startServer, MAX_PAYLOAD } from '../src/server.ts';
+import { startServer, MAX_PAYLOAD, sentOnce, frameJson } from '../src/server.ts';
 import type { Client, Server } from '../src/server.ts';
 
 const TOKEN = 'a'.repeat(64);
-const base = mkdtempSync(join(tmpdir(), 'synopia-server-'));
+const base = mkdtempSync(join(tmpdir(), 'plumie-server-'));
 const webRoot = join(base, 'web');
 mkdirSync(join(webRoot, 'css'), { recursive: true });
 writeFileSync(join(webRoot, 'index.html'), '<p>index</p>');
@@ -241,7 +241,20 @@ test('after auth the hello comes from onAuthed (publisher.ts), then each frame g
   ws.close();
 });
 
-test('a handler that throws is logged, and the socket and server go on (NFR-07)', async () => {
+test('a frame marked sent-once is turned into JSON once for every page; others when they are sent', async () => {
+  const frame = sentOnce({ t: 'session', id: 'x', n: 1 });
+  (frame as { n: number }).n = 2; // a marked frame changes no more; this shows the JSON was kept from the mark
+  assert.equal(frameJson(frame), '{"t":"session","id":"x","n":1}');
+  assert.equal(frameJson({ t: 'toast', text: 'hi' }), '{"t":"toast","text":"hi"}');
+  const a = await page(), b = await page();
+  a.client.send(frame);
+  b.client.send(frame);
+  await waitUntil(() => a.got.length === 2 && b.got.length === 2);
+  assert.deepEqual([a.got[1], b.got[1]], [{ t: 'session', id: 'x', n: 1 }, { t: 'session', id: 'x', n: 1 }]);
+  a.ws.close(); b.ws.close();
+});
+
+test('a handler that throws is logged, and the socket and server go on', async () => {
   const { ws, got } = await page();
   ws.send(JSON.stringify({ t: 'throw' }));
   ws.send(JSON.stringify({ t: 'after' }));

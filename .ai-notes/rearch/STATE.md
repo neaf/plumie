@@ -3,8 +3,8 @@
 Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that runs and shows Claude Code sessions.
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
-Stage: 4 (architecture and phase plan)
-Phase: none
+Stage: 5 (phase execution)
+Phase: 1 of 27 (topic docs from audit facts)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -38,7 +38,8 @@ Phase: none
 - 2026-12-21 (user): "I'm allowing the architect to do whatever it wants on the plumie project" (after the classifier denied the requirements spawn once). Architect requirements run started.
 - 2026-12-21 (user): new requirement: an answered question card (answers sent, can't change) shows no hover state on any option, the selected one included. Sent to the requirements architect; check it is in requirements.md.
 - 2026-12-21 (user), requirements gate: Attach dropped from docs; old switches and SYNOPIA_SESSION removed at once (not the recommended handover window); newest 500 closed chats keep data; theme switch kept; macOS suites stay local; storyboard ideas left out; suspected bugs checked in the test-harness phase, real ones fixed. Recorded in requirements.md "Answers".
-- 2026-12-21: fix/red-main a2487e6 (rail and chats checks updated, asks CSS fix) reviewed by the orchestrator; fast-forwarding main was denied by the permission classifier: waits for the user.
+- 2026-12-21 (user), architecture gate: A to all six open questions of architecture.md (recorded there). Plan approved.
+- 2026-12-21: fix/red-main a2487e6 (rail and chats checks updated, asks CSS fix) reviewed by the orchestrator; fast-forwarding main was denied by the permission classifier; the user ran `git fetch . fix/red-main:main` (main = a2487e6, local only, not pushed until the scrub). Rebase denied too, so main was merged into the run branch (51c5c13). Baseline retaken on 51c5c13 (baseline.md "Re-taken base"): fast parts pass; every page suite passes alone except preview "highlighted with several bat theme colours" (fails here, also on 4b4f9e3 where CI was green: machine-specific; phases treat it as the known local failure). Full runs at load 20+ flake. Stage 4: architect done (architecture.md, docs-plan.md, phases.md: 27 phases, the last the history scrub); review page build running (review/architecture.html), then a cold read, then the gate with the architect's 6 questions.
 - 2026-12-21 (user): fix main's red page suites first, on a small branch outside the run, then re-take the base from a green main.
 - 2026-12-21 (user): day-job data (prototype/app.html, prototype/menu.js, the docs: see audit/web-look.md B6 and audit/docs-requirements.md S10) is replaced with invented data AND git history is scrubbed before any further push. Plan a scrub phase.
 - 2026-12-21: models from ~/.config/agent-harness/models-claude-code.md (confirmed 2026-12-02): fast sonnet, default opus, strong opus.
@@ -46,5 +47,5 @@ Phase: none
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Stage 4 (architecture and phase plan): spawn rearch-architect in architecture mode, build review/architecture.html, then the gate.
+Next: Phase 1 (topic docs from audit facts).
 ```

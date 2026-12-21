@@ -41,3 +41,16 @@ From ~/.config/agent-harness/models-claude-code.md, confirmed by the user on 202
 | fast | rearch-auditor | `sonnet` |
 | default | rearch-phase | `opus` |
 | strong | rearch-architect | `opus` |
+
+## Re-taken base (2026-12-21, 51c5c13)
+
+| Check | Command | Result | Load |
+|---|---|---|---|
+| Backend, shell, web | `app/check.sh --times` | pass (717 backend tests, shell 20 checks, web 73 tests) | 20.2 |
+| Page suites | `app/check.sh --page --times` | FAIL 38/48 suites, 1688 checks, 1174 s; failed: gap, bigchat, steps, preview, restore, mcp (checks), images, rail, dark, chats (exit 130, no checks) | 25.6 |
+
+Rerun alone with `app/web/dev/cdp/run.sh <suite>` (load 16-21):
+- gap 32/32 pass; bigchat 18/18 pass; steps 73/73 pass; images 90/90 pass; rail 109/109 pass; restore 64/64 pass; dark 32/32 pass; chats 123/123 pass; mcp 57/57 pass.
+- preview 48/49 FAIL again (twice): "highlighted with several bat theme colours".
+
+The full run's other failures are load flakes (3 suites at a time, load above 20). Exit 130 suites were killed mid-run.

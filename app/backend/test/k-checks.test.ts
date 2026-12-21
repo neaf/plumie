@@ -70,9 +70,9 @@ test('K2: a spawn that fails still emits close after error, so cliRunner settles
 });
 
 // K3: the per-second look (`poll`, from a setInterval that drops its promise) finds a new session's file and
-// attaches it. A throw there rejects poll's promise, which nobody handles: the daemon's `unhandledRejection`
-// ends it. Fixed in Phase 12 (the look catches and logs).
-test('K3: a throw while attaching a found transcript is caught, not an unhandled rejection', { todo: 'Phase 12' }, async () => {
+// attaches it. A throw there would reject poll's promise, which nobody handles, and the daemon's
+// `unhandledRejection` would end it: the look catches and logs.
+test('K3: a throw while attaching a found transcript is caught, not an unhandled rejection', async () => {
   const dir = scratch('find');
   const sid = 'aaaaaaaa-0000-4000-8000-0000000000b3';
   fs.mkdirSync(path.join(dir, 'projects', '-tmp-x'), { recursive: true });

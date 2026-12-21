@@ -19,7 +19,7 @@ const bgShell = (ts = '2026-11-20T10:00:02.000Z') => line({
 });
 
 function tempSession(id: string, body: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-transcripts-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-transcripts-'));
   fs.mkdirSync(path.join(dir, 'projects', '-tmp-x'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'projects', '-tmp-x', `${id}.jsonl`), body);
   return dir;
@@ -38,12 +38,12 @@ function reading(claudeDir: string) {
 }
 
 test('poll: a new session\'s file is found once it appears, read, and told once per batch', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-transcripts-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-transcripts-'));
   const id = 'aaaaaaaa-0000-4000-8000-0000000000f1';
   const { transcripts, heard } = reading(dir);
   transcripts.open(id, { cwd: '/tmp/x' });
   await transcripts.poll();
-  assert.deepEqual([transcripts.pathOf(id), heard], [null, []], 'no file yet: nothing to tell');
+  assert.deepEqual([transcripts.get(id)?.total, heard], [0, []], 'no file yet: nothing to tell');
   fs.mkdirSync(path.join(dir, 'projects', '-tmp-x'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'projects', '-tmp-x', `${id}.jsonl`), you(1) + you(2));
   await transcripts.poll(); // the look for a new file is async (NFR-06)
@@ -55,6 +55,92 @@ test('poll: a new session\'s file is found once it appears, read, and told once 
   transcripts.poll();
   assert.equal(heard.length, 1, 'nothing new: nothing told');
   transcripts.stop();
+});
+
+test('a missing file is looked for at every tick at first, then less often, and at every tick again once its process works', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-transcripts-'));
+  const id = 'aaaaaaaa-0000-4000-8000-0000000000f5';
+  const { transcripts } = reading(dir);
+  type Inner = { live: Map<string, { lookSince: number; lookAt: number }> };
+  const s = () => (transcripts as unknown as Inner).live.get(id)!;
+  let looks = 0;
+  const readdir = fs.promises.readdir;
+  (fs.promises as { readdir: unknown }).readdir = (...a: unknown[]) => { looks++; return (readdir as (...x: unknown[]) => unknown)(...a); };
+  try {
+    transcripts.open(id, { cwd: '/tmp/x' });
+    for (let i = 0; i < 3; i++) await transcripts.poll();
+    assert.equal(looks, 3, 'just opened: each tick');
+    s().lookSince = s().lookAt = Date.now() - 30_000; // missing for 30 s
+    await transcripts.poll();
+    await transcripts.poll();
+    assert.equal(looks, 4, 'then every 2 s, not each tick');
+    assert.ok(s().lookAt - Date.now() > 1000 && s().lookAt - Date.now() <= 2000);
+    s().lookSince = s().lookAt = Date.now() - 120_000;
+    await transcripts.poll();
+    assert.ok(s().lookAt - Date.now() > 4000, 'after a minute every 5 s');
+    transcripts.taskStarted(id, 'toolu_x', 'b1'); // its process is at work
+    await transcripts.poll();
+    assert.equal(looks, 6, 'each tick again');
+  } finally {
+    (fs.promises as { readdir: unknown }).readdir = readdir;
+    transcripts.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a throw while reading in the tick is logged once, never thrown out of it', async () => {
+  const id = 'aaaaaaaa-0000-4000-8000-0000000000f6';
+  const dir = tempSession(id, you(1));
+  const logged: string[] = [];
+  const transcripts = new Transcripts({ claudeDir: dir, home: HOME, pollMs: 0, watch: false, log: (e) => logged.push(e) });
+  transcripts.open(id);
+  const t = transcripts.get(id)!;
+  t.pushAll = () => { throw new Error('reducer failed'); };
+  fs.appendFileSync(path.join(dir, 'projects', '-tmp-x', `${id}.jsonl`), you(2));
+  await assert.doesNotReject(transcripts.poll());
+  fs.appendFileSync(path.join(dir, 'projects', '-tmp-x', `${id}.jsonl`), you(3));
+  await transcripts.poll();
+  assert.deepEqual(logged.filter((e) => e === 'transcripts.failed'), ['transcripts.failed'], 'logged once');
+  transcripts.stop();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('sdkResult while the backlog is read in slices: the turn ends after the last slice', async () => {
+  const id = 'aaaaaaaa-0000-4000-8000-0000000000f7';
+  const reply = (i: number) => line({ type: 'assistant', uuid: `a${i}`, timestamp: `2026-11-20T10:00:${String(i % 60).padStart(2, '0')}.000Z`, message: { id: `m${i}`, role: 'assistant', content: [{ type: 'text', text: 'made-up words '.repeat(300) }] } });
+  let body = you(1);
+  for (let i = 2; Buffer.byteLength(body) < 9 * (1 << 20); i++) body += reply(i);
+  const dir = tempSession(id, body);
+  const { transcripts } = reading(dir);
+  transcripts.open(id);
+  const t = transcripts.get(id)!;
+  type Inner = { live: Map<string, { tailer: { offset: number } }> };
+  const tailer = (transcripts as unknown as Inner).live.get(id)!.tailer;
+  const ends: number[] = [];
+  const sdkResult = t.sdkResult.bind(t);
+  t.sdkResult = (at) => { ends.push(tailer.offset); sdkResult(at); };
+  transcripts.sdkResult(id, Date.parse('2026-11-20T10:05:00.000Z'));
+  assert.ok(tailer.offset < Buffer.byteLength(body), 'still reading');
+  assert.deepEqual(ends, [], 'waits while slices remain');
+  for (let i = 0; i < 100 && !ends.length; i++) await new Promise((ok) => setImmediate(ok));
+  assert.deepEqual(ends, [Buffer.byteLength(body)], 'once every record is in');
+  transcripts.stop();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('every listener hears each event', () => {
+  const id = 'aaaaaaaa-0000-4000-8000-0000000000f8', next = 'aaaaaaaa-0000-4000-8000-0000000000f9';
+  const dir = tempSession(id, you(1));
+  const { transcripts, heard } = reading(dir);
+  const more: string[] = [];
+  transcripts.listen({ closed: (sid) => more.push(`closed ${sid}`), rekeyed: (from, to) => more.push(`rekeyed ${from} ${to}`) });
+  transcripts.open(id);
+  transcripts.rekey(id, next);
+  transcripts.close(next);
+  assert.deepEqual(more, [`rekeyed ${id} ${next}`, `closed ${next}`]);
+  assert.deepEqual(heard.filter((h) => !h.startsWith('changed')), more);
+  transcripts.stop();
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('open, rekey, close: the listener hears each; a rekey reads the new id\'s file from the start', () => {
@@ -97,7 +183,7 @@ test('turns: a chat opened with a skill command (message tag first) gives the wr
   assert.equal(transcripts.get(id)?.items.find((i) => i.k === 'you')?.text, '/tidy the notes', 'the sidebar\'s first-prompt fallback reads it too');
 });
 
-test('subagents: read from the folder scan; a finished, quiet one only now and then (L6)', () => {
+test('subagents: read from the folder scan; a finished, quiet one only now and then', () => {
   const { transcripts } = reading(CLAUDE);
   transcripts.open(AGENTS);
   type Inner = { live: Map<string, { t: { agentRunning: (id: string) => boolean }; watcher: { scan: () => void }; children: Map<string, { tailer: { check: () => boolean } }> }> };

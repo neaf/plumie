@@ -195,7 +195,7 @@ const publisher = new Publisher({
   layout: () => sessions.layout.get(),
   detached: (sid) => detached.of(sid),
   mem: (sid) => resources.memOf(sid),
-  files: (sid, items, cwd) => madeFiles.files(sid, items, cwd),
+  files: (sid, items, cwd) => madeFiles.files(sid, items, cwd, transcripts.get(sid)?.rev),
   badgeCounts,
 });
 // bat for the file preview, found once (plain text without it)
@@ -288,6 +288,11 @@ const mcp = new Mcp({ runner: scripted?.mcpRunner ?? cliRunner, probe: (cwd) => 
 // Page frames (router.ts): checked, one module acts, actions acked.
 const fileRefs = new FileRefs({ home });
 const thumbs = new Thumbs();
+// What these keep per chat goes when the chat closes, and moves with it to a new id.
+transcripts.listen({
+  closed: (sid) => { fileRefs.forget(sid); madeFiles.forget(sid); thumbs.forget(sid); },
+  rekeyed: (from, to) => { fileRefs.rekey(from, to); madeFiles.rekey(from, to); thumbs.forget(from); },
+});
 // A folder picker for a page with no native one (dev and checks, docs/WKWebView and AppKit.md "The folder picker"):
 // the first line of <state>/pick-folder is the folder chosen; with no file there is none.
 const pickFolder = (): { path?: string; error?: string } => {
@@ -318,11 +323,17 @@ try {
     // "Restart Backend Now…": a handover at once, whatever runs (the shell asked first). Not under dev.sh.
     onRestart: flags['no-parent'] ? undefined : () => void daemon.handOver('restart'),
     image: async (sid, agent, ref, thumb) => {
+      const own = ref.startsWith('draft:') || ref.startsWith('file:') || ref.startsWith('queued:');
+      // a transcript image's thumbnail already made is served without reading its record again (thumbs.ts)
+      const key = thumb && !own ? transcripts.imageKey(sessions.resolve(sid), agent, ref) : null;
+      const where = key ? { sid: sessions.resolve(sid), key } : undefined;
+      const kept = where ? thumbs.keptAt(where) : null;
+      if (kept) return { status: 200, ...kept };
       const r = await (ref.startsWith('draft:') ? draftImage(store, sessions.resolve(sid), ref)
         : ref.startsWith('file:') ? fileRefs.image(sessions.resolve(sid), ref)
         : ref.startsWith('queued:') ? (sessions.get(sid)?.queuedImage(ref) ?? { status: 404 })
         : transcripts.image(sessions.resolve(sid), agent, ref));
-      return thumb && r.status === 200 && r.type && r.body ? { status: 200, ...await thumbs.of({ type: r.type, body: r.body }) } : r; // the log's thumbnail (thumbs.ts)
+      return thumb && r.status === 200 && r.type && r.body ? { status: 200, ...await thumbs.of({ type: r.type, body: r.body }, where) } : r; // the log's thumbnail (thumbs.ts)
     },
     onMessage: (client, msg) => router.handle(client, msg),
   });

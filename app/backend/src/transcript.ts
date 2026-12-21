@@ -771,8 +771,3 @@ export class Transcript {
     return this.helpers.pendingAsk();
   }
 }
-
-// `<session>.jsonl` -> `<session>/`, the folder that holds `subagents/`.
-export function sessionDirOf(transcriptPath: string): string {
-  return transcriptPath.replace(/\.jsonl$/, '');
-}

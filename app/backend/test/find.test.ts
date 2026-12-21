@@ -1,4 +1,4 @@
-// find.ts (R5.12e, 2026-11-26): what ⌘F searches in each item kind, case, order, offsets, and the scope of a view.
+// find.ts: what ⌘F searches in each item kind, case, order, offsets, and the scope of a view.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

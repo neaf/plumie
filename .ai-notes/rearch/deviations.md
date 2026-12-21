@@ -323,3 +323,35 @@ Not verified:
 - Page suites (author's rule; none edited): every suite reads these items; rail, background, states, steps and peers matter most at the next milestone run.
 - A real 30 min chatty monitor against the 4 MiB bound.
 - A real CLI notification whose result quotes `</task-notification>` followed by more notifications in one record: only invented text.
+
+## Phase 12: Transcript reading (2026-12-21, base ceefcb1)
+
+Done as planned, with these changes:
+- transcript-files.ts (88 lines) holds `findTranscript`, `findTranscriptLater`, `nextLookAt`, `sessionDirOf` (moved from transcript.ts), `readLine`, `readImage`. No re-export from transcripts.ts: cli-terminals.ts and 6 test files import it directly (cli-terminals.ts, items-golden.test.ts, support/transcript-records.ts, transcript.test.ts, transcript-tools.test.ts, transcript-background.test.ts: not in the plan's list, import lines only).
+- Back-off for a missing file: each tick for its first 10 s, every 2 s to 60 s, then every 5 s; any SDK event of the chat (`edit`) restarts the count. Values chosen here (NFR-09 gives none). FR-READ-01 says "each second until it appears": true for the first 10 s and after any process activity.
+- `mtimeOf` is gone, not moved: `running()` and `lastAt()` read the tailer's mtime as of its last read (`Tailer.mtime`), so no stat of their own; up to one tick stale.
+- Helper folder: listed only when its stamp (inode, mtime) changed or the last listing came within 50 ms of that mtime (Linux mtime resolution). The plan said "metas stat'ed only when the folder's stamp changes"; the topic doc says the CLI rewrites a meta in place, which leaves the folder's mtime as it was, so that would miss `finished`. Instead: a meta without `finished` is stat'ed every tick, a finished one every 10th tick (a later change to a finished meta shows within about 10 s). Watch events force a full scan.
+- Watch events debounced 20 ms (`WATCH_SETTLE_MS`) in both Tailer and SubagentWatcher.
+- B7: `Tailer.afterBacklog(fn)` replaces `catchingUp`; `sdkResult` waits for the last slice. The order "transcripts.sdkResult before status.result" in session.ts holds only when no backlog is being sliced; with one, status.result runs first and the turn closes after the last slice (startup only).
+- Beyond FR-READ-09: every Tailer and watcher callback in transcripts.ts (records, reset, helper, meta) and the tick's per-session work run in `guarded`: a throw is logged once per step (`transcripts.failed`, error name only) until that step works again. A record batch whose reduce throws is lost (the offset has moved on).
+- `Transcripts.listen` takes any number of partial listeners (was one). main.ts adds one: `closed` forgets the chat in FileRefs, MadeFiles and Thumbs; `rekeyed` moves FileRefs and MadeFiles entries to the new id, drops Thumbs' keys.
+- MadeFiles: per-chat state (the `there` map was shared across chats); the list is cached per reducer revision (`files(sid, items, cwd, rev)`, main.ts passes `transcripts.get(sid)?.rev`), not built incrementally from changed ids: same effect for a frame with no transcript change, simpler. A throwing `exists` counts as there.
+- B11 and FR-READ-06: FileRefs.resolve reads a link in the path's place with lstat and readlink and answers null when its target is in a protected folder, without stat'ing it; `image` refuses a real path in a protected folder unless the chat works in one. A link in a folder above the named file is still followed by the stat (docs/macOS.md says so, `unverified` whether that prompts).
+- B2 and "keyed by ref first": Thumbs runs one `sips` per image hash for concurrent requests (`running` map); a transcript image's thumbnail is found again by `Transcripts.imageKey` (agent, ref, span) before any re-read (`keptAt`). That key goes on close. A kept thumbnail is served for a ref the reducer still holds even if the file was deleted since (before: 404, "Image gone").
+- B9 is in claude-jsonl.ts `imageIn` (not in the plan's list): a uuid-less ref matches only a uuid-less record of its type (`user@3` a `user` record). Test in claude-jsonl.test.ts.
+- B5: a slice that ends exactly at EOF records size, mtime and signature. I10: the newline search stays inside the bytes read.
+- Budgets: "fs calls per second" waits 100 ms before measuring (ticks are 1 s apart in use; back-to-back ticks right after writing would always re-list a just-written folder). 84 -> 48 calls; bound tightened 168 -> 100. "map entries after 200 chats" now also counts FileRefs, MadeFiles and Thumbs wired as main.ts wires them: 0 each, total 200 as before.
+- Words and comments: requirement ids and dates dropped from comments of find.ts, file-refs.ts, thumbs.ts, transcripts.ts and the headers of find, images, task-output, file-refs and thumbs tests; temp prefixes in transcripts, file-refs and task-output tests; "(L6)", "(L7)" gone from test titles.
+- Docs: docs/Claude Code transcripts.md (new "How the files are read"; look back-off; meta stat policy; the exact-EOF slice; code locations), docs/macOS.md (links into protected folders), docs/architecture.md (transcripts, transcript-files, file-refs, thumbs rows).
+
+Changed 29 (src: claude-jsonl, cli-terminals, file-refs, find, made-files, main, tail, thumbs, transcript, transcripts; test: budgets, claude-jsonl, file-refs, find, images, items-golden, k-checks, made-files, support/transcript-records, tail, task-output, thumbs, transcript, transcript-background, transcript-tools, transcripts; docs: Claude Code transcripts, macOS, architecture), plus this file. Added 1 (src/transcript-files.ts). Deleted 0 files; deleted code: `Transcripts.pathOf`, `Tailer.catchingUp`, `Tailer.skipped`, `mtimeOf`.
+
+Verification (load 5 to 11):
+- `app/check.sh`: backend pass (types, 743 tests), shell pass, web pass (87 tests), merge pass. Goldens unchanged (no golden file in the diff). K3 is a plain test and passes.
+- `PLUMIE_BUDGETS=1 app/check.sh`: 9 pass. fs calls 48 (was 84); map entries 200 (same); ack gap 84 to 91 ms, base measured right after at 93 to 105 ms (noise at load 7 to 11); 50 MB parse 157 to 182 ms; flush 0.43 to 0.44 ms.
+
+Not verified:
+- Page suites (author's rule; none edited): images (thumbnails by key), files (made-file checks per chat), find and rail (helpers through the new watcher) matter at the next milestone run.
+- main.ts wiring of the close listener is checked only by grep and by the budget's copy of it; no daemon-level test reads those maps.
+- Real macOS fs.watch bursts from a live CLI against the 20 ms settle; real CLI meta rewrites against the 10-tick re-stat of finished metas.
+- Whether a stat through a symlinked parent folder into ~/Documents raises the privacy prompt.

@@ -1,4 +1,4 @@
-// Transcript find (R5.12e, R9.9, 2026-11-26): the one owner of what ⌘F searches in a view. A page asks
+// Transcript find: the one owner of what ⌘F searches in a view. A page asks
 // `find {sid, view, q}` and gets `found` with the matching items in transcript order and, per item, the
 // [from, to) offsets of each match in its search text (itemText). The main conversation searches all its
 // items, a subagent's view its own sidechain, a shell's, monitor's or `!` run's view its output (the last

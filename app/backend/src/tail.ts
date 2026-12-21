@@ -3,6 +3,7 @@
 // shrink, an inode change or a rewrite in place, triggered by fs.watch plus a poll. A rewrite in
 // place (the same size, or grown) shows as changed bytes at the start or the end of what was read
 // so far; a bare touch reads nothing (docs/Claude Code transcripts.md#quirk-plan-approval-rewrites-the-file).
+// Watch events come in bursts (each write fires on the file and its folder): one read follows a burst.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -24,6 +25,8 @@ const SIG_BYTES = 4096; // how much of the file's start and end tells a rewrite 
 // start() reads a backlog this big per event-loop turn, so a large transcript never holds up the
 // sockets (or the ready line) for the whole file.
 export const SLICE_BYTES = 4 << 20;
+// How long a watch event waits for the rest of its burst before the read.
+export const WATCH_SETTLE_MS = 20;
 
 // One read buffer per size for every tailer: a read and its parse are synchronous, and feed()
 // copies what it keeps, so the buffer is free again when check() returns.
@@ -37,7 +40,6 @@ const bufferOf = (n: number): Buffer => {
 export class Tailer {
   readonly path: string;
   offset = 0;
-  skipped = 0;
   private opts: TailOptions;
   private partial: Buffer | null = null;
   private ino = -1;
@@ -49,6 +51,8 @@ export class Tailer {
   private watchedIno = -1;
   private slicing = false;
   private stopped = false;
+  private settle: NodeJS.Timeout | null = null;
+  private afterSlices: (() => void)[] = [];
 
   constructor(file: string, opts: TailOptions) {
     this.path = file;
@@ -70,13 +74,24 @@ export class Tailer {
     this.stopped = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.settle) clearTimeout(this.settle);
+    this.settle = null;
     for (const w of this.watchers) w.close();
     this.watchers = [];
+    this.afterSlices = [];
   }
 
-  // True while start() still reads the backlog in slices.
-  get catchingUp(): boolean {
-    return this.slicing;
+  // The file's mtime as of the last read (0 before one): no stat of its own.
+  get mtime(): number {
+    return Math.max(this.mtimeMs, 0);
+  }
+
+  // Runs `fn` once the backlog start() reads in slices is in: at once when there is none. A stopped tailer
+  // never runs it.
+  afterBacklog(fn: () => void): void {
+    if (this.stopped) return;
+    if (this.slicing) this.afterSlices.push(fn);
+    else fn();
   }
 
   // The backlog, SLICE_BYTES per turn of the event loop. A small file is read at once, in start().
@@ -91,6 +106,9 @@ export class Tailer {
       return;
     }
     this.slicing = false;
+    const waiting = this.afterSlices;
+    this.afterSlices = [];
+    for (const fn of waiting) fn();
   }
 
   // Reads whatever is new. Returns true when it read bytes or reset. While the backlog is read in
@@ -142,14 +160,17 @@ export class Tailer {
           this.feed(chunk, n);
           changed = true;
           got += n;
-          if (got >= budget) {
-            more = true;
-            break;
-          }
-          continue;
+          if (got < budget) continue;
         }
         const now = fs.fstatSync(fd);
-        if (now.size > this.offset) continue; // written while we read
+        if (now.size > this.offset) {
+          if (n > 0 && got >= budget) {
+            more = true; // the slice is full: the rest comes next turn
+            break;
+          }
+          continue; // written while we read
+        }
+        // At the end, also when a slice ends exactly there: what a later rewrite is told apart by.
         this.size = now.size;
         this.mtimeMs = now.mtimeMs;
         this.ino = now.ino;
@@ -196,9 +217,11 @@ export class Tailer {
     let start = 0;
     const buf = chunk;
     const end = n;
+    // The search stays inside the n bytes read: the shared buffer holds an older read's bytes past them.
+    const read = chunk.subarray(0, n);
     if (this.partial) {
-      const nl = chunk.indexOf(NL);
-      if (nl === -1 || nl >= n) {
+      const nl = read.indexOf(NL);
+      if (nl === -1) {
         this.partial = Buffer.concat([this.partial, chunk.subarray(0, n)]);
         return;
       }
@@ -207,8 +230,8 @@ export class Tailer {
       start = nl + 1;
     }
     for (;;) {
-      const nl = buf.indexOf(NL, start);
-      if (nl === -1 || nl >= end) break;
+      const nl = read.indexOf(NL, start);
+      if (nl === -1) break;
       this.parse(buf, start, nl, base + start, out, spans);
       start = nl + 1;
     }
@@ -226,16 +249,21 @@ export class Tailer {
       if (v && typeof v === 'object' && !Array.isArray(v)) {
         out.push(v);
         spans.push({ offset: at, length: end - start });
-      } else this.skipped++;
-    } catch {
-      this.skipped++;
-    }
+      }
+    } catch { /* a bad line is skipped */ }
   }
 
   private arm(): void {
     for (const w of this.watchers) w.close();
     this.watchers = [];
-    const onEvent = () => this.check();
+    const onEvent = () => {
+      if (this.settle || this.stopped) return;
+      this.settle = setTimeout(() => {
+        this.settle = null;
+        this.check();
+      }, WATCH_SETTLE_MS);
+      this.settle.unref?.();
+    };
     for (const target of [this.path, path.dirname(this.path)]) {
       try {
         const w = fs.watch(target, { persistent: false }, onEvent);
@@ -257,8 +285,19 @@ export type SubagentEvents = {
   onScan?: () => void;
 };
 
+// A meta that says `finished` is looked at every SLOW_META_SCANS scans; one that doesn't, at every scan.
+const SLOW_META_SCANS = 10;
+// A folder listed within this long of its mtime may have changed again after the listing within the mtime's
+// resolution (a few ms on Linux) and kept its stamp: the next scan lists it again.
+const RACY_MS = 50;
+
+type Meta = { file: string; stamp: string; finished: boolean; skip: number };
+
 // Watches `<session>/subagents/`, which may be created after the session starts.
-// Reports each `agent-<id>.jsonl` once and each `agent-<id>.meta.json` whenever it changes.
+// Reports each `agent-<id>.jsonl` once and each `agent-<id>.meta.json` whenever it changes. The folder is
+// listed only when its stamp changed (a file added or removed) or a watch event came. The CLI rewrites a meta
+// in place, which leaves the folder's stamp as it was, so each known meta is stat'ed on its own
+// (docs/Claude Code transcripts.md#quirk-subagent-meta-lags-or-is-half-written).
 export class SubagentWatcher {
   readonly sessionDir: string;
   readonly dir: string;
@@ -266,9 +305,12 @@ export class SubagentWatcher {
   private pollMs: number;
   private useWatch: boolean;
   private seen = new Set<string>();
-  private metaStamp = new Map<string, string>();
+  private metas = new Map<string, Meta>();
+  private dirStamp = '';
+  private listedAt = 0; // when the folder was last listed (ms)
   private watched = new Map<string, fs.FSWatcher>();
   private timer: NodeJS.Timeout | null = null;
+  private settle: NodeJS.Timeout | null = null;
 
   constructor(sessionDir: string, events: SubagentEvents, opts: { pollMs?: number; watch?: boolean } = {}) {
     this.sessionDir = sessionDir;
@@ -290,25 +332,49 @@ export class SubagentWatcher {
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.settle) clearTimeout(this.settle);
+    this.settle = null;
     for (const w of this.watched.values()) w.close();
     this.watched.clear();
   }
 
-  scan(): void {
+  // `all`: list the folder and stat every meta whatever the stamps say (a watch event).
+  scan(all = false): void {
     if (this.useWatch) {
       this.watch(this.sessionDir);
       this.watch(this.dir);
     }
+    let st: fs.Stats;
+    try {
+      st = fs.statSync(this.dir);
+    } catch {
+      return;
+    }
+    const stamp = `${st.ino}:${st.mtimeMs}`;
+    if (all || stamp !== this.dirStamp || this.listedAt - st.mtimeMs < RACY_MS) {
+      const at = Date.now();
+      if (!this.list()) return;
+      this.dirStamp = stamp;
+      this.listedAt = at;
+      for (const [id, m] of this.metas) this.readMeta(id, m);
+    } else {
+      for (const [id, m] of this.metas) if (!m.finished || ++m.skip % SLOW_META_SCANS === 0) this.readMeta(id, m);
+    }
+    this.events.onScan?.();
+  }
+
+  // The folder's names: new subagents reported, metas noted. False when it can't be listed.
+  private list(): boolean {
     let names: string[];
     try {
       names = fs.readdirSync(this.dir).sort();
     } catch {
-      return;
+      return false;
     }
     for (const name of names) {
       let m = /^agent-(.+)\.meta\.json$/.exec(name);
       if (m) {
-        this.readMeta(m[1], path.join(this.dir, name));
+        if (!this.metas.has(m[1])) this.metas.set(m[1], { file: path.join(this.dir, name), stamp: '', finished: false, skip: 0 });
         continue;
       }
       m = /^agent-(.+)\.jsonl$/.exec(name);
@@ -317,32 +383,34 @@ export class SubagentWatcher {
         this.events.onAgent(m[1], path.join(this.dir, name));
       }
     }
-    this.events.onScan?.();
+    return true;
   }
 
-  private readMeta(id: string, file: string): void {
+  private readMeta(id: string, m: Meta): void {
     let stamp: string;
     try {
-      const st = fs.statSync(file);
+      const st = fs.statSync(m.file);
       stamp = `${st.ino}:${st.size}:${st.mtimeMs}`;
     } catch {
       return;
     }
-    if (this.metaStamp.get(id) === stamp) return;
+    if (m.stamp === stamp) return;
     let meta: unknown;
     try {
-      meta = JSON.parse(fs.readFileSync(file, 'utf8'));
+      meta = JSON.parse(fs.readFileSync(m.file, 'utf8'));
     } catch {
       return; // half written: the next scan tries again
     }
-    this.metaStamp.set(id, stamp);
-    if (meta && typeof meta === 'object' && !Array.isArray(meta)) this.events.onMeta(id, meta as JsonRecord);
+    m.stamp = stamp;
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return;
+    m.finished = (meta as JsonRecord).finished === true;
+    this.events.onMeta(id, meta as JsonRecord);
   }
 
   private watch(dir: string): void {
     if (this.watched.has(dir)) return;
     try {
-      const w = fs.watch(dir, { persistent: false }, () => this.scan());
+      const w = fs.watch(dir, { persistent: false }, () => this.soon());
       w.on('error', () => {
         w.close();
         this.watched.delete(dir);
@@ -351,5 +419,15 @@ export class SubagentWatcher {
     } catch {
       // not created yet
     }
+  }
+
+  // One scan after a burst of watch events.
+  private soon(): void {
+    if (this.settle) return;
+    this.settle = setTimeout(() => {
+      this.settle = null;
+      this.scan(true);
+    }, WATCH_SETTLE_MS);
+    this.settle.unref?.();
   }
 }

@@ -1,4 +1,4 @@
-// Images in transcripts (R5.13): refs from user and tool-result records, sizes from image headers,
+// Images in transcripts: refs from user and tool-result records, sizes from image headers,
 // the block read again from its record's line, and GET /api/image.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import { request } from 'node:http';
 import { Transcript } from '../src/transcript.ts';
 import { imageSize, imageRefs, parseRef } from '../src/image-header.ts';
 import { png } from './support/png.ts';
-import { readImage } from '../src/transcripts.ts';
+import { readImage } from '../src/transcript-files.ts';
 import { imageBlocks } from '../src/claude-jsonl.ts';
 import { Tailer } from '../src/tail.ts';
 import type { JsonRecord, Span } from '../src/tail.ts';

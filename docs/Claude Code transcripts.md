@@ -15,35 +15,43 @@ Pid files under `~/.claude/sessions/` are in [Claude Code terminals](Claude%20Co
 
 - `CLAUDE_CONFIG_DIR` moves the whole tree; the backend's `--claude-dir` follows it.
 - Records are single lines, usually under 60 KB; one record can be many MB (images, long tool results). The largest session seen is 96.9 MB. Test: `tail.test.ts` parses 50 MB within its CPU budget.
-- Code: `transcripts.ts`, `tail.ts`.
+- Code: `transcripts.ts`, `transcript-files.ts`, `tail.ts`.
+
+### How the files are read
+
+- One timer each second: per open chat one stat of its main file, one stat of its `subagents/` folder, and the folder listed only when its stamp (inode, mtime) changed, or when the last listing came within 50 ms of that mtime (a folder's mtime can be a few ms coarse on Linux, so a file added right after a listing may leave the stamp as it was). Each known meta is stat'ed at every tick until it says `finished`, then every 10th tick. A running subagent's file is stat'ed at every tick, a finished quiet one every 10th.
+- fs.watch on the main file, its project folder, the session folder and `subagents/` wakes a read sooner. A burst of events (each write fires on the file and its folder) is one read, 20 ms after the first event.
+- A backlog is read in 4 MiB slices, one per event-loop turn. The SDK's `result` that arrives while slices remain ends the turn after the last slice.
+- A failure while reading (a reducer throw on a record, a failed look for a file) is logged once and never thrown out of a timer; the next tick tries again.
+- Code: `transcripts.ts` `poll`, `guarded`, `sdkResult`; `tail.ts` `Tailer`, `SubagentWatcher`. Test: `tail.test.ts` "the subagent watcher lists its folder only when …", "a burst of watch events is one read"; `transcripts.test.ts` "sdkResult while the backlog is read in slices …"; `k-checks.test.ts` K3.
 
 ### Quirk: the project folder's name is the CLI's
 
 - Symptom: a path built from a session's cwd misses its transcript.
 - Cause: `<folder>` is the realpath of the session's cwd with every non-alphanumeric character replaced by `-` (`/tmp/x` gives `-private-tmp-x`), a rule the CLI doesn't document and can change.
 - Workaround: Plumie never builds it: it globs `projects/*/<sid>.jsonl` and takes the first match in name order, and maps sessions to folders by `listSessions().cwd` ([Agent SDK](Agent%20SDK.md#sessions-list-resume-fork)).
-- Code: `transcript.ts` `findTranscript` (also used by `cli-terminals.ts` `end`). Source: the SDK spike (not in the repo).
+- Code: `transcript-files.ts` `findTranscript` (also used by `cli-terminals.ts` `end`). Source: the SDK spike (not in the repo).
 
 ### Quirk: a new session's file comes late
 
 - Symptom: a new session has no transcript right after the SDK's `system/init`.
 - Cause: the JSONL appears about 1 s after `system/init` for a new session.
-- Workaround: `transcripts.ts` `poll` looks again each second for a file that doesn't exist yet.
-- Code: `transcripts.ts` `poll`. Source: live run S1-6.
+- Workaround: `transcripts.ts` `poll` looks again for a file that doesn't exist yet: each second for its first 10 s, then every 2 s, after a minute every 5 s. Any SDK event of the chat's process (its result, a task's start or end) starts the count again, so a chat that sends after a long wait finds its file within a second.
+- Code: `transcripts.ts` `poll`, `find`, `edit`; `transcript-files.ts` `nextLookAt`. Test: `transcripts.test.ts` "a missing file is looked for …". Source: live run S1-6.
 
 ### Quirk: subagent meta lags or is half-written
 
 - Symptom: `agent-<aid>.jsonl` exists with no `.meta.json`, or the meta fails to parse, or it lacks `finished` (5 of 162 seen).
 - Cause: the CLI writes the two files separately and rewrites the meta in place.
-- Workaround: the subagent watcher reports each `agent-<id>.jsonl` once and each meta whenever its size and mtime change; a meta that fails to parse is skipped and read again at the next change. A missing `finished` is not an end.
-- Code: `tail.ts` `SubagentWatcher`.
+- Workaround: the subagent watcher reports each `agent-<id>.jsonl` once and each meta whenever its size and mtime change; a meta that fails to parse is skipped and read again at the next scan. A missing `finished` is not an end. An in-place rewrite leaves the folder's mtime as it was, so the metas are stat'ed on their own, not only when the folder changed: a meta without `finished` at every scan, a finished one every 10th scan (a later change to it shows within about 10 s).
+- Code: `tail.ts` `SubagentWatcher`. Test: `transcript-agents.test.ts` "a subagent file seen before its meta"; `tail.test.ts` "the subagent watcher lists its folder only when …".
 
 ### Quirk: plan approval rewrites the file
 
 - Symptom: after an ExitPlanMode approval the JSONL shrinks or changes inode; offsets past the old end read garbage.
 - Cause: the CLI rewrites the session file on plan approval: it shrinks, gets a new inode, or is rewritten in place under the same inode, even grown.
-- Workaround: the tailer resets (reads from 0, rebuilds state) on a shrink, an inode change or a rewrite in place. A same-size file with a new mtime whose first and last 4 KB are unchanged is a bare touch: nothing is read again. A file that grew is an append while the first 4 KB and the 4 KB before the old end are unchanged, else a rewrite. A rewrite in place that changes only the middle is missed.
-- Code: `tail.ts` `step`, `sigOf`, `resetState`; `transcript.ts` `reset` (a new `ReadState`, and a new file state in each part). Test: `tail.test.ts` "a bare touch …", "a rewrite in place that grows resets …". Source: live run S3.
+- Workaround: the tailer resets (reads from 0, rebuilds state) on a shrink, an inode change or a rewrite in place. A same-size file with a new mtime whose first and last 4 KB are unchanged is a bare touch: nothing is read again. A file that grew is an append while the first 4 KB and the 4 KB before the old end are unchanged, else a rewrite. A rewrite in place that changes only the middle is missed. The size, mtime and the two 4 KB are taken at every read that reaches the end, a read slice that ends exactly there included.
+- Code: `tail.ts` `step`, `sigOf`, `resetState`; `transcript.ts` `reset` (a new `ReadState`, and a new file state in each part). Test: `tail.test.ts` "a bare touch …", "a rewrite in place that grows resets …", "a slice that ends exactly at the end of the file …". Source: live run S3.
 
 ### Clear
 

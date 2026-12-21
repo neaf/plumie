@@ -50,7 +50,6 @@ test('an append in two writes, and bad JSON lines skipped', (t) => {
   fs.appendFileSync(file, '1}\nnot json\n\n[1,2]\n{"n":2}\n');
   tail.check();
   assert.deepEqual(got, [{ type: 'user', n: 1 }, { n: 2 }]);
-  assert.equal(tail.skipped, 2);
   assert.equal(tail.check(), false); // nothing new
 });
 
@@ -176,19 +175,20 @@ test('first read of a 50 MB transcript takes under 2 s of CPU', (t) => {
   assert.ok(ms < 2000, `first read took ${Math.round(ms)} ms of CPU`);
 });
 
-test('start reads a large backlog in slices, letting the event loop run between them (L7)', async (t) => {
+test('start reads a large backlog in slices, letting the event loop run between them', async (t) => {
   const file = path.join(tmp(t), 'big.jsonl');
   const line = JSON.stringify({ type: 'user', text: 'made-up filler '.repeat(200) }) + '\n';
   fs.writeFileSync(file, line.repeat(Math.ceil((SLICE_BYTES * 2.5) / line.length)));
   const size = fs.statSync(file).size;
   const { tail, got } = tailer(file);
-  let ticked = false;
+  let ticked = false, done = false;
   setImmediate(() => (ticked = true));
   tail.start();
+  tail.afterBacklog(() => (done = true));
   assert.ok(tail.offset <= SLICE_BYTES + (4 << 20) && tail.offset < size, 'start returned after one slice');
-  assert.equal(tail.catchingUp, true);
+  assert.equal(done, false, 'what waits for the backlog waits');
   assert.equal(tail.check(), false, 'a poll or watch event leaves it to the slices');
-  await until(() => !tail.catchingUp);
+  await until(() => done);
   assert.ok(ticked, 'other callbacks ran in between');
   assert.equal(tail.offset, size);
   assert.equal(got.length, size / line.length);
@@ -198,10 +198,84 @@ test('start reads a large backlog in slices, letting the event loop run between 
   const s = tailer(small);
   s.tail.start();
   assert.equal(s.got.length, 3);
-  assert.equal(s.tail.catchingUp, false);
+  let now = false;
+  s.tail.afterBacklog(() => (now = true));
+  assert.equal(now, true, 'no backlog: at once');
 });
 
-test('the subagent watcher calls onScan after every scan, so its subagents need no timers (L6)', (t) => {
+test('a slice that ends exactly at the end of the file still tells a later rewrite from a touch', async (t) => {
+  const file = path.join(tmp(t), 'exact.jsonl');
+  const line = JSON.stringify({ n: 1, pad: 'x'.repeat(1000) }) + '\n';
+  const lines = SLICE_BYTES / 4096; // 4096-byte lines fill the slice exactly
+  const one = line.slice(0, -1).padEnd(4095, ' ') + '\n';
+  assert.equal(Buffer.byteLength(one), 4096);
+  fs.writeFileSync(file, one.repeat(lines));
+  fs.utimesSync(file, 1000, 1000);
+  const { tail, got, resets } = tailer(file);
+  let done = false;
+  tail.start();
+  tail.afterBacklog(() => (done = true));
+  await until(() => done);
+  assert.equal(tail.offset, SLICE_BYTES);
+  assert.equal(got.length, lines);
+  assert.equal(tail.mtime, 1000 * 1000, 'the end was recorded');
+  // rewritten in place to the same size
+  fs.writeFileSync(file, one.replace('"n":1', '"n":2').repeat(lines));
+  fs.utimesSync(file, 2000, 2000);
+  tail.check();
+  assert.equal(resets(), 1);
+});
+
+test('a burst of watch events is one read', async (t) => {
+  const file = path.join(tmp(t), 's.jsonl');
+  fs.writeFileSync(file, '');
+  let reads = 0;
+  const got: JsonRecord[] = [];
+  const tail = new Tailer(file, { onRecords: (r) => { reads++; got.push(...r); }, pollMs: 0 }).start();
+  t.after(() => tail.stop());
+  await new Promise((r) => setTimeout(r, 200)); // macOS arms fs.watch asynchronously
+  for (let i = 0; i < 20; i++) fs.appendFileSync(file, `{"n":${i}}\n`);
+  await until(() => got.length === 20, 5000);
+  assert.ok(reads <= 3, `${reads} reads for 20 writes`);
+});
+
+test('the subagent watcher lists its folder only when the folder changed, and stats a finished meta now and then', (t) => {
+  const dir = path.join(tmp(t), 'session'), sub = path.join(dir, 'subagents');
+  fs.mkdirSync(sub, { recursive: true });
+  fs.writeFileSync(path.join(sub, 'agent-a1.jsonl'), '');
+  fs.writeFileSync(path.join(sub, 'agent-a1.meta.json'), '{"agentType":"Explore","finished":true}');
+  fs.writeFileSync(path.join(sub, 'agent-a2.jsonl'), '');
+  fs.writeFileSync(path.join(sub, 'agent-a2.meta.json'), '{"agentType":"Plan"}');
+  const old = Date.now() / 1000 - 60;
+  fs.utimesSync(sub, old, old); // not changed just now: its stamp is trusted
+  const metas: string[] = [];
+  const w = new SubagentWatcher(dir, { onAgent: () => {}, onMeta: (id) => metas.push(id) }, { pollMs: 0, watch: false });
+  w.scan();
+  assert.deepEqual(metas.sort(), ['a1', 'a2']);
+  const calls = new Map<string, number>();
+  const count = (name: 'readdirSync' | 'statSync') => {
+    const f = fs[name] as (...a: unknown[]) => unknown;
+    (fs as unknown as Record<string, unknown>)[name] = (...a: unknown[]) => { const p = String(a[0]); calls.set(`${name} ${path.basename(p)}`, (calls.get(`${name} ${path.basename(p)}`) ?? 0) + 1); return f(...a); };
+    t.after(() => { (fs as unknown as Record<string, unknown>)[name] = f; });
+  };
+  count('readdirSync'); count('statSync');
+  for (let i = 0; i < 20; i++) w.scan();
+  assert.equal(calls.get('readdirSync subagents'), undefined, 'not listed: nothing added');
+  assert.equal(calls.get('statSync subagents'), 20);
+  assert.equal(calls.get('statSync agent-a2.meta.json'), 20, 'a meta not finished: every scan');
+  assert.equal(calls.get('statSync agent-a1.meta.json'), 2, 'a finished one: every 10th scan');
+  // rewritten in place (the folder's stamp stays): still seen
+  fs.writeFileSync(path.join(sub, 'agent-a2.meta.json'), '{"agentType":"Plan","finished":true}');
+  fs.utimesSync(sub, old, old);
+  w.scan();
+  assert.deepEqual(metas.slice(2), ['a2']);
+  // a new file: the folder changes, it is listed
+  fs.writeFileSync(path.join(sub, 'agent-a3.jsonl'), '');
+  w.scan();
+  assert.equal(calls.get('readdirSync subagents'), 1);
+});
+
+test('the subagent watcher calls onScan after every scan, so its subagents need no timers', (t) => {
   const dir = path.join(tmp(t), 'session');
   fs.mkdirSync(path.join(dir, 'subagents'), { recursive: true });
   let scans = 0;

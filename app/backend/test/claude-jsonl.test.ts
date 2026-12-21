@@ -259,6 +259,10 @@ test('subagent meta, and lookups in a record read again', () => {
   assert.deepEqual(imageIn(rec, 'r1', [0, 1]), { mediaType: 'image/png', data: 'AAAA' });
   assert.equal(imageIn(rec, 'r2', [0, 1]), null, 'another record');
   assert.equal(imageIn(rec, 'r1', [0, 0]), null, 'a text block');
+  const bare = { type: 'user', message: { content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'CC' } }] } };
+  assert.deepEqual(imageIn(bare, 'user@3', [0]), { mediaType: 'image/png', data: 'CC' }, 'a record with no uuid, by its type');
+  assert.equal(imageIn(bare, 'attachment@3', [0]), null, 'a record of another type with no uuid');
+  assert.equal(imageIn(bare, 'r1', [0]), null, 'a record with no uuid for a ref with one');
   assert.deepEqual(imageIn({ type: 'attachment', uuid: 'q1', attachment: { prompt: [{ type: 'image', source: { type: 'base64', media_type: 'image/gif', data: 'BB' } }] } }, 'q1', [0]), { mediaType: 'image/gif', data: 'BB' });
   assert.deepEqual(imageBlocks([{ type: 'image', source: { type: 'url', url: 'x' } }]), [{ index: 0, mediaType: '', data: null }]);
   assert.equal(cwdOfRecords([{ type: 'x' }, { cwd: '/a' }, { cwd: '/b' }]), '/a');

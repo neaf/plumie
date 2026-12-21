@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { JsonRecord } from '../src/tail.ts';
 import { Transcript } from '../src/transcript.ts';
-import { findTranscript } from '../src/transcripts.ts';
+import { findTranscript } from '../src/transcript-files.ts';
 import { ASK_STALE_MS, transcriptStatus } from '../src/status.ts';
 import { CLAUDE, HOME, ID, records, load, byId, at, queued, result, NOW, QUIET, ago, typed, replied, toolResult, bashUse, askUse, SID, stopHooks, turnDuration, sdkTurn, sec, block, renameRecords } from './support/transcript-records.ts';
 

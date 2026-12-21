@@ -8,7 +8,7 @@ import { APP } from './identity.ts';
 import path from 'node:path';
 import type { Log, LogFields } from './log.ts';
 import { nullLog } from './log.ts';
-import { findTranscript } from './transcripts.ts';
+import { findTranscript } from './transcript-files.ts';
 import * as macos from './macos.ts';
 
 export type Terminal = { pid: number; sessionId: string; procStart: string; cwd: string; status: string; statusUpdatedAt: number };

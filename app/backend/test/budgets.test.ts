@@ -15,6 +15,9 @@ import { Transcripts } from '../src/transcripts.ts';
 import { Publisher } from '../src/publisher.ts';
 import { Sessions } from '../src/sessions.ts';
 import { openStore } from '../src/store.ts';
+import { FileRefs } from '../src/file-refs.ts';
+import { MadeFiles } from '../src/made-files.ts';
+import { Thumbs } from '../src/thumbs.ts';
 import type { Client } from '../src/server.ts';
 import type { SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 import { fakeQuery } from './support/fake-query.ts';
@@ -37,7 +40,7 @@ const BOUNDS = {
   'state.json write': 10, // ms (measured 1.7 to 1.8)
   'map entries after 200 chats': 400, // entries; the requirement is none left (measured 200: the Open list's rows)
   'flush on 140 helpers': 3, // ms (measured 0.47 to 0.52)
-  'fs calls per second, 20 chats': 168, // calls (measured 84)
+  'fs calls per second, 20 chats': 100, // calls (measured 48)
   'daemon start to ready': 20_000, // ms, NFR-16: the shell's wait (measured 366 to 418)
   'ack gap during a 55 MB open': 500, // ms (measured 66 to 77)
   'stream bytes for a 20 kB reply': 800, // kB (measured 393)
@@ -133,7 +136,15 @@ test('budget: no backend map grows with 200 chats opened and closed (NFR-04)', {
   const store = openStore(path.join(dir, 'state'), { minIntervalMs: 0 });
   let sessions: Sessions | null = null;
   const transcripts = new Transcripts({ claudeDir: cl, home: dir, pollMs: 0, watch: false, onAssistant: (sid, mid, types) => sessions?.landed(sid, mid, types) });
-  const publisher = new Publisher({ transcripts, clients: () => new Set([c]), home: dir, recheckMs: 0, onRunning: (sid, r) => sessions?.runningChanged(sid, r), layout: () => sessions?.layout.get() });
+  // the per-chat caches, wired as main.ts wires them
+  const madeFiles = new MadeFiles({ home: dir, isRead: () => false, markRead: () => true, changed: () => {}, exists: async () => true });
+  const fileRefs = new FileRefs({ home: dir }), thumbs = new Thumbs(async () => null);
+  const publisher = new Publisher({ transcripts, clients: () => new Set([c]), home: dir, recheckMs: 0, onRunning: (sid, r) => sessions?.runningChanged(sid, r), layout: () => sessions?.layout.get(),
+    files: (sid, items, cwd) => madeFiles.files(sid, items, cwd, transcripts.get(sid)?.rev) });
+  transcripts.listen({
+    closed: (sid) => { fileRefs.forget(sid); madeFiles.forget(sid); thumbs.forget(sid); },
+    rekeyed: (from, to) => { fileRefs.rekey(from, to); madeFiles.rekey(from, to); thumbs.forget(from); },
+  });
   sessions = new Sessions({ store, transcripts, publisher, sdk: fakeQuery({ sessions: past }).sdk, home: dir });
   t.after(() => { sessions?.stop(); transcripts.stop(); publisher.stop(); });
   for (const id of ids) {
@@ -141,6 +152,8 @@ test('budget: no backend map grows with 200 chats opened and closed (NFR-04)', {
     assert.equal((await sessions.openSession(id)).ok, true);
     publisher.view(c, id, null);
     await transcripts.poll();
+    await fileRefs.resolve(id, BUDGET_CWD, [import.meta.filename]);
+    madeFiles.files(id, transcripts.get(id)?.items ?? [], BUDGET_CWD);
     assert.equal(sessions.close(id).ok, true);
   }
   // the maps the backend keeps per chat, by owner (private fields, read for the count only)
@@ -149,6 +162,7 @@ test('budget: no backend map grows with 200 chats opened and closed (NFR-04)', {
     'sessions.live': size(sessions, 'live'), 'sessions.aliases': size(sessions, 'aliases'), 'sessions.recent': size(sessions, 'recent'),
     'sessions.idWaits': size(sessions, 'idWaits'), 'transcripts.live': size(transcripts, 'live'), 'publisher.pubs': size(publisher, 'pubs'),
     'publisher.subs': size(publisher, 'subs'), 'publisher.dirty': size(publisher, 'dirty'), 'ui.sessions': Object.keys(store.state.ui.sessions).length,
+    'fileRefs': fileRefs.size, 'madeFiles': madeFiles.size, 'thumbs': thumbs.size,
   };
   t.diagnostic(JSON.stringify(maps));
   budget('map entries after 200 chats', Object.values(maps).reduce((a, b) => a + b, 0), 'entries');
@@ -184,6 +198,10 @@ test('budget: file-system calls per second with 20 open chats (NFR-09)', { skip 
   const transcripts = new Transcripts({ claudeDir: cl, home: dir, pollMs: 0, watch: false });
   t.after(() => transcripts.stop());
   for (const id of ids) transcripts.open(id);
+  await transcripts.poll();
+  // the ticks a second apart, as in use: a folder listed within moments of its last change is listed again
+  // (tail.ts SubagentWatcher), which back-to-back ticks right after writing the files would always be
+  await new Promise((ok) => setTimeout(ok, 100));
   await transcripts.poll();
   // every fs function the reading can call, counted (the one fs object tail.ts and transcripts.ts import)
   const calls = new Map<string, number>(), undo: (() => void)[] = [];

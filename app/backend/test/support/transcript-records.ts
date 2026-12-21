@@ -3,8 +3,8 @@
 import path from 'node:path';
 import { Tailer, SubagentWatcher } from '../../src/tail.ts';
 import type { JsonRecord } from '../../src/tail.ts';
-import { Transcript, sessionDirOf } from '../../src/transcript.ts';
-import { findTranscript } from '../../src/transcripts.ts';
+import { Transcript } from '../../src/transcript.ts';
+import { findTranscript, sessionDirOf } from '../../src/transcript-files.ts';
 import type { Item } from '../../src/transcript-types.ts';
 
 export const CLAUDE = path.join(import.meta.dirname, '..', 'fixtures', 'claude');

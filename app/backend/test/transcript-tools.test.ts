@@ -4,7 +4,7 @@ import path from 'node:path';
 import { Tailer } from '../src/tail.ts';
 import type { JsonRecord, Span } from '../src/tail.ts';
 import { Transcript } from '../src/transcript.ts';
-import { findTranscript, readLine } from '../src/transcripts.ts';
+import { findTranscript, readLine } from '../src/transcript-files.ts';
 import { resultTextIn } from '../src/claude-jsonl.ts';
 import type { ToolResult } from '../src/claude-jsonl.ts';
 import { TaskLedger } from '../src/task-ledger.ts';

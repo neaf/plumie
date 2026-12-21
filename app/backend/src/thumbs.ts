@@ -1,11 +1,13 @@
-// Thumbnails of the images the page shows in the log (R5.12b, 2026-11-30): `GET /api/image?…&thumb=1`. A
-// thumbnail is at most 3 transcript lines high (about 58 px), but a web view decodes an image at its own size
-// whatever box it is drawn in: a Retina page shot of 2560 x 1640 is 16 MB of pixels, and a day's sessions read
-// dozens (the web view held 1.1 GB after 2 hours). So an image taller than THUMB_H is served scaled to that
-// height, its shape kept (the box the page sizes from the item's `w`/`h` doesn't change), which covers a 2x and a
-// 3x screen. The viewer still loads the image itself. Scaled with macOS `sips` (its man page: `--resampleHeight`,
-// `-s format`), one run at a time; the result is kept by the image's hash, 16 MB at most. A GIF is never scaled
-// (it may move), nor anything sips can't read: then the image goes as it is.
+// Thumbnails of the images the page shows in the log: `GET /api/image?…&thumb=1`. A thumbnail is at most 3
+// transcript lines high (about 58 px), but a web view decodes an image at its own size whatever box it is drawn
+// in: a Retina page shot of 2560 x 1640 is 16 MB of pixels, and a day's sessions read dozens. So an image taller
+// than THUMB_H is served scaled to that height, its shape kept (the box the page sizes from the item's `w`/`h`
+// doesn't change), which covers a 2x and a 3x screen. The viewer still loads the image itself. Scaled with macOS
+// `sips` (docs/macOS.md), one run at a time and one per image however many ask for it at once; the result is
+// kept by the image's hash, 16 MB at most. A GIF is never scaled (it may move), nor anything sips can't read:
+// then the image goes as it is. A transcript image's thumbnail is also found by where the image sits
+// (Transcripts.imageKey), so a repeat request needs no read of its record and no hash; those keys are kept per
+// chat and go when it closes (main.ts).
 import { execFile } from 'node:child_process';
 import { APP } from './identity.ts';
 import { createHash } from 'node:crypto';
@@ -20,6 +22,8 @@ const SIPS_MS = 10_000;
 export type Img = { type: string; body: Buffer };
 // scales an image to `h` pixels high, its width in proportion; null when it can't
 export type Shrink = (img: Img, h: number) => Promise<Img | null>;
+// where a transcript image sits: its chat and Transcripts.imageKey
+export type ImageAt = { sid: string; key: string };
 
 const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 // `sips -s format <png|jpeg> --resampleHeight <h> <in> --out <out>`, in a temp folder of its own; a WebP comes out a PNG
@@ -44,26 +48,65 @@ export class Thumbs {
   private kept = new Map<string, Img>(); // hash -> thumbnail, oldest first
   private bytes = 0;
   private queue: Promise<unknown> = Promise.resolve();
+  private running = new Map<string, Promise<Img | null>>(); // hash -> its sips run, while it runs
+  private at = new Map<string, Map<string, string>>(); // sid -> image key -> hash
   private shrink: Shrink;
   private keepBytes: number;
   constructor(shrink: Shrink = sipsShrink(), keepBytes = KEEP_BYTES) { this.shrink = shrink; this.keepBytes = keepBytes; }
 
+  // The kept thumbnail of the image at `where`, or null: then the caller reads the image and calls `of`.
+  keptAt(where: ImageAt): Img | null {
+    const hash = this.at.get(where.sid)?.get(where.key);
+    return hash ? this.touch(hash) : null;
+  }
+
   // the thumbnail of an image: itself when it is THUMB_H high or less, a GIF, or not scaled
-  async of(img: Img): Promise<Img> {
+  async of(img: Img, where?: ImageAt): Promise<Img> {
     if (img.type === 'image/gif') return img;
     const size = imageSize(img.type, img.body.subarray(0, 64 * 1024).toString('base64'));
     if (!size || size.h <= THUMB_H) return img;
-    const key = createHash('sha1').update(img.body).digest('hex');
-    const have = this.kept.get(key);
-    if (have) { this.kept.delete(key); this.kept.set(key, have); return have; }
-    const run = this.queue.then(() => this.kept.get(key) ?? this.shrink(img, THUMB_H));
-    this.queue = run.catch(() => null);
-    const small = await run.catch(() => null);
-    if (!small) return img;
-    if (!this.kept.has(key)) {
-      this.kept.set(key, small); this.bytes += small.body.length;
-      for (const [k, v] of this.kept) { if (this.bytes <= this.keepBytes) break; this.kept.delete(k); this.bytes -= v.body.length; }
+    const hash = createHash('sha1').update(img.body).digest('hex');
+    const have = this.touch(hash);
+    if (have) { this.note(where, hash); return have; }
+    let run = this.running.get(hash);
+    if (!run) {
+      run = this.queue.then(() => this.shrink(img, THUMB_H)).catch(() => null);
+      this.queue = run;
+      this.running.set(hash, run);
+      void run.then((small) => {
+        this.running.delete(hash);
+        if (small) this.keep(hash, small);
+      });
     }
+    const small = await run;
+    if (!small) return img;
+    this.note(where, hash);
     return small;
+  }
+
+  // The chat closed: its image keys go (the thumbnails stay within their budget for any chat).
+  forget(sid: string): void { this.at.delete(sid); }
+
+  // How many chats have image keys kept (the map's size, for tests).
+  get size(): number { return this.at.size; }
+
+  private touch(hash: string): Img | null {
+    const have = this.kept.get(hash);
+    if (!have) return null;
+    this.kept.delete(hash); this.kept.set(hash, have);
+    return have;
+  }
+
+  private keep(hash: string, small: Img): void {
+    if (this.kept.has(hash)) return;
+    this.kept.set(hash, small); this.bytes += small.body.length;
+    for (const [k, v] of this.kept) { if (this.bytes <= this.keepBytes) break; this.kept.delete(k); this.bytes -= v.body.length; }
+  }
+
+  private note(where: ImageAt | undefined, hash: string): void {
+    if (!where) return;
+    let m = this.at.get(where.sid);
+    if (!m) this.at.set(where.sid, (m = new Map()));
+    m.set(where.key, hash);
   }
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { JsonRecord } from '../src/tail.ts';
 import { Transcript } from '../src/transcript.ts';
-import { findTranscript } from '../src/transcripts.ts';
+import { findTranscript } from '../src/transcript-files.ts';
 import { EventRing, MAX_EVENT_BYTES } from '../src/transcript-background.ts';
 import { CLAUDE, HOME, ID, records, load, byId, at, queued, result, liveShapes, NOW, ago, typed, replied, toolResult, loadRail, block } from './support/transcript-records.ts';
 

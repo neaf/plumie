@@ -1,4 +1,4 @@
-// Task output (R7.2): byte windows of a shell's output file in whole lines and whole characters, and a
+// Task output: byte windows of a shell's output file in whole lines and whole characters, and a
 // monitor's events cut the same way.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { readOutput, outputTail, outputBefore, outputSize, eventTail, eventsFrom, eventsBefore, findTaskFile, OUTPUT_WINDOW, EVENT_WINDOW } from '../src/task-output.ts';
 
 const tmp = (body: string | Buffer) => {
-  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-task-output-')), 'b1.output');
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-task-output-')), 'b1.output');
   fs.writeFileSync(f, body);
   return f;
 };

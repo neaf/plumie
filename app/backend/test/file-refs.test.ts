@@ -1,4 +1,4 @@
-// file-refs.ts (R5.9, 2026-11-25): inline-code paths resolved against the session's folder and home, and the
+// file-refs.ts: inline-code paths resolved against the session's folder and home, and the
 // one image read the viewer makes. Over a temp tree of invented files.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import { FileRefs, absOf, sniffImage } from '../src/file-refs.ts';
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489', 'hex');
 function tree() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-refs-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-refs-')));
   const home = path.join(root, 'home'), cwd = path.join(home, 'dev', 'demo');
   fs.mkdirSync(path.join(cwd, 'docs'), { recursive: true });
   fs.mkdirSync(path.join(home, 'Documents'), { recursive: true });
@@ -70,5 +70,37 @@ test('image: only a file the session resolved, with an image name and image byte
   assert.equal((await r.image('s1', 'file:' + md)).status, 415);
   assert.equal((await r.image('s1', 'file:relative.png')).status, 404);
   assert.equal(sniffImage(Buffer.from('GIF89a')), 'image/gif');
+  fs.rmSync(root, { recursive: true });
+});
+
+test('a link to a protected folder: not looked at through its name, nor served by its real path', async () => {
+  const { root, home, cwd } = tree();
+  fs.writeFileSync(path.join(home, 'Documents', 'shot.png'), PNG);
+  fs.symlinkSync(path.join(home, 'Documents', 'private.txt'), path.join(cwd, 'notes.txt'));
+  fs.symlinkSync(path.join(home, 'Documents'), path.join(cwd, 'docs-link'));
+  const seen: string[] = [];
+  const r = new FileRefs({ home, stat: (p) => { seen.push(p); return fs.promises.stat(p); } });
+  assert.deepEqual(by(await r.resolve('s1', cwd, ['notes.txt']))['notes.txt'], [null, null]);
+  assert.deepEqual(seen, [], 'the link is read, its target never stat\'ed');
+  // a link in a folder above: answered, but its image isn't served from the protected folder
+  assert.equal(by(await r.resolve('s1', cwd, ['docs-link/shot.png']))['docs-link/shot.png'][1], 'file');
+  assert.equal((await r.image('s1', 'file:' + path.join(cwd, 'docs-link', 'shot.png'))).status, 404);
+  // a chat that works in the protected folder gets it
+  const inside = path.join(home, 'Documents');
+  await r.resolve('s2', inside, [path.join(cwd, 'docs-link', 'shot.png')]);
+  assert.equal((await r.image('s2', 'file:' + path.join(cwd, 'docs-link', 'shot.png'))).status, 200);
+  fs.rmSync(root, { recursive: true });
+});
+
+test('forget and rekey: a closed chat keeps nothing; a new id keeps what the old one was answered', async () => {
+  const { root, home, cwd } = tree();
+  const r = new FileRefs({ home });
+  await r.resolve('s1', cwd, ['shot.png']);
+  await r.resolve('s2', cwd, ['shot.png']);
+  r.rekey('s1', 's9');
+  assert.equal((await r.image('s9', 'file:' + path.join(cwd, 'shot.png'))).status, 200);
+  assert.equal((await r.image('s1', 'file:' + path.join(cwd, 'shot.png'))).status, 404);
+  r.forget('s9'); r.forget('s2');
+  assert.equal(r.size, 0);
   fs.rmSync(root, { recursive: true });
 });

@@ -485,10 +485,10 @@ export function resultTextIn(d: unknown, toolUseId: string): string | null {
 
 // The base64 image at `at` (`[3]`, or `[1, 0]` inside a tool_result) of the record `recordId`; null
 // when the record there is another one or holds no base64 image at that place. A record with no uuid
-// has an id with `@` in it (`user@3`).
+// has an id of its type and place (`user@3`): only a record of that type with no uuid matches it.
 export function imageIn(raw: unknown, recordId: string, at: number[]): { mediaType: string; data: string } | null {
   const d = obj(raw);
-  if (d.uuid ? d.uuid !== recordId : !recordId.includes('@')) return null;
+  if (d.uuid ? d.uuid !== recordId : !recordId.startsWith(`${str(d.type)}@`)) return null;
   // a message queued during a turn keeps its blocks in the attachment's prompt
   let b: unknown = d.type === 'attachment' ? obj(d.attachment).prompt : obj(d.message).content;
   at.forEach((i, k) => {

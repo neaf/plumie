@@ -65,3 +65,37 @@ test('a file in a folder macOS protects is not looked at unless the chat works t
   await tick();
   assert.deepEqual(asked, ['/h/Documents/x.txt']);
 });
+
+test('a check that throws settles: the file counts as there, and the next look tries again', async () => {
+  let calls = 0;
+  const m = new MadeFiles({ home: '/h', isRead: () => false, markRead: () => true, changed: () => {}, exists: async () => { calls++; throw new Error('no'); } });
+  m.files('s1', items(), '/w/chat');
+  await tick();
+  assert.deepEqual(m.files('s1', items(), '/w/chat').gone, []);
+  m.recheck('s1', items(), '/w/chat');
+  await tick();
+  assert.equal(calls, 8, 'each file looked at twice, none left waiting');
+});
+
+test('the list is built again only when the transcript\'s revision or items change', () => {
+  const list = items();
+  const p = list[1] as Item & { patch: Patch };
+  const { m } = made(new Set());
+  assert.deepEqual(m.files('s1', list, '/w/chat', 1).ready, ['/w/chat/flyer.html', '/w/chat/a.png', '/w/Desktop/b.png']);
+  p.patch = patch('/w/chat/other.html', true); // changed in place, as a step's result lands
+  assert.deepEqual(m.files('s1', list, '/w/chat', 1).ready, ['/w/chat/flyer.html', '/w/chat/a.png', '/w/Desktop/b.png'], 'same revision: the kept list');
+  assert.deepEqual(m.files('s1', list, '/w/chat', 2).ready, ['/w/chat/other.html', '/w/chat/a.png', '/w/Desktop/b.png'], 'a new revision: built again');
+});
+
+test('forget and rekey: a closed chat keeps nothing, and a look on its way tells no one', async () => {
+  const { m, changed } = made(new Set());
+  m.files('s1', items(), '/w/chat');
+  m.files('s2', items(), '/w/chat');
+  m.forget('s1');
+  m.rekey('s2', 's3');
+  await tick();
+  assert.deepEqual(changed, ['s3'], 'the gone files are told under the new id only');
+  assert.deepEqual(m.files('s3', items(), '/w/chat').gone.length, 4);
+  m.forget('s3');
+  assert.equal(m.size, 0);
+});

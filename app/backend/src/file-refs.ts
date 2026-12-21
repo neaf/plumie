@@ -1,13 +1,14 @@
-// File paths named in Claude's replies (R5.9, 2026-11-25): the page finds inline code spans that look like
-// paths (md.js pathCandidate) and asks once per render with `resolvePaths {sid, paths}`. Each is resolved
-// against the session's folder (relative) or home (`~/…`), one stat each, and the answer is only whether it
-// is there and whether it is a file or a folder: `pathState {sid, states: [{p, path, kind}]}`, `kind` null
-// when it isn't (or is inside a folder macOS protects, unless the session works there: a stat there can bring
-// a privacy prompt, folders.ts isProtected). Nothing is read or opened here: a ⌘-click goes through the
-// `preview` and `open` requests and their checks. The one read is an image the page shows in its viewer
-// (`GET /api/image` with ref `file:<abs>`): only a regular file this resolver answered as a file for that
-// session, with an image extension on its name and its real path, at most MAX_IMAGE bytes, whose bytes are a
-// served image type.
+// File paths named in Claude's replies: the page finds inline code spans that look like paths (md.js
+// pathCandidate) and asks once per render with `resolvePaths {sid, paths}`. Each is resolved against the
+// session's folder (relative) or home (`~/…`), one stat each, and the answer is only whether it is there and
+// whether it is a file or a folder: `pathState {sid, states: [{p, path, kind}]}`, `kind` null when it isn't,
+// or is inside a folder macOS protects, by its path or by the target of a link in its place, unless the
+// session works there (docs/macOS.md#quirk-reading-a-protected-folder-asks-the-user). Nothing is read or
+// opened here: a ⌘-click goes through the `preview` and `open` requests and their checks. The one read is an
+// image the page shows in its viewer (`GET /api/image` with ref `file:<abs>`): only a regular file this
+// resolver answered as a file for that session, with an image extension on its name and its real path, its
+// real path not in a protected folder the session doesn't work in, at most MAX_IMAGE bytes, whose bytes are
+// a served image type. What a session was answered is forgotten when it closes (main.ts).
 import fs from 'node:fs';
 import path from 'node:path';
 import { isProtected } from './folders.ts';
@@ -42,12 +43,14 @@ export function sniffImage(b: Buffer): string | null {
 }
 
 export class FileRefs {
-  private known = new Map<string, Set<string>>(); // sid -> absolute paths answered as files
+  // sid -> the absolute paths answered as files, each with whether the session works in a protected folder
+  private known = new Map<string, Map<string, boolean>>();
   private o: { home: string; stat?: Stat };
   constructor(o: { home: string; stat?: Stat }) { this.o = o; }
 
   async resolve(sid: string, cwd: string, paths: unknown[]): Promise<PathState[]> {
     const stat = this.o.stat ?? ((p: string) => fs.promises.stat(p));
+    const inside = isProtected(cwd, this.o.home);
     const out: PathState[] = [];
     const seen = new Set<string>();
     for (const p of paths) {
@@ -55,35 +58,40 @@ export class FileRefs {
       if (typeof p !== 'string' || seen.has(p)) continue;
       seen.add(p);
       const abs = absOf(p, cwd, this.o.home);
-      if (!abs || (isProtected(abs, this.o.home) && !isProtected(cwd, this.o.home))) { out.push({ p, path: null, kind: null }); continue; }
+      if (!abs || (!inside && (this.guarded(abs) || await this.linksInto(abs)))) { out.push({ p, path: null, kind: null }); continue; }
       let kind: Kind | null = null;
       try {
         const st = await stat(abs);
         kind = st.isFile() ? 'file' : st.isDirectory() ? 'folder' : null;
       } catch { /* missing */ }
-      if (kind === 'file') this.remember(sid, abs);
+      if (kind === 'file') this.remember(sid, abs, inside);
       out.push({ p, path: kind ? abs : null, kind });
     }
     return out;
   }
 
-  private remember(sid: string, abs: string) {
-    let s = this.known.get(sid);
-    if (!s) this.known.set(sid, (s = new Set()));
-    s.delete(abs); s.add(abs);
-    if (s.size > KNOWN_MAX) s.delete(s.values().next().value as string);
+  // The chat closed: what it was answered goes.
+  forget(sid: string): void { this.known.delete(sid); }
+
+  // The chat's id changed: what it was answered moves with it.
+  rekey(from: string, to: string): void {
+    const s = this.known.get(from);
+    this.known.delete(from);
+    if (s && !this.known.has(to)) this.known.set(to, s);
   }
 
-  forget(sid: string) { this.known.delete(sid); }
+  // How many chats have answers kept (the map's size, for tests).
+  get size(): number { return this.known.size; }
 
   // GET /api/image with ref `file:<abs>`: the image, or 404 (not one this session's paths named) or 415.
   async image(sid: string, ref: string): Promise<{ status: 200; type: string; body: Buffer } | { status: 404 | 415 }> {
     const abs = ref.slice('file:'.length);
-    if (!path.isAbsolute(abs) || !this.known.get(sid)?.has(abs)) return { status: 404 };
+    const inside = path.isAbsolute(abs) ? this.known.get(sid)?.get(abs) : undefined;
+    if (inside === undefined) return { status: 404 };
     try {
       const st = await fs.promises.stat(abs);
       const real = await fs.promises.realpath(abs);
-      if (!st.isFile() || st.size > MAX_IMAGE) return { status: 404 };
+      if (!st.isFile() || st.size > MAX_IMAGE || (!inside && this.guarded(real))) return { status: 404 };
       if (!IMAGE_EXT.has(path.extname(abs).toLowerCase()) || !IMAGE_EXT.has(path.extname(real).toLowerCase())) return { status: 415 };
       const body = await fs.promises.readFile(real);
       const type = sniffImage(body);
@@ -92,5 +100,28 @@ export class FileRefs {
     } catch {
       return { status: 404 };
     }
+  }
+
+  private guarded(abs: string): boolean {
+    return isProtected(abs, this.o.home);
+  }
+
+  // A link in the path's place whose target is in a protected folder: read without following it, so the
+  // target is never touched. A link in a folder above it is followed (unverified whether that stat alone
+  // raises the prompt: docs/macOS.md#quirk-reading-a-protected-folder-asks-the-user).
+  private async linksInto(abs: string): Promise<boolean> {
+    try {
+      if (!(await fs.promises.lstat(abs)).isSymbolicLink()) return false;
+      return this.guarded(path.resolve(path.dirname(abs), await fs.promises.readlink(abs)));
+    } catch {
+      return false;
+    }
+  }
+
+  private remember(sid: string, abs: string, inside: boolean) {
+    let s = this.known.get(sid);
+    if (!s) this.known.set(sid, (s = new Map()));
+    s.delete(abs); s.set(abs, inside);
+    if (s.size > KNOWN_MAX) s.delete(s.keys().next().value as string);
   }
 }

@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Tailer, SubagentWatcher } from '../src/tail.ts';
 import type { JsonRecord } from '../src/tail.ts';
-import { Transcript, sessionDirOf } from '../src/transcript.ts';
+import { Transcript } from '../src/transcript.ts';
+import { sessionDirOf } from '../src/transcript-files.ts';
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures');
 const ITEMS_GOLDEN = path.join(import.meta.dirname, 'golden', 'items');

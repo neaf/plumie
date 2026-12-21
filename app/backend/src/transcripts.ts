@@ -1,18 +1,18 @@
-// The reading set (FR-VIEW-18): one Tailer and one Transcript per open session and per subagent,
-// the new-session finder, the facts other modules read, and the rereads for `toolOutput` and
-// `GET /api/image`. It sends nothing: its one listener (publisher.ts) hears when a session's
-// transcript changed, closed or moved to another id.
+// The reading set: one Tailer and one Transcript per open session and per subagent, the look for a
+// new session's file, the facts other modules read, and the rereads for `toolOutput` and
+// `GET /api/image`. It sends nothing: its listeners (publisher.ts, and main.ts for the per-chat caches)
+// hear when a session's transcript changed, closed or moved to another id.
 // One timer reads everything each second (`poll`): a new session's file that appears with its first
-// turn, the subagent folders, every tailer. fs.watch wakes a tailer sooner.
-import fs from 'node:fs';
+// turn, the subagent folders, every tailer. fs.watch wakes a tailer sooner. Nothing it does throws out
+// of the timer: a failure is logged and the next tick tries again.
 import os from 'node:os';
-import path from 'node:path';
 import { Tailer, SubagentWatcher } from './tail.ts';
-import type { JsonRecord, Span } from './tail.ts';
-import { Transcript, sessionDirOf } from './transcript.ts';
+import type { JsonRecord } from './tail.ts';
+import { Transcript } from './transcript.ts';
 import { SERVED_IMAGE_TYPES } from './image-header.ts';
 import type { BgOutput } from './transcript-types.ts';
-import { landedBlocks, cwdOfRecords, resultTextIn, imageIn } from './claude-jsonl.ts';
+import { landedBlocks, cwdOfRecords, resultTextIn } from './claude-jsonl.ts';
+import { findTranscript, findTranscriptLater, nextLookAt, readImage, readLine, sessionDirOf } from './transcript-files.ts';
 import type { Log } from './log.ts';
 import { nullLog } from './log.ts';
 import { QUIET_MS, ASK_STALE_MS } from './status.ts';
@@ -63,6 +63,8 @@ type Reading = {
   reset: boolean; dirty: boolean;
   carried?: Map<string, Transcript>; // a /clear's deliverables' own conversations, read before it (rekey)
   finding?: boolean; // poll's look for a new session's file is on its way
+  lookSince: number; lookAt: number; // the looks for a missing file: since when, and the next (ms)
+  failed: Set<string>; // the steps whose last run threw ('tick', 'records', …), each logged once until it works again
 };
 
 // The transcript's effort: a level, or {level} on some records.
@@ -74,7 +76,7 @@ export class Transcripts {
   private home: string;
   private log: Log;
   private live = new Map<string, Reading>();
-  private listener: TranscriptListener | null = null;
+  private listeners: Partial<TranscriptListener>[] = [];
   private timer: NodeJS.Timeout | null = null;
 
   constructor(opts: TranscriptsOptions) {
@@ -83,13 +85,14 @@ export class Transcripts {
     this.log = opts.log ?? nullLog;
     const pollMs = opts.pollMs ?? 1000;
     if (pollMs > 0) {
-      this.timer = setInterval(() => this.poll(), pollMs);
+      this.timer = setInterval(() => void this.poll(), pollMs);
       this.timer.unref?.();
     }
   }
 
-  listen(l: TranscriptListener): void {
-    this.listener = l;
+  // Adds a listener; each hears every event, in the order they were added.
+  listen(l: Partial<TranscriptListener>): void {
+    this.listeners.push(l);
   }
 
   ids(): string[] {
@@ -105,7 +108,7 @@ export class Transcripts {
   open(id: string, init: { cwd?: string; path?: string } = {}): void {
     if (this.live.has(id)) return;
     const file = init.path ?? findTranscript(this.opts.claudeDir, id);
-    const s: Reading = { id, path: null, cwd: init.cwd ?? '', t: this.transcript(id), tailer: null, watcher: null, children: new Map(), reset: false, dirty: false };
+    const s = this.reading(id, init.cwd ?? '');
     this.live.set(id, s);
     this.log('transcripts.open', { sid: id, found: Boolean(file) });
     if (file) this.attach(s, file);
@@ -116,7 +119,7 @@ export class Transcripts {
     if (!s) return;
     this.stopOne(s);
     this.live.delete(id);
-    this.listener?.closed(id);
+    for (const l of this.listeners) l.closed?.(id);
   }
 
   // The session continues in another folder (session.ts continueIn): the folder its meta shows, kept
@@ -129,13 +132,13 @@ export class Transcripts {
   // The session's id changed (a new session's real id from system/init, or a conversation_reset):
   // the reading starts again on the new id's file, from the start. The cwd stays. With `carry` (a /clear:
   // the old file and its subagents stay behind, docs/Claude Code transcripts.md#clear), the finished
-  // "For review: …" subagents come along, with their conversations, until the session closes (FR-REV-01).
+  // "For review: …" subagents come along, with their conversations, until the session closes.
   rekey(oldId: string, newId: string, carry = false): void {
     const s = this.live.get(oldId);
     if (!s || this.live.has(newId)) return;
     this.stopOne(s);
     this.live.delete(oldId);
-    const next: Reading = { id: newId, path: null, cwd: s.cwd, t: this.transcript(newId), tailer: null, watcher: null, children: new Map(), reset: false, dirty: false };
+    const next = this.reading(newId, s.cwd);
     if (carry) {
       const kept = s.t.agents().filter((a) => a.review && a.finished);
       next.t.carry(kept);
@@ -150,21 +153,25 @@ export class Transcripts {
     this.log('transcripts.rekey', { from: oldId, to: newId });
     const file = findTranscript(this.opts.claudeDir, newId);
     if (file) this.attach(next, file);
-    this.listener?.rekeyed(oldId, newId);
+    for (const l of this.listeners) l.rekeyed?.(oldId, newId);
   }
 
   // The read timer's tick: a new session's file, the subagent folders (which read their subagents'
-  // files), every main file. Then the sessions that changed are told at once. A new session's file
-  // is looked for async; the promise settles once those looks are done (tests wait for it).
+  // files), every main file. Then the sessions that changed are told at once. A missing file is looked
+  // for async, less often the longer it stays missing (transcript-files.ts nextLookAt); the promise
+  // settles once those looks are done (tests wait for it) and never rejects.
   poll(): Promise<void> {
     const finds: Promise<void>[] = [];
+    const now = Date.now();
     for (const s of [...this.live.values()]) {
       if (this.live.get(s.id) !== s) continue;
-      if (!s.path) finds.push(this.find(s));
-      s.watcher?.scan();
-      s.tailer?.check();
+      if (!s.path && now >= s.lookAt) finds.push(this.find(s));
+      this.guarded(s, 'tick', () => {
+        s.watcher?.scan();
+        s.tailer?.check();
+      });
     }
-    for (const s of [...this.live.values()]) if (s.dirty) this.emit(s);
+    for (const s of [...this.live.values()]) if (s.dirty) this.guarded(s, 'tick', () => this.emit(s));
     return Promise.all(finds).then(() => {});
   }
 
@@ -179,10 +186,6 @@ export class Transcripts {
     const s = this.live.get(sid);
     if (!s) return null;
     return agent ? s.children.get(agent)?.t ?? s.carried?.get(agent) ?? null : s.t;
-  }
-
-  pathOf(sid: string): string | null {
-    return this.live.get(sid)?.path ?? null;
   }
 
   cwdOf(sid: string): string {
@@ -232,14 +235,14 @@ export class Transcripts {
     const s = this.live.get(id);
     if (!s) return { agents: 0, turn: false, lastAt: 0, ask: null };
     const t = s.t, now = Date.now();
-    return { agents: t.agents().filter((a) => a.running).length, turn: t.turnRunning(now, QUIET_MS), lastAt: (t.lastTs && Date.parse(t.lastTs)) || 0, ask: t.pendingAsk(now, ASK_STALE_MS, () => mtimeOf(s.path)), apiError: t.apiError };
+    return { agents: t.agents().filter((a) => a.running).length, turn: t.turnRunning(now, QUIET_MS), lastAt: (t.lastTs && Date.parse(t.lastTs)) || 0, ask: t.pendingAsk(now, ASK_STALE_MS, () => s.tailer?.mtime ?? 0), apiError: t.apiError };
   }
 
-  // When the transcript last changed: its last record, else the file's mtime.
+  // When the transcript last changed: its last record, else the file's mtime as of its last read.
   lastAt(id: string): number {
     const s = this.live.get(id);
     if (!s) return 0;
-    return (s.t.lastTs && Date.parse(s.t.lastTs)) || mtimeOf(s.path) || 0;
+    return (s.t.lastTs && Date.parse(s.t.lastTs)) || s.tailer?.mtime || 0;
   }
 
   // The turns the writer reads, oldest first: each prompt you typed and Claude's text until the
@@ -315,6 +318,13 @@ export class Transcripts {
     return { status: 200, type: img.mediaType, body: img.data };
   }
 
+  // Where an image block sits as one key (its conversation, ref and the line's span), or null when the
+  // transcript doesn't hold it: the same key is the same bytes while the file isn't rewritten (thumbs.ts).
+  imageKey(sid: string, agent: string | null, ref: string): string | null {
+    const at = this.get(sid, agent)?.imageAt(ref);
+    return at ? `${agent ?? ''}|${ref}|${at.span.offset}:${at.span.length}` : null;
+  }
+
   // ---------- SDK events the reducer takes (session.ts) ----------
 
   // The session's process ended at `at` (ms): its background work and subagents that were still
@@ -324,10 +334,18 @@ export class Transcripts {
   }
 
   // The SDK's `result` of the main turn at `at` (ms): the turn's end (Transcript.sdkResult). The file is
-  // read first, so the turn's own records are in.
+  // read first, so the turn's own records are in; while its backlog is still read in slices, the end
+  // waits for the last slice.
   sdkResult(sid: string, at: number): void {
-    this.live.get(sid)?.tailer?.check();
-    this.edit(sid, (t) => t.sdkResult(new Date(at).toISOString()));
+    const s = this.live.get(sid);
+    if (!s) return;
+    const end = () => {
+      if (this.live.get(sid) !== s) return; // closed or moved meanwhile
+      s.tailer?.check();
+      this.edit(sid, (t) => t.sdkResult(new Date(at).toISOString()));
+    };
+    if (s.tailer) s.tailer.afterBacklog(end);
+    else end();
   }
 
   // The SDK's task_notification for one of the session's background tasks (its tool use id; its task id
@@ -341,12 +359,12 @@ export class Transcripts {
     this.edit(sid, (t) => t.taskStarted(toolUseId, taskId));
   }
 
-  // f, f (R9.8): the main conversation's running foreground Bash and Agent steps (Transcript.foreground).
+  // For sending the queue now: the main conversation's running foreground Bash and Agent steps (Transcript.foreground).
   foreground(sid: string): { ready: string[]; early: string[] } {
     return this.live.get(sid)?.t.foreground() ?? { ready: [], early: [] };
   }
 
-  // f, f's interrupt route (R9.8): the live line set aside for your queued messages (Transcript.setAside).
+  // The interrupt route of sending the queue now: the live line set aside for your queued messages (Transcript.setAside).
   setAside(sid: string, msg: string | null): void {
     this.edit(sid, (t) => t.setAside(new Date().toISOString(), msg));
   }
@@ -364,16 +382,35 @@ export class Transcripts {
 
   // ---------- reading ----------
 
+  // An SDK event: the session's process is at work, so a file still missing is looked for at each tick again.
   private edit(sid: string, fn: (t: Transcript) => void): void {
     const s = this.live.get(sid);
     if (!s) return;
+    if (!s.path) s.lookSince = s.lookAt = Date.now();
     fn(s.t);
     this.emit(s);
   }
 
   private emit(s: Reading): void {
     s.dirty = false;
-    if (this.live.get(s.id) === s) this.listener?.changed(s.id);
+    if (this.live.get(s.id) === s) for (const l of this.listeners) l.changed?.(s.id);
+  }
+
+  // Work on one session from a timer, a watch event or a read slice: a throw is logged (once until that
+  // step works again), never thrown on, so it can't end the daemon.
+  private guarded(s: Reading, step: string, fn: () => void): void {
+    try {
+      fn();
+      s.failed.delete(step);
+    } catch (e) {
+      if (!s.failed.has(step)) this.log('transcripts.failed', { sid: s.id, step, error: (e as Error)?.name ?? 'Error' });
+      s.failed.add(step);
+    }
+  }
+
+  private reading(id: string, cwd: string): Reading {
+    const now = Date.now();
+    return { id, path: null, cwd, t: this.transcript(id), tailer: null, watcher: null, children: new Map(), reset: false, dirty: false, lookSince: now, lookAt: now, failed: new Set() };
   }
 
   // Records arrive in bursts (a tail read calls onRecords per chunk): one `changed` after the read.
@@ -393,38 +430,50 @@ export class Transcripts {
   }
 
   // A new session's file appears with its first turn: looked for without blocking the loop, one
-  // look at a time per session.
+  // look at a time per session. A failure is logged; the next look tries again.
   private async find(s: Reading): Promise<void> {
     if (s.finding) return;
     s.finding = true;
-    const file = await findTranscriptLater(this.opts.claudeDir, s.id);
-    s.finding = false;
-    if (!file || s.path || this.live.get(s.id) !== s) return; // found meanwhile, closed or moved
-    this.log('transcripts.found', { sid: s.id });
-    this.attach(s, file);
-    if (s.dirty) this.emit(s);
+    try {
+      const file = await findTranscriptLater(this.opts.claudeDir, s.id);
+      if (s.path || this.live.get(s.id) !== s) return; // found meanwhile, closed or moved
+      if (!file) {
+        s.lookAt = nextLookAt(s.lookSince, Date.now());
+        return;
+      }
+      this.log('transcripts.found', { sid: s.id });
+      this.attach(s, file);
+      if (s.dirty) this.emit(s);
+    } catch (e) {
+      this.log('transcripts.findFailed', { sid: s.id, error: (e as Error)?.name ?? 'Error' });
+      s.lookAt = nextLookAt(s.lookSince, Date.now());
+    } finally {
+      s.finding = false;
+    }
   }
 
+  // The tailers' and the watcher's callbacks run from read slices, watch events and the tick: each is
+  // guarded, so a reducer failure is logged, not thrown out of a timer.
   private attach(s: Reading, file: string): void {
     s.path = file;
     const watch = this.opts.watch;
     s.tailer = new Tailer(file, {
       pollMs: 0, // poll() reads it
       watch,
-      onRecords: (records, spans) => {
+      onRecords: (records, spans) => this.guarded(s, 'records', () => {
         if (!s.cwd) s.cwd = cwdOfRecords(records);
         s.t.pushAll(records, spans);
         if (this.opts.onAssistant) landed(records, (mid, types) => this.opts.onAssistant?.(s.id, mid, types));
         this.queue(s);
-      },
-      onReset: () => {
+      }),
+      onReset: () => this.guarded(s, 'reset', () => {
         s.t.reset();
         s.reset = true;
         this.queue(s);
-      },
+      }),
     }).start();
     s.watcher = new SubagentWatcher(sessionDirOf(file), {
-      onAgent: (aid, afile) => {
+      onAgent: (aid, afile) => this.guarded(s, 'helper', () => {
         const t = new Transcript({ sidechain: true, home: this.home, answerOf: this.opts.answerOf, planOf: this.opts.planOf });
         s.t.setAgent(aid, undefined, t);
         // No timer or watch of its own: the folder's watcher reads it after each scan (onScan).
@@ -432,24 +481,24 @@ export class Transcripts {
         child.tailer = new Tailer(afile, {
           pollMs: 0,
           watch: false,
-          onRecords: (records, spans) => {
+          onRecords: (records, spans) => this.guarded(s, 'helper records', () => {
             t.pushAll(records, spans);
             s.t.setAgent(aid, undefined); // its total, start and end changed
             this.queue(s);
-          },
-          onReset: () => {
+          }),
+          onReset: () => this.guarded(s, 'helper reset', () => {
             t.reset();
             child.reset = true;
             this.queue(s);
-          },
+          }),
         });
         s.children.set(aid, child);
         child.tailer.start();
-      },
-      onMeta: (aid, meta) => {
+      }),
+      onMeta: (aid, meta) => this.guarded(s, 'meta', () => {
         s.t.setAgent(aid, meta);
         this.queue(s);
-      },
+      }),
       // Running subagents are read at every scan; a finished one whose file stopped growing only
       // every SLOW_SCANS scans (it can be woken again).
       onScan: () => {
@@ -473,80 +522,5 @@ function landed(records: JsonRecord[], fn: (messageId: string, blockTypes: strin
   for (const r of records) {
     const l = landedBlocks(r);
     if (l) fn(l.messageId, l.types);
-  }
-}
-
-// ---------- the files (the only I/O of the reading, with tail.ts) ----------
-
-// The first `projects/*/<id>.jsonl` under the claude dir, or null. Synchronous: a session that
-// opens shows its transcript at once (open, rekey; cli-terminals.ts on a pid file's change).
-export function findTranscript(claudeDir: string, sessionId: string): string | null {
-  const projects = path.join(claudeDir, 'projects');
-  let dirs: string[];
-  try {
-    dirs = fs.readdirSync(projects).sort();
-  } catch {
-    return null;
-  }
-  for (const d of dirs) {
-    const p = path.join(projects, d, `${sessionId}.jsonl`);
-    if (fs.existsSync(p)) return p;
-  }
-  return null;
-}
-
-// The same, async: the poll's look for a new session's file, each second until it appears (NFR-06).
-export async function findTranscriptLater(claudeDir: string, sessionId: string): Promise<string | null> {
-  const projects = path.join(claudeDir, 'projects');
-  let dirs: string[];
-  try {
-    dirs = (await fs.promises.readdir(projects)).sort();
-  } catch {
-    return null;
-  }
-  for (const d of dirs) {
-    const p = path.join(projects, d, `${sessionId}.jsonl`);
-    try {
-      await fs.promises.access(p);
-      return p;
-    } catch { /* not in this folder */ }
-  }
-  return null;
-}
-
-// Reads one record line again (`span`, from the tailer) and parses it; undefined when the file is
-// gone or the bytes there aren't one JSON value. Async: a line with an image can be megabytes (NFR-06).
-export async function readLine(file: string, span: Span): Promise<unknown> {
-  let fh: fs.promises.FileHandle;
-  try {
-    fh = await fs.promises.open(file, 'r');
-  } catch {
-    return undefined;
-  }
-  try {
-    const buf = Buffer.alloc(span.length);
-    const { bytesRead } = await fh.read(buf, 0, span.length, span.offset);
-    if (bytesRead !== span.length) return undefined;
-    return JSON.parse(buf.toString('utf8'));
-  } catch {
-    return undefined;
-  } finally {
-    await fh.close();
-  }
-}
-
-// Reads one record line again (`span`) and decodes the image block at `path` in it. null when the file
-// is gone, the line no longer holds that record (rewritten), or there is no base64 image there.
-export async function readImage(file: string, span: Span, recordId: string, at: number[]): Promise<{ mediaType: string; data: Buffer } | null> {
-  const img = imageIn(await readLine(file, span), recordId, at);
-  return img ? { mediaType: img.mediaType, data: Buffer.from(img.data, 'base64') } : null;
-}
-
-export function mtimeOf(file: string | null): number {
-  if (!file) return 0;
-  try {
-    return fs.statSync(file).mtimeMs;
-  } catch {
-    return 0;
   }
 }

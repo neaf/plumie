@@ -1,4 +1,4 @@
-// Thumbnails of the log's images (thumbs.ts, 2026-11-30): an image taller than THUMB_H scaled to that height, kept by
+// Thumbnails of the log's images (thumbs.ts): an image taller than THUMB_H scaled to that height, kept by
 // its hash within a budget; a small one, a GIF or one that can't be scaled goes as it is. And sips itself, once.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,6 +41,24 @@ test('Thumbs: what is kept stays within its budget, the least recently served go
   assert.equal(f.calls.length, 3);
   await t.of(a); assert.equal(f.calls.length, 3);
   await t.of(b); assert.equal(f.calls.length, 4);
+});
+
+test('Thumbs: two requests for one image at once run sips once', async () => {
+  const f = fake(), t = new Thumbs(f.shrink), shot = pngImg(1200, 900);
+  const [a, b] = await Promise.all([t.of(shot), t.of({ type: 'image/png', body: Buffer.from(shot.body) })]);
+  assert.deepEqual(f.calls, [THUMB_H]);
+  assert.equal(a, b);
+});
+
+test('Thumbs: found again by where the image sits, kept per chat until it closes', async () => {
+  const f = fake(), t = new Thumbs(f.shrink), shot = pngImg(1200, 900), where = { sid: 's1', key: '|u1:0|10:500' };
+  assert.equal(t.keptAt(where), null);
+  const a = await t.of(shot, where);
+  assert.equal(t.keptAt(where), a);
+  assert.equal(t.keptAt({ sid: 's2', key: where.key }), null, 'another chat\'s');
+  t.forget('s1');
+  assert.equal(t.keptAt(where), null);
+  assert.equal(t.size, 0);
 });
 
 test('sipsShrink: macOS sips scales a PNG and a JPEG to the height asked, the shape kept', { skip: !fs.existsSync('/usr/bin/sips') && 'no /usr/bin/sips' }, async () => {

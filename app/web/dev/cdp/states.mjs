@@ -15,7 +15,7 @@ await c.load(url, `document.querySelectorAll('#groups .row').length >= ${want0}`
 // a row: its tone, its words and its mark (Plumie's, P8.2), and the backend's state word it names (status.ts)
 const row = (p) => ev(`(() => { const r = document.querySelector('.row[data-id^="${p}"]'), s = __plumie.data().find(x => x.id.startsWith('${p}')); return r && { state: r.dataset.state, word: r.querySelector('.r-state')?.textContent.trim() ?? '', since: +(r.querySelector('.r-state [data-age]')?.dataset.age ?? NaN), mark: r.querySelector('.r-side').innerHTML, backend: s?.state.word ?? '' }; })()`);
 const want = [
-  // [prefix, row tone, the backend's word, the row's words, the row's mark, the live line]. The row has Synopia's state,
+  // [prefix, row tone, the backend's word, the row's words, the row's mark, the live line]. The row has the state,
   // mark and details in Plumie's words (R4.2, R8.2, Plumie P8.2, decision 30). The mark shows only what the agent
   // does, never the queue (R8.2, 2026-12-02)
   // the live line in Plumie's words (the word table, P3.17, P7.4, P7.5)
@@ -109,7 +109,7 @@ for (const [p, state, backend, word, mark, line] of want) {
 }
 // a terminal session whose ended turn has a step auto mode blocked: a finished turn, not needs you (2026-11-27, the user:
 // "Use it only when we get the actual sdk flag like it was before."), and the step still says why (R8.2). Nothing of it
-// runs, so the writer's "waiting" doesn't make it wait (2026-11-30); a finished turn has no word, with Synopia's still
+// runs, so the writer's "waiting" doesn't make it wait (2026-11-30); a finished turn has no word, with the still
 // grey square (P8.2, decision 27, 2026-12-04)
 const blk = await row('a8a8');
 check('a8a8: row state amber', blk?.state === 'amber', JSON.stringify(blk?.state));

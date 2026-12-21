@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <title>Plumie</title>
   <!-- The app icon (docs/requirements.md section 13), "Eye" (decided 2026-12-02): one white card on the plum tile
-       (plum since 2026-12-04, to tell Plumie from Synopia), the frame showing around it as its border, as the
+       (plum since 2026-12-04), the frame showing around it as its border, as the
        app's white card sits on the plum frame. On it the agent
        mark, still: the 12-unit geometry of WORK in app/web/js/marks.js (pale orbit, 40% arc, core), scaled 35.79
        times so the mark is 60% of the card's width. The macOS grid: an 824 px body centred on the 1024 px canvas.

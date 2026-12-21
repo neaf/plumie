@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 26 of 27 (day-job data and the last Synopia words)
+Stage 5 code phases done (1 to 26, with 2b and 25b). Left: Stage 6 (final audits, docs fold, cleanup), then Phase 27 (history scrub, needs the author's go), then the push question.
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -21,6 +21,8 @@ Phase: 26 of 27 (day-job data and the last Synopia words)
 
 ## Progress
 - Phase in flight: none.
+- Phase 27 (history scrub) inputs: /tmp/plumie-scrub/replace.txt (50 lines, outside the repo, never commit or paste it; the orchestrator checked none of its strings is left in the tree at the Phase 26 commit). Three commit messages also hold day-job strings, so the scrub needs `--replace-message` too. Strings that only older commits hold are not in the list yet: before the scrub, a helper greps `git log --all -p` for the audit items' kinds of strings and extends the list.
+- Synopia mentions left (80 files at the Phase 26 commit): read-both names and the three requirement docs Stage 6 folds (18), .ai-notes (34), the four kept storyboards and others in prototype (24), the bundled harness copy in app/harness/bundle (4; needs a change in agent-harness and a re-pin).
 - For the author, in the built app (Phase 25b not-verified): the GitHub Dark preview colours.
 - Milestone full page run on cf0758e (2026-12-21, while Phase 25b ran): shell, web 105 pass; page 46/48, 2050 checks; preview (known bat) and bang (one "Waiting for input" timing check, passes 117/117 alone); backend 1 unnamed failure that did not reproduce alone (834 pass). Green after reruns alone. Watch bang's waiting-for-input check at the Stage 6 run.
 - For the author, in the built app (Phase 22 not-verified): hover, focus and the running marks' motion in WKWebView; idle CPU; the page while the window is hidden.
@@ -68,7 +70,8 @@ Phase: 26 of 27 (day-job data and the last Synopia words)
 - Phase 23 log builders (transcript.js 1022 to 439 lines; log-keys, log-items, log-steps, diff, log-live; find marks messages from other chats; log goldens byte-identical; 29 suites pass alone): 581fdf9
 - Phase 24 log render and caches (log-scroll.js; transcript.js 439 to 323; heap 7.0 to 5.5 MB; block signatures 1,534 to 7 KB; markdown cache bounded at 6 MB; a no-change render with every page loaded 21 to 26 ms, unchanged at the 160-item window): c4cac42
 - Phase 25 per-chat state, cards and look fixes (one per-chat registry in state.js; answered-card no-hover pinned in asks.mjs; K6, K8 pass; 21 suites pass alone): cf0758e
-- Phase 25b highlight.js 11.13.0 (bat gone from code, docs and CI; files over 128 K characters highlight in a child process with the 5 s limit; the page colours class names, so a theme change asks nothing; preview 54/54 in both themes): commit "rearch(phase 25b)"
+- Phase 25b highlight.js 11.13.0 (bat gone from code, docs and CI; files over 128 K characters highlight in a child process with the 5 s limit; the page colours class names, so a theme change asks nothing; preview 54/54 in both themes): d029c4d
+- Phase 26 day-job data and the last Synopia words (prototype/app.html, menu.js, compare.sh, build-proto-fixture.ts, the icon storyboard deleted; three storyboards got invented names; four Synopia-era storyboards kept with a banner; AGENTS.md names app/web/css and the running app as the look's source): commit "rearch(phase 26)"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -90,5 +93,5 @@ Phase: 26 of 27 (day-job data and the last Synopia words)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 26 (day-job data and the last Synopia words).
+Next: Stage 6 (final cleanup): per-module final audits, docs fold into one Plumie requirements doc, the full `app/check.sh --page` gate; then Phase 27 (history scrub) with the author's go.
 ```

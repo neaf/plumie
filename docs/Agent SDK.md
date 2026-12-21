@@ -312,7 +312,7 @@ One scripted check, 2026-12-09 (SDK 0.3.330 with its bundled CLI; `app/backend/p
 - Models: effort lists differ per model (one has none, some lack `xhigh`). `default` carries its own description naming the current default. Two models have `(Default)` in the display name. `resolvedModel` lets a transcript's full model id match an alias row.
 - Model ids on Skyhost are routing-profile ids: a region prefix (`north.anthropic.`), an optional date and an optional `-v1:0`. `modelLabel` in `format.js` strips them (tested in `app/web/test/format.test.js`).
 
-Source: a capture by a spike script (`prototype/menu.js` keeps its shape with invented user skills), live run S5-3.
+Source: a capture by a spike script, live run S5-3.
 
 ## Live messages
 

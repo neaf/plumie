@@ -519,7 +519,7 @@ fs.appendFileSync(path.join(wdir, WT, 'subagents', `agent-${WA}.jsonl`), wsc({ t
 fs.appendFileSync(path.join(wdir, `${WT}.jsonl`), wnote(32, 'finished', 'All 40 pages benched.'));
 check('after its report the subagent moves to Past', await c.until(`!!document.querySelector('.rail .pr[data-agent="${WA}"]') && !document.querySelector('.rail .now .card[data-agent="${WA}"]')`, 12000));
 w = await waitView();
-// a finished turn has no word and Synopia's still grey square, the same in the panel and the sidebar (P8.2, decision 27)
+// a finished turn has no word and the still grey square, the same in the panel and the sidebar (P8.2, decision 27)
 check("its shell is in Past as done, not stopped, Main conversation runs nothing, and the chat shows no word, the same still square in both", /class="chk"/.test(w.pastShell) && !/var\(--ink-3\)"\/><\/svg>/.test(w.pastShell) && w.main === 'Nothing running in the background' && w.word === '' && w.side === ''
   && /<rect[^>]*var\(--ink-3\)/.test(w.mainMark ?? '') && (w.sideMark ?? '').includes(w.mainMark) && w.mainMoves === 0 && w.sideMoves === 0, JSON.stringify(w));
 check('once they end, the sidebar row has no sub-line for them (R4.2)', await c.until(`(() => { const r = document.querySelector('#groups .row[data-id^="88888888"]'); return !!r && !r.querySelector('.r-agent[data-line="a:${WA}"]:not(.r-gone), .r-agent[data-line="b:toolu_dsh"]:not(.r-gone)'); })()`, 8000),

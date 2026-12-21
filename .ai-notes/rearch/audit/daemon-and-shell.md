@@ -112,7 +112,7 @@ Commit 753aadc, branch rearch/2026-12-21. No tests or checks were run. Line numb
 - D14: WKWebView and AppKit.md:138 says Develop → Synopia. The app is Plumie. Docs change.
 - D15: macOS.md:176 and WKWebView and AppKit.md:3 say the live-run notes are "at tag `rearch-base`". A newer tag `rearch-base-2026-12-21` exists. `rearch-base` still exists (commit 0dc67a3). Not wrong, but the tag now means the earlier base. `unverified` whether the notes were moved.
 - D16: macOS.md and WKWebView and AppKit.md cite line ranges that no longer match. Examples: macOS.md:193 "login-env.ts parseEnv0 (23-38)" (actual 29-40); macOS.md:329 "open.ts 1-20, open.test.ts 42-62"; WKWebView and AppKit.md:12 "TitleBar.swift WindowFrame (11-20)" and :30 "doubleClick (81-93)". Replace with symbol names; Docs change.
-- D17: macOS.md:362 describes DeviceGuard and one author run. DeviceGuard is a management tool, which may come from the day job (AGENTS.md privacy rule). Needs the author's decision (Q3).
+- D17: macOS.md:362 describes a device-management tool and one author run. The tool may come from the day job (AGENTS.md privacy rule). Needs the author's decision (Q3).
 - D18: AGENTS.md says Plumie runs Synopia's backend "as it is", and lists `same-backend.sh <synopia repo>` and `<plumie repo>` twice. The two bullets contradict each other. The shell comment (Backend.swift:244) and identity.ts:2 repeat the "same code" claim. Docs change when Synopia goes.
 - D19: daemon-files.ts:1 calls the file contract "Synopia's own". Comment change.
 - D20: bundle.ts:194 (comment) says "which a Synopia session hides (sdk.ts)". Comment change.
@@ -226,6 +226,6 @@ None of the three big modules (transcript.js, session.ts, transcript.ts) is here
 ## Open questions for the user
 - Q1: Keep `--app` accepted (ignored) for one release? A running old Plumie daemon's successor inherits `--app Plumie` in its argv (daemon.ts:167-175). Today's new code must parse that flag or the successor exits 2 and the old daemon stays. Recommendation: keep the flag parsed and ignored for one release, then remove.
 - Q2: Delete `~/Library/Application Support/Synopia` and `~/Library/Logs/Synopia`? Plumie never reads them. Recommendation: leave them and say nothing; the app must not delete user folders.
-- Q3: Drop the DeviceGuard section of macOS.md (362)? It may come from the day job (AGENTS.md privacy rule). Recommendation: drop it.
+- Q3: Drop the device-management section of macOS.md (362)? It may come from the day job (AGENTS.md privacy rule). Recommendation: drop it.
 - Q4: Keep `upgrade.sh` and the `--fake`, `--dry-open` flags? They exist only for the old `rearch-base` daemon's one-time update. Recommendation: keep until the author's own daemon has upgraded once, then delete with the Daemon files.md section.
 - Q5: Should the shell pass `--state-dir` always (I7)? It makes the shell the one owner of the folder name. Recommendation: yes.

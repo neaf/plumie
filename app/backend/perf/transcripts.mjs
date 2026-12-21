@@ -1,6 +1,9 @@
-// Perf batch for Synopia risks 1 and 2 (transcript memory). Prints numbers only, never content.
-// usage: node app/backend/perf/transcripts.mjs <repo> <temp stateDir> [count]  (PERF_ONLY=1,13: ranks the Open list cannot reach)
+// Perf batch for risks 1 and 2 (transcript memory). Prints numbers only, never content.
+// usage: node --experimental-strip-types app/backend/perf/transcripts.mjs <repo> <temp stateDir> [count]
+// (PERF_ONLY=1,13: ranks the Open list cannot reach). The seeded state.json is the store's own default
+// (store.ts defaultState) with `written` and `open` filled in, so its version and shape follow the store.
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +28,8 @@ const mb = (n) => Math.round((n / 1048576) * 10) / 10;
 fs.rmSync(stateDir, { recursive: true, force: true });
 fs.mkdirSync(stateDir, { recursive: true });
 const written = Object.fromEntries(ids.map((id) => [id, { title: 'perf', now: '', at: 1 }]));
-fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ version: 1, written, open: top.filter((x) => seeded.has(x.sessionId)).map((x) => ({ id: x.sessionId, cwd: x.cwd, openedAt: 1, closedAt: null })) }));
+const { defaultState } = await import(pathToFileURL(path.join(backend, 'src/store.ts')).href);
+fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ ...defaultState(), written, open: top.filter((x) => seeded.has(x.sessionId)).map((x) => ({ id: x.sessionId, cwd: x.cwd, openedAt: 1, closedAt: null })) }));
 
 const child = spawn(process.execPath, ['--expose-gc', '--experimental-strip-types', '--disable-warning=ExperimentalWarning',
   'src/main.ts', '--state-dir', stateDir, '--no-parent'], { cwd: backend, stdio: ['ignore', 'pipe', 'pipe'] });

@@ -81,11 +81,11 @@ const fl = () => ev('__plumie.folderList()');
 const L8 = () => ev('JSON.stringify(__plumie.layout())');
 
 // ---------- the list: Plumie's words, under "Not in a group" while there is no group ----------
-// a finished turn has no status word and no age, with Synopia's still grey square (P8.2, decision 27, 2026-12-04)
+// a finished turn has no status word and no age, with the still grey square (P8.2, decision 27, 2026-12-04)
 const quietRow = (sid) => `(r => !!r && !r.classList.contains('empty') && !r.querySelector('.r-state') && /<rect/.test(r.querySelector('.r-side .ind')?.innerHTML ?? '') && !r.querySelector('.r-side .ind .rot, .r-side .ind .bounce') && !r.querySelector('.r-side').title)(document.querySelector('.row[data-id="${sid}"]'))`;
-check('a finished chat\'s row has no status word and Synopia\'s grey square', (await ev(quietRow(G))) && JSON.stringify(await ev(`__plumie.row('${G}')`)) === JSON.stringify({ word: '', mark: 'stopped', tone: 'amber' }), await ev(`document.querySelector('.row[data-id="${G}"]')?.outerHTML`));
+check('a finished chat\'s row has no status word and the grey square', (await ev(quietRow(G))) && JSON.stringify(await ev(`__plumie.row('${G}')`)) === JSON.stringify({ word: '', mark: 'stopped', tone: 'amber' }), await ev(`document.querySelector('.row[data-id="${G}"]')?.outerHTML`));
 check('no group: the "Not in a group" heading shows all the same (R4.3)', (await ev(`[...document.querySelectorAll('#groups .th')].map(t => t.textContent.trim()).join('|')`)) === 'Not in a group' && (await ev(`document.querySelectorAll('#groups .row').length`)) === 3);
-// the foot (decisions 29, 43): as Synopia's, the look switch at its left, then Open chat, then New chat at its right;
+// the foot (decisions 29, 43): the look switch at its left, then Open chat, then New chat at its right;
 // the tab order is the same; the head holds only the title
 check('the foot: the look switch, Open chat, New chat at its right; the head only "Plumie"', JSON.stringify(await ev(`[...document.querySelectorAll('.side-foot button')].map(b => b.id)`)) === '["theme","past-chats","new"]'
   && (await ev(`(() => { const f = document.querySelector('.side-foot').getBoundingClientRect(), n = document.getElementById('new').getBoundingClientRect(), p = document.getElementById('past-chats').getBoundingClientRect(), t = document.getElementById('theme').getBoundingClientRect(); return Math.abs(n.top - p.top) < 2 && t.right < p.left && p.right <= n.left && f.right - n.right < 16; })()`))
@@ -471,7 +471,7 @@ check('Close chat on a chat with nothing running closes it at once; the next one
 
 // ---------- a missing folder ----------
 await clickOn(c, `.row[data-id="${B}"]`);
-check('a moved folder: the row as any other (Synopia\'s), the header marks it, the box is one line with one button', await until(`__plumie.current() === '${B}' && __plumie.cur().gone === true`)
+check('a moved folder: the row as any other, the header marks it, the box is one line with one button', await until(`__plumie.current() === '${B}' && __plumie.cur().gone === true`)
   && !(await ev(`!!document.querySelector('.row[data-id="${B}"] .r-note') || /moved or deleted/.test(document.querySelector('.row[data-id="${B}"]').textContent)`)) && (await text('.c-head .c-works')) === 'Works in Book club moved or deleted'
   && (await text('.gone-line')) === "This chat's folder was moved or deleted. Continue in another folder", await text('.gone-line'));
 check('the chat stays readable', (await ev(`document.getElementById('log').textContent.includes('reading-list.md')`)));

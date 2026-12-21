@@ -1,8 +1,8 @@
 # Working on Plumie
 
 Read first:
-- `docs/plumie-requirements.md` and `prototype/plumie/*-storyboard.html` are Plumie's source of truth; where they differ from Synopia's docs, they win.
-- `docs/requirements.md`: the source of truth for behaviour (R-numbers). `prototype/app.html` is the source of truth for the look: match it, don't redesign it.
+- `docs/plumie-requirements.md` and `prototype/plumie/*-storyboard.html` are Plumie's source of truth; where they differ from the older docs below, they win.
+- `docs/requirements.md`: the source of truth for behaviour (R-numbers). The look's source of truth is `app/web/css` and the running app: match it, don't redesign it.
 - `docs/functional-requirements.md`: the same behaviour as FR ids, the decisions (Q1-Q11) and the known gaps.
 - `docs/architecture.md`: modules, data flow, protocol, state ownership. Keep one owner per piece of state.
 - The topic doc of the external system you touch: `docs/Claude Code transcripts.md`, `docs/Claude Code terminals.md`, `docs/Agent SDK.md`, `docs/Daemon files.md`, `docs/macOS.md`, `docs/WKWebView and AppKit.md`.
@@ -26,6 +26,6 @@ Rules for every change:
 Notes: Commit `.ai-notes/`. Handover notes between sessions live there and are part of the repo; an area that holds anything from the author's day job is kept out with `.git/info/exclude` instead.
 
 Privacy:
-- Never commit `prototype/transcripts.js`, `spike/logs/` or anything from `~/.claude/sessions/` or `~/.claude/projects/`: they are real work transcripts. Fixtures and examples hold invented data only. Never read `~/.claude/sessions/*.key`.
+- Never commit a transcript export, `spike/logs/` or anything from `~/.claude/sessions/` or `~/.claude/projects/`: they are real work transcripts. Fixtures and examples hold invented data only. Never read `~/.claude/sessions/*.key`.
 - Don't resume, fork or message a session that a live Claude Code process has open (check `~/.claude/sessions/<pid>.json`).
-- The repo is public (github.com/neaf/synopia) and builds on any machine: no hard-coded folders, no scans of the home folder, and nothing from the author's day job in code, fixtures, docs or notes (employer, repos, colleagues, tickets, PR numbers, endpoints, session titles).
+- The repo (github.com/neaf/plumie, private) is kept as if public and builds on any machine: no hard-coded folders, no scans of the home folder, and nothing from the author's day job in code, fixtures, docs or notes (employer, repos, colleagues, tickets, PR numbers, endpoints, session titles).

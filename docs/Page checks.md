@@ -18,7 +18,6 @@ How Plumie's automated checks run, and the browser, test-runner and Node facts t
 | `app/web/dev/cdp/run.sh perf` | the performance budgets, opt-in and never in `all` or `--page`: `stream`, `find` and `bigchat` with `PLUMIE_PERF=1`, one at a time, the load first (below, "Performance budgets") |
 | `PLUMIE_CDP_THEME=dark app/web/dev/cdp/run.sh <suite>` | the suite with the system appearance dark |
 | `app/dev.sh --script` | the backend on the scripted SDK over a copy of the fixture tree below (`--claude-dir <tree>` for another), for looking at the page by hand; prints the URL to open |
-| `app/web/dev/compare.sh` | screenshots of `prototype/app.html` and the port side by side in `/tmp/plumie-compare/shots/` |
 
 - Each `run.sh` run starts its own headless browser (a temp `--user-data-dir`, `--remote-debugging-port=0`, the port read from `DevToolsActivePort`) and its own backend (`--port 0`, the port read from the ready line) on a fresh state folder. A `trap` stops both on exit, Ctrl-C and a timeout too, and only its own: its pids, then anything still naming its `--state-dir` or `--user-data-dir`. So two runs, other agents' runs and an open app never share anything, and no `main.ts` outlives its run.
 
@@ -159,15 +158,6 @@ A step has one or more of: `call` (a call of one of Plumie's own tools, `{tool, 
 - Background shells: `@TASKS@` in a fixture's records (an output file's folder) is replaced with the run's own tasks folder when the suite copies the tree (`rail.mjs`), so each run reads its own output files.
 - Real processes: `detached`'s `bash` steps leave two `nohup` jobs running (`sleep 600`, and a shell over an awk loop writing a line a second to the run's state folder, at most 10 min), each from its own Bash call, 3 s apart (a start window is whole seconds). A shell loop of `sleep 1`s is missed at a load average over 100: the backend finds a job from a marked process seen in both of its `ps` listings, and no 1 s `sleep` lives across both. A third call is a test run whose double-forked `/bin/sleep 6` and `sh -c 'sleep 8'` re-parent to launchd while it runs and exit within the 30 s minimum life: the check watches every run the page shows, four times a second, and fails if one of them ever does. The jobs show only 30 s after their calls, so the first phase takes about 45 s. `run.sh` always runs its second phase after a backend restart, which stops one with x, x and SIGKILLs every process with the check's made-up session's mark and every pid it saw. It needs `ps -E` to show environments, which a sandboxed shell (the Bash tool's) doesn't ([macOS](macOS.md#quirk-a-shells-environment-is-hidden)); there it fails "the two `nohup` jobs reach the page". Each job's step writes its pid to `<state>/jobs.pids`, and `run.sh`'s teardown SIGKILLs those and their children, so a failed or cut-short run leaves no job behind.
 - The script writes to the tree's transcripts as a CLI would, so `run.sh`, `dev.sh --script` and the backend tests run on a copy.
-
-## Comparing with the prototype
-
-`compare.sh` starts `dev.sh --script` on a temp state folder, builds `transcripts.js` and `menu.js` for a temp copy of `prototype/app.html` from the same fixtures (`build-proto-fixture.ts`: the backend's Transcripts, Publisher and Sessions on the scripted SDK in one process, one page viewing each conversation, and the page's `card.js`), and screenshots both at 1280 by 820 with reduced motion. States: waiting (question card), permission, plan, busy (subagent wave), diff, agent (subagent view). It never touches `prototype/transcripts.js`.
-
-Expected differences, all deliberate:
-- no "N open sessions" footer;
-- no "Tab “…”" clause in the header (Plumie knows no terminal tabs);
-- "… N earlier items not shown" and "diff cut at 400 lines" without "in this prototype", so a cut diff is a little narrower.
 
 ## Focus rule: chrome-headless-shell only
 
@@ -323,7 +313,7 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 `app/web/test/*.test.js` run the page modules' pure parts in Node: `format.test.js` (escaping, durations, clocks, the model label), `md.test.js` (markdown, answer text), `escape.test.js` (every HTML builder with hostile text), `preview.test.js` (find offsets), `transcript.test.js` (block signatures, how a turn ends), `log-golden.test.js` (the log's blocks for every fixture conversation), `no-scrollbar.test.js` (no style sheet gives the sidebar a scrollbar of its own), `connection.test.js` (a daemon of another protocol version, with stand-ins for the socket and the page globals), `contrast.test.js` (dark mode text keeps 4.5:1). `app/check.sh` runs them in its `web` line.
 - `log-golden.test.js` builds `itemsHTML`'s `[key, html]` blocks, idle and with a turn running, from the backend's item goldens (`app/backend/test/golden/items/`), and compares them with `app/web/test/golden/log/`. It builds them in a child Node with `TZ=UTC`, an `en_GB` locale, `PLUMIE_CLOCK24` on and `Date.now` fixed, because the blocks print times through `Intl` and the machine's clock. `PLUMIE_GOLDEN=update` rewrites them; read the diff. A change to what the backend reads changes both goldens.
 - `format.js` and `md.js` touch no browser global and import directly. A module that adds listeners or reads `#conv` when it loads needs `import "./stub-dom.js"` first: inert stand-ins of `document`, `window`, `location` (`?token=t`) and the rest. Static imports run in order, so the stub comes before the modules.
-- `stub-dom.js` also stands in for `matchMedia` and `localStorage` (`theme-switch.js` reads both on load). `build-proto-fixture.ts` imports `card.js` the same way, with dynamic imports after the backend's modules have loaded, so those see no `window`.
+- `stub-dom.js` also stands in for `matchMedia` and `localStorage` (`theme-switch.js` reads both on load).
 - `dev/check-web.mjs` (the `web` line) also fails on an import cycle between page modules and on a module other than `test-api.js` that writes `window`. A module that would need one the other way gets a hook that `main.js` wires (`ui-state.js` `useLog`, `useBox`, `useCards`; `sidebar.js` `onPick`; `theme-switch.js` `onThemeChange`; `tween.js` `onGraceEnd`).
 
 ## Node

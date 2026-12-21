@@ -4,7 +4,7 @@
 
 Synopia is a desktop app for one person who runs several Claude Code sessions at the same time. It replaces "Claude in iTerm tabs" with one window that shows every open session at a glance, says which one needs the user, and lets the user chat in any of them.
 
-These requirements come from a day of prototyping against the user's real sessions (2026-11-23). The prototype in `prototype/app.html` is the UI reference: when a requirement and the prototype disagree on look, the prototype wins; when they disagree on behaviour, this document wins. Each section ends with what was tried and rejected, so it doesn't come back. [functional-requirements.md](functional-requirements.md) restates this behaviour as numbered FRs (FR-PLAT-01 and so on) with what is still open; [architecture.md](architecture.md) maps each FR to its modules.
+These requirements come from a day of prototyping against the user's real sessions (2026-11-23). The prototype of that day (`prototype/app.html`, deleted 2026-12-21) was the UI reference; the look now lives in `app/web/css` and the running app, and on behaviour this document wins. Each section ends with what was tried and rejected, so it doesn't come back. [functional-requirements.md](functional-requirements.md) restates this behaviour as numbered FRs (FR-PLAT-01 and so on) with what is still open; [architecture.md](architecture.md) maps each FR to its modules.
 
 ## 1. Who it's for and the job
 
@@ -18,9 +18,9 @@ These requirements come from a day of prototyping against the user's real sessio
 
 ## 2. Platform
 
-- R2.1 Synopia runs in its own app window, not a browser tab, so keyboard shortcuts such as ⌘⇧[ and ⌘⇧] reach the app. The user does not want it in Brave. The app is a native Swift shell with a WKWebView, and a Node backend that runs the sessions. It is built locally, with nothing downloaded that DeviceGuard could block. No Electron.
+- R2.1 Synopia runs in its own app window, not a browser tab, so keyboard shortcuts such as ⌘⇧[ and ⌘⇧] reach the app. The user does not want it in Brave. The app is a native Swift shell with a WKWebView, and a Node backend that runs the sessions. It is built locally, with nothing downloaded at run time that a managed Mac could block. No Electron.
 - R2.2 It drives sessions through the Claude Agent SDK. No Claude Desktop, no terminal UI: the terminal was rejected because its layout options are too limited.
-- R2.3 Auth is whatever the user's Claude Code settings use. Today that's Skyhost through `~/.claude/settings.json` `env`, with an SKY SSO refresh. Synopia never prints or stores credentials.
+- R2.3 Auth is whatever the user's Claude Code settings use. That can be Skyhost through `~/.claude/settings.json` `env`, with a credential refresh. Synopia never prints or stores credentials.
 - R2.4 The user's skills, slash commands, `CLAUDE.md`, hooks and subagent definitions load as they do in the CLI.
 - R2.5 The app has an icon and a favicon (section 13).
 - R2.6 The Dock icon shows a badge with the number of things waiting on the user (decided 2026-11-23):
@@ -477,9 +477,9 @@ Verified in the spike and in live scripted runs. Details, sources and quirks: [C
 
 ## 13. Icon and favicon
 
-- "Eye" (decided 2026-12-02, the user, from `prototype/storyboards/icon-storyboard.html`; until then "Paper", a light paper tile with the agent mark): one white card on the restyle's slate tile (`#2E3E52`, with a fine grain), the slate showing around it as its border, as the app's white card sits on the slate frame. On the card is the agent mark, still, with the geometry of the working mark in `app/web/js/marks.js` (pale green orbit, dark green arc on top, solid core), 60% of the card's width. The tile follows the macOS grid: an 824 px rounded body on a 1024 px canvas. No red: the Dock badge (R2.6) is the red count of what needs you. Plumie's tile is plum (`#462F40`, a `#181016` inner edge, plum-tinted grain; decision 26 of `docs/plumie-requirements.md`, 2026-12-04).
-  - Files: `app/web/icon/icon.svg` is the one source. `app/web/dev/icon.mjs` renders every `icon-<size>.png` from it with chrome-headless-shell, leaving the grain out below 128 px, plus `favicon-16.png` and `favicon-32.png` cropped to the tile. `favicon.svg` is the same tile cropped, without the grain. `app/web/icon` is the only icon folder; the build and `prototype/app.html` read it.
-  - Lost to it in the storyboard: "Board" (four session cards; the user preferred one bold mark), "Sidebar" (too close to Quill's layout, rows blur at 16 px), "Stack" (reads as files), and the mark at 40% or 50% of the card (at 16 px the ring closes into a green blob). The storyboard is design history; this section wins where they differ.
+- "Eye" (decided 2026-12-02, the user, from the icon storyboard, deleted 2026-12-21; until then "Paper", a light paper tile with the agent mark): one white card on the restyle's slate tile (`#2E3E52`, with a fine grain), the slate showing around it as its border, as the app's white card sits on the slate frame. On the card is the agent mark, still, with the geometry of the working mark in `app/web/js/marks.js` (pale green orbit, dark green arc on top, solid core), 60% of the card's width. The tile follows the macOS grid: an 824 px rounded body on a 1024 px canvas. No red: the Dock badge (R2.6) is the red count of what needs you. Plumie's tile is plum (`#462F40`, a `#181016` inner edge, plum-tinted grain; decision 26 of `docs/plumie-requirements.md`, 2026-12-04).
+  - Files: `app/web/icon/icon.svg` is the one source. `app/web/dev/icon.mjs` renders every `icon-<size>.png` from it with chrome-headless-shell, leaving the grain out below 128 px, plus `favicon-16.png` and `favicon-32.png` cropped to the tile. `favicon.svg` is the same tile cropped, without the grain. `app/web/icon` is the only icon folder; the build reads it.
+  - Lost to it in the storyboard: "Board" (four session cards; the user preferred one bold mark), "Sidebar" (too close to another app's layout, rows blur at 16 px), "Stack" (reads as files), and the mark at 40% or 50% of the card (at 16 px the ring closes into a green blob).
   - Icons are still, since motion means running.
 - The `.icns` file is built locally from the icon, with the tools that ship with macOS.
 
@@ -493,7 +493,7 @@ Verified in the spike and in live scripted runs. Details, sources and quirks: [C
 The author's answers to the design questions (chat, 2026-11-23 and 2026-11-24), numbered as asked. A later answer supersedes an earlier one where it says so.
 
 - Q2 Open and closed: Synopia keeps its list of open session ids across restarts and shows their transcripts; the session's process starts on the first message. Close marks a session closed and hides it (R3.6).
-- Q3 Claude-written content: model calls are free (work machine). Titles and the Now line are Claude-written and kept current. No drift detection and no "Split into a new session" (R3.8). The first-grouping suggestion (R4.8) is deferred.
+- Q3 Claude-written content: model calls cost the user nothing extra. Titles and the Now line are Claude-written and kept current. No drift detection and no "Split into a new session" (R3.8). The first-grouping suggestion (R4.8) is deferred.
 - Q4 Transcript source: one reader tails every open session's JSONL and subagent files by byte offset, for terminal-held and Synopia-held sessions alike. The SDK stream carries only control and live state (pending `canUseTool`, `session_state_changed`, partial text).
 - Q5 Transport: the backend listens on 127.0.0.1 on a random port and checks a per-start token, Host and Origin; the shell loads `http://127.0.0.1:<port>/?token=…` in a WKWebView over one WebSocket. The shell keeps the window, menus, keys, opening files and links, and the backend's lifetime. The page also runs in a browser for checks.
 - Q6 Permission mode: a new session keeps the user's settings (`auto`), so a permission card appears only when `auto` would ask. The user can change one session's mode (Change mode…, 2026-12-09, Plumie decision 44): the modes the settings allow, "Skip all permission checks" only where they allow bypassing; the backend owns the current mode (the SDK's `system/init` and `system/status`, else the transcript). Questions and plans come through `canUseTool`. Plan-mode sessions stay in plan mode (R6.5).

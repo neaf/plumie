@@ -25,7 +25,6 @@ The recipe, its environment variables and the shell's debug output are in [Daemo
 app/check.sh                      # backend type check and tests, shell typecheck and DaemonFilesTest, page scripts and unit tests, merge guard: one line each
 app/check.sh --page               # the same, then every page check; must print five pass lines
 app/web/dev/cdp/run.sh keys       # one page check over chrome-headless-shell (the list is at the top of run.sh)
-app/web/dev/compare.sh            # screenshots of the page next to the prototype
 app/backend/test/upgrade.sh       # opt-in: a daemon from tag rearch-base hands over to this tree
 ```
 
@@ -34,17 +33,6 @@ Page checks run on Playwright's chrome-headless-shell only, so no window takes f
 ## The bundled harness
 
 `app/harness/bundle/` is a pinned copy of agent-harness, loaded by every session Plumie runs as the plugin `harness`. How to pin a newer one, or build against a live checkout, is in [Agent SDK](docs/Agent%20SDK.md#the-bundles-format).
-
-## The prototype
-
-`prototype/app.html` is the UI reference. It reads `transcripts.js` and `menu.js` beside it; `app/web/dev/compare.sh` builds both from the invented test fixtures into a copy of the page:
-
-```sh
-app/web/dev/compare.sh
-open /tmp/plumie-compare/proto/prototype/app.html
-```
-
-Test states for the "needs you" card: add `?demo=ask`, `ask6`, `multi`, `permission` or `plan` before the `#<session-id>`, for example `app.html?demo=ask6#22222222`.
 
 ## Docs
 
@@ -62,12 +50,11 @@ Test states for the "needs you" card: add `?demo=ask`, `ask6`, `multi`, `permiss
 | [docs/highlight.js.md](docs/highlight.js.md) | The file preview's highlighter: languages, line splitting, colours, time bound |
 | [docs/WKWebView and AppKit.md](docs/WKWebView%20and%20AppKit.md) | Title bar, keys, links, CSP and WebKit features |
 | [docs/Page checks.md](docs/Page%20checks.md) | The headless page checks, the `__plumie` test API, fixtures, CI |
-| `prototype/app.html` | The UI reference |
 | `prototype/*-storyboard.html`, `prototype/storyboards/` | Design storyboards (design history; the requirement docs win) |
-| `app/web/icon/` | App icon and favicon, rendered from `icon.svg` by `node app/web/dev/icon.mjs`; the build and the prototype read it |
+| `app/web/icon/` | App icon and favicon, rendered from `icon.svg` by `node app/web/dev/icon.mjs`; the build reads it |
 | [AGENTS.md](AGENTS.md) | Rules for working on the code |
 | `.ai-notes/` | Handover notes between sessions |
 
 ## Privacy
 
-Fixtures, storyboards and prototype data are invented. Never commit `prototype/transcripts.js` or anything from `~/.claude/` (see [AGENTS.md](AGENTS.md)).
+Fixtures and storyboards are invented. Never commit a transcript export or anything from `~/.claude/` (see [AGENTS.md](AGENTS.md)).

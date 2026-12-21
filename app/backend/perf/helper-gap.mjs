@@ -2,7 +2,7 @@
 // what the SDK says between a background subagent's end and the turn the CLI starts for its report, and what a
 // resume says when the process was closed in that gap. Opt-in, outside check.sh: real haiku calls.
 // usage: node app/backend/perf/helper-gap.mjs <repo>. Prints shapes and timings only; deletes its own session
-// files after, under ~/.claude/projects/-private-tmp-synopia-helpergap, and reads nothing else there.
+// files after, under ~/.claude/projects/-private-tmp-plumie-helpergap, and reads nothing else there.
 import { createRequire } from 'node:module';
 import { mkdirSync, rmSync, realpathSync, readFileSync, existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -12,7 +12,7 @@ import path from 'node:path';
 const [, , wt] = process.argv;
 const req = createRequire(path.join(wt, 'app/backend/package.json'));
 const { query } = await import(req.resolve('@anthropic-ai/claude-agent-sdk'));
-const D = '/tmp/synopia-helpergap';
+const D = '/tmp/plumie-helpergap';
 mkdirSync(D, { recursive: true });
 const RD = realpathSync(D);
 const projects = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');

@@ -235,6 +235,7 @@
 </style>
 </head>
 <body>
+<p style="margin:0;padding:8px 16px;font:14px/1.4 system-ui,sans-serif;background:#F4EEF2;color:#3A2A35;border-bottom:1px solid #D9CBD4">Design history from Synopia, the app Plumie grew from (2026-11). Plumie's requirement docs win where this page differs.</p>
 
 <div class="wrap">
   <header class="top">
@@ -368,20 +369,20 @@ const K = (...k) => k.map(x => `<kbd>${x}</kbd>`).join(" ");
 
 /* the M2 execution questions (invented) */
 const Q = [
-  { h: "Mark ready", q: "All 9 M1 PRs are green. Which ones should I mark ready for review now? Marking ready requests the CODEOWNERS reviews (access-crew on roles.yml, calendar-core, web-crew…) and starts a QuarryBot review on each.",
-    o: [["Bottom of each stack", "#4312 [SC M1-1] and #4278 [SC M1-6] now; the rest as each lower PR merges. Reviewers start where merging starts.", true],
-        ["All 9 M1 PRs", "Backend #4312 → #4329 and frontend #4278 → #4335 at once; reviewers can read the whole stacks."],
-        ["Backend stack only", "#4312 to #4329 now; frontend after #4312 merges (it merged branch 70)."],
+  { h: "Mark ready", q: "All 9 M1 PRs are green. Which ones should I mark ready for review now? Marking ready requests the CODEOWNERS reviews (access-team on access.yml, recipes-core, web-team…) and starts a ReviewBot review on each.",
+    o: [["Bottom of each stack", "#1212 [SR M1-1] and #1178 [SR M1-6] now; the rest as each lower PR merges. Reviewers start where merging starts.", true],
+        ["All 9 M1 PRs", "Backend #1212 → #1229 and frontend #1178 → #1235 at once; reviewers can read the whole stacks."],
+        ["Backend stack only", "#1212 to #1229 now; frontend after #1212 merges (it merged branch 70)."],
         ["Don't mark, I'll do it", "I only make sure everything is ready; you click."]] },
-  { h: "Replies", q: "The 6 M1 reply texts (in quarry/.ai-notes/shared-calendars-m1/review-pass-2026-11-23.md) answer open QuarryBot threads. Should I post them as replies on those threads under your account, or will you?",
+  { h: "Replies", q: "The 6 M1 reply texts (in larder/.ai-notes/shared-recipes-m1/review-pass-2026-11-23.md) answer open ReviewBot threads. Should I post them as replies on those threads under your account, or will you?",
     o: [["You post them for me", "I post exactly the drafted texts as thread replies and leave the threads open for reviewers."],
         ["I'll post them", "They stay in the notes file."]] }
 ];
 /* four more, written for the six-question case */
 const Q6 = [...Q,
-  { h: "Row 11 reply", q: "The row 11 reply on M2-3 (#4351) disagrees with QuarryBot: it says the export guard belongs in M2-5, not M2-3. Post it as drafted, or soften it?",
-    o: [["Post as drafted", "The reply links the M2-5 thread so QuarryBot can resolve both.", true], ["Soften it", "Same point, but asks whether moving the guard is fine instead of stating it."], ["Leave row 11 open", "I skip this reply and you answer the thread yourself."]] },
-  { h: "M2-7 base", q: "M2-7 (CAL-18) is building on cal-17. When M2-6 merges, should I rebase M2-7 onto main or keep it stacked?", o: [["Rebase onto main", "", true], ["Keep it stacked", ""]] },
+  { h: "Row 11 reply", q: "The row 11 reply on M2-3 (#1251) disagrees with ReviewBot: it says the export guard belongs in M2-5, not M2-3. Post it as drafted, or soften it?",
+    o: [["Post as drafted", "The reply links the M2-5 thread so ReviewBot can resolve both.", true], ["Soften it", "Same point, but asks whether moving the guard is fine instead of stating it."], ["Leave row 11 open", "I skip this reply and you answer the thread yourself."]] },
+  { h: "M2-7 base", q: "M2-7 (RCP-18) is building on rcp-17. When M2-6 merges, should I rebase M2-7 onto main or keep it stacked?", o: [["Rebase onto main", "", true], ["Keep it stacked", ""]] },
   { h: "Seed data", q: "Should the M2-11 seed extension also add a viewer without the role, for the export request spec?", o: [["Add it", "", true], ["Leave it out", ""]] },
   { h: "Flaky spec", q: "M2-1 and M2-2 failed twice on the same Capybara spec. Retry once more, or skip it and open a ticket?", o: [["Retry once more", ""], ["Skip and open a ticket", ""]] }];
 
@@ -389,11 +390,11 @@ const Q6 = [...Q,
 const side = () => `<aside class="side">
   <div class="side-head"><h1>Synopia</h1></div>
   <div class="side-scroll">
-    <div class="g-name">Shared calendar access</div>
+    <div class="g-name">Shared recipe boxes</div>
     <div class="row amber"><span class="r-side">${IND.stop}</span><div><div class="r-title">M1 PR split</div><div class="r-state">Your turn, 8 min</div><div class="r-now">Changed the milestone skills to take free-form input</div></div></div>
     <div class="row red cur"><span class="r-side">${IND.pause}</span><div><div class="r-title">M2 execution: ticket audit</div><div class="r-state">Needs you, 4 min</div><div class="r-now">Checking the export endpoint and the M1 waiting page after your answers</div></div></div>
     <div class="g-name others">Not in a group</div>
-    <div class="row amber"><span class="r-side">${IND.stop}</span><div><div class="r-title">Release notes: changelog wording (PR 1242)</div><div class="r-state">Your turn, 32 min</div><div class="r-now">Suggested replacing the fuzzy matcher after the support feedback</div></div></div>
+    <div class="row amber"><span class="r-side">${IND.stop}</span><div><div class="r-title">Command bar search: typo matching (PR 1242)</div><div class="r-state">Your turn, 32 min</div><div class="r-now">Suggested replacing the fuzzy matcher after the support feedback</div></div></div>
     <div class="row amber"><span class="r-side">${IND.stop}</span><div><div class="r-title">Inbox filters: saved views</div><div class="r-state">Your turn, 26 min</div><div class="r-now">2 shells or monitors running</div></div></div>
     <div class="row green"><span class="r-side">${IND.work}</span><div><div class="r-title">Docs site: search index</div><div class="r-state">Working</div><div class="r-now">Rebuilding the index on the new parser</div></div></div>
   </div>
@@ -401,13 +402,13 @@ const side = () => `<aside class="side">
 </aside>`;
 const head = () => `<header class="c-head panel"><h2 class="c-title">M2 execution: ticket audit</h2>
   <p class="c-now">Now: Checking the export endpoint and the M1 waiting page after your answers</p>
-  <p class="c-meta">Folder <span class="mono">~/dev/quarry.rb-sc-m2-trial</span>, PRs #4351 #4356 #4358 #4359. Tab “m2-shared-calendars-execution-plan”.</p>
+  <p class="c-meta">Folder <span class="mono">~/dev/larder.wt-sr-m2-trial</span>, PRs #1251 #1256 #1258 #1259. Tab “m2-shared-recipes-execution-plan”.</p>
   <div class="c-acts">Default (Claude Opus 5.5) <button class="btn" tabindex="-1">Close session</button></div></header>`;
-const past = ["Row 17 nit on [SC M2-1]|4m", "Build [SC M2-6] CAL-17|8m", "Build [SC M2-5] CAL-16|27m", "CI state and open review threads|30m", "Review fixes on [SC M2-4]|12m", "Build [SC M2-4] CAL-15|11m", "M1-7 configure button fix|9m", "Round-3 review fix on [SC M2-1]|9m", "Resolve M1-9 merge and row 9|8m", "Fix future dates in [SC M2-3]|14m", "M1 review fixes, frontend stack|9m", "Round-2 review fixes on [SC M2-1]|13m", "Merge up and fix [SC M2-3]|11m", "Review fixes on [SC M2-2]|6m", "Review fixes on [SC M2-1]|9m", "Build [SC M2-3] CAL-14|14m", "Build [SC M2-2] CAL-13|15m", "Fix guard model lookup in M2-1|5m", "Build [SC M2-1] CAL-12|12m", "M1-7 add contact-admin line|8m", "Audit cross-cutting M2 risks|14m", "Audit backend M2 tickets vs code|8m", "Audit frontend M2 tickets vs code|7m", "Grade backend M2 tickets|25s"];
+const past = ["Row 17 nit on [SR M2-1]|4m", "Build [SR M2-6] RCP-17|8m", "Build [SR M2-5] RCP-16|27m", "CI state and open review threads|30m", "Review fixes on [SR M2-4]|12m", "Build [SR M2-4] RCP-15|11m", "M1-7 configure button fix|9m", "Round-3 review fix on [SR M2-1]|9m", "Resolve M1-9 merge and row 9|8m", "Fix future dates in [SR M2-3]|14m", "M1 review fixes, frontend stack|9m", "Round-2 review fixes on [SR M2-1]|13m", "Merge up and fix [SR M2-3]|11m", "Review fixes on [SR M2-2]|6m", "Review fixes on [SR M2-1]|9m", "Build [SR M2-3] RCP-14|14m", "Build [SR M2-2] RCP-13|15m", "Fix guard model lookup in M2-1|5m", "Build [SR M2-1] RCP-12|12m", "M1-7 add contact-admin line|8m", "Audit cross-cutting M2 risks|14m", "Audit backend M2 tickets vs code|8m", "Audit frontend M2 tickets vs code|7m", "Grade backend M2 tickets|25s"];
 const rail = () => `<aside class="rail panel">
   <div class="mainrow">${IND.pause} Main conversation <span>Needs you</span></div>
   <div class="running"><h3>Running <span class="cnt">4 in the background</span></h3>
-    ${[["Build [SC M2-7] CAL-18", "subagent", "03:51 PM", "11m 09s"], ["Build [SC M2-11] seed branch", "subagent", "03:54 PM", "8m 00s"], ["Run bin/cleanup in the M1 worktree", "shell", "02:44 PM", "1h 17m"], ["CI state and open review threads", "monitor", "03:45 PM", "17m 09s"]]
+    ${[["Build [SR M2-7] RCP-18", "subagent", "03:51 PM", "11m 09s"], ["Build [SR M2-11] seed branch", "subagent", "03:54 PM", "8m 00s"], ["Run bin/cleanup in the M1 worktree", "shell", "02:44 PM", "1h 17m"], ["CI state and open review threads", "monitor", "03:45 PM", "17m 09s"]]
       .map(([n, k, s, t]) => `<div class="rc">${IND.work}<span class="n">${n}</span><span class="t">${t}</span><span class="k"><b>${k}</b>, started ${s}</span></div>`).join("")}</div>
   <div class="past"><h3>Past <span class="cnt">29</span></h3>${past.map(p => { const [n, t] = p.split("|"); return `<div class="pr">${IND.chk}<span class="n">${n}</span><span>${t}</span></div>`; }).join("")}</div>
 </aside>`;
@@ -417,13 +418,13 @@ const frame = (log, dock) => `<div class="app">${side()}<div class="conv">${head
 const claude = t => `<div class="ln"><span class="g">●</span><div>${t.split("\n\n").map(p => p.startsWith("- ") ? `<ul>${p.split("\n").map(l => `<li>${md(l.slice(2))}</li>`).join("")}</ul>` : `<p>${md(p)}</p>`).join("")}</div></div>`;
 const tool = (v, o) => `<div class="ln tool"><span class="g">●</span><div><span class="name">${v}</span><span class="dim">(${esc(o)})</span></div></div>`;
 const files = () => `<div class="ln tool"><span class="g">●</span><div><span class="name">Files changed</span> <span class="dim">2 files, click one to see the diff</span>
-  <div class="dim">~/dev/quarry</div><div class="flist"><span class="dim">⎿</span><span class="fp">.ai-notes/shared-calendars-m1/review-pass-2026-11-23.md</span><span><span class="new">new</span> <span class="add">+29</span> <span class="del">-0</span></span></div>
-  <div class="dim">~/dev/quarry.rb-sc-m2-trial</div><div class="flist"><span class="dim">⎿</span><span class="fp">.ai-notes/shared-calendars-m2/review-pass-2026-11-23.md</span><span><span class="add">+8</span> <span class="del">-0</span></span></div></div></div>`;
+  <div class="dim">~/dev/larder</div><div class="flist"><span class="dim">⎿</span><span class="fp">.ai-notes/shared-recipes-m1/review-pass-2026-11-23.md</span><span><span class="new">new</span> <span class="add">+29</span> <span class="del">-0</span></span></div>
+  <div class="dim">~/dev/larder.wt-sr-m2-trial</div><div class="flist"><span class="dim">⎿</span><span class="fp">.ai-notes/shared-recipes-m2/review-pass-2026-11-23.md</span><span><span class="add">+8</span> <span class="del">-0</span></span></div></div></div>`;
 const before = () => [
-  claude("M2-3 (#4351) is re-running CI after the row 17 merge-up. Its one open thread is row 11, which waits for you to post the reply.\n\nStill running: M2-7 in the M1 worktree, and the M2-11 seed extension in the M2 worktree."),
-  claude("M2-1 (#4347) and M2-2 (#4348) are re-running CI after the row 17 merge-up, both with 0 open threads.\n\nStill running: M2-7 in the M1 worktree, and the M2-11 seed extension in the M2 worktree."),
-  claude("QuarryBot left 6 threads on M2-5 (#4358). Reading them."),
-  tool("Ran", "Read the six open threads on #4358"),
+  claude("M2-3 (#1251) is re-running CI after the row 17 merge-up. Its one open thread is row 11, which waits for you to post the reply.\n\nStill running: M2-7 in the M1 worktree, and the M2-11 seed extension in the M2 worktree."),
+  claude("M2-1 (#1247) and M2-2 (#1248) are re-running CI after the row 17 merge-up, both with 0 open threads.\n\nStill running: M2-7 in the M1 worktree, and the M2-11 seed extension in the M2 worktree."),
+  claude("ReviewBot left 6 threads on M2-5 (#1258). Reading them."),
+  tool("Ran", "Read the six open threads on #1258"),
   claude("You're asking about M1, so I'll check where the M1 PRs stand right now: CI and open threads."),
   tool("Ran", "Show draft, review and CI state of the M1 PRs"),
   files()
@@ -481,7 +482,7 @@ const S = [
   ["All answered, ready to send", "Both have a ✓ and the header says 2 of 2 answered. The last question picked stays open; the closed line above is the review. Send answers turns green and Enter sends.",
     dock(ask2({ qi: 1, oi: 0, picks: { 0: [0], 1: [0] }, own: {} }, 5))],
   ["Several answers allowed", "For a multiple-choice question the marks are squares and Space toggles without moving on. One question has no header line and no count. Example written for this storyboard.",
-    dock(card([{ h: "Reviewers", multi: true, q: "Besides CODEOWNERS, who should I request on #4312 [SC M1-1]? Pick any.", o: [["QuarryBot", "Automatic review, about 10 minutes.", true], ["Backend reviewers", "Two people; they reviewed the guard in M1."], ["Calendar product", "Checks the copy on the waiting page."]] }],
+    dock(card([{ h: "Reviewers", multi: true, q: "Besides CODEOWNERS, who should I request on #1212 [SR M1-1]? Pick any.", o: [["ReviewBot", "Automatic review, about 10 minutes.", true], ["Backend reviewers", "Two people; they reviewed the guard in M1."], ["Recipes product", "Checks the copy on the waiting page."]] }],
       { qi: 0, oi: 1, picks: { 0: [0, 1] }, own: {} }, "Claude asks a question, for 1 min"))],
 ];
 document.getElementById("states-list").innerHTML = S.map(([t, p, d]) => `<div class="pair"><div class="txt"><h3>${t}</h3><p>${p}</p></div><div class="solo">${d}</div></div>`).join("")
@@ -489,8 +490,8 @@ document.getElementById("states-list").innerHTML = S.map(([t, p, d]) => `<div cl
   <div class="solo"><div class="panel log" style="display:block">${tool("Ran", "Show draft, review and CI state of the M1 PRs")}${files()}
     <div class="ln ask"><span class="g">●</span><div>${Q.map((q, qi) => `<p style="margin-bottom:.4em">${md(q.q)}</p><div style="margin-bottom:.85em">${q.o.map(([l, , rec], oi) => `<div class="opt-line ${oi === 0 ? "picked" : ""}">${oi === 0 ? "❯" : " "} ${oi + 1}. ${esc(l)}${rec ? " (Recommended)" : ""}</div>`).join("")}</div>`).join("")}</div></div>
     <div class="prompt"><span class="g">❯</span><div><p>1. Bottom of each stack (Recommended)</p><p>2. You post them for me</p></div></div>
-    <div class="ln"><span class="g">●</span><div><p>Marking #4312 [SC M1-1] and #4278 [SC M1-6] ready for review, then posting the 6 replies.</p></div></div>
-    <div class="ln" style="margin:0"><span class="g">${IND.work}</span><div><b>Working</b> <span class="dim">Ran(Mark #4312 and #4278 ready for review)</span></div></div>
+    <div class="ln"><span class="g">●</span><div><p>Marking #1212 [SR M1-1] and #1178 [SR M1-6] ready for review, then posting the 6 replies.</p></div></div>
+    <div class="ln" style="margin:0"><span class="g">${IND.work}</span><div><b>Working</b> <span class="dim">Ran(Mark #1212 and #1178 ready for review)</span></div></div>
   </div></div></div>`;
 
 /* ---------- six questions ---------- */
@@ -498,37 +499,37 @@ document.getElementById("f6").innerHTML = frame(logQ(6), dock(card(Q6, { qi: 2, 
 
 /* ---------- permission ---------- */
 const logP = () => [
-  claude("Row 9 is resolved on M1-9 (#4335). The branch needed a rebase onto the merged M1-8, so its 3 commits changed hashes."),
-  tool("Ran", "Rebase rb/sc-m1-9-footer-selectors onto the M1-8 merge"),
+  claude("Row 9 is resolved on M1-9 (#1235). The branch needed a rebase onto the merged M1-8, so its 3 commits changed hashes."),
+  tool("Ran", "Rebase sr/m1-9-footer-selectors onto the M1-8 merge"),
   tool("Ran", "Run the footer selector specs"),
   claude("The rebase is clean and the 14 footer selector specs pass. I'll push it so CI reruns."),
 ].join("") + waitLine("permission to run a command, in the message panel");
 const PERM = { h: "Run command",
-  pre: `<code class="cmd"><span class="ps">$ </span>git push --force-with-lease origin rb/sc-m1-9-footer-selectors</code>
-        <p class="why2"><span class="who">In ~/dev/quarry.rb-sc-m1.</span> Push the rebased M1-9 branch so CI reruns on the new base. It rewrites the 3 commits on the remote branch; nobody else pushed to it since 03:12 PM.</p>`,
+  pre: `<code class="cmd"><span class="ps">$ </span>git push --force-with-lease origin sr/m1-9-footer-selectors</code>
+        <p class="why2"><span class="who">In ~/dev/larder.wt-sr-m1.</span> Push the rebased M1-9 branch so CI reruns on the new base. It rewrites the 3 commits on the remote branch; nobody else pushed to it since 03:12 PM.</p>`,
   o: [["Allow once", "Runs this command now. Claude asks again next time."], ["Always allow", "Never ask again for git push --force-with-lease in this folder, in this session."]],
   other: { l: "Deny", d: "Press i and tell Claude why or what to do instead" } };
 document.getElementById("fP").innerHTML = frame(logP(), dock(card([PERM], { qi: 0, oi: 0, picks: {}, own: {} }, "Claude wants to run a command, for 2 min", { own: "deny with a reason", send: "Send" })));
 
 /* ---------- plan ---------- */
 const PLAN = `<div class="ln"><span class="g">●</span><div class="plan-doc">
-<h4>Plan: answer the 6 QuarryBot threads on M2-5 (#4358)</h4>
+<h4>Plan: answer the 6 ReviewBot threads on M2-5 (#1258)</h4>
 <p>Four threads ask for code changes, two are questions I can answer from the plan.</p>
 <p><b>1. Fail-closed guard (threads 1 and 2).</b> Move the covered actions list next to the policy in <code>deny_guard.rb</code> and add a spec for an action missing from it.</p>
-<p><b>2. Export endpoint (thread 3).</b> The CSV export skips the access check. Route it through <code>CalendarsSharingAccess</code> like the index, and add a request spec for a viewer without the role.</p>
-<p><b>3. N+1 on line items (thread 4).</b> Preload <code>calendar: :owner</code> in the Review tab query. Check with the bullet log on the seed data.</p>
-<p><b>4. Replies (threads 5 and 6).</b> Draft replies in <code>review-pass-2026-11-23.md</code>: the waiting page is M1 scope (link #4335), and the admin import stays admin-only by design.</p>
-<p><b>5. Ship.</b> One commit per thread on <code>cal-16</code>, merge up through M2-5 only, push, resolve threads 1 to 4. Replies wait for you.</p>
+<p><b>2. Export endpoint (thread 3).</b> The CSV export skips the access check. Route it through <code>RecipeBoxAccess</code> like the index, and add a request spec for a viewer without the role.</p>
+<p><b>3. N+1 on line items (thread 4).</b> Preload <code>recipe_box: :owner</code> in the Review tab query. Check with the bullet log on the seed data.</p>
+<p><b>4. Replies (threads 5 and 6).</b> Draft replies in <code>review-pass-2026-11-23.md</code>: the waiting page is M1 scope (link #1235), and the admin import stays admin-only by design.</p>
+<p><b>5. Ship.</b> One commit per thread on <code>rcp-16</code>, merge up through M2-5 only, push, resolve threads 1 to 4. Replies wait for you.</p>
 <p>Not in this plan: the M2-7 Review tab, which a subagent is building now.</p>
 </div></div>`;
 const logL = () => [
-  claude("QuarryBot left 6 threads on M2-5 (#4358). Reading them."),
-  tool("Ran", "Read the six open threads on #4358"),
-  tool("Read", "app/policies/calendars/deny_guard.rb"),
-  tool("Read", "app/controllers/calendars/exports_controller.rb"),
+  claude("ReviewBot left 6 threads on M2-5 (#1258). Reading them."),
+  tool("Ran", "Read the six open threads on #1258"),
+  tool("Read", "app/policies/recipes/deny_guard.rb"),
+  tool("Read", "app/controllers/recipes/exports_controller.rb"),
 ].join("") + PLAN + waitLine("approval of the plan above, in the message panel");
 const PLANQ = { h: "Plan",
-  pre: `<p class="qt">Answer the 6 QuarryBot threads on M2-5 (#4358) in 5 steps. The plan is the last message in the transcript.</p>`,
+  pre: `<p class="qt">Answer the 6 ReviewBot threads on M2-5 (#1258) in 5 steps. The plan is the last message in the transcript.</p>`,
   o: [["Approve, edit freely", "Claude follows the plan and edits files without asking."], ["Approve, ask first", "Claude follows the plan and asks before each file edit."]],
   other: { l: "Ask for changes", d: "Press i and tell Claude what to change. It replans and asks again" } };
 document.getElementById("fL").innerHTML = frame(logL(), dock(card([PLANQ], { qi: 0, oi: 0, picks: {}, own: {} }, "Claude wrote a plan and waits for your approval, for 6 min", { own: "ask for changes", send: "Send" })));

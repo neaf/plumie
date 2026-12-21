@@ -237,6 +237,7 @@
 </style>
 </head>
 <body>
+<p style="margin:0;padding:8px 16px;font:14px/1.4 system-ui,sans-serif;background:#F4EEF2;color:#3A2A35;border-bottom:1px solid #D9CBD4">Design history from Synopia, the app Plumie grew from (2026-11). Plumie's requirement docs win where this page differs.</p>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs>
     <clipPath id="cp-bub" clipPathUnits="userSpaceOnUse"><rect x="2.6" y="3" width="6.8" height="4.4"/></clipPath>
@@ -289,10 +290,10 @@
         <div class="rail" id="rail">
           <div class="main-row"><i data-m="agent"></i>Main conversation<span class="m">Working</span></div>
           <h5>Running<span class="cnt">5 in the background</span></h5>
-          <div class="card kc-sub"><i data-m="sub"></i><span class="n">Build [SC M2-2] CAL-13</span><span class="m"><b>subagent</b>, started 01:14 PM</span><span class="d">13m 01s</span></div>
+          <div class="card kc-sub"><i data-m="sub"></i><span class="n">Build [SR M2-2] RCP-13</span><span class="m"><b>subagent</b>, started 01:14 PM</span><span class="d">13m 01s</span></div>
           <div class="card kc-fork"><i data-m="fork"></i><span class="n">Try the shorter migration</span><span class="m"><b>fork</b>, started 01:20 PM</span><span class="d">7m 40s</span></div>
           <div class="card kc-shell"><i data-m="shell"></i><span class="n">bin/rspec spec/search</span><span class="m"><b>shell</b>, started 01:23 PM</span><span class="d">4m 12s</span></div>
-          <div class="card kc-mon"><i data-m="mon"></i><span class="n">Watch CI on #4331</span><span class="m"><b>monitor</b>, until it goes green</span><span class="d">22m</span></div>
+          <div class="card kc-mon"><i data-m="mon"></i><span class="n">Watch CI on #1231</span><span class="m"><b>monitor</b>, until it goes green</span><span class="d">22m</span></div>
           <div class="card red kc-sub"><i data-m="sub" data-b="need"></i><span class="n">Audit backend M2 tickets</span><span class="m"><b>subagent</b>, wants Bash(psql)</span><span class="d">Needs you</span></div>
           <h5>To review<span class="cnt">2</span></h5>
           <div class="card blue kc-sub"><i data-m="sub" data-b="review"></i><span class="n">Kind marks storyboard</span><span class="m"><b>subagent</b>, finished 01:31 PM</span><span class="d">Review</span></div>
@@ -305,7 +306,7 @@
           <div class="pr amber"><i data-m="mon" data-b="timeout"></i><span class="n">Wait for deploy <span class="k">timed out</span></span><span class="d">30m</span></div>
           <div class="pr"><i data-m="fork" data-b="done"></i><span class="n">Split the PR in two</span><span class="d">9m</span></div>
           <div class="pr"><i data-m="shell" data-b="stopped"></i><span class="n">npm run dev <span class="k">stopped by you</span></span><span class="d">1h 2m</span></div>
-          <div class="pr"><i data-m="mon" data-b="done"></i><span class="n">Watch PR #4347 for review</span><span class="d">41m</span></div>
+          <div class="pr"><i data-m="mon" data-b="done"></i><span class="n">Watch PR #1247 for review</span><span class="d">41m</span></div>
           <div class="foot"></div>
         </div>
       </div>
@@ -313,11 +314,11 @@
         <p class="ctx-label">Sidebar, with sub-lines for background work</p>
         <div class="side" id="side">
           <div class="side-head"><h4>Synopia</h4><div class="summary"><span class="r"><b>1</b> need you</span><span class="a"><b>2</b> your turn</span><span class="g"><b>2</b> working</span></div></div>
-          <div class="g-name">Shared calendar access</div>
+          <div class="g-name">Shared recipe boxes</div>
           <div class="row cur"><div class="r-main"><span class="r-title">M2 execution: ticket audit</span><span class="r-state green">Working</span><span class="r-now">Checking the export endpoint</span>
-            <span class="r-agent kc-sub">⎿ <i data-m="sub"></i><b>Build [SC M2-2] CAL-13</b> 13m</span>
+            <span class="r-agent kc-sub">⎿ <i data-m="sub"></i><b>Build [SR M2-2] RCP-13</b> 13m</span>
             <span class="r-agent kc-fork">⎿ <i data-m="fork"></i><b>Try the shorter migration</b> 7m</span>
-            <span class="r-agent kc-mon">⎿ <i data-m="mon"></i><b>Watch CI on #4331</b></span>
+            <span class="r-agent kc-mon">⎿ <i data-m="mon"></i><b>Watch CI on #1231</b></span>
             <span class="r-agent">⎿ <i data-m="sub" data-b="need"></i><b class="red">Needs you</b> Audit backend M2 tickets</span></div><div class="r-side"><i data-m="agent"></i></div></div>
           <div class="row"><div class="r-main"><span class="r-title">M2 design doc</span><span class="r-state amber">Your turn, 27 min</span><span class="r-now">SDD v2 done, 12 tickets in Linear</span>
             <span class="r-agent">⎿ <i data-m="sub" data-b="review"></i><b class="blue">1 to review</b> Kind marks storyboard</span></div><div class="r-side"><i data-m="agent" data-b="your"></i></div></div>
@@ -349,7 +350,7 @@
         <div class="wgrid">
           <span style="color:var(--ink-3)">⎿</span><i data-m="sub"></i><span class="alink">Audit cross-cutting M2 risks</span><span class="atype">subagent</span><span class="bar run"><i style="width:70%"></i></span><span class="adur">13m 01s</span><span class="ast run">running</span>
           <span></span><i data-m="sub"></i><span class="alink">Audit frontend M2 tickets vs code</span><span class="atype">subagent</span><span class="bar run"><i style="width:52%"></i></span><span class="adur">9m 40s</span><span class="ast run">running</span>
-          <span></span><i data-m="sub"></i><span class="alink">Build [SC M2-3] CAL-14</span><span class="atype">subagent</span><span class="bar run"><i style="width:35%"></i></span><span class="adur">6m 58s</span><span class="ast run">running</span>
+          <span></span><i data-m="sub"></i><span class="alink">Build [SR M2-3] RCP-14</span><span class="atype">subagent</span><span class="bar run"><i style="width:35%"></i></span><span class="adur">6m 58s</span><span class="ast run">running</span>
           <span></span><i data-m="sub" data-b="need"></i><span class="alink">Audit backend M2 tickets vs code</span><span class="atype">subagent</span><span class="bar wait"><i style="width:30%"></i></span><span class="adur">3m 05s</span><span class="ast red">needs you</span>
           <span></span><i data-m="sub" data-b="review"></i><span class="alink">Kind marks storyboard</span><span class="atype">subagent</span><span class="bar rev"><i style="width:100%"></i></span><span class="adur">18m 22s</span><span class="ast blue">ready for review</span>
           <span></span><i data-m="sub" data-b="done"></i><span class="alink">Fix guard model lookup</span><span class="atype">subagent</span><span class="bar"><i style="width:40%"></i></span><span class="adur">5m 02s</span><span class="ast">done</span>
@@ -476,10 +477,10 @@
   /* ---------- the recommended set ---------- */
   const SET = [
     ["agent", "Main conversation", "#1A7F37", "A six-point spark, Claude’s own symbol, turning clockwise. The lead point is dark and the rest trail lighter.", "Checking the export endpoint"],
-    ["sub", "Subagent", "#57606A", "The same spark, smaller, as the head of a person: work handed to a helper. Turns the same way.", "Build [SC M2-2] CAL-13"],
+    ["sub", "Subagent", "#57606A", "The same spark, smaller, as the head of a person: work handed to a helper. Turns the same way.", "Build [SR M2-2] RCP-13"],
     ["fork", "Fork", "#8250DF", "A branch. Beads run up from the trunk into both branches: one conversation carrying on as two.", "Try the shorter migration"],
     ["shell", "Shell", "#0A6C74", "The >_ prompt. The cursor runs steadily to the right along the underscore, like text being typed.", "bin/rspec spec/search"],
-    ["mon", "Monitor", "#BF3989", "A radar: a hand sweeps round a ring and leaves a short trail. The slowest motion in the set.", "Watch CI on #4331"]
+    ["mon", "Monitor", "#BF3989", "A radar: a hand sweeps round a ring and leaves a short trail. The slowest motion in the set.", "Watch CI on #1231"]
   ];
   document.getElementById("set").innerHTML = SET.map(([k, n, col, p, t]) => `
     <div>
@@ -490,7 +491,7 @@
     </div>`).join("");
 
   /* ---------- options ---------- */
-  const SAMPLE = { agent: "M2 execution", sub: "Build CAL-13", fork: "Shorter migration", shell: "bin/rspec", mon: "Watch CI" };
+  const SAMPLE = { agent: "M2 execution", sub: "Build RCP-13", fork: "Shorter migration", shell: "bin/rspec", mon: "Watch CI" };
   const FR = [
     { id: "pair", title: "Main conversation and subagent, as pairs", kinds: ["agent", "sub"], col: [["#1A7F37", "agent green"], ["#57606A", "subagent slate"]],
       when: "The agent is the conversation you talk to; a subagent is a helper it starts with a fresh context. In each pair the subagent is derived from the agent mark, so the two read as one family.",

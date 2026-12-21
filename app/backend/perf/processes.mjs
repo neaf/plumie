@@ -1,6 +1,9 @@
 // Risk 1: memory of the CLI processes. Five new scratch sessions on haiku, one short message each.
-// usage: node app/backend/perf/processes.mjs <repo> <temp stateDir> <idleMs>. Prints numbers only.
+// usage: node --experimental-strip-types app/backend/perf/processes.mjs <repo> <temp stateDir> <idleMs>.
+// Prints numbers only. The seeded state.json is the store's own default (store.ts defaultState), so its version
+// and shape follow the store.
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { spawn, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -10,11 +13,14 @@ const [, , wt, stateDir, idleArg] = process.argv;
 const idleMs = Number(idleArg);
 const backend = path.join(wt, 'app/backend');
 const WebSocket = createRequire(path.join(backend, 'package.json'))('ws');
-const scratch = '/tmp/synopia-scratch/perf';
+const { defaultState } = await import(pathToFileURL(path.join(backend, 'src/store.ts')).href);
+const scratch = '/tmp/plumie-scratch/perf';
 fs.mkdirSync(scratch, { recursive: true });
 fs.rmSync(stateDir, { recursive: true, force: true });
 fs.mkdirSync(stateDir, { recursive: true });
-fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ version: 1, settings: { newSessionCwd: scratch, writerModel: 'haiku', model: 'haiku' } }));
+const state = defaultState();
+state.settings = { ...state.settings, writerModel: 'haiku', model: 'haiku' };
+fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify(state));
 
 const child = spawn(process.execPath, ['--experimental-strip-types', '--disable-warning=ExperimentalWarning',
   'src/main.ts', '--state-dir', stateDir, '--no-parent', '--idle-ms', String(idleMs)], { cwd: backend, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -59,7 +65,7 @@ await sleep(500);
 const t0 = Date.now();
 for (let i = 0; i < 5; i++) {
   const before = placeholders.length;
-  send({ t: 'newSession' });
+  send({ t: 'newSession', cwd: scratch });
   while (placeholders.length === before) await sleep(50);
   send({ t: 'send', sid: placeholders[before], text: `Reply with the single word ok${i}.`, uuid: randomUUID() });
 }

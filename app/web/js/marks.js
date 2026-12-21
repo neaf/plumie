@@ -1,5 +1,4 @@
-/* Marks: the status and kind marks, one table, each mark drawn one way (requirements R8.3; the look is
-   prototype/app.html's). Running marks turn linearly forever, one cycle per --mark-period (a monitor's per
+/* Marks: the status and kind marks, one table, each mark drawn one way (requirements R8.3). Running marks turn linearly forever, one cycle per --mark-period (a monitor's per
    --mark-watch); each kind has a still version for finished work (s_*). Colours come from the --mk-*
    variables, which the sidebar and dark mode set brighter (app.css, dark.css). */
 const RL = '<svg viewBox="0 0 12 12" class="rl"><circle cx="6" cy="6" r="4.9" fill="none" stroke-width="2" pathLength="24" stroke-dasharray="3.6 2.4"/></svg>';

@@ -177,14 +177,14 @@ From `.ai-notes/harness-and-open-items/plan-harness-in-synopia.md` (2026-11-27).
 ## Visual system (LOOK)
 - FR-LOOK-01: A slate frame `#2E3E52` (Plumie: plum `#462F40`, `docs/plumie-requirements.md` decision 26) with a generated grain, content on white cards, pill buttons (restyle, 2026-12-02); a blurred shadow only under the two main panels, the conversation card above the sidebar with its shadow across the open tab, inner elements raised by hard edges only (`--raise`, `--hi`, `--lo`, `--bevel`), no thick left edge on any card (depth, 2026-12-02, R4.1, R7.1, section 11); Atkinson Hyperlegible Next for UI, JetBrains Mono NL for the transcript, both bundled in `app/web/fonts` (OFL); sizes 81% of the first draft; GitHub-like colours with red `#CF222E` for needs you only; sentence case; 1px lines. R11
 - FR-LOOK-02: Dark mode: follows the system live until chosen; the footer moon or sun switch picks the other theme and stores it, Alt-click follows the system again; the frame, with the sidebar on it, stays darkest (`#161D26`, cards `#242D38`); every surface has a dark variant; AA contrast; instant switch. R11
-- FR-LOOK-03: The look matches `prototype/app.html`, except decided differences: rail 320 px, one mark period, no kind edge on cards. AGENTS.md
+- FR-LOOK-03: The look is `app/web/css` and the running app (the prototype `prototype/app.html` was deleted 2026-12-21): rail 320 px, one mark period, no kind edge on cards. AGENTS.md
 
 ## Tooling and checks (TOOL)
 - FR-TOOL-01: `app/check.sh` prints one line each for backend tests, shell (typecheck and `DaemonFilesTest`) and web (syntax, import rules, page unit tests); `--page` adds the 23 page suites; each line names what failed; nonzero on any failure. Every change must pass `app/check.sh --page`.
 - FR-TOOL-02: Each page-check run starts its own chrome-headless-shell and scripted-SDK backend on port 0 with temp state, and cleans both up on exit or signal. No other browser is ever started.
 - FR-TOOL-03: The scripted SDK (`app/backend/dev/scripted-sdk.ts`, `--sdk-script <file>`, `app/dev.sh --script`): per-session scripts of SDK messages and `canUseTool` calls over a fixture tree, so dev runs and every page check run the real Sessions code with no model call. It replaced the `--fake` driver (Q5).
 - FR-TOOL-04: Test hooks: `?agent=<id>`, `?open=1`; `window.__synopia` (state getters, ready signal, sent-frame spy, message injection); env `SYNOPIA_STATE_DIR`, `SYNOPIA_SDK_SCRIPT`, `SYNOPIA_EXIT_IDLE_MS`, `SYNOPIA_SNAPSHOT`, `SYNOPIA_DEBUG_DRAG` (shell), `SYNOPIA_CDP_THEME` (page checks).
-- FR-TOOL-05: `app/web/dev/compare.sh` screenshots prototype and port in 6 states for look review.
+- FR-TOOL-05: dropped 2026-12-21 with the prototype (`compare.sh` screenshotted prototype and port side by side).
 - FR-TOOL-06: Perf scripts (`app/backend/perf`, opt-in, outside check.sh, real model calls): 5 haiku sessions' RSS; load time and memory of the N largest real sessions; `fork-cwd.mjs`, the one check behind CON-SDK-16.
 - FR-TOOL-07 (`dropped`, Q10): `check.html` backend smoke page.
 - FR-TOOL-08: `app/backend/test/upgrade.sh`, opt-in, outside check.sh: a daemon built from tag `rearch-base` hands over to this tree's code (one daemon after, protocol v2, open list, layout, marks and models kept).
@@ -199,7 +199,7 @@ From `.ai-notes/harness-and-open-items/plan-harness-in-synopia.md` (2026-11-27).
 - NFR-07: Running work survives the app; the app may crash or quit any time; one bad page message never ends the daemon (a guard per frame in the router, a last guard in the server); an uncaught error flushes state.json and exits 1, and the shell restarts the daemon once.
 - NFR-08: Local security: 127.0.0.1 only, per-start token, exact Host and Origin, CSP without inline script, files opened via argv never a shell, secrets never logged.
 - NFR-09: Scale: one user, one 16 GB machine, 55 MB / 4,200-line transcripts, 50 MB parsed under 2 s (`tail.test.ts`), backend under 200 MB RSS with the 15 largest sessions; an idle `claude` child costs 100-256 MB, so idle processes end after 30 min.
-- NFR-10: Platform: macOS 26+ (Info.plist; the true floor is `unverified`), Node 22.13+ with `--experimental-strip-types` and no build step, Swift from the command line tools; nothing fetched at run time that DeviceGuard could block (fonts bundled); the node path is baked in at build.
+- NFR-10: Platform: macOS 26+ (Info.plist; the true floor is `unverified`), Node 22.13+ with `--experimental-strip-types` and no build step, Swift from the command line tools; nothing fetched at run time that a managed Mac could block (fonts bundled); the node path is baked in at build.
 - NFR-11: Privacy: never read `~/.claude/sessions/*.key`; never commit `prototype/transcripts.js`, `spike/logs/` or anything from `~/.claude/sessions` or `~/.claude/projects`; never resume, fork or message a session a live CLI holds; the tree holds invented data only.
 - NFR-13: No disk scans (R3.13): the folder list reads no folder; completion is one `readdir` of the folder typed so far, on Tab, never recursive (`folders.ts`, a test counts the reads); gone checks stat only the paths the page names (rows on screen, the row chosen, the path typed), and skip the protected folders (Desktop, Documents, Downloads, Pictures, Music, Movies, Library, `/Volumes`) unless the row is chosen; the one write is `mkdir -p` of the typed path on its create row. `git` is never run to find folders.
 - NFR-12: Persisted state is durable and validated: atomic writes, retry after a failed write, flush on any exit, entries validated on load, growing maps capped (reviewed 1000, answers 2000, plans 100).
@@ -257,7 +257,7 @@ macOS, [macOS](macOS.md) and [Daemon files](Daemon%20files.md):
 - CON-MAC-04: The daemon survives the app via `posix_spawn` SETSID, CLOEXEC_DEFAULT, SETSIGDEF; `waitpid` gives a raw status (exit 3 is `3 << 8`).
 - CON-MAC-05: `fs.watch` merges or drops events and arms asynchronously; a poll is required.
 - CON-MAC-06: `ps -o tty=` gives `ttysNNN`, `??` for none; `ps lstart` pads single-digit days.
-- CON-MAC-07: A locally swiftc-built app runs under DeviceGuard. `unverified` (one author run).
+- CON-MAC-07: A locally swiftc-built app runs under a device-management tool's protection. `unverified` (one author run).
 - CON-MAC-09: `O_EXLOCK` is not in Node's `fs.constants`; its value 0x20 gives a kernel lock that goes with the process.
 
 ## Dropped
@@ -265,7 +265,7 @@ macOS, [macOS](macOS.md) and [Daemon files](Daemon%20files.md):
 - An input line under a `!` row in the transcript (2026-11-26, morning), and "Esc, Esc to end it" there: removed the same day by the shell model below.
 - The `--fake` driver, replaced by the scripted SDK (FR-TOOL-03), 2026-11-24 (Q5). A daemon still accepts `--fake` and `--dry-open` once, so a check's old daemon can hand over to new code.
 - FR-TOOL-07 `check.html`, 2026-11-24 (Q10).
-- The fixed default folder (a work repo) in FR-SES-02: a stored setting, default the most recent session's folder or `~`, 2026-11-24.
+- The fixed default folder in FR-SES-02: a stored setting, default the most recent session's folder or `~`, 2026-11-24.
 - That stored setting, `settings.newSessionCwd`, and its default rule: the folder list asks every time, 2026-11-25 (R3.3). A state.json that still has it loads; the field is ignored and dropped on the next write.
 - ⌘N/⌘O and File menu items, a "Choose in Finder…" row, worktree rows and worktree creation, guessing a moved repo's new folder: rejected 2026-11-25 (requirements Design notes).
 - The kept storyboards are design history; [requirements.md](requirements.md) (R6.4, R8.3) wins where they differ.
@@ -321,10 +321,9 @@ Shell and the one-time update:
 
 Checks and tooling:
 - `menu.mjs` reads state.json after a fixed 1.2 s sleep (the store writes on a 1 s timer); it can flake under load.
-- Page suites share fixed sandbox folders (`/tmp/synopia-bang`, `-images`, `-close`, `-steps`, `-titles`, `-background`, `-queued`, `-earlier`, `-folders`), and `compare.sh` a fixed port (4718) and folder, so two runs at once collide. `run.sh` leaves each run's state folder in `$TMPDIR`.
+- Page suites share fixed sandbox folders (`/tmp/synopia-bang`, `-images`, `-close`, `-steps`, `-titles`, `-background`, `-queued`, `-earlier`, `-folders`), so two runs at once collide. `run.sh` leaves each run's state folder in `$TMPDIR`.
 - `preview.mjs` and `restore.mjs` preview `app/backend/src/open.ts` and assert on its text: a refactor of open.ts fails them.
 - `run.sh` and `check.sh` do not check that `app/backend/node_modules` exists (`dev.sh` does).
-- `compare.sh` "waiting" shot: the header says "Default" where the prototype says "Default (Fixture Large)", because that fixture session's folder has no menu.
 - `perf/processes.mjs` reads protocol v2 but was not run since (it makes real model calls).
 
 Folders (FR-SES-02, -03, -16 to -19):
@@ -346,7 +345,7 @@ Known limits of the design:
 - A task ended by the SDK's `task_notification` between turns is kept in memory only; the JSONL's own notification (written at the next turn) or the process-end mark covers a restart.
 - Two writers on one transcript (a terminal and Synopia at once) can interleave records; the take-over keeps one writer only for sessions Synopia holds (CON-CC-12).
 
-Facts marked `unverified` in the topic docs (Skyhost error shapes, the macOS and WebKit floor, DeviceGuard, resume cost, pid-file deletion) wait for a live check.
+Facts marked `unverified` in the topic docs (Skyhost error shapes, the macOS and WebKit floor, the device-management tool, resume cost, pid-file deletion) wait for a live check.
 
 Resources (2026-11-30, FR-RES-01..09):
 - The web view's per-frame cost of a mark animated inside an `<svg>` is from WebKit's compositing model, not measured in the app's WKWebView: chrome-headless-shell composites both kinds, and the scripted check that would open a window was not run. The `resources` page check pins the structure (every running mark a box), not the CPU.

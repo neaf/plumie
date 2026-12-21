@@ -16,7 +16,7 @@ await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, de
 await c.load(url, `__plumie.data().length >= 5 && !!__plumie.mounted()`);
 
 /* the table's "never shown" words and the developer words, whole words, any case; the table is a guide to plain
-   wording, not a ban (2026-12-04), so Synopia's plain row words ("Running a command", "2 queued") aren't in it,
+   wording, not a ban (2026-12-04), so the plain row words ("Running a command", "2 queued") aren't in it,
    and "model" is shown since decision 31, "monitor" since decision 42 */
 const NEVER = String.raw`\b(sessions?|transcripts?|cwd|worktrees?|sub-?agents?|forks?|forked|main conversation|shells?|watchers?|bash|tools?|mcp|mcp__\w*|servers?|slash commands?|skills?|plugins?|claude\.md|interrupt(ed|s)?|idle|compacting|attempt|no updates|for review|mark reviewed|reviewed|effort|backend|daemon|pids?|process(es)?|paths?|stdout|stderr|exit code|detached)\b|~\/`;
 /* Claude's and the user's own words, skipped: their text, titles and Now lines, the names of helpers and commands

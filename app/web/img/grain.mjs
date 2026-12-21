@@ -1,4 +1,4 @@
-// Writes grain.png beside it: our own generated static grain for the plum frame (app.css --grain, prototype/app.html).
+// Writes grain.png beside it: our own generated static grain for the plum frame (app.css --grain).
 // A 256 px tile shown at 128 CSS px (one tile pixel per device pixel on a 2x display), per-pixel noise with no
 // correlation between neighbours, triangular around zero: below zero a dark speck, above it a light one, as alpha.
 // It sits under the frame's colour layer only, never under text panels, so contrast does not depend on it.

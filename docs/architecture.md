@@ -1,6 +1,6 @@
 # Architecture
 
-How Synopia is built: modules, data flow, threading, interfaces and who owns what. Behaviour is in [requirements.md](requirements.md) (R-numbers) and [functional-requirements.md](functional-requirements.md) (FR ids, decisions Q1-Q11, known gaps). External systems have one topic doc each (table under "External-system adapters").
+How Plumie is built: modules, data flow, threading, interfaces and who owns what. Behaviour is in [requirements.md](requirements.md) (R-numbers) and [functional-requirements.md](functional-requirements.md) (FR ids, decisions Q1-Q11, known gaps). External systems have one topic doc each (table under "External-system adapters").
 
 ## Overview
 
@@ -41,7 +41,7 @@ Rules the design keeps:
 |---|---|
 | `main.ts` | Composition root: parse flags, build modules, wire callbacks, start. No message handling, no state. |
 | `daemon.ts` | Daemon lifecycle as one `startDaemon()` with explicit states (starting, ready, stopping): idle exit, update check, handover orchestration, shutdown order (refuse, every module's stop, the wait for every process tree's end in `reap.ts`, flush, close), crash handler that sends SIGCONT and SIGTERM to the owned trees (`reaper.endAllSync`) and flushes state. Pure units `IdleExit`, `UpdateCheck`; async `CodeHasher`, whose start snapshot holds the page files the daemon serves under the app (`Daemon.page`, the one copy). |
-| `daemon-files.ts` | Adapter for Synopia's own on-disk daemon contract: `daemon.json` (incl. the `handover` field), `backend.lock` (an `O_EXLOCK` kernel lock), `daemon.log` rotation, exit codes. Swift's `DaemonFiles.swift` is the only other reader. |
+| `daemon-files.ts` | Adapter for Plumie's own on-disk daemon contract: `daemon.json` (incl. the `handover` field), `backend.lock` (an `O_EXLOCK` kernel lock), `daemon.log` rotation, exit codes. Swift's `DaemonFiles.swift` is the only other reader. |
 | `server.ts` | HTTP and WebSocket transport: 127.0.0.1, token, Host/Origin, CSP, static files (the daemon's `page` snapshot, or `app/web` from disk under `--no-parent`), 32 MB cap, per-client backpressure (drop `stream` first; the page's next one goes whole, `sendStream`), a frame for several pages turned into JSON once (`sentOnce`, `frameJson`), error handlers. No routing logic. |
 | `router.ts` | Page-to-server dispatch table keyed by `t`: validates each frame against `protocol.js` and parses its array and object fields there (`parsed`), resolves id aliases once, calls one module, answers `ack {id, ok, error, result}` (`result`: the rest of what the handler returned, a new or opened chat's `sid`); a request that fails gets a toast; one try/catch per frame. |
 | `publisher.ts` | Server-to-page, the only frame sender: per-client subscriptions, meta diffs, `items` reset/upsert/prepend, `agents`, `background`, `pending`, `stream` (viewer only), `layout`, `restore`/`toast` to the acting client; one re-entrancy-guarded flush with a fixed frame order, each chat's in its own guard (one that throws keeps its batch, logs `publisher.flushFailed` once and retries after 1 s; the others go on). Reads (`meta`, `sessions`) arm no timer. The 60 s recheck flushes only chats whose state can change with time alone. |
@@ -128,7 +128,7 @@ Dev and test only (not loaded in production):
 | `js/state.js` | The one page store: applies server messages, holds current session and view (`select`, `selectView` are the only writers), the ticker's `nowish`, exposes server-derived fields only. It holds the items of the view on screen only (`keepOnly`, 2026-11-30): the session in view's main conversation and the view's own; every other session keeps what its sidebar row draws. `perChat`: each module that keeps page state by chat id outside the store (drafts and scroll, card picks and sends, the open lists and panels, the take-back wait, the connection lines' state) registers how it follows a new id (`rekeyChat`, on a `session` with `replaces`) and how it goes at a close (`dropChat`, on `removed` and for a chat a new hello lacks). `bgAll`: a session's runs for the panel and the shell view, as one shape (Claude's background entries, its foreground Bash steps `stepBg`, your `!` runs `ownBg`). |
 | `js/ui-state.js` | Restore of exactly what was on screen (R3.9): collect, debounce, patch, apply hello, scroll anchors; hooks `useLog`, `useBox`, `useCards` so it imports no view module. |
 | `js/main.js` | Entry: wires modules and hooks, the message dispatch, the 1 s ticker, start. |
-| `js/test-api.js` | `window.__synopia`: read-only state getters, ready signal, sent-frame spy, message injection. The page checks use only this plus the DOM. |
+| `js/test-api.js` | `window.__plumie`: read-only state getters, ready signal, sent-frame spy, message injection. The page checks use only this plus the DOM. |
 | `js/format.js` | Time and duration formatters, the ticking spans, model label, `still`, a cron schedule in words (`cronWords`). Pure. |
 | `js/md.js` | Markdown as the CLI renders it, and the kind and stated alignment of each table column; with `{ copy: true }` (Claude's replies) each code block carries the copy button (2026-12-01, R5.10). Pure; a cache of whole texts (not list items apart), at most 6 MB counted two bytes a character, least recently used first. |
 | `js/table-fit.js` | Fits a markdown table in the log to its reply (only the long text wraps, then the first column, then it scrolls in its box), again when the log resizes or a fold opens. |
@@ -188,7 +188,7 @@ Page unit tests: `app/web/test/*.test.js` (`node --test`; `stub-dom.js` gives in
 | `AppDelegate.swift` | Window, quit vs Stop All Work vs Restart Backend flows, one sheet at a time, error view. Shows the backend's `summary` sentence in the confirm; never names work kinds. |
 | `Menus.swift` | Menu bar (App, Edit, View with the zoom items, Window); no ⌘⇧[ ]. |
 | `TitleBar.swift` | Integrated title bar, drag strip (as wide as the zoomed sidebar), double-click action. |
-| `WebView.swift` | WKWebView, chrome injection (`in-app`, `fullscreen`, `--titlebar`, `SYNOPIA_CLOCK24`), the page zoom's one owner (`pageZoom`, kept in UserDefaults), navigation policy, snapshot hook. No `confirm()` bridge. |
+| `WebView.swift` | WKWebView, chrome injection (`in-app`, `fullscreen`, `--titlebar`, `PLUMIE_CLOCK24`), the page zoom's one owner (`pageZoom`, kept in UserDefaults), navigation policy, snapshot hook. No `confirm()` bridge. |
 | `DaemonFiles.swift` | The Swift reader of `daemon.json` (incl. `handover`), the HTTP reply types (ping, badge, quit-check) and the `daemon.log` tail for the error view. |
 | `Backend.swift` | Find or start the daemon (posix_spawn, with `--harness` when `config.json` names one), async HTTP with timeouts (ping, badge, quit-check, stop, restart), slow vs gone, loss handling with the handover field. The badge poll carries `HostState`'s query (2026-11-30). |
 | `HostState.swift` | What the Mac reports that the backend can't read (2026-11-30, FR-RES-02): the memory-pressure dispatch source's last level, `ProcessInfo.thermalState`, `NSApp.isActive`, as the badge poll's query items. No product logic. |
@@ -197,7 +197,7 @@ Shell test: `app/shell/test/DaemonFilesTest.swift` decodes the goldens in `app/s
 
 ### Tooling
 
-`app/build.sh` (builds `build/Synopia.app` in a temp bundle, copies the harness bundle into it unless `app/.harness-live` names a checkout, checks it, swaps it in), `app/harness/pin.sh` (pins agent-harness into `app/harness/bundle/`), `app/check.sh [--page]`, `app/dev.sh [--script]`, `app/web/dev/cdp/` (run.sh, cdp.mjs, helpers.mjs, chrome.sh, backend.sh, 35 suites), `app/web/dev/chrome-bin.sh` (fails without chrome-headless-shell), `app/web/dev/compare.sh` with `build-proto-fixture.ts`. See [Page checks](Page%20checks.md).
+`app/build.sh` (builds `build/Plumie.app` in a temp bundle, copies the harness bundle into it unless `app/.harness-live` names a checkout, checks it, swaps it in), `app/harness/pin.sh` (pins agent-harness into `app/harness/bundle/`), `app/check.sh [--page]`, `app/dev.sh [--script]`, `app/web/dev/cdp/` (run.sh, cdp.mjs, helpers.mjs, chrome.sh, backend.sh, 35 suites), `app/web/dev/chrome-bin.sh` (fails without chrome-headless-shell), `app/web/dev/compare.sh` with `build-proto-fixture.ts`. See [Page checks](Page%20checks.md).
 
 ## Data flow
 
@@ -205,7 +205,7 @@ Shell test: `app/shell/test/DaemonFilesTest.swift` decodes the goldens in `app/s
 2. `server` -> `router`: validate against `protocol.js`, resolve aliases, call `sessions`/`session`/`cards`/`layout`/`ui-state`/`open`/`preview`; reply `ack` with the handler's result. A thrown handler becomes `ack {ok:false}` plus a log line. The page selects a chat it made or opened by the ack's `sid` (past-chats.js `showWhenThere`); its `session` frame goes before the ack.
 3. `session` drives one `sdk` process. SDK messages flow `sdk` -> `session` (control state) -> `status` (derived state) and `cards` (requests) -> `publisher`.
 4. The CLI writes JSONL. `tail` -> `claude-jsonl` (classify) -> `transcript` (reduce) inside `transcripts` -> `status` (transcript facts) and `publisher` (items). The SDK stream carries only control and live state (R12); the stream preview is cleared when its record lands.
-5. `cli-terminals` watches pid files -> `session` yields or takes over; `macos` gives process facts. `cli-terminals` alone says whether any Claude Code outside Synopia has a session open (`free`); `session` alone knows its own process, and with neither it tells `transcripts` the transcript's process ended (`processEnded`), so nothing reads running.
+5. `cli-terminals` watches pid files -> `session` yields or takes over; `macos` gives process facts. `cli-terminals` alone says whether any Claude Code outside Plumie has a session open (`free`); `session` alone knows its own process, and with neither it tells `transcripts` the transcript's process ended (`processEnded`), so nothing reads running.
 6. `publisher` flushes once per change batch: `session` meta (with `state` from `status`), then `agents`/`background`, then `items`. Every module that changes visible state tells the publisher; nobody else sends frames.
 7. `store` persists open list, layout, models, rules, answers, plans, status, ended, written titles, reviewed, settings and UI state.
 8. Folders: the folder list is the page's own (`ui.folders`); the page asks `checkFolders` for the rows on screen once per opening and for a typed path when typing stops; `newSession`/`continueSession` with `create` make the folder first. A continue starts the session's process with `resume`, `forkSession` and the new `cwd`; its `system/init` id goes through `rekey` ('moved'), which also moves the open entry to the new folder. `layout` and `ui-state` own their sections; `store` owns the file.
@@ -263,7 +263,7 @@ Shell test: `app/shell/test/DaemonFilesTest.swift` decodes the goldens in `app/s
 | `Contents/Resources/config.json` `{node, backend, harness}` | `build.sh` | `Backend.swift` (`BackendConfig`; `harness` optional) |
 | Your folders | you | `folders.ts`: one `readdir` on Tab, stats of named paths, `mkdir -p` of a typed path on its create row; `session.ts` stats its own folder |
 
-`<state>` is `~/Library/Application Support/Synopia/` for the app, `app/.dev-state/` for `dev.sh`, a temp folder per page-check run. The daemon's files are in [Daemon files](Daemon%20files.md).
+`<state>` is `~/Library/Application Support/Plumie/` for the app, `app/.dev-state/` for `dev.sh`, a temp folder per page-check run. The daemon's files are in [Daemon files](Daemon%20files.md).
 
 Handover: once the successor reports `loaded`, the old daemon rewrites its `daemon.json` with `handover: {reason, successor: <pid>}` and exits without removing it; the successor overwrites `daemon.json` when it listens. The shell treats "daemon gone, `daemon.json` has `handover`" (or names another pid) as a handover. No log text is a signal.
 
@@ -292,7 +292,7 @@ Written atomically (temp file, then rename), 0600, at most once per second, only
     "assessed":  {"user": {"rules": "<sha256 of global.md>", "file": "<sha256 of the file>", "at": 0,
       "conflicts": [{"key": "<16 hex: sha256 of both quotes>", "topic": "…", "ours": "…", "theirs": "…", "line": 8, "why": "…", "merged": "…"}],
       "overlaps": [{"ours": "…", "theirs": "…", "line": 4, "both": "to …"}], "effects": ["…"]}},
-    "decisions": {"<conflict key>": {"choice": "synopia|mine|merged", "text": "<merged wording>", "ours": "…", "theirs": "…", "scope": "user", "at": 0}}
+    "decisions": {"<conflict key>": {"choice": "plumie|mine|merged", "text": "<merged wording>", "ours": "…", "theirs": "…", "scope": "user", "at": 0}}
   },
   "ui": {
     "current": "<sid>", "view": "<agentId>|null", "mode": "normal|insert", "theme": "light|dark|null",
@@ -326,11 +326,11 @@ Written atomically (temp file, then rename), 0600, at most once per second, only
 
 `--claude-dir`, `--state-dir`, `--port`, `--no-parent`, `--sdk-script <file>` (dev and checks: the scripted SDK over `--claude-dir`), `--dry-run` (`open` and a take-over's signal log and act on nothing), `--after <pid>` (set by the daemon this one replaces), `--harness <dir>` (the agent-harness plugin folder, from `config.json`; a successor inherits it; `dev.sh` and the page checks pass none, except the `menu` check, which passes the invented `test/fixtures/harness/`), `--badge <list>` (what the Dock badge counts per session, any of `needs`, `review`, `ready`, session-state.ts `parseBadge`; default `needs,review`; Plumie's shell passes `needs` (2026-12-04; `needs,ready` until Plumie dropped "Ready for you"); a successor inherits it). Test-only: `--idle-ms`, `--exit-idle-ms`, `--update-read-ms`, `--successor-ms`. An unknown flag exits 2, the removed `--app`, `--fake` and `--dry-open` included (docs/Daemon files.md "The one refused handover after the rename").
 
-Env read by the shell: `SYNOPIA_STATE_DIR`, `SYNOPIA_SDK_SCRIPT` (a fixture tree: `--claude-dir <tree> --sdk-script <tree>/sdk-script.json`), `SYNOPIA_EXIT_IDLE_MS`, `SYNOPIA_SNAPSHOT`, `SYNOPIA_DEBUG_DRAG`.
+Env read by the shell: `PLUMIE_STATE_DIR`, `PLUMIE_SDK_SCRIPT` (a fixture tree: `--claude-dir <tree> --sdk-script <tree>/sdk-script.json`), `PLUMIE_EXIT_IDLE_MS`, `PLUMIE_SNAPSHOT`, `PLUMIE_DEBUG_DRAG`.
 
 ### Page check contract
 
-Suites use `window.__synopia` (state getters, `ready()`, `spy()`/`sent()`, `inject(msg)`, `acting()`) and DOM ids and classes. Page modules may change freely behind it; DOM ids and classes the suites select stay stable or move with the suite. `cdp.mjs` `check()` passes only on `=== true` or an explicit comparison; `ev()` throws on a page exception. Details in [Page checks](Page%20checks.md).
+Suites use `window.__plumie` (state getters, `ready()`, `spy()`/`sent()`, `inject(msg)`, `acting()`) and DOM ids and classes. Page modules may change freely behind it; DOM ids and classes the suites select stay stable or move with the suite. `cdp.mjs` `check()` passes only on `=== true` or an explicit comparison; `ev()` throws on a page exception. Details in [Page checks](Page%20checks.md).
 
 ## State ownership
 
@@ -338,7 +338,7 @@ Suites use `window.__synopia` (state getters, `ready()`, `spy()`/`sent()`, `inje
 |---|---|---|
 | Session status, word, light, mark, needs-you, stopped, review count, badge | `status.ts` | page renders `session.state`; badge reads the counter |
 | "Interrupted" vs "turned down" | `claude-jsonl.ts` classification | none |
-| A main turn ended, and its "Worked for" time | `transcript.ts` (`turnEnd` from the turn-end records and markers; `sdkResult` from the SDK's `result` for Synopia's own process, which `session.ts` passes on) | page draws "Worked for" from `workedMs`; status.ts reads `turnRunning` for a session no process of Synopia's drives |
+| A main turn ended, and its "Worked for" time | `transcript.ts` (`turnEnd` from the turn-end records and markers; `sdkResult` from the SDK's `result` for Plumie's own process, which `session.ts` passes on) | page draws "Worked for" from `workedMs`; status.ts reads `turnRunning` for a session no process of Plumie's drives |
 | A subagent running, waiting, stopped or resumed after its end | `transcript-agents.ts` `agentRunning` (the main conversation's Transcript) | page renders `agents[]` (nested by `parent`, 2026-11-27); session-state.ts `backgroundOf` counts what runs and a report that waits |
 | Pending cards, session rules, answer labels, answered plans | `cards.ts` | page shows `pending`; half-answers in UI state |
 | `state.json` `written` (titles, Now lines, `waiting`) | `writer.ts` `WrittenText` | `sessions.ts` asks it to seed, move or drop an entry; publisher and transcripts read it |
@@ -363,9 +363,9 @@ Suites use `window.__synopia` (state getters, `ready()`, `spy()`/`sent()`, `inje
 | A connection line seen broken, for "works again" | page `trouble.js` (for the page's life) | |
 | Rules assessment: what each comparison found (by hash pair), your decisions, what is being compared or failed | `assess.ts` (`state.json` `harness`) | page renders `harness` (`rules.js`); the card's cursor and picks are the page's only |
 | A run's raw terminal stream (escapes and all); its keys and size in | `terms.ts` (bang.ts pushes into it) | page `term.js` holds what it was sent, to draw; the plain text stays the run's own (`bang.ts`, `pty.ts` `plainText`) |
-| The session in view, each session's memory, memory pressure, each process's background state (2026-11-30, the user: "First let's optimize what we can in Synopia itself") | `resources.ts` (in memory) | `publisher.ts` puts `mem` in the `session` frame and broadcasts `memory`; page `state.js` `memory`, `mem-line.js`, `transcript.js` header; `sessions.ts` asks the idle class; `writer.ts` is paused |
+| The session in view, each session's memory, memory pressure, each process's background state (2026-11-30, the user asked to optimize the app itself first) | `resources.ts` (in memory) | `publisher.ts` puts `mem` in the `session` frame and broadcasts `memory`; page `state.js` `memory`, `mem-line.js`, `transcript.js` header; `sessions.ts` asks the idle class; `writer.ts` is paused |
 | Detached processes (2026-11-30): which jobs a session left running, one run per Bash call (2026-12-01), their end, stop, where their output goes | `detached.ts` (in memory; found again by the mark after a restart); the Bash calls themselves are the transcript's (`transcript-background.ts` `bashCalls`) | `publisher.ts` puts them in the `session` frame (`detached`); page `state.js` `detachedBg` reshapes them; their file's tail is a terminal in `terms.ts` |
-| The process trees Synopia started (2026-11-30): their live roots, the ends in flight | `reap.ts` (`reaper`, in memory; a session's CLI pid is `sdk.ts` `SessionProcess`'s, a pty's group `pty.ts`'s) | `daemon.ts` waits on `settled` and calls `endAllSync`; `orphans.ts` ends a previous backend's through it |
+| The process trees Plumie started (2026-11-30): their live roots, the ends in flight | `reap.ts` (`reaper`, in memory; a session's CLI pid is `sdk.ts` `SessionProcess`'s, a pty's group `pty.ts`'s) | `daemon.ts` waits on `settled` and calls `endAllSync`; `orphans.ts` ends a previous backend's through it |
 | A subagent left with work the CLI still lists (2026-12-01): which subagents count as left so, and that none of their tasks has a process | `transcript-agents.ts` (`leftoverOf`, `leftovers`: the facts from the files; `setLeftover`: what was found, kept over a rewrite) and `leftovers.ts` (the finding, in memory) | `agentRunning`, `background()`, so the panel, the sidebar, the status and `stopTask` all read the one answer |
 | A run waits for input; when a run's card shows | `pty.ts` `InputWatch`; `runs.ts` `cardAt` (your runs) | `bang.ts` sends them; the page compares `cardAt` with its clock |
 | UI state | `ui-state.ts` (backend) | page `ui-state.js` collects and applies |
@@ -381,11 +381,11 @@ Suites use `window.__synopia` (state getters, `ready()`, `spy()`/`sent()`, `inje
 
 - Router: each frame in try/catch; a failure logs `router.failed t=<t>` and acks `{ok:false, error}`; the daemon keeps running (NFR-07). The server wraps `onMessage` and the HTTP handler as a last guard.
 - Session process: a throw while handling one SDK message is logged `session.messageFailed` and the stream reads on.
-- Process: `uncaughtException` and `unhandledRejection` log, send SIGCONT and SIGTERM to every process tree Synopia owns (`reap.ts` `endAllSync`, FR-PRC-03), flush `state.json` synchronously, remove `daemon.json`, exit 1; the shell restarts once (FR-PLAT-10), and that backend ends a Claude Code left over (`orphans.ts`, FR-PRC-04).
-- Shutdown: the router stops first and acks in-flight actions `{ok:false, error:"Synopia is restarting…"}`; after that the pages get no frames; then the teardown, which waits for every process tree to end (`reap.ts` `settled`: at most the 3 s grace and the SIGKILL) before `state.json` is flushed and the server closes.
+- Process: `uncaughtException` and `unhandledRejection` log, send SIGCONT and SIGTERM to every process tree Plumie owns (`reap.ts` `endAllSync`, FR-PRC-03), flush `state.json` synchronously, remove `daemon.json`, exit 1; the shell restarts once (FR-PLAT-10), and that backend ends a Claude Code left over (`orphans.ts`, FR-PRC-04).
+- Shutdown: the router stops first and acks in-flight actions `{ok:false, error:"Plumie is restarting…"}`; after that the pages get no frames; then the teardown, which waits for every process tree to end (`reap.ts` `settled`: at most the 3 s grace and the SIGKILL) before `state.json` is flushed and the server closes.
 - Store: a failed write keeps the dirty flag and retries on the next tick; logs once per error code.
 - Page: an action refused while disconnected toasts and keeps local state; an action not acked when the socket drops toasts that it may not have happened; a send refused or lost comes back to the box; card picks are deleted only on an `ok` ack.
-- Shell: a failed quit-check shows a confirm with "Synopia could not tell what is running" instead of stopping unasked; one sheet at a time; stop re-checks `procStart` before SIGTERM.
+- Shell: a failed quit-check shows a confirm with "Plumie could not tell what is running" instead of stopping unasked; one sheet at a time; stop re-checks `procStart` before SIGTERM.
 
 ## External-system adapters
 
@@ -401,7 +401,7 @@ Suites use `window.__synopia` (state getters, `ready()`, `spy()`/`sent()`, `inje
 | `WebView.swift`, `TitleBar.swift`, `AppDelegate.swift`, page `marks.js`/`dnd.js` platform quirks | [WKWebView and AppKit](WKWebView%20and%20AppKit.md) |
 | `app/web/dev/cdp/*`, `chrome-bin.sh` | [Page checks](Page%20checks.md) |
 
-Synopia drives sessions only through the SDK's typed API (`query`, its options, `canUseTool`, the `Query` methods, the typed messages, `listSessions`). Four dependencies are outside it, each in one module with fixtures and a safe failure:
+Plumie drives sessions only through the SDK's typed API (`query`, its options, `canUseTool`, the `Query` methods, the typed messages, `listSessions`). Four dependencies are outside it, each in one module with fixtures and a safe failure:
 
 | Dependency | Module | Facts and failure mode |
 |---|---|---|
@@ -419,13 +419,13 @@ Facts the documented surface leaves open are settled by one scripted check and r
 - Memory per SDK process: each active session is a CLI process, 256 MB just after a turn, 100 to 175 MB within two minutes idle (five haiku sessions, 2026-11-23), so ten active sessions use 1.5 to 2.6 GB of 16 GB. The idle end frees them (30 min in view, 10 not, 2 under pressure, 2026-11-30). On 2026-11-30 five session processes held 244 to 273 MB of footprint each, and one language server a session's plugin started held about 2 GB; `resources.ts` now shows each session's sum. Not measured: folders whose settings start MCP servers, growth over a long session.
 - Large transcripts: the 15 largest sessions on the author's machine (309 MB of files, the largest 96.9 MB) open at once: first view in 15 to 515 ms, fully parsed within 654 ms, backend under 200 MB RSS with 42 MB of heap, 0.7 % CPU idle. Not measured: transcripts several times larger, many more than 15 open sessions.
 - Undocumented dependencies change with any CLI update; each fails visibly in one module.
-- The same session open in a terminal and in Synopia: two writers on one transcript can interleave records; the take-over keeps one writer only for sessions Synopia holds (CON-CC-12).
+- The same session open in a terminal and in Plumie: two writers on one transcript can interleave records; the take-over keeps one writer only for sessions Plumie holds (CON-CC-12).
 
 ## Ruled out
 
 - Electron: a downloaded runtime of about 150 MB, and a second browser engine.
 - Native SwiftUI: there is no Swift Agent SDK, and the custom UI would be a rewrite.
-- Listing terminal sessions in the sidebar: only sessions open in Synopia show.
+- Listing terminal sessions in the sidebar: only sessions open in Plumie show.
 - Rendering from SDK messages: two paths that must render identically, and the SDK's history readers carry no diffs.
 - A stdio relay through the shell: secure without a port, but more Swift, and the page couldn't run in Chrome for checks.
 - `permissionMode: 'default'`: every edit and command would stop for you, unlike the terminal.
@@ -572,12 +572,12 @@ Facts the documented surface leaves open are settled by one scripted check and r
 | FR-HAR-08 | bundle.ts, assess.ts, main.ts, menu.ts |
 | FR-LOOK-01 | app.css, fonts |
 | FR-LOOK-02 | theme.js, theme-switch.js, dark.css, ui-state.ts |
-| FR-LOOK-03 | all page modules, prototype/app.html |
+| FR-LOOK-03 | all page modules, app/web/css |
 | FR-TOOL-01 | check.sh, run.sh, cdp.mjs, check-web.mjs, app/web/test, DaemonFilesTest.swift |
 | FR-TOOL-02 | run.sh, chrome.sh, chrome-bin.sh, backend.sh |
 | FR-TOOL-03 | dev/scripted-sdk.ts, dev.sh |
 | FR-TOOL-04 | test-api.js, connection.js (`?agent`, `?open`), Backend.swift, WebView.swift |
-| FR-TOOL-05 | compare.sh, build-proto-fixture.ts |
+| FR-TOOL-05 | none (dropped with the prototype, 2026-12-21) |
 | FR-TOOL-06 | perf/*.mjs |
 | FR-TOOL-07 | none (dropped, Q10) |
 | FR-TOOL-08 | test/upgrade.sh, test/upgrade.ts |

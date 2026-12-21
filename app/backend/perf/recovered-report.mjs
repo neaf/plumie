@@ -2,7 +2,7 @@
 // reached the main conversation, sent as `shouldQuery: false` context in the CLI's <task-notification> shape right
 // before your next message. How the CLI writes it, and whether Claude reads it in that message's turn. Opt-in,
 // outside check.sh: real haiku calls. usage: node app/backend/perf/recovered-report.mjs <repo>. Prints shapes only;
-// deletes its own session files after, under ~/.claude/projects/-private-tmp-synopia-recovered.
+// deletes its own session files after, under ~/.claude/projects/-private-tmp-plumie-recovered.
 import { createRequire } from 'node:module';
 import { mkdirSync, rmSync, realpathSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -12,7 +12,7 @@ import path from 'node:path';
 const [, , wt] = process.argv;
 const req = createRequire(path.join(wt, 'app/backend/package.json'));
 const { query } = await import(req.resolve('@anthropic-ai/claude-agent-sdk'));
-const D = '/tmp/synopia-recovered';
+const D = '/tmp/plumie-recovered';
 mkdirSync(D, { recursive: true });
 const project = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects', realpathSync(D).replace(/[^A-Za-z0-9]/g, '-'));
 

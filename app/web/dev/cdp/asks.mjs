@@ -24,7 +24,7 @@
 //        node asks.mjs <url> <state-dir> <claude-dir>
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, serverSend, shot as shotTo, clickOn, keyTable, enterKey } from './helpers.mjs';
+import { records, serverSend, shot as shotTo, keepShot, clickOn, keyTable, enterKey } from './helpers.mjs';
 
 const HOME = '/Users/fixture', CWD = `${HOME}/dev/recipes`;
 const Q = 'a5a5a5a5-0000-4000-8000-0000000000a1'; // three questions
@@ -132,8 +132,13 @@ const permLines = () => ev(`[...document.querySelectorAll('#log .ansln')].map(l 
 // to the half pixel let a 0.09 px difference fail when it straddled a half (315.72 and 315.81 on Linux)
 const BOX = `(el => { if (!el) return null; const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 100) / 100); })`;
 const sameBox = (a, b) => !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) <= 0.25);
-// PLUMIE_ASKS_SHOTS=<folder>: the answered card's shots for a review, named by the theme (run it again with PLUMIE_CDP_THEME=dark)
-const review = async (name) => { const d = process.env.PLUMIE_ASKS_SHOTS; if (!d) return; fs.mkdirSync(d, { recursive: true }); await shotTo(c, `${d}/${await ev('document.documentElement.dataset.theme')}-${name}.png`); };
+// with PLUMIE_SHOTS=<folder>: the answered card's shots for a review, named by the theme (run it again with
+// PLUMIE_CDP_THEME=dark), in the state folder and copied there
+const review = async (name) => {
+  if (!process.env.PLUMIE_SHOTS) return;
+  const f = `asks-${await ev('document.documentElement.dataset.theme')}-${name}.png`;
+  keepShot(await shotTo(c, path.join(stateDir, f)), f);
+};
 const cardWords = () => ev(`(() => { const k = document.querySelector('.qa-card'); if (!k) return ''; const x = k.cloneNode(true); x.querySelectorAll('.details').forEach(d => d.remove()); return x.textContent; })()`);
 
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
@@ -336,11 +341,13 @@ await review('4-plans-answered');
 // ---------- 4. an ask in another chat ----------
 await pick(B);
 const badge = async () => { const u = new URL(url); u.pathname = '/api/badge'; return (await (await fetch(u)).json()).badge; };
+// the backend counts the ask on its own time, maybe a frame after the row turns red: polled until it reads `n`
+const badgeIs = async (n, ms = 8000) => { for (const end = Date.now() + ms; ; await sleep(100)) { if ((await badge()) === n) return true; if (Date.now() > end) return false; } };
 const b0 = await badge();
 await serverSend(url, { t: 'send', sid: W, text: 'Go on with the newsletter.' });
 check('another chat asks: its row reads Needs you', await until(`document.querySelector('.row[data-id="${W}"]')?.dataset.state === 'red'`, 8000), JSON.stringify(await ev(`document.querySelector('.row[data-id="${W}"]')?.dataset.state`)));
 check('the window stays on the chat you look at, its dock without a card', (await ev('__plumie.current()')) === B && !(await ev(`!!document.querySelector('.qa-card')`)));
-check('the Dock badge counts it', await until(`true`) && (await badge()) === b0 + 1, `${b0} -> ${await badge()}`);
+check('the Dock badge counts it', await badgeIs(b0 + 1), `${b0} -> ${await badge()}`);
 await shot();
 await pick(W);
 check('its row opens the chat with the card at its first question', !!(await ev(`document.querySelector('.qa-card .acc-open')`)) && (await ev('__plumie.current()')) === W);

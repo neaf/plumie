@@ -12,7 +12,7 @@
 // PLUMIE_SHOTS the header in both states as close-<state>-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
-import { records, fresh, line, keyTable, spySent, serverSend, writeScript, running, terminal, clickOn, shot } from './helpers.mjs';
+import { records, fresh, line, keyTable, spySent, serverSend, writeScript, running, terminal, clickOn, shot, CLOCK } from './helpers.mjs';
 
 const A = 'c1c1c1c1-0000-4000-8000-0000000000c1'; // driven, working: a turn, two subagents and a shell
 const C = 'c1c1c1c1-0000-4000-8000-0000000000c2'; // driven, idle
@@ -124,10 +124,12 @@ check('asking with the focus on it', (await look()).prompt === 'close' && (await
 await ev(`document.getElementById('msg').focus()`);
 check('the focus moving away puts it back', (await look()).prompt === null && (await closes()).length === 0);
 
+// the page's 4 s timer on the fake clock (docs/Page checks.md "No wall-clock assertions in --page")
+await ev(CLOCK);
 await clickOn(c, CLOSE);
-const t0 = Date.now();
-const back = await c.until(`__plumie.prompt() === null`, 8000), took = Date.now() - t0;
-check('4 s without a second press put it back', back && took >= 3500 && (await look()).label === 'Close chat' && (await closes()).length === 0, `${took} ms`);
+const held = await ev(`__clock.tick(3900) && __plumie.prompt()`), gone = await ev(`__clock.tick(100) && __plumie.prompt() === null`);
+await ev(`__clock.restore()`);
+check('4 s without a second press put it back: still asking at 3.9 s, back at 4 s (the page\'s clock)', held === 'close' && gone === true && (await look()).label === 'Close chat' && (await closes()).length === 0, JSON.stringify({ held, gone }));
 
 await clickOn(c, CLOSE); await K.next();
 check('switching sessions puts it back', await c.until(`__plumie.current() !== '${A}'`) && (await look()).prompt === null && (await closes()).length === 0, await ev('__plumie.current()'));
@@ -162,7 +164,7 @@ await show(C);
 await clickOn(c, CLOSE);
 const s2 = await closes();
 check('an idle session: Close chat closes at once, no Confirm?', s2.length === 2 && s2[1].sid === C && (await ev('__plumie.prompt()')) === null, JSON.stringify(s2));
-check('its row goes', await c.until(`!document.querySelector('.row[data-id="${C}"]')`));
+check('the idle session\'s row goes', await c.until(`!document.querySelector('.row[data-id="${C}"]')`));
 // a session another process drives: only removed from Plumie, at once, by ⌘W too
 await show(B);
 check('the other session is not driven', await c.until(`__plumie.current() === '${B}' && __plumie.cur().state.driven === false`));
@@ -170,7 +172,7 @@ await ev('document.activeElement.blur()');
 await cmdW();
 const s3 = await closes();
 check('not driven: ⌘W removes it at once, no Confirm?', s3.length === 3 && s3[2].sid === B && (await ev('__plumie.prompt()')) === null, JSON.stringify(s3));
-check('its row goes', await c.until(`!document.querySelector('.row[data-id="${B}"]')`));
+check('the other process\'s session: its row goes', await c.until(`!document.querySelector('.row[data-id="${B}"]')`));
 // a scheduled task alone: ⌘W confirms, a second ⌘W closes
 await show(D);
 check('the scheduled task reaches the page', await c.until(`(__plumie.cur().crons || []).length === 1`, 10000));

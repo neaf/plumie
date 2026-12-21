@@ -1,6 +1,7 @@
 // Shared helpers for the page checks: waiting, the key table, screenshots and transcript record builders.
 // No import of cdp.mjs here, so a suite's `make` mode can use the builders without a browser.
 import fs from 'node:fs';
+import path from 'node:path';
 import { deflateSync, crc32 } from 'node:zlib';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -67,19 +68,28 @@ export const page = (c) => ({
 // and the release (a server frame redrawing the header; the gap grows with the machine's load), the click goes to
 // another element or to none, and it is sent again, at most 3 times. "Landed" is a click event on the element or
 // inside it (a capture listener); a click that loaded another document counts as landed (never sent twice).
+// False when 3 clicks missed, so a check that tests the result fails at the click, not later.
 export async function clickOn(c, sel) {
   const S = JSON.stringify(sel);
   for (let n = 0; n < 3; n++) {
     const r = await c.ev(`(() => { const e = document.querySelector(${S}); if (!e) return null; e.scrollIntoView({ block: 'nearest' });
-      if (window.__synClickL) document.removeEventListener('click', window.__synClickL, true);
-      window.__synClicked = false; window.__synClickL = (ev) => { if (ev.target?.closest?.(${S})) window.__synClicked = true; };
-      document.addEventListener('click', window.__synClickL, true);
+      if (window.__plumieClickL) document.removeEventListener('click', window.__plumieClickL, true);
+      window.__plumieClicked = false; window.__plumieClickL = (ev) => { if (ev.target?.closest?.(${S})) window.__plumieClicked = true; };
+      document.addEventListener('click', window.__plumieClickL, true);
       const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
     if (!r) return n > 0; // gone after a click that missed: what it did removed it
     await c.mouse('mousePressed', r.x, r.y); await c.mouse('mouseReleased', r.x, r.y);
-    if (await until(c.ev, `window.__synClicked !== false`, 1000)) return true;
+    if (await until(c.ev, `window.__plumieClicked !== false`, 1000)) return true;
   }
-  return true;
+  return false;
+}
+// Waits until process `pid` is gone, `ms` at most; false when it still runs. A restart waits for it, so it never
+// starts a second backend on the same state folder beside the old one.
+export async function exited(pid, ms = 15_000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
+    try { process.kill(pid, 0); } catch (e) { if (e.code === 'ESRCH') return true; throw e; }
+  }
+  return false;
 }
 // An item of the chat header's menu (Find, Rename…, Change model…, Connections; decisions 25, 31), as a person picks it: a click on the
 // arrow beside Close chat, then one on the item. False when the arrow, the open menu or the item isn't there.
@@ -159,6 +169,14 @@ export async function shot(c, file, clip) {
   if (!r.result) throw new Error('screenshot failed: ' + JSON.stringify(r.error));
   fs.writeFileSync(file, Buffer.from(r.result.data, 'base64'));
   return file;
+}
+// A shot for people to look at: a copy of `file` (in the run's state folder) in $PLUMIE_SHOTS, as `name`, only when
+// that is set. A fixed folder would be shared by every run at once (docs/Page checks.md "Many at a time").
+export function keepShot(file, name = path.basename(file)) {
+  const out = process.env.PLUMIE_SHOTS;
+  if (!out) return;
+  fs.mkdirSync(out, { recursive: true });
+  fs.copyFileSync(file, path.join(out, name));
 }
 
 // A made-up w x h RGB PNG: a hue ramp left to right, darker in a band at the centre (so a crop shows).

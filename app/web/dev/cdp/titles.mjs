@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { clickOn, fromHeadMenu, records, writeScript } from './helpers.mjs';
+import { clickOn, fromHeadMenu, records, writeScript, exited } from './helpers.mjs';
 
 const S = 'd1d1d1d1-0000-4000-8000-0000000000d1';
 const t0 = Date.now() - 30 * 60_000;
@@ -62,7 +62,7 @@ const load = () => c.load(`${url}#${S.slice(0, 8)}`, `__plumie.current() === '${
 async function restart() {
   const pid = +fs.readFileSync(path.join(stateDir, 'pid'), 'utf8');
   process.kill(pid, 'SIGTERM');
-  for (let i = 0; i < 50; i++) { try { process.kill(pid, 0); await sleep(100); } catch { break; } }
+  if (!(await exited(pid))) { check('the old backend stops before the restart', false, `pid ${pid} still runs`); c.print(); process.exit(1); }
   execFileSync(path.join(here, 'backend.sh'), [new URL(url0).port, stateDir, '--claude-dir', claudeDir, '--sdk-script', path.join(claudeDir, 'sdk-script.json')], { stdio: ['ignore', 'pipe', 'inherit'] });
   url = fs.readFileSync(path.join(stateDir, 'url'), 'utf8').trim();
 }

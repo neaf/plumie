@@ -390,7 +390,7 @@ check("the header's back link shows the main conversation again", v.view === nul
 // restore (R3.9): the shown shell view comes back after a reload
 await open('.rail .card[data-bg="toolu_rsh"]');
 await sleep(800); // the UI state's patch goes
-check('the page reloads', await c.load(url));
+check('the page reloads on the shell view', await c.load(url));
 await c.until(`${TERM}.includes('GET /thumbs 200')`, 5000);
 v = await view();
 check('after a reload the shell view is back, with its output and no box', v.view === 'toolu_rsh' && v.title === 'Serve the demo' && JSON.stringify(v.cur) === '["toolu_rsh"]' && await noBox(), JSON.stringify(v));
@@ -483,7 +483,7 @@ await c.until(`document.querySelectorAll('.rail .rv').length === 1 && ${settled}
 r = await cleared();
 check('"Mark reviewed" on a card from before the /clear takes it away, with no toast', JSON.stringify(r.rv) === '["abab0002"]' && !r.toast, JSON.stringify(r));
 await sleep(800); // the UI state's patch goes
-check('the page reloads', await c.load(url));
+check('the page reloads after a card is marked reviewed', await c.load(url));
 await c.until(`__plumie.current() === '${CL2}' && ${settled} && document.querySelectorAll('.rail .rv').length >= 1`, 8000);
 r = await cleared();
 check('after a reload the marked card stays hidden and the other stays to review', JSON.stringify(r.rv) === '["abab0002"]', JSON.stringify(r));

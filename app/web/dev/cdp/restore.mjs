@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { connect, sleep } from './cdp.mjs';
-import { keyTable, serverSend, clickOn } from './helpers.mjs';
+import { keyTable, serverSend, clickOn, exited } from './helpers.mjs';
 
 const [url0, stateDir, claudeDir] = process.argv.slice(2);
 const here = path.dirname(new URL(import.meta.url).pathname);
@@ -21,7 +21,8 @@ const K = keyTable(key);
 const wait = (expr, ms = 6000) => c.until(expr, ms);
 const S1 = '11111111-0000-4000-8000-000000000001', S2 = '22222222-0000-4000-8000-000000000002', S4 = '44444444-0000-4000-8000-000000000004';
 const AGENT = 'aaaa0001';
-const PREVIEW = path.join(repo, 'app/backend/src/open.ts');
+// an invented file long enough to scroll, with "export" in it (the find query), not one of Plumie's own files
+const PREVIEW = path.join(repo, 'app/backend/test/fixtures/preview/src/seed-swap.ts');
 // a small viewport, so session 1's log scrolls
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1100, height: 480, deviceScaleFactor: 1, mobile: false });
 let url = url0;
@@ -39,7 +40,7 @@ async function restart() {
 async function stopBackend(signal = 'SIGTERM') {
   const pid = +fs.readFileSync(path.join(stateDir, 'pid'), 'utf8');
   process.kill(pid, signal);
-  for (let i = 0; i < 50; i++) { try { process.kill(pid, 0); await sleep(100); } catch { break; } }
+  if (!(await exited(pid))) { check('the old backend stops before the restart', false, `pid ${pid} still runs`); c.print(); process.exit(1); }
 }
 function startBackend() {
   const port = new URL(url0).port;

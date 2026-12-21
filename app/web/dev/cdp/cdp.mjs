@@ -6,13 +6,13 @@ export { sleep };
 
 // counts the page's socket messages by type, before the page's own handler sees them (a listener added
 // in the constructor runs before the onmessage the page sets later); not subject to the page's CSP
-const SEEN = `window.__synSeen = {}; (() => { const W = window.WebSocket;
-  window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener('message', (e) => { try { const t = JSON.parse(e.data).t; __synSeen[t] = (__synSeen[t] || 0) + 1; } catch {} }); } }; })();`;
+const SEEN = `window.__plumieSeen = {}; (() => { const W = window.WebSocket;
+  window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener('message', (e) => { try { const t = JSON.parse(e.data).t; __plumieSeen[t] = (__plumieSeen[t] || 0) + 1; } catch {} }); } }; })();`;
 // ready: the first hello applied, the sidebar rendered, the current view on screen with its first items (or a
 // shell's or monitor's first output), no
 // ui restore in flight (the page's half is __plumie.ready(), js/test-api.js), and the window visible and focused
-const READY = `typeof __synSeen === 'object' && __synSeen.hello >= 1 && typeof __plumie === 'object' && __plumie.ready()
-  && (!__plumie.current() || __synSeen.items >= 1 || __synSeen.output >= 1) && document.visibilityState === 'visible' && document.hasFocus()`;
+const READY = `typeof __plumieSeen === 'object' && __plumieSeen.hello >= 1 && typeof __plumie === 'object' && __plumie.ready()
+  && (!__plumie.current() || __plumieSeen.items >= 1 || __plumieSeen.output >= 1) && document.visibilityState === 'visible' && document.hasFocus()`;
 
 export async function connect(port = +process.env.PLUMIE_CHROME_PORT, limit = (+process.env.PLUMIE_CDP_CHECK_S || 180) * 1000) {
   if (!port) throw new Error('no PLUMIE_CHROME_PORT: run the check with app/web/dev/cdp/run.sh <name>');
@@ -80,12 +80,12 @@ export async function connect(port = +process.env.PLUMIE_CHROME_PORT, limit = (+
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
   };
   const prime = async () => {
-    if ((await ev(`window.__synKeys === true`)) === true) return true;
-    await ev(`window.__synKeys || (window.__synKeys = 'armed', window.addEventListener('keydown', () => { window.__synKeys = true; }, { capture: true, once: true }), 1)`);
+    if ((await ev(`window.__plumieKeys === true`)) === true) return true;
+    await ev(`window.__plumieKeys || (window.__plumieKeys = 'armed', window.addEventListener('keydown', () => { window.__plumieKeys = true; }, { capture: true, once: true }), 1)`);
     for (let i = 0; i < 20; i++) {
       await cdp('Page.bringToFront');
       await raw('Shift', { code: 'ShiftLeft', vk: 16 });
-      if (await until(`window.__synKeys === true`, 250)) return true;
+      if (await until(`window.__plumieKeys === true`, 250)) return true;
     }
     return false;
   };
@@ -97,7 +97,7 @@ export async function connect(port = +process.env.PLUMIE_CHROME_PORT, limit = (+
     await cdp('Page.navigate', { url });
     let ok, threw = '';
     try { ok = await until(`(${READY}) && (${extra})`, ms); } catch (e) { ok = false; threw = e.message + ' '; }
-    if (!ok) check('the page is ready after load', false, threw + JSON.stringify(await ev(`({ seen: typeof __synSeen === 'object' ? __synSeen : null,
+    if (!ok) check('the page is ready after load', false, threw + JSON.stringify(await ev(`({ seen: typeof __plumieSeen === 'object' ? __plumieSeen : null,
       page: typeof __plumie === 'object' ? __plumie.readiness() : 'no __plumie', visible: document.visibilityState, focus: document.hasFocus() })`)));
     else await prime();
     return ok;

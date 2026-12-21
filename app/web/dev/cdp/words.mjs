@@ -79,4 +79,4 @@ hits = await scan(MAIN);
 check('Connections: no never-shown word', !hits.length, say(hits));
 
 c.print();
-process.exit(0);
+process.exit(); // the exit code print() set: 1 when a check failed

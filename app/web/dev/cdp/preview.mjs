@@ -1,5 +1,5 @@
-// The file preview (R5.9) on a generated session whose file lines (Plumie P5.2) point at a real repo file, a binary
-// and an HTML file, never committed. The backend runs with --dry-run, so `open` only logs its branch.
+// The file preview (R5.9) on a generated session whose file lines (Plumie P5.2) point at an invented source file
+// (app/backend/test/fixtures/preview/src/seed-swap.ts), a binary and an HTML file, the last two never committed. The backend runs with --dry-run, so `open` only logs its branch.
 // usage: node preview.mjs make <claude-dir>   writes the session and the files (run.sh does this first)
 //        node preview.mjs <url> <state-dir> <claude-dir>
 // Checks: the overlay, bat's colours, aligned line numbers, the changed lines marked and the view at the first change,
@@ -15,11 +15,12 @@ import { fileURLToPath } from 'node:url';
 
 const SID = 'f0f0f0f0-0000-4000-8000-0000000000f0';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
-const SRC = path.join(REPO, 'app/backend/src/open.ts');
+// a fixture, not one of Plumie's own files: the checks read its line count, matches and patch
+const REL = 'app/backend/test/fixtures/preview/src/seed-swap.ts', MISSING = 'docs/no-such-notes.md';
+const SRC = path.join(REPO, REL);
 const line = (o) => JSON.stringify(o) + '\n';
 const ts = (i) => new Date(Date.UTC(2026, 10, 24, 9, 0, i)).toISOString();
 const extra = (dir) => ({ bin: path.join(dir, 'files', 'blob'), html: path.join(dir, 'files', 'report.html'), notes: path.join(dir, 'files', 'notes.txt'), img: path.join(dir, 'files', 'chart.png'), folder: path.join(dir, 'files') });
-const REL = 'app/backend/src/open.ts', MISSING = 'docs/no-such-notes.md';
 const REPLY = (x) => `Done. See \`${REL}\`, \`${x.notes}\`, \`${x.img}\`, \`${x.folder}\`, \`${MISSING}\` and \`npm test\`.`;
 
 if (process.argv[2] === 'make') {
@@ -37,8 +38,8 @@ if (process.argv[2] === 'make') {
     { ...base(id + 1), type: 'user', toolUseResult: { filePath: file, structuredPatch: patch }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `toolu_${id}`, content: 'ok' }] } },
   ];
   const recs = [
-    { ...base(0), type: 'user', message: { role: 'user', content: 'Tidy the open allow-list.' } },
-    ...edit(10, SRC, [{ oldStart: 24, oldLines: 3, newStart: 24, newLines: 3, lines: [' export type OpenRequest = { path?: unknown; url?: unknown };', '-export type OpenPlan =', '+export type OpenPlan =', ' '] }]),
+    { ...base(0), type: 'user', message: { role: 'user', content: 'Tidy the seed swap plan.' } },
+    ...edit(10, SRC, [{ oldStart: 24, oldLines: 3, newStart: 24, newLines: 3, lines: [' export type SwapRequest = { list?: unknown; tables?: unknown; year?: unknown };', '-export type SwapPlan =', '+export type SwapPlan =', '   | { ok: true; tables: Table[]; left: Packet[] }'] }]),
     ...edit(20, bin, [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-x', '+y'] }]),
     ...edit(30, html, [{ oldStart: 2, oldLines: 1, newStart: 2, newLines: 1, lines: ['-<p>', '+<p class="x">Report &amp; notes</p>'] }]),
     { ...base(40), type: 'assistant', message: { id: 'msg_40', role: 'assistant', content: [{ type: 'text', text: REPLY(x) }] } },
@@ -73,11 +74,11 @@ await clickAt(row(SRC));
 check('a source file opens the preview', await until(`__plumie.preview().shown`));
 check('it asked for a preview, not open', await ev(`__plumie.sent().some(m => m.t === 'preview') && !__plumie.sent().some(m => m.t === 'open')`));
 const meta = await ev(`document.getElementById('pv-meta').textContent`);
-check('header: the file\'s name, then "Text, N lines, in <folder>" (P5.3), no path', (await ev(`document.getElementById('pv-path').textContent`)) === 'open.ts' && /^Text, \d+ lines, in src$/.test(meta), meta);
+check('header: the file\'s name, then "Text, N lines, in <folder>" (P5.3), no path', (await ev(`document.getElementById('pv-path').textContent`)) === 'seed-swap.ts' && /^Text, \d+ lines, in src$/.test(meta), meta);
 // the name's box is right-to-left, so a long name keeps its end: its letters still read left to right, a leading
 // dot or slash included (the markup preview.js writes, each name in turn, then the real one back)
 const order = await ev(`(() => { const h = document.getElementById('pv-path'), real = h.innerHTML, out = {};
-  for (const name of ['open.ts', '.env.local', '/tmp/x/file.ts', '(draft) notes.md']) {
+  for (const name of ['seed-swap.ts', '.env.local', '/tmp/x/file.ts', '(draft) notes.md']) {
     h.innerHTML = '<bdi></bdi>'; h.firstChild.textContent = name;
     const t = h.firstChild.firstChild, xs = [];
     for (let i = 0; i < name.length; i++) { const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 1); xs.push(r.getBoundingClientRect().left); }
@@ -207,7 +208,10 @@ await clickCode(X.img);
 check('a click on an image opens it in its usual app (open), not inside Plumie', await until(`__plumie.sent('open').some(m => m.path === ${JSON.stringify(X.img)})`) && !(await ev(`!!document.querySelector('.viewer')`)));
 await clickCode(X.folder);
 check('a click on a folder sends open', await until(`__plumie.sent('open').some(m => m.path === ${JSON.stringify(X.folder)})`) && !(await shown()));
+// counted from just before the click, so another open or preview sent earlier doesn't change the count
+const sentBefore = await ev(`__plumie.sent('open', 'preview').length`);
 await clickCode(MISSING); await sleep(300);
-check('a click on the missing one does nothing', (await ev(`__plumie.sent('open', 'preview').length`)) === 2 && !(await shown()));
+check('a click on the missing one does nothing', (await ev(`__plumie.sent('open', 'preview').length`)) === sentBefore
+  && !(await ev(`__plumie.sent('open', 'preview').some(m => String(m.path).includes(${JSON.stringify(path.basename(MISSING))}))`)) && !(await shown()));
 c.print();
 c.close();

@@ -240,4 +240,4 @@ check('/cd in it: refused with a toast, nothing sent, no question', await until(
   && (await sent('continueSession')).length === 0 && !(await ev('__plumie.folderList().confirm')) && !(await ev('__plumie.folderList().shown')), JSON.stringify([await ev(`document.getElementById('toast').textContent`), await ev('__plumie.folderList()')]));
 await sleep(50);
 c.print();
-process.exit(0);
+process.exit(); // the exit code print() set: 1 when a check failed

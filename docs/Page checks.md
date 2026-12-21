@@ -40,7 +40,9 @@ A suite that starts asserting a colour or a layout goes into `STYLE`. A page mod
 
 `run.sh all` runs one suite per idle core at once. Each run has its own Chrome (its own profile, a debugging port Chrome picks), its own backend (port 0), its own state folder and its own temp files, so runs share nothing: within one `run.sh all`, two at once in other worktrees, or with the app open. What can still meet, and how each is kept apart:
 - Processes found by a session's mark: `detached`'s jobs carry `PLUMIE_SESSION=<its session id>`, and a backend shows, and the check's teardown kills, every process with a mark of its own sessions. The session's id is made from the run's state folder, so two `detached` runs at once never see or kill each other's jobs.
-- Fixed folders under `/tmp` that the made-up sessions' records name (`/tmp/plumie-<suite>`): every run writes the same files there, and the backend only reads them. A check writes a file of its own (a shot, an output) into its state folder, never a fixed folder, and copies shots for people into `$PLUMIE_SHOTS` only when it is set.
+- Fixed folders under `/tmp` that the made-up sessions' records name (`/tmp/plumie-<suite>`): every run writes the same files there, and the backend only reads them. A check writes a file of its own (a shot, an output) into its state folder, never a fixed folder, and copies shots for people into `$PLUMIE_SHOTS` only when it is set (`helpers.mjs` `keepShot`). `PLUMIE_SHOTS` is the one name for that folder. One exception: `bang` writes `/tmp/plumie-bang/wait-enter.mjs`, the same bytes each run, because the `!` command it runs reads it from the session's folder.
+- A suite never reads one of Plumie's own source files as a fixture: a rename or rewrite would break it. `preview` and `restore` preview an invented file, `app/backend/test/fixtures/preview/src/seed-swap.ts` (its line count, matches and patch are what the checks read; `tsc` type-checks it with the tests).
+- A suite that restarts the backend on its state folder (`restore`, `titles`) waits for the old one's exit (`helpers.mjs` `exited`, 15 s) and fails if it still runs, so two backends never share a state folder.
 - The longest suites start first (`SLOW` in `run.sh`), so none of them starts last and runs alone at the end.
 
 A check that fails with the load is a wall-clock assertion or a race to remove (below, "No wall-clock assertions in `--page`"), not a reason for fewer at a time. `tween` and `motion` sample animation frames, so they are steadier with one browser running; they pass under `all` too.
@@ -68,7 +70,7 @@ Several page runs at once on one machine (one per worktree, each one suite per c
 ### No wall-clock assertions in `--page`
 
 A suite under `run.sh all`, so under `app/check.sh --page`, never asserts how long something took on the machine's clock: several suites run at once beside other builds and checks, and at a load average of 5 to 30 a timer fires late and a task runs long with no bug. Assert what the page decided instead:
-- A timer's effect: a fake clock of the page's timers. `helpers.mjs` `CLOCK` (used by `copy` and `bang`) puts the check's own `setTimeout` and `clearTimeout` on the page (a check's global, removed after), `tick(ms)` runs the callbacks due in order, `restore()` hands the rest back to the real timers: "still at 1.3 s, back at 1.5 s" on the page's 1.5 s timer. A mouse click on real timers also waits out the double-click time, which the fake clock skips.
+- A timer's effect: a fake clock of the page's timers. `helpers.mjs` `CLOCK` (used by `copy`, `bang` and `close`) puts the check's own `setTimeout` and `clearTimeout` on the page (a check's global, removed after), `tick(ms)` runs the callbacks due in order, `restore()` hands the rest back to the real timers: "still at 1.3 s, back at 1.5 s" on the page's 1.5 s timer. A mouse click on real timers also waits out the double-click time, which the fake clock skips.
 - An animation: the page's request and the frames by a count. `queued.mjs` `SAMPLE` reads the log's `scrollTo` calls (smooth or not) and each `scrollTop` set while the log was off its end (a jump), through the element's own `scrollTo` and `scrollTop` for the sample, and samples `requestAnimationFrame` until the log kept still for 10 frames (at least 20, at most 600). "Smooth" is a smooth `scrollTo`, no jump, never back, at the end; how many frames Chrome draws on the way is the machine's speed, so it is printed, not asserted.
 - A tween's start: read in the task of the change, where the timeline hasn't moved (`tween.mjs` `at0`), not at the first frame, which a loaded machine draws late and already into the tween. An animation's phase: wait until it has a `startTime` (`motion.mjs`), not a guessed sleep. `tween` and `queued` sample frames with the timeline slowed to 0.1 (`Animation.setPlaybackRate`, which slows every animation and `document.timeline.currentTime`), so "over several frames" holds at a few frames a second.
 - A run's length: what the page shows for it ("Stopped after 2s", `bang.mjs`), not the check's clock.
@@ -180,7 +182,7 @@ Expected differences, all deliberate:
 
 - Symptom: the first key a check sends after navigation has no effect.
 - Cause: headless Chrome can drop the first key event after a load. Cause unknown beyond that.
-- Workaround: before the first key on each document, `c.key()` sends no-op Shift keys (up to 20, with `Page.bringToFront`) until a capture-phase `keydown` listener fires (`__synKeys`). Checks need no workaround of their own.
+- Workaround: before the first key on each document, `c.key()` sends no-op Shift keys (up to 20, with `Page.bringToFront`) until a capture-phase `keydown` listener fires (`__plumieKeys`). Checks need no workaround of their own.
 - Code: `cdp.mjs` `raw`, `prime` and `key`.
 
 ### Quirk: hidden or unfocused pages get no frames
@@ -206,7 +208,7 @@ Expected differences, all deliberate:
 
 ### Injected scripts are outside the page's CSP
 
-A script added with `Page.addScriptToEvaluateOnNewDocument` is not subject to the page's CSP and runs before the page's own scripts. The harness wraps `WebSocket` there to count socket messages by type (`__synSeen`): a listener added in the constructor runs before the `onmessage` the page sets later. `csp.mjs` relies on the same fact to plant a handler and check the page blocks its own inline copy. Code: `cdp.mjs` `SEEN`; `csp.mjs`.
+A script added with `Page.addScriptToEvaluateOnNewDocument` is not subject to the page's CSP and runs before the page's own scripts. The harness wraps `WebSocket` there to count socket messages by type (`__plumieSeen`): a listener added in the constructor runs before the `onmessage` the page sets later. `csp.mjs` relies on the same fact to plant a handler and check the page blocks its own inline copy. Code: `cdp.mjs` `SEEN`; `csp.mjs`.
 
 ### Web-font swap
 
@@ -252,9 +254,10 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 - A check reads the page through the test API below and the DOM only, never through page globals.
 - `c.ev(expr)` returns the expression's value and throws on a page exception (a `PageError` naming the expression). A throw anywhere ends the check with `FAIL the check threw: …` after the checks counted so far, and exit 1.
 - `c.check(name, ok)` passes only when `ok === true`. A truthy string, number or object fails, with what it got. Compare explicitly or use `!!`.
-- `c.print()` prints `N/M pass` and the failures and sets exit code 1 on a failure. A check that recorded nothing prints `FAIL no checks ran`. Never `process.exit(0)` after it.
+- `c.print()` prints `N/M pass` and the failures and sets exit code 1 on a failure. A check that recorded nothing prints `FAIL no checks ran`. Never `process.exit(0)` after it: a suite that must exit at once (handles left open) ends with `process.exit()`, which keeps that code, so a suite run alone (`node <suite>.mjs <url> …`) exits non-zero on a failure as under `run.sh`.
+- A count of sent frames is taken from just before the action it checks (`sent(...).length` before and after), not from an earlier `spy()`: another frame of the same type sent in between would change it.
 - Wait with `c.until(expr, ms)` (default 5000; `until` in `helpers.mjs`), never a fixed sleep, and never assert a duration (above, "No wall-clock assertions in `--page`"). It polls until the value is `=== true`; a throw counts as not yet, and a throw on the last try is rethrown. A suite has no `until` of its own.
-- `helpers.mjs` holds the shared pieces: `until`, `sleep`, `PageError`, `keyTable(c.key)` (letters, Shift letters, `esc`, `enter`, `tab`, `space`, `backspace`, `slash`, arrows, `next`/`prev` for Cmd-Shift-]/[, `cmdF`), `enterKey`, `shot(c, file, clip)`, `clickOn(c, sel)` (a real press and release that lands: when a redraw between the measure, the press and the release sent the click elsewhere, it is sent again, at most 3 times), the test API wrappers `page(c)`, `spySent(c)` and `inject(c, msg)`, `serverSend(url, ...msgs)` (frames to the backend from a socket of its own, for state the page must find at load, such as a group made with `newGroup` and `moveSession`), and the record builders `line`, `fresh` and `records(cwd, ts)` with `rec`, `you`, `said` and `tool`. It imports nothing from `cdp.mjs`, so `make` modes use it without a browser.
+- `helpers.mjs` holds the shared pieces: `until`, `sleep`, `PageError`, `keyTable(c.key)` (letters, Shift letters, `esc`, `enter`, `tab`, `space`, `backspace`, `slash`, arrows, `next`/`prev` for Cmd-Shift-]/[, `cmdF`), `enterKey`, `shot(c, file, clip)`, `clickOn(c, sel)` (a real press and release that lands: when a redraw between the measure, the press and the release sent the click elsewhere, it is sent again, at most 3 times; false when no element matches or all 3 missed, so a check that tests it fails at the click), `keepShot(file)`, `exited(pid)`, `CLOCK` (above), the test API wrappers `page(c)`, `spySent(c)` and `inject(c, msg)`, `serverSend(url, ...msgs)` (frames to the backend from a socket of its own, for state the page must find at load, such as a group made with `newGroup` and `moveSession`), and the record builders `line`, `fresh` and `records(cwd, ts)` with `rec`, `you`, `said` and `tool`. It imports nothing from `cdp.mjs`, so `make` modes use it without a browser.
 - A socket of the check's own (`serverSend`, `scroll.mjs`) imports `ws` from `app/backend/node_modules/ws/wrapper.mjs`, sends an `Origin` header equal to the page's origin and a first `auth` frame with the URL's token ([Daemon files](Daemon%20files.md#connection-checks)).
 - When two page actions must both happen before a server reply, do them in one `ev`.
 - A large stdin pipe to a child `node` can read `EAGAIN` while the child is still loading `sdk.ts`, so a suite hands a big message to a child through a temp file (`images.mjs`).
@@ -387,6 +390,7 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 
 Status depends on age: `STALE_MS` 15 min, `QUIET_MS` 30 min, `ASK_STALE_MS` 12 h (`status.ts` constants). A fixture record with a fixed date flips status once it ages past a threshold.
 - Date such records at run time, or touch the fixture file's mtime.
+- A page check that reads an age ("for 16 min") takes the minutes from the script's clock, not a fixed range: `states` reads the row's own timestamp (`data-age`), checks it against the backend's start (the state folder's `pid` file time) and the step's `ago`, and the words against the time since.
 - `status.test.ts` sets a tracked fixture file's mtime to now (`fs.utimesSync` in the "badge: …" case) and dates an appended answer at run time.
 
 ## Real data

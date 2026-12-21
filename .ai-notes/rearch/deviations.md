@@ -121,3 +121,29 @@ Not verified:
 - The goldens and the no-scrollbar test on the Linux CI runner (the ICU locale data, `readdirSync` order: sorted in the tests).
 - Budgets other than these nine: the writer's, assessor's and process table's maps and timers, file-system calls outside `Transcripts` (pid files, the code hash), idle CPU (NFR-08).
 - `app/check.sh --page`: not run (author's rule for this run).
+
+## Phase 4: Page checks, part 1: shared helpers and fixed folders (2026-12-21, base 652eb3b)
+
+Done as planned, with these changes:
+- `clickOn` returns false after 3 missed clicks (it returned true). Callers that test the result: `fromHeadMenu` (most suites), creds.mjs, harness.mjs, mcp.mjs. Only the suites run below were checked against the change.
+- New shared helpers in helpers.mjs: `exited(pid, ms)` (restore and titles wait up to 15 s for the old backend, then fail with "the old backend stops before the restart") and `keepShot(file)` (the one copy into `PLUMIE_SHOTS`). `PLUMIE_HEADER_SHOTS` (chats) and `PLUMIE_ASKS_SHOTS` (asks) are gone: their shots go to the state folder and, with `PLUMIE_SHOTS`, there too. chats' `/tmp/folder-review` shots are now `chats-picked-row.png` and `chats-stay-list.png` in the state folder.
+- agenttools.mjs and find.mjs needed no change: they already shot into the state folder and copied to `PLUMIE_SHOTS`.
+- mcp.mjs had the same `process.exit(0)` after `c.print()` as words.mjs: fixed here (one line), not left for Phase 5.
+- close.mjs: the 4 s timer runs on the fake `CLOCK` (still asking at 3.9 s, back at 4 s); two checks both named "its row goes" got distinct names. rail.mjs: the two "the page reloads" checks got distinct names. The header-menu check was already fixed on fix/red-main (a2487e6).
+- states.mjs: the e5e5 row's minutes are checked against its own `data-age` timestamp (16 min before the `pid` file's time, then the time since, give or take a tick), not `1[5-9] min`.
+- preview and restore read `app/backend/test/fixtures/preview/src/seed-swap.ts` (invented, 96 lines, `execFile` 5 times, a 187-character line, the patch at lines 24 to 26). It lies under `test/`, so `tsc -p app/backend` type-checks it; it passes. Its folder name does not start with `claude`, so the items golden ignores it.
+- preview's last send count is taken just before the click on the missing path, and the check also asserts no frame names that path.
+- Left as is: the other `/tmp/plumie-*` folders are cwds the made-up records name and the backend only reads, except bang's `wait-enter.mjs` (same bytes each run; bang is Phase 5's) and creds' `X`, `Z` (creds.mjs goes in Phase 9). docs/Page checks.md "Many at a time" states the rule and the bang exception.
+
+Changed: app/web/dev/cdp/{helpers,cdp,words,chats,asks,close,preview,restore,titles,rail,states,mcp}.mjs, app/web/dev/cdp/run.sh (the chats line's shot folder), docs/Page checks.md ("Many at a time", "No wall-clock assertions", "Writing a check", "Date-relative fixtures"). Added: app/backend/test/fixtures/preview/src/seed-swap.ts.
+
+Verification (load 5 to 10):
+- `app/check.sh`: backend pass (types, 723 tests), shell pass, web pass (86 tests), merge pass.
+- Each suite alone with `app/web/dev/cdp/run.sh <suite>`: words 9/9, chats 123/123, agenttools 21/21, find 53/53, restore 64/64, titles 11/11, asks 93/93, close 38/38, rail 109/109, states 45/45, mcp 57/57, harness 47/47; preview 49/50, the known local failure "highlighted with several bat theme colours" (bat broken on this Mac: no colours at all).
+- `grep -rn "__syn[A-Z]" app/web` and `grep -rn "open.ts" app/web/dev/cdp`: empty.
+
+Not verified:
+- preview's bat colours on the new fixture file: only where bat works (CI's Linux job, a Mac with a working bat).
+- The `clickOn` change in suites not run here (every suite using `fromHeadMenu` or testing `clickOn`'s result, creds.mjs among them): the orchestrator's full page run after Phase 5.
+- A failing standalone `node words.mjs` exits 1: read from the code (`process.exit()` keeps the `exitCode` that `print()` sets), not provoked.
+- `app/check.sh --page`: not run (author's rule for this run).

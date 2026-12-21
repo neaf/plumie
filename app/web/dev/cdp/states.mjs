@@ -5,7 +5,7 @@
 // as the panel's tree (R4.2, 2026-11-27). Writes states-<n>.png in the state folder.
 // usage: run.sh states (or node states.mjs <url> <state-dir>)
 import { connect, sleep } from './cdp.mjs';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, statSync } from 'node:fs';
 const [url, stateDir] = process.argv.slice(2);
 const want0 = 8; // sessions in the states fixture
 const c = await connect();
@@ -13,7 +13,7 @@ const { ev, check } = c;
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 760, deviceScaleFactor: 2, mobile: false });
 await c.load(url, `document.querySelectorAll('#groups .row').length >= ${want0}`); // every row in
 // a row: its tone, its words and its mark (Plumie's, P8.2), and the backend's state word it names (status.ts)
-const row = (p) => ev(`(() => { const r = document.querySelector('.row[data-id^="${p}"]'), s = __plumie.data().find(x => x.id.startsWith('${p}')); return r && { state: r.dataset.state, word: r.querySelector('.r-state')?.textContent.trim() ?? '', mark: r.querySelector('.r-side').innerHTML, backend: s?.state.word ?? '' }; })()`);
+const row = (p) => ev(`(() => { const r = document.querySelector('.row[data-id^="${p}"]'), s = __plumie.data().find(x => x.id.startsWith('${p}')); return r && { state: r.dataset.state, word: r.querySelector('.r-state')?.textContent.trim() ?? '', since: +(r.querySelector('.r-state [data-age]')?.dataset.age ?? NaN), mark: r.querySelector('.r-side').innerHTML, backend: s?.state.word ?? '' }; })()`);
 const want = [
   // [prefix, row tone, the backend's word, the row's words, the row's mark, the live line]. The row has Synopia's state,
   // mark and details in Plumie's words (R4.2, R8.2, Plumie P8.2, decision 30). The mark shows only what the agent
@@ -24,8 +24,8 @@ const want = [
   ['c3c3', 'amber', /^Retrying, attempt 3 of 10$/, /^Trying again \(3 of 10\) in \d+s$/, 'class="rl"', /^Trying again \(3 of 10\) in \d+s · Rate limited \(HTTP 429\)$/],
   ['d4d4', 'red', /^Needs you, sign-in expired$/, /^Signed out, \d+ min$/, 'class="bars"', null],
   // its last sign of progress 16 min before the backend's start (the script's `ago`), so the minutes grow with the time
-  // the suite takes to reach it: 17 at a load average of 12
-  ['e5e5', 'grey', /^No updates$/, /^No sign of progress for 1[5-9] min$/, 'arc frozen', /^No sign of progress for \d+ min$/],
+  // the suite takes to reach it: checked below against the row's own timestamp, not a fixed range
+  ['e5e5', 'grey', /^No updates$/, /^No sign of progress for \d+ min$/, 'arc frozen', /^No sign of progress for \d+ min$/],
   // its main turn is over and its background subagents run, and the scripted writer says the user waits on them:
   // "Waiting for Claude", the still ring, no live line; the panel's Main conversation card counts what runs and says
   // "Waiting", and only the sub-lines move (R8.2, 2026-11-30)
@@ -43,8 +43,16 @@ check('f6f6: before the writer answers, the row already waits for Claude with th
 let n = 0;
 for (const [p, state, backend, word, mark, line] of want) {
   if (p === 'f6f6') await c.until(`__plumie.data().find(x => x.id.startsWith('f6f6'))?.state.word === 'Waiting'`, 40000);
-  const r = await row(p);
+  const t0 = Date.now(), r = await row(p), t1 = Date.now();
   check(`${p}: row state ${state}`, r?.state === state, JSON.stringify(r?.state));
+  if (p === 'e5e5') {
+    // the minutes the row reads, from the script's clock: its timestamp 16 min before the backend started (the pid
+    // file's time, written as it starts), and the words that time's age when the row was read, give or take a tick
+    const since = r?.since ?? NaN, started = statSync(`${stateDir}/pid`).mtimeMs, shown = +(/(\d+) min$/.exec(r?.word ?? '')?.[1] ?? NaN);
+    const lo = Math.round((t0 - since) / 60000) - 1, hi = Math.round((t1 - since) / 60000);
+    check(`${p}: the minutes follow the script's clock: 16 min before the backend's start, then the time since`,
+      since >= started - 960_000 - 2000 && since <= t1 - 960_000 && shown >= lo && shown <= hi, JSON.stringify({ since, started, shown, lo, hi }));
+  }
   check(`${p}: the backend's word`, backend.test(r?.backend ?? ''), JSON.stringify(r?.backend));
   check(`${p}: row word`, word.test(r?.word ?? ''), JSON.stringify(r?.word));
   check(`${p}: row mark`, (r?.mark ?? '').includes(mark), (r?.mark ?? '').slice(0, 120));

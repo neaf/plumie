@@ -24,7 +24,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { records, keyTable, spySent, serverSend, clickOn, fromHeadMenu, writeScript, shot as shotTo } from './helpers.mjs';
+import { records, keyTable, spySent, serverSend, clickOn, fromHeadMenu, writeScript, shot as shotTo, keepShot } from './helpers.mjs';
 
 const G = 'c4a7c4a7-0000-4000-8000-0000000000a1'; // open, in "garden"
 const L = 'c4a7c4a7-0000-4000-8000-0000000000a2'; // open, in "lisbon"
@@ -191,8 +191,7 @@ await K.h(); await K.i();
 check('keys typed now land in the box', (await msgVal()) === 'hi', await msgVal());
 check('the backend keeps it from the pick, in its state', await stateSoon(N2));
 await sleep(400);
-fs.mkdirSync('/tmp/folder-review', { recursive: true });
-await shotTo(c, '/tmp/folder-review/picked-row.png');
+keepShot(await shot('picked-row'));
 check('the list is kept as the page\'s ui state', await until(`__plumie.sent('ui').some(m => JSON.stringify(m.patch.folders) === ${JSON.stringify(JSON.stringify([`${fx}/Recipes`]))})`, 3000));
 // a reload keeps it: its row, its folder, the box ready
 await sleep(800); // the draft reaches the backend (ui-state.js)
@@ -208,7 +207,7 @@ check('the first message goes: the chat starts in Recipes, the box empty', await
 await clickOn(c, '#new');
 check('a third new chat: Recipes first, Add a folder…, the new folder last; nothing picked, the focus on the list', await until(`__plumie.cur()?.id.startsWith('new-') && __plumie.folderList().shown && __plumie.folderList().rows.length === 1`)
   && (await nothingOn()) && (await boxOff()) && (await stopsText()) === 'Recipes|Add a folder…|Make a new folder for this chat', await stopsText());
-await shotTo(c, '/tmp/folder-review/stay-list.png');
+keepShot(await shot('stay-list'));
 await clickOn(c, '#fl-card [data-fl-pick="0"]');
 const N3 = await ev('__plumie.current()');
 check('a click on Recipes picks it: its row, the box focused, nothing sent', await until(`/Recipes$/.test(__plumie.cur().cwd) && !!document.querySelector('.row[data-id="${N3}"]') && __plumie.focused() === 'msg'`, 8000)
@@ -341,7 +340,7 @@ check('Save renames it: the header and the row', await until(`document.querySele
   && (await sent('rename')).at(-1)?.title === 'Garden summary, December', await text('.c-head .c-title'));
 
 // ---------- the header in a window 900 wide with a long title (decision 25), light and dark, the menu shut and open ----------
-// shots in the state folder, or in PLUMIE_HEADER_SHOTS when set
+// shots in the state folder, copied to PLUMIE_SHOTS when set
 const LONG = 'Garden club notes: a one-page summary of the autumn meeting, the seed swap and who brings what to the December potluck';
 const rename = async (title) => { await fromHeadMenu(c, '[data-h="rename"]'); await until(`document.activeElement?.id === 'title-input'`); await ev(`document.getElementById('title-input').select()`); await type(title); await K.enter(); await until(`document.querySelector('.c-head .c-title')?.textContent === ${JSON.stringify(title)}`, 8000); };
 await rename(LONG);
@@ -351,8 +350,7 @@ const geo = () => ev(`(() => { const r = (s) => document.querySelector(s).getBou
 const g9 = await geo();
 check('900 wide: the long title wraps whole, the buttons on its line, Works in runs under them, the arrow a separate half at least 30 px wide',
   g9.titleLines >= 2 && g9.actsTop && g9.metaPastActs && g9.gap < 0 && g9.arrowW >= 30 && g9.sameH && !(await ev(`document.querySelector('.c-head > .c-title').textContent.endsWith('…')`)), JSON.stringify(g9));
-const out = process.env.PLUMIE_HEADER_SHOTS || state; fs.mkdirSync(out, { recursive: true });
-const headShot = async (name) => { const r = await ev(`(() => { const t = document.querySelector('#conv .thread').getBoundingClientRect(); return { x: t.x, y: t.y, width: t.width, height: 300 }; })()`); await shotTo(c, path.join(out, `header-${name}.png`), r); };
+const headShot = async (name) => { const r = await ev(`(() => { const t = document.querySelector('#conv .thread').getBoundingClientRect(); return { x: t.x, y: t.y, width: t.width, height: 300 }; })()`); keepShot(await shotTo(c, path.join(state, `chats-header-${name}.png`), r), `header-${name}.png`); };
 for (const theme of ['light', 'dark']) {
   await c.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(250);
   await headShot(`${theme}-closed`);

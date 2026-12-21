@@ -386,6 +386,27 @@ test('needs you: a message sent while a card waits is held, and pushed once the 
   assert.equal(t.store.state.answers['tu-1'], 'Denied: not now');
 });
 
+test('needs you: quit ends a waiting card, the message held behind it goes nowhere, the rules stay, and nothing starts after', async () => {
+  const t = await waitingSession();
+  const s = t.sessions.get(REAL)!;
+  t.store.state.rules[REAL] = ['Read(//tmp/**)'];
+  const a = askOpts('1');
+  const asked = t.canUseTool('Bash', { command: 'ls' }, a.o);
+  await tick();
+  assert.equal(s.send('held behind it').ok, true);
+  assert.equal(s.cards.size, 1);
+  t.sessions.stop();
+  assert.deepEqual(await asked, { behavior: 'deny', message: 'Interrupted by the user', interrupt: true });
+  assert.equal(s.cards.size, 0);
+  assert.equal(t.publisher.pending().length, 0);
+  assert.deepEqual(t.store.state.rules[REAL], ['Read(//tmp/**)'], 'kept at quit for the next backend');
+  assert.equal(s.start(), 'This chat is closed.');
+  assert.equal(s.send('after the quit').ok, false);
+  await tick();
+  assert.equal(t.q.calls.length, 1, 'no process starts after the quit');
+  assert.equal(t.call.inputs.length, 1, 'the held message was never pushed');
+});
+
 test('needs you: a plan answer stores the plan text the card showed', async () => {
   const t = await waitingSession();
   const a = askOpts('1');

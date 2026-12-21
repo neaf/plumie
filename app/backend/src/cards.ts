@@ -1,9 +1,9 @@
-// Needs-you cards (FR-NEED-05..07): canUseTool parks each request here until the card answers it or
-// its signal aborts (an interrupt, the process ending). One Cards per session; several requests at
-// once (parallel subagents) are kept in arrival order, and the card shows the oldest. The answer
-// becomes the SDK's PermissionResult. "Always allow" rules kept for the session are stored in
-// state.json `rules` and passed back as allowedTools on resume; they go when the session closes
-// (Q6), so reopening asks again.
+// Needs-you cards: canUseTool parks each request here until the card answers it or its signal aborts
+// (an interrupt, the process ending). One Cards per session; several requests at once (parallel
+// subagents) are kept in arrival order, and the card shows the oldest. The answer becomes the SDK's
+// PermissionResult. "Always allow" rules kept for the session are stored in state.json `rules` and
+// passed back as allowedTools on resume; they go when the session closes, so reopening asks again,
+// and stay at quit.
 import type { CanUseTool, PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { planApproval } from './sdk.ts';
 import { capRecord, ANSWERS_MAX, PLANS_MAX } from './store.ts';
@@ -60,6 +60,7 @@ export type CardsHooks = {
 export class Cards {
   private list: Parked[] = [];
   private aborting = false;
+  private quiet = false; // a quit ends the requests (close): the status is not told
   private hooks: CardsHooks;
 
   constructor(hooks: CardsHooks) {
@@ -147,9 +148,17 @@ export class Cards {
     }
   }
 
-  // The session closes: its requests end and its session rules go (Q6: "for this session").
-  close(): void {
-    this.abortAll();
+  // The session closes: its requests end and its session rules go ("for this session"). At quit (`quit`) the
+  // requests end too, but the rules stay for the next backend's resume, and the status is left as it was (no
+  // count), so what state.json keeps for the restart is the status before the quit.
+  close(quit = false): void {
+    this.quiet = quit;
+    try {
+      this.abortAll();
+    } finally {
+      this.quiet = false;
+    }
+    if (quit) return;
     const st = this.hooks.store.state, sid = this.hooks.sid();
     if (sid in st.rules) {
       delete st.rules[sid];
@@ -164,7 +173,7 @@ export class Cards {
     p.off();
     p.resolve(result);
     this.hooks.clear(p.request.id);
-    this.hooks.count(this.list.length);
+    if (!this.quiet) this.hooks.count(this.list.length);
     if (!this.list.length && !this.aborting) this.hooks.drained();
   }
 }
@@ -215,7 +224,7 @@ function mergeRules(suggestions: PermissionUpdate[]): PermissionUpdate[] {
   return out;
 }
 
-// What "Always allow" remembers and for how long (R6.5): one clause per update entry. `tilde` shows
+// What "Always allow" remembers and for how long: one clause per update entry. `tilde` shows
 // a folder as the card does (`~/…`).
 export function alwaysText(suggestions: PermissionUpdate[], tilde: (p: string) => string = (p) => p): string {
   const clauses = mergeRules(suggestions).map((u) => {
@@ -276,7 +285,7 @@ export function settle(req: Asked, answer: CardAnswer): Settled | { error: strin
     };
   }
   // "Always allow" for this session only: every suggested update with its destination set to the
-  // session (a documented PermissionUpdateDestination), so nothing outlives the session's close (Q6)
+  // session (a documented PermissionUpdateDestination), so nothing outlives the session's close
   if (choice === 'session') {
     if (!req.alwaysAllowed) return { error: 'This request has no "Always allow".' };
     const kept = forSession(req.suggestions);
@@ -292,7 +301,7 @@ export function settle(req: Asked, answer: CardAnswer): Settled | { error: strin
 }
 
 // AskUserQuestion: answers keyed by the question text, a multi-select answer as the labels joined
-// with ", " (S3-1: Claude reads it verbatim), your own text instead when typed, notes as annotations.
+// with ", " (Claude reads it verbatim), your own text instead when typed, notes as annotations.
 function settleQuestion(input: Record<string, unknown>, answer: CardAnswer): Settled | { error: string } {
   const qs = Array.isArray(input.questions) ? input.questions as { question?: unknown }[] : [];
   const given = Array.isArray(answer.questions) ? answer.questions : [];

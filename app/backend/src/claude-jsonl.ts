@@ -552,7 +552,7 @@ export function took(ms: number): string {
 // A command you typed into (R5.13, 2026-12-01, the user: "I closed a staging console after we finished our
 // QA session. The output went to the agent and he responded to it while it's completely irrelevant"): one
 // line for Claude in place of its output, in the record shape of any `!` command, so its row lands in place
-// and reads as ended (parseBashOutput's `typed`). Sent as `shouldQuery: false` context (session.ts noteBang).
+// and reads as ended (parseBashOutput's `typed`). Sent as `shouldQuery: false` context (bash-mode.ts note).
 // One you stopped with Ctrl-C (or its stop) says so, so its row still reads "Stopped by you".
 export const typedLine = (cmd: string, ms: number, stopped = false): string =>
   `The user ran \`${cmd}\` interactively for ${took(ms)}; ${stopped ? 'they stopped it' : 'it has ended'}.`;

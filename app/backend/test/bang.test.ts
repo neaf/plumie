@@ -564,7 +564,7 @@ test('background: a running command sent to the background keeps its pid and out
   assert.equal(s.backgroundBang(ID).ok, false, 'once');
   process.kill(pid, 0); // the same process, never restarted
   await until(() => bangs().find((b) => b.id === ID)?.tail?.out === 'tick\ntick\ntick', 5000); // its row's last lines
-  const output = () => (s as unknown as { bangOutput(id: string): { out: string } | null }).bangOutput(ID)?.out ?? '';
+  const output = () => (s as unknown as { bash: { output(id: string): { out: string } | null } }).bash.output(ID)?.out ?? '';
   const before = output().length;
   await until(() => output().length > before); // its output keeps coming
   assert.equal(output().split('\n')[0], `pid ${pid}`);

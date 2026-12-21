@@ -19,7 +19,7 @@ export const APPEND_BUDGET = 256 * 1024;
 // How soon a page that didn't read its socket is looked at again for the appends that wait.
 const BEHIND_RETRY_MS = 100;
 
-// A `!` run's output as its chat keeps it (session.ts bangOutput).
+// A `!` run's output as its chat keeps it (bash-mode.ts output).
 export type OwnOutput = { cmd: string; out: string; err: string; running: boolean };
 
 export type OutputViewsOptions = {

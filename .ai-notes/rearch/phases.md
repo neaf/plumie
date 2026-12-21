@@ -198,6 +198,7 @@ Hot: sessions.ts, session.ts.
 Verify: K4 test plain (fixed here if it reproduced); budgets "state.json write" and "map entries after 200 chats" within bounds (the latter is 200 today, all `Sessions.recent`: once recent rows are pruned, lower its bound in `BOUNDS`); `app/check.sh --page`.
 Manual checks: none.
 Exit: backend-session B4, B5, B7, B8, B9, backend-server B1-B3 fixed; the ownership table of architecture.md holds (one writer per field, checked by a grep in the test).
+Note (Phase 16, deviations.md): session.ts is 1119 lines, not under 850. `id` and `placeholder` change only through `Session.rekeyTo`, which also hands back a new chat's model choice (no `Session.choice` any more). The peer part (`notePeer`, `peerOrigin`, the peer marking in `wake`) can leave session.ts with the callback here, if that is the cleaner cut.
 
 ## Phase 18: Processes and the process table
 Goal: one process listing per tick serves every reader, trees build in linear time, and every child command settles.

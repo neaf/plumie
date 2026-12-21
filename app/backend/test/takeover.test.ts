@@ -186,6 +186,35 @@ test('yield: an idle process just ends (no interrupt)', async () => {
   assert.deepEqual(events, ['close']);
 });
 
+test('yield: a terminal that takes the chat while a folder move waits for the exit drops the move', async () => {
+  const { sessions, q, reg } = setup();
+  const s = sessions.get(SID)!;
+  const from = s.cwd, other = path.join(path.dirname(from), 'other');
+  fs.mkdirSync(other);
+  s.send('x');
+  await tick();
+  q.calls[0].out.push({ type: 'result', subtype: 'success', is_error: false } as unknown as SDKMessage);
+  await tick();
+  q.calls[0].exit = new Promise(() => {}); // the process stays in its end until the yield closes it
+  assert.deepEqual(s.moveTo(other), { ok: true, sid: SID });
+  assert.equal(s.phase, 'ending');
+  reg.set(term('busy'));
+  await tick();
+  assert.equal(s.phase, 'yielded');
+  reg.set(null);
+  await tick();
+  assert.equal(s.phase, 'idle', 'its own again');
+  assert.equal(s.send('again').ok, true);
+  await tick();
+  assert.equal(q.calls.length, 2);
+  assert.deepEqual([q.calls[1].options.resume, Boolean(q.calls[1].options.forkSession), q.calls[1].options.cwd], [SID, false, from], 'a plain resume in its own folder');
+  q.calls[1].out.end(); // that process ends: no move to the old target follows
+  await tick();
+  await tick();
+  assert.equal(q.calls.length, 2, 'no fork into the folder asked for before the yield');
+  assert.equal(s.cwd, from);
+});
+
 test('one writer: a start the last check refuses keeps the message', async () => {
   const { sessions, q, reg, take } = setup();
   reg.fresh = () => term('busy', 777); // the scan hadn't seen it yet

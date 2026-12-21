@@ -13,11 +13,10 @@
 // pty.ts InputWatch's rule (live run IN-1), which never makes the session need you (R8.2, 2026-12-01: you
 // started it and know it's there), and gets its panel card by runs.ts cardAt. The
 // command and its output then go to the session in the CLI's format (`<bash-input>`, `<bash-stdout>`,
-// `<bash-stderr>`), joined with "\n" into one user message that starts a turn (R5.13, 2026-11-27:
-// session.ts shareBang, sdk.ts pushBang), so Claude reacts to it without a follow-up of yours. A command
-// you typed into (a key of yours reached its terminal while it ran: `typed`) is yours instead (R5.13,
-// 2026-12-01): its end wakes no one, and Claude gets one line in place of it (bashNote), as context that
-// goes with your next message (session.ts noteBang). The record format itself (`bashInput`, `bashOutput`,
+// `<bash-stderr>`), joined with "\n" into one user message that starts a turn (bash-mode.ts share,
+// sdk.ts pushBang), so Claude reacts to it without a follow-up of yours. A command you typed into (a key
+// of yours reached its terminal while it ran: `typed`) is yours instead: its end wakes no one, and Claude
+// gets one line in place of it (bashNote), as context that goes with your next message (bash-mode.ts note). The record format itself (`bashInput`, `bashOutput`,
 // `bashNote`, `splitBash`) is claude-jsonl.ts's.
 import { InputWatch, plainText, shellPty } from './pty.ts';
 import type { PtyRun, PtyStart } from './pty.ts';

@@ -246,7 +246,7 @@ A command you typed into, and a command's context an interrupt cancelled, go as 
 - Symptom: a `!` row would stay below later messages, just above the live line, as the run was never matched to a record.
 - Cause: the CLI joins a command and its output, several commands in a row, and text after them, into one `user` record; during a turn the two `queued_command` records start with `<`, as system text does.
 - Workaround: `claude-jsonl.ts` `splitBash` reads every leading command with its output and keeps the text after them. `transcript.ts` makes one bang item per command, in place: the record's uuid goes to its only command, or to the prompt after them (the commands get `<uuid>:bang<n>`), and that prompt keeps only its own text. `claude-jsonl.ts` `classify` keeps `queued_command` records whose prompt starts with `<bash-input>` or `<bash-stdout>`; they make one bang item and no queued prompt. The scripted SDK writes both shapes.
-- Code: `claude-jsonl.ts` `splitBash`, `claude-jsonl.ts` `bodyOf` and `classify`, `transcript.ts` `user`, `session.ts` `settleBang`, `dev/scripted-sdk.ts` `flushHeld`. Test: `bang.test.ts` "splitBash", "in one record", "two commands in a row", "two queued_command attachments", "the one record the CLI joins it into"; `scripted-sdk.test.ts`; page check `bang`.
+- Code: `claude-jsonl.ts` `splitBash`, `claude-jsonl.ts` `bodyOf` and `classify`, `transcript.ts` `user`, `bash-mode.ts` `settle`, `dev/scripted-sdk.ts` `flushHeld`. Test: `bang.test.ts` "splitBash", "in one record", "two commands in a row", "two queued_command attachments", "the one record the CLI joins it into"; `scripted-sdk.test.ts`; page check `bang`.
 
 ## Plumie's own context lines
 

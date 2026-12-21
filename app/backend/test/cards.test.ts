@@ -148,7 +148,7 @@ test('cards: only allow rules kept for the session are stored as session rules',
 // ---------- the parked requests ----------
 
 function cards() {
-  const store = openStore(fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-cards-')), { minIntervalMs: 0 });
+  const store = openStore(fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-cards-')), { minIntervalMs: 0 });
   const shown: string[] = [], cleared: string[] = [], counts: number[] = [];
   let drained = 0;
   const c = new Cards({
@@ -173,7 +173,29 @@ test('cards: an answered request lets go of its abort listener', async () => {
   assert.equal(t.drained, 1, 'the last card went: held messages may go');
 });
 
-test('cards: Always allow stores the session rules; close ends the requests and forgets the rules (Q6)', async () => {
+test('cards: quit ends the requests too, keeps the rules for the next backend and leaves the count as it was', async () => {
+  const t = cards();
+  void t.c.park('Read', { file_path: '/tmp/a' }, opts('rq-1', new AbortController().signal, { suggestions: READ_RULE }));
+  t.c.answer('rq-1', { choice: 'always' });
+  const open = t.c.park('Bash', { command: 'ls' }, opts('rq-2', new AbortController().signal));
+  const counts = t.counts.length;
+  t.c.close(true);
+  assert.deepEqual(await open, { behavior: 'deny', message: 'Interrupted by the user', interrupt: true });
+  assert.equal(t.c.size, 0);
+  assert.deepEqual(t.cleared, ['rq-1', 'rq-2'], 'the pages drop the card');
+  assert.equal(t.counts.length, counts, 'the status is not told: state.json keeps the status before the quit');
+  assert.deepEqual(t.store.state.rules[SID], ['Read(//tmp/**)'], 'kept at quit');
+});
+
+test('cards: a request whose signal aborted before it parked ends at once, with no card', async () => {
+  const t = cards();
+  const ac = new AbortController();
+  ac.abort();
+  assert.deepEqual(await t.c.park('Bash', { command: 'ls' }, opts('rq-1', ac.signal)), { behavior: 'deny', message: 'Interrupted by the user', interrupt: true });
+  assert.deepEqual([t.shown, t.c.size], [[], 0]);
+});
+
+test('cards: Always allow stores the session rules; close ends the requests and forgets the rules', async () => {
   const t = cards();
   void t.c.park('Read', { file_path: '/tmp/a' }, opts('rq-1', new AbortController().signal, { suggestions: READ_RULE }));
   t.c.answer('rq-1', { choice: 'always' });

@@ -1,11 +1,15 @@
 // The types a chat (session.ts and its parts) shares with the publisher, and the one model resolver. Its own module
 // so publisher.ts reads a chat's shapes without importing session.ts.
 import type { BangRun } from './bang.ts';
-import type { Cron } from './sdk.ts';
+import type { Terminal } from './cli-terminals.ts';
+import type { Content, Cron, Image } from './sdk.ts';
 import type { Client } from './server.ts';
 import type { SessionState } from './session-state.ts';
 import type { DetachedMeta } from './detached.ts';
 import type { ImageRef, Item, PendingAsk } from './transcript-types.ts';
+
+// A message's id as the page makes it (crypto.randomUUID); anything else gets a fresh one.
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The page that acted, for its toasts and its message box; null: none, or every page.
 export type By = Client | null;
@@ -17,6 +21,29 @@ export type Reach = '' | 'awake' | 'asleep';
 // The process side of a session (session.ts's header lists the states). session-state.ts derives what the page shows.
 export type Phase = 'idle' | 'starting' | 'running' | 'ending' | 'yielded' | 'takingOver';
 export type SendResult = { ok: true; sid: string } | { ok: false; error: string };
+
+// A message for the process: your prompt (a turn), a `!` command's end (a turn too: sdk.ts pushBang), or context
+// (`shouldQuery: false`, no turn). `inBox`: the page still holds the prompt (a take-over), so a refusal leaves it
+// there. `by`: the page that sent it, which gets it back in its box if it can't go. `images`: the pasted images the
+// content carries, which go back with the text. `now`: send-now's draft with nothing queued, pushed as
+// `priority: 'now'`.
+export type Prompt = { kind: 'prompt'; content: Content; uuid: string; text: string; images: Image[]; inBox?: boolean; by?: By; now?: boolean };
+export type Context = { kind: 'context'; text: string; uuid: string };
+export type BangEnd = { kind: 'bang'; text: string; uuid: string };
+export type Input = Prompt | Context | BangEnd;
+
+// What a chat needs from cli-terminals.ts (tests pass a fake).
+export type TerminalSource = {
+  holder(sid: string): Terminal | null;
+  // no Claude Code outside Plumie has it open, by a finished scan; absent or false: not known
+  free?(sid: string): boolean;
+  recheck(sid: string): Terminal | null; // the files again, right before acting
+  confirm?(sid: string): Promise<Terminal | null>; // the start check: every live pid verified afresh
+  onChange(fn: () => void): void;
+  end(t: Terminal, note: string, sid: string): Promise<boolean>; // the CLI ended and its transcript settled
+  // The `name` the pid file of our own process `pid` gives the session (what ListAgents lists it by), null until written.
+  nameOf?(sid: string, pid: number): string | null;
+};
 
 // A message you sent while a turn ran, shown pending at the end of the transcript until it lands (outbox.ts).
 // `landed`: the id of the prompt item it became; the page shows that item instead once it has it.

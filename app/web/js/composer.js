@@ -262,7 +262,7 @@ const bgSteps = s => !s || !s.state.driven || termPid(s) || (view && !shownBg()?
 /* the box's draft as a message: text or a tagged image, not a `!` command (that runs, it isn't sent) */
 const draftIn = ta => Boolean(ta) && !ta.dataset.bash && Boolean(ta.value.trim() || attachments.some(a => tagged(a, ta.value)));
 /* Send now: the main turn of a session Plumie drives runs, no card waits (it comes first), and messages are
-   queued or a draft is in the box; the backend picks how the turn changes (session.ts nowRoute) */
+   queued or a draft is in the box; the backend picks how the turn changes (controls.ts nowRoute) */
 export const canSendNow = s => Boolean(s) && s.state.driven && !termPid(s) && !view && s.state.light === "green" && !requestsOf(s).length
   && (queuedOf(s).length > 0 || draftIn(document.getElementById("msg")));
 /* Stop, and Esc when nothing nearer is open (keys.js): the turn stops at once, with no question; the messages it

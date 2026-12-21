@@ -422,17 +422,3 @@ test('session: a turn that failed on the credentials stays signed out with the s
   assert.deepEqual(textsOf(call), ['Draft the notes.'], 'no resume: your message alone');
   t.sessions.stop();
 });
-
-// ---------- moving a chat to another folder ----------
-
-test('session: a move to another folder is refused while your ! command runs, and allowed once it ended', () => {
-  const t = setup();
-  const s = t.s() as unknown as { bang: { run: { running: boolean } } | null; moveRefusal(abs?: string): string };
-  assert.equal(s.moveRefusal(), '', 'an idle chat moves');
-  s.bang = { run: { running: true } };
-  assert.equal(s.moveRefusal(), 'Claude is still working in this chat. Try again once it stops.');
-  s.bang.run.running = false;
-  assert.equal(s.moveRefusal(), '', 'the command ended');
-  s.bang = null;
-  t.sessions.stop();
-});

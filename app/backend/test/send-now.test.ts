@@ -1,4 +1,4 @@
-// f, f: "send queued messages now". The route session.ts picks from what runs and
+// f, f: "send queued messages now". The route controls.ts picks from what runs and
 // what is queued (nowRoute), and what each route asks of the process (docs/Agent SDK.md, "Sending
 // queued messages now", live runs PR-1 and PR-2). Made-up sessions on the fake SDK.
 import { test } from 'node:test';
@@ -9,7 +9,7 @@ import path from 'node:path';
 import { Transcripts } from '../src/transcripts.ts';
 import { Publisher } from '../src/publisher.ts';
 import { Sessions } from '../src/sessions.ts';
-import { nowRoute, NOTHING_QUEUED } from '../src/session.ts';
+import { nowRoute, NOTHING_QUEUED } from '../src/controls.ts';
 import { emit, fakeQuery } from './support/fake-query.ts';
 import { openStore } from '../src/store.ts';
 import type { Client } from '../src/server.ts';

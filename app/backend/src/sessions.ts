@@ -16,9 +16,10 @@ import { realSdk } from './sdk.ts';
 import type { Sdk } from './sdk.ts';
 import { restored } from './status.ts';
 import type { Running, StatusEntry, Timer } from './status.ts';
-import { Session, UUID } from './session.ts';
-import type { Harness, TerminalSource } from './session.ts';
-import type { SendResult } from './session-types.ts';
+import { Session } from './session.ts';
+import type { Harness } from './session.ts';
+import { UUID } from './session-types.ts';
+import type { SendResult, TerminalSource } from './session-types.ts';
 import { IDLE_MS } from './idle.ts';
 import type { IdleClass } from './idle.ts';
 import type { PluginError } from './sdk.ts';
@@ -42,7 +43,7 @@ export const RECENT = 50;
 export type Recent = { id: string; title: string; cwd: string; lastModified: number; terminal?: number };
 // The Open list's reply: the rows, and the totals its header and last line give (R3.2).
 export type RecentPage = { rows: Recent[]; total: number; folders: number; matched: number };
-export type { TerminalSource } from './session.ts';
+export type { TerminalSource } from './session-types.ts';
 // How a new session starts: in a new folder of its own made inside its `cwd` with its first message, and first under
 // Not in a group (protocol.js newSession `newFolder`, `first`).
 export type NewOptions = { newFolder?: boolean; first?: boolean };
@@ -533,16 +534,14 @@ export class Sessions {
       return;
     }
     const st = this.store.state;
+    const was = s.rekeyTo(newId);
     this.aliases.set(old, newId);
     this.live.delete(old);
-    s.id = newId;
     this.live.set(newId, s);
-    if (s.placeholder) {
-      s.placeholder = false;
+    if (was.wasNew) {
       st.drafts = st.drafts.filter((d) => d.id !== old);
       st.open.push({ id: newId, cwd: s.cwd, openedAt: this.now(), closedAt: null });
-      if (s.choice) st.models[newId] = s.choice;
-      s.choice = null;
+      if (was.choice) st.models[newId] = was.choice;
       if (old in st.written) { st.written[newId] = st.written[old]; delete st.written[old]; } // its first title (R3.15)
     } else {
       for (const e of st.open) if (e.id === old) { e.id = newId; e.cwd = s.cwd; } // a fork into another folder moves it (R3.11)

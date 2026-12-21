@@ -189,7 +189,7 @@ When your `!` command ends, its command and output go to Claude as a turn, so Cl
 | Pushed during a running Bash | one `result` for the whole turn (folded in, as any queued message), the uuid in its `user_message_uuids` and on no `system/status` | `queue-operation` enqueue, one `attachment` `queued_command` (`commandMode`, `delivery_id`, `prompt` the whole text as sent, `source_uuid` the message's uuid, `timestamp`), then `queue-operation` remove |
 
 - What reads it: `claude-jsonl.ts` `bodyOf` (`context` is `queueTranscriptOnly`: a `!` record without it started a turn), `transcript.ts` `user` (such a record is the turn's start for its "Worked for"; one taken in from the queue is `queued`), the page's `transcript.js` `itemsHTML` (a queued one is `mid`: no "Worked for" before it).
-- Code: `sdk.ts` `SessionProcess.pushBang`, `session.ts` `shareBang`, `quietBangs`. Test: `bang.test.ts` ("delivery: …"), page check `bang`.
+- Code: `sdk.ts` `SessionProcess.pushBang`, `bash-mode.ts` `share`, `session.ts` `quietBangs`. Test: `bang.test.ts` ("delivery: …"), page check `bang`.
 
 ### A `!` command you typed into
 
@@ -198,7 +198,7 @@ A `!` command that any `termInput` reached while it ran is yours, and its end wa
 - Documented surface: `shouldQuery: false` messages ("Quirk: a `shouldQuery: false` message starts nothing"). The idle record shape of such a send is pinned ([Claude Code transcripts](Claude%20Code%20transcripts.md#bash-mode-records)).
 - What Plumie sends: one `shouldQuery: false` message in the record shape of any `!` command, so its row lands in place: `<bash-input>CMD</bash-input>\n<bash-stdout>The user ran \`CMD\` interactively for 4h 0m; it has ended.</bash-stdout><bash-stderr></bash-stderr>`, or `…; they stopped it.` when it ended on an interrupt; the run's id as its uuid; no `client_composed`. The duration is written as the page's `took` writes it. `claude-jsonl.ts` `parseBashOutput` reads that exact line back as `typed` (and `interrupted`), only with nothing on stderr.
 - When: with no turn running and no card waiting, at once (into a process started for it if none runs). During a turn, or behind a card, Plumie keeps it (`notes`) and sends it at the turn's `result`, or right before your next message if that comes first, so it never goes into a running turn as a `queued_command`.
-- Code: `claude-jsonl.ts` `bashNote`, `typedLine`, `parseBashOutput`; `terms.ts` `Term.typedInto`; `session.ts` `noteBang`, `flushNotes`, `input`. Test: `bang.test.ts` ("typed into: …", "bang format: the line for a command you typed into …"), page check `bang`.
+- Code: `claude-jsonl.ts` `bashNote`, `typedLine`, `parseBashOutput`; `terms.ts` `Term.typedInto`; `bash-mode.ts` `note`, `takeNotes`; `session.ts` `flushNotes`, `input`. Test: `bang.test.ts` ("typed into: …", "bang format: the line for a command you typed into …"), page check `bang`.
 
 ### Quirk: `interrupt()` takes no argument in the typings
 
@@ -339,7 +339,7 @@ Moving a running step to the background depends on two facts of the stream: when
 - Symptom: "Send to background" can't move a foreground Bash for its first seconds; a session another process drives never gets a task id.
 - Cause: a foreground Bash gets `task_started` (`is_backgrounded: false`) about 2 s after it starts (4 to 4.6 s in one run); a foreground Agent at once. `task_started` reaches only the process that runs the task.
 - Workaround: "send to background" waits for `task_started` before it calls `backgroundTasks`; a session Plumie doesn't drive shows its foreground Bash's output when it finishes.
-- Code: `transcript-tools.ts` `refresh` (`fg`); `session.ts` `nowRoute`. Test: page check `background`. Source: background live run, live run PR-2 (CLI 2.1.330).
+- Code: `transcript-tools.ts` `refresh` (`fg`); `controls.ts` `nowRoute`. Test: page check `background`. Source: background live run, live run PR-2 (CLI 2.1.330).
 
 #### Quirk: `backgroundTasks()` with no id says yes to everything
 
@@ -347,7 +347,7 @@ Moving a running step to the background depends on two facts of the stream: when
 - Cause: with no id it "backgrounds all foreground tasks (Ctrl+B semantics)" and returns `true` whether or not anything moved: before `task_started`, and while a permission waits. With a tool use id it returns `false` when it matched nothing.
 - Workaround: Plumie calls it with the step's `tool_use` id once its `task_started` came, and reads `false` as nothing moved.
 - After a move: `background_tasks_changed` (one entry), `task_updated`, then the tool's result with `backgroundTaskId` and `backgroundedByUser` (Bash) or `agentId, canContinueAgent, isAsync, outputFile, status, …` (Agent). At the end: `task_updated`, `task_notification`, `background_tasks_changed` with no entries.
-- Code: `sdk.ts` `SessionProcess.backgroundTasks`; `session.ts` `nowRoute`. Source: live runs PR-1, PR-2.
+- Code: `sdk.ts` `SessionProcess.backgroundTasks`; `controls.ts` `nowRoute`. Source: live runs PR-1, PR-2.
 
 ### Task notifications
 
@@ -372,7 +372,7 @@ Source: live run SM-1 (2026-11-25; five routes, shapes only; SDK 0.3.330 with it
 
 ## Sending queued messages now
 
-f, f sends every queued message at once, like the CLI's Ctrl+Enter. `session.ts` `nowRoute` picks the route below, `sendNow` runs it.
+f, f sends every queued message at once, like the CLI's Ctrl+Enter. `controls.ts` `nowRoute` picks the route below, `sendNow` runs it.
 
 ### Documented surface
 
@@ -437,7 +437,7 @@ Leave the queued messages in the CLI's queue and change the turn so the queue dr
 
 Not checked: WebFetch and WebSearch, which `'now'` detaches (`{detachedToolCall: true}`) but `backgroundTasks()` may not move. Plumie doesn't count them as movable, so with a queue they take the interrupt route.
 
-Code: `session.ts` `nowRoute`, `sendNow`; `sdk.ts` `SessionProcess.push` (`now`), `interruptKeepingQueue`, `backgroundTasks(toolUseId)`; `transcript-background.ts` `foreground`. Test: `send-now.test.ts`.
+Code: `controls.ts` `nowRoute`, `sendNow`; `sdk.ts` `SessionProcess.push` (`now`), `interruptKeepingQueue`, `backgroundTasks(toolUseId)`; `transcript-background.ts` `foreground`. Test: `send-now.test.ts`.
 
 ## Plumie's tools for agents
 

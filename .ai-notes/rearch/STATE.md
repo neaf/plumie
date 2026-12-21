@@ -1,0 +1,46 @@
+# Rearchitect state
+
+Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that runs and shows Claude Code sessions.
+Branch: rearch/2026-12-21
+Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
+Stage: 3 (requirements)
+Phase: none
+
+## Author's goals (2026-12-21)
+- Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
+- Fold `docs/requirements.md`, `docs/functional-requirements.md` and `docs/plumie-requirements.md` (with its dated decisions) into one Plumie requirements doc; the current decisions win.
+- Keep all current behaviour. Page checks and GitHub CI (neaf/plumie, private, full gate on every push to main) are the safety net.
+- Split the biggest modules: `app/web/js/transcript.js`, backend `session.ts` and `transcript.ts`.
+- Add a merge guard: a check that fails when a merge silently reverts lines a recent commit added (2026-12-11 a merge undid the tidying-up mark unnoticed).
+- Leave the sidebar's native scrollbar as it is.
+
+## Working notes
+- Follow AGENTS.md. Commit with user.email tomasz@werbicki.net, signed.
+- Other feature work may merge into main during the run: before each phase, check how far main has moved and say so.
+- The author reviews at each gate; ask gate items together, each with a recommended default.
+
+## Progress
+- Baseline done 2026-12-21, red: backend 1 fail (sessions stream preview), page 41/48 (menu, bigchat, preview, rail, asks, bang, find), run at load 21 while 14 auditors ran. CI on main red too since 7b8f0cc (linux page: rail, asks, chats). Rerun alone when audits finish.
+- Audits done: backend-server (tests by outline only: gap), web-look, backend-sdk, daemon-and-shell, design-history-2 (CSS skimmed: gap), page-suites-2 (22 files `no`, 3 partial: needs a second pass), build-and-tooling, design-history-1, web-app, docs-requirements (header storyboard 25% skipped, chat and files storyboards summary only: gap), web-log, backend-processes, page-suites-1, backend-status. Coverage check (/tmp/rearch-tools/coverage.py, a copy to keep: none yet) found gaps; second passes: backend-server-tests done (closes the backend-server and build-and-tooling gaps); page-suites-2a done (rail.mjs:251 expects menu `groups,model` but chat-head.js:87 puts `cd:Change folder…` between: likely cause of main's red rail, from 7b8f0cc); page-suites-2b done; plumie-storyboards done (2026-12-21). All coverage gaps closed except the two blocked aspects, respawned 2026-12-21 after the user's OK. backend-session and backend-transcripts done; coverage check passes (second-pass reports close the first-pass gaps; transcripts fixtures listed abbreviated). Seams audit done. Stage 2 complete.
+- Verified by the orchestrator 2026-12-21: backend-session B2 holds (session.ts:755 reads `this.bang?.running`; Bang has `run.running`, bang.ts:64). No check runs `tsc`: candidate for the test-harness phase.
+- Fix of red main in flight: background helper in a worktree, branch fix/red-main from main 753aadc; not pushed or merged. After merge: re-take the base (new tag on the green main, rebase rearch/2026-12-21) and rerun the baseline alone. Next: seams audit once backend-transcripts and backend-session have reports. Accepted as covered: design-history-2 (CSS skimmed), LICENSE (MIT text).
+- Gate items for Stage 3 from docs-requirements: precedence of the three requirement docs and storyboards; bundled agent-harness yes/no; "For review:" prefix; backend self-update kept or dropped; day-job names in docs (listed in audit/docs-requirements.md S10). Blocked by the permission classifier twice: backend-transcripts, backend-session (asked the user 2026-12-21).
+- Flag for the user: web-look B6, prototype/app.html:970-1026 and prototype/menu.js may hold day-job data.
+
+## Done
+- Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
+
+## Decisions
+- 2026-12-21: base tag `rearch-base-2026-12-21`, old `rearch-base` kept (default, `rearch-base` sits on an older commit).
+- 2026-12-21: manual checks: none (user). Phases verify by app/check.sh --page and CI; the rest goes to deviations.md as not verified.
+- 2026-12-21: aspect list accepted as proposed (16 aspects, design history audited too). User: "take note of performance, ram, ui drawing": every audit reports performance, memory and UI drawing (layout, repaint, animation) findings.
+- 2026-12-21 (user): the two blocked audits run as normal auditors; the user allows the auditor in permissions.
+- 2026-12-21 (user): fix main's red page suites first, on a small branch outside the run, then re-take the base from a green main.
+- 2026-12-21 (user): day-job data (prototype/app.html, prototype/menu.js, the docs: see audit/web-look.md B6 and audit/docs-requirements.md S10) is replaced with invented data AND git history is scrubbed before any further push. Plan a scrub phase.
+- 2026-12-21: models from ~/.config/agent-harness/models-claude-code.md (confirmed 2026-12-02): fast sonnet, default opus, strong opus.
+
+## Next prompt
+```
+Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
+Next: Stage 3 (requirements): spawn rearch-architect in requirements mode, then the gate.
+```

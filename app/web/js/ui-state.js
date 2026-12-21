@@ -10,7 +10,7 @@
    draft (text, cursor, pasted images, stored by the backend as files), the half-answered card per
    request. Nothing is shared live between pages: the last one to
    write wins. */
-import { store, current, view, cur, requestsOf, select, mounted, agentById, bgById } from "./state.js";
+import { store, current, view, cur, requestsOf, select, mounted, agentById, bgById, perChat, rekeyIn, dropIn } from "./state.js";
 import { send, TOKEN } from "./connection.js";
 import { pv, previewShown, restorePreview } from "./preview.js";
 import { viewer, showViewer, imageUrl } from "./images.js";
@@ -39,6 +39,17 @@ export function useLog(render, earlier) { logFns = { render, earlier }; }
 let box = { attachments: [], value: ta => ta.value, render() {} }, cards = {};
 export function useBox(b) { box = b; }
 export function useCards(q) { cards = q; }
+/* A pasted image's bytes, as the `data:` URL a send carries, read from its thumbnail's URL: a draft's stored file, or
+   a paste's object URL. A read that fails marks the image `failed` (a send reads it again, composer.js imagesOf),
+   so it is never "still being read" for good. */
+export function readImage(a) {
+  a.failed = false;
+  const failed = () => { a.failed = true; };
+  fetch(a.url).then(r => r.ok ? r.blob() : null).then(b => {
+    if (!b) { failed(); return; }
+    const fr = new FileReader(); fr.onload = () => { a.data = fr.result; }; fr.onerror = failed; fr.readAsDataURL(b);
+  }).catch(failed);
+}
 /* a pasted image's id, the name of its file in the backend's drafts (composer.js) */
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, "0")).join("");
 
@@ -71,7 +82,7 @@ export function applyHello(u) {
       const atts = (x.draft.images || []).map(im => {
         stored.add(im.id);
         const a = { id: im.id, n: im.n || 0, mediaType: im.mediaType, url: imageUrl(sid, null, `draft:${im.id}`), data: null };
-        fetch(a.url).then(r => r.ok ? r.blob() : null).then(b => { if (!b) return; const fr = new FileReader(); fr.onload = () => { a.data = fr.result; }; fr.readAsDataURL(b); }).catch(() => {});
+        readImage(a);
         return a;
       });
       drafts.set(sid, { text: String(x.draft.text || ""), cursor: x.draft.cursor, atts });
@@ -519,13 +530,15 @@ export function flush() {
   if (Object.keys(sessions).length) patch.sessions = sessions;
   if (Object.keys(patch).length) send({ t: "ui", patch });
 }
-/* a session's id changed (main.js renamed): what the page holds for it follows */
-export function rekey(from, to) {
-  if (uiS[from]) { uiS[to] = uiS[from]; delete uiS[from]; }
-  if (sentSess[from]) { sentSess[to] = sentSess[from]; delete sentSess[from]; }
-  if (drafts.has(from)) { drafts.set(to, drafts.get(from)); drafts.delete(from); }
-  for (const k of [...openSteps]) if (k.startsWith(from + "|")) { openSteps.delete(k); openSteps.add(to + k.slice(from.length)); }
-}
+/* a session's id changed: what the page holds for it follows, a card still up with what you picked on it; a closed
+   one's goes (state.js perChat). The backend prunes a closed chat's stored state itself. */
+perChat({
+  rekey(from, to) { for (const c of [uiS, sentSess, drafts, openSteps, cards]) rekeyIn(c, from, to); },
+  drop(sid) {
+    for (const a of drafts.get(sid)?.atts || []) stored.delete(a.id);
+    for (const c of [uiS, sentSess, drafts, openSteps, cards]) dropIn(c, sid);
+  },
+});
 /* the window shown again is a coming back: the line goes above what came while it was hidden */
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { touchSeen(); flush(); }

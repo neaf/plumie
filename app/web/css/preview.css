@@ -5,7 +5,12 @@
 .pv-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; outline: none; }
 .pv-head { padding: 11px 14.5px; border-bottom: 1px solid var(--line-2); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14.5px; align-items: start; }
 .pv-name { min-width: 0; }
+/* right to left only so a long name is cut at its start; the name itself, isolated in its <bdi> and left to right,
+   keeps its order, a leading "/" or "." and a trailing ")" included (a name of only neutral characters too) */
 .pv-path { margin: 0; font-size: 13px; font-weight: 700; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.pv-path > bdi { direction: ltr; }
+/* the keys under the file */
+.ol-keys { margin: 0; padding: 6.5px 14.5px; border-top: 1px solid var(--line-2); font-size: 11px; color: var(--ink-3); }
 .pv-acts { display: flex; gap: 5.5px; }
 .composer.pv-find { grid-template-columns: 2ch minmax(0, 1fr) auto auto; column-gap: 1ch; align-items: baseline; border-bottom: 1px solid var(--line-2); } /* ⌘F, the field, the count, Previous Next Close, on one text baseline (2026-12-09) */
 .composer.pv-find > .g { align-self: baseline; } /* not the box's first line (app.css): the bar has one line */

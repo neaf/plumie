@@ -134,7 +134,8 @@ function open() {
     }
     handlers.close(was);
     if (e.code === 4001) { handlers.refused(); return; }
-    if (was) document.getElementById("conn").hidden = false;
+    /* "Updating…" while a daemon of another version answers, else back to "Reconnecting…" */
+    if (was) { const conn = document.getElementById("conn"); conn.textContent = updating ? "Updating…" : "Reconnecting…"; conn.hidden = false; }
     setTimeout(open, retryMs);
     retryMs = Math.min(retryMs * 2, 8000);
   };

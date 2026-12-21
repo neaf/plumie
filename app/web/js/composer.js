@@ -1,7 +1,7 @@
 /* Composer: the message box, pasted images, the box's list (`/` and Actions; split from prototype/app.html),
    bash mode, the box's row of buttons, and the terminal-held line. mountComposer runs once per
    session view (transcript.js renderConv), so data never resets what you type. */
-import { cur, current, view, mounted, queuedOf, requestsOf, folderName, isEmptyChat, needsFolder } from "./state.js";
+import { cur, current, view, mounted, queuedOf, requestsOf, folderName, isEmptyChat, needsFolder, perChat, rekeyIn, dropIn } from "./state.js";
 import { focusList, onPicked, changeFolder, movable } from "./folder-list.js";
 import { act } from "./connection.js";
 import { esc } from "./format.js";
@@ -224,10 +224,11 @@ function markUntagged() {
   });
 }
 /* Object URLs: freed once no box shows the image, no draft holds it (ui-state.js) and no send waits for its
-   ack (a refused send gives it back) */
+   ack (a refused send gives it back). An image given back by the backend shows from its `data:` URL, which is no
+   object URL: nothing to free. */
 let shown = [];
 const flying = new Set();
-const free = list => { for (const a of list) if (!attachments.includes(a) && !flying.has(a) && !ui.held(a.url)) URL.revokeObjectURL(a.url); };
+const free = list => { for (const a of list) if (a.url.startsWith("blob:") && !attachments.includes(a) && !flying.has(a) && !ui.held(a.url)) URL.revokeObjectURL(a.url); };
 /* the pasted images as thumbnails (images.js), each with a round ✕ on its top-right corner, shown on hover, on
    focus and always where there is no hover (P3.2, decision 48) */
 const CROSS = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg>';
@@ -376,12 +377,14 @@ function takeReturned(sid) {
 }
 
 /* ---------- sending: Enter sends the text and the tagged images (R5.13) ---------- */
-/* the images a send carries, in the shape the backend reads (sdk.ts userContent: the text, then these in tag
-   order), or null after a toast when one can't go; the backend checks the same caps (sdk.ts imageError), but
-   a frame over the socket's cap would close the socket instead of answering */
+/* the images a send carries, in the shape the backend reads (prompt-content.ts userContent: the text, then these in
+   tag order), or null after a toast when one can't go; the backend checks the same caps (prompt-content.ts
+   imageError), but a frame over the socket's cap would close the socket instead of answering. An image whose read
+   failed is read again, so the next Enter can send it; or you remove it. */
 function imagesOf(going) {
   const images = []; let total = 0;
   for (const a of going) {
+    if (!a.data && a.failed) { ui.readImage(a); toast(`Plumie couldn't read pasted image ${a.n}. Press Enter again in a moment, or remove it.`); return null; }
     if (!a.data) { toast("An image is still being read. Press Enter again in a moment."); return null; }
     const m = /^data:([^;,]+);base64,(.*)$/.exec(a.data);
     if (!m || !IMAGE_TYPES.includes(m[1])) { toast("Only PNG and JPEG images can be sent. Remove the others first."); return null; }
@@ -494,7 +497,7 @@ export function mountComposer(s) {
       e.preventDefault(); const file = item.getAsFile(), a = { id: ui.newId(), n: nextImageNumber(cur(), ta.value), mediaType: file.type, url: URL.createObjectURL(file), data: null };
       attachments.push(a); insertTag(ta, a.n); renderAttachments();
       /* then kept with the draft; an image removed (or sent away) before the read ends leaves nothing to keep */
-      const r = new FileReader(); r.onload = () => { a.data = r.result; if (attachments.includes(a) || ui.held(a.url)) ui.changed(); }; r.readAsDataURL(file);
+      const r = new FileReader(); r.onload = () => { a.data = r.result; if (attachments.includes(a) || ui.held(a.url)) ui.changed(); }; r.onerror = () => { a.failed = true; }; r.readAsDataURL(file);
     }
   });
   ui.enterComposer(s, ta); // this session's draft: its text, cursor and pasted images (ui-state.js)
@@ -587,6 +590,11 @@ function runBang(s, ta) {
    Enter sends as usual (sendMsg); the backend takes the session back once the terminal is idle, and the box
    keeps the text until then. Any edit, or Esc, cancels the wait. */
 let takeoverWait = null; // { sid, text, seen }
+/* the take-back wait and what came back to a box follow a new id, and go with a closed chat (state.js perChat) */
+perChat({
+  rekey(from, to) { if (takeoverWait?.sid === from) takeoverWait.sid = to; rekeyIn(returned, from, to); },
+  drop(sid) { if (takeoverWait?.sid === sid) takeoverWait = null; dropIn(returned, sid); },
+});
 const termPid = s => s?.state?.detail?.terminal || 0;
 function cancelTakeBack() {
   if (!takeoverWait) return;

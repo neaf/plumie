@@ -688,3 +688,31 @@ Not verified:
 - `app/check.sh --page` (the orchestrator's milestone run after Phase 25).
 - The md cache's hit rate on a chat whose distinct texts pass 6 MB (none of the suites reaches it); the LRU's cyclic miss would show there again.
 - In WKWebView: the scroll choreography moved unchanged; nothing engine-specific beyond the suites.
+
+## Phase 25: Page: per-chat state, cards and look fixes (2026-12-21, base c4cac42)
+
+Main (a2487e6) is already in the run branch. Done as planned, with these changes:
+- Per-chat page state (web-app B3, B4; FR-UI-06): one registry in state.js, `perChat({rekey, drop})`, with `rekeyChat` (main.js `renamed`, on a `session` with `replaces`) and `dropChat` (on `removed`, and for a chat a new hello no longer has); helpers `rekeyIn`/`dropIn` for Maps, Sets and objects keyed by the id or "<id>|…"/"<id>:…". ui-state.js's own `rekey` export and main.js's qstate loop went into it. Registered: ui-state.js (scroll, sent fields, drafts and their stored image ids, open steps, card picks), card.js (sends), mcp-panel.js (frames, the list's chat, Details, sign-ins and their timers; a closed chat's list closes), trouble.js (seen broken, asked, Details open, last fails, `signInFor`), chat-head.js (Rename, group list, menu, Close chat's question), model-list.js, composer.js (take-back wait, messages given back). Outside Touches, one registration each: mode-list.js, folder-list.js (the list, Change folder's question, a typed `/cd`), rules.js (the rules card).
+- trouble.js (web-app B8): `connLines` only draws. `followConns(sid)`, from main.js on `items` (main conversation) and every `mcp` frame, asks for the status once per failed step, records seen broken and the fix time, and writes `signInFor`. A chat off screen has no items on the page (state.js keepOnly), so the last fails seen are kept per chat; its row's word now follows its `mcp` frames without the log rendering. main.js's comment on drawing the sidebar last for that reason went; the order stays.
+- chat-head.js (web-app B7): `actsHTML` writes nothing; `closeLook` asks only for the chat shown, after a message, while closing would stop something. `afterHead`, run from `keepFields` after a main header is drawn, makes the spoken line and ends a question that no longer holds.
+- composer.js and ui-state.js (web-app B9, B10; FR-UI-07): `ui.readImage` reads a draft's or a paste's image and marks it `failed` on any error; a send with a failed image reads it again and says "Plumie couldn't read pasted image N. Press Enter again in a moment, or remove it." instead of the endless "still being read". Only `blob:` URLs are revoked. Comment names prompt-content.ts `userContent` and `imageError`.
+- card.js (web-log B3, B9): `heldOf` returns a stopped copy of a failed send instead of changing it; nothing else read the changed state. renderCard measures only its new dock card (`fitDock`); the log's answered plan cards are measured when the log draws them (`wireDone`) and on a size change of the chat (the ResizeObserver's `fit`).
+- model-list.js (web-app B5): the list's rows are the first 40 models; keys and picks move only through those.
+- past-chats.js (B12) `scrollTimer` declared; connection.js (B13) sets "Updating…" or "Reconnecting…" at each close.
+- bg-view.js: `outFrom` deleted (grep: no references outside the notes).
+- CSS: FR-NEED-05 by `:not(.on)` on the two read-only hover overrides (app.css, the answered card's and another app's card's); `.ol-keys` moved to preview.css (the preview's key line, its only user); `.claude-missing` grain `image-rendering: pixelated`, its children auto; dark.css `.pr:hover` uses `--raise-2` (web-look B2); preview.css `.pv-path > bdi { direction: ltr }` so a name of only neutral characters keeps its order too (the `<bdi>` already kept the others: K8 passes). grain.mjs: its header says the bytes match only with the same zlib (web-look B5). Two Synopia comments in app.css reworded.
+- The Phase 9 note that runs.js, bg-view.js and sidebar.js draw a dead "waits for input, not yours" branch: not dead. claude-jsonl.ts sets `waiting` on Claude's own background task from its summary, so that red pause line stays.
+- Docs: docs/architecture.md rows of state.js (`perChat`) and trouble.js (`followConns`).
+- Checks: asks.mjs pins FR-NEED-05 (the pointer on the selected option and on one not picked of an answered card: background and border unchanged, `:hover` true); with the old CSS it failed (the selected fill went transparent). close.mjs: a closed chat's `mcp` frame is gone. app/web/test/per-chat.test.js: the key moves, a same-prefix id left alone, the registry.
+
+Changed 22 (plus this file), added 1 (app/web/test/per-chat.test.js), deleted 0 (`outFrom` only).
+
+Verification (load about 3):
+- `app/check.sh`: backend pass (types, 834 tests), shell pass, web pass (105 tests), merge pass; no import cycle.
+- Page suites alone, all pass except the known one: asks 94/94, close 39/39, mcp 57/57, dark 32/32, preview 49/50 (only "highlighted with several bat theme colours", the known local failure), menu 60/60, chats 123, trouble 25, keys 62 (K6), modes 18, restore 64, images 90, harness 47, rail 108, states 45, extcard 31, queued 72, sendnow 31, bang 117, wake 18, titles 11.
+
+Not verified:
+- `app/check.sh --page` (the orchestrator's milestone run after this phase).
+- A new chat getting its real id with Connections, Rename, the group list, the folder list or a take-back wait open: the rekey is unit-tested, not driven through a page check.
+- A draft image whose read fails: no suite makes `/api/image` fail; the retry path is untested in the page.
+- In WKWebView: the answered card's no-hover and the dark `.pr` hover step; the grain on the Claude Code missing screen at 1x.

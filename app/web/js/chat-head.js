@@ -10,7 +10,7 @@
    (registerHeaderSlot), which this module draws on every render, empty until then.
    This module holds only page state: which chat is being renamed (and what you typed) and whether the group list
    is open (and its New group… field). The backend owns the title (`rename`), the folder and the groups. */
-import { cur, isEmptyChat, folderName } from "./state.js";
+import { cur, isEmptyChat, folderName, perChat } from "./state.js";
 import { act, request } from "./connection.js";
 import { esc, bytes } from "./format.js";
 import { shownGroups, groupOf, closeSession } from "./sidebar.js";
@@ -85,9 +85,7 @@ const modeItem = s => `<button class="hm-it" type="button" role="menuitem" tabin
 function actsHTML(s, empty) {
   const open = headMenuShown();
   const items = `${empty ? "" : item('data-find data-k="find"', "Find", "⌘F")}${empty || renaming() ? "" : item('data-h="rename" data-k="rename"', "Rename…")}${empty ? "" : item('data-h="groups" data-k="groups"', "Move to group…")}${item(`data-h="cd" data-k="cd"${empty || movable(s) ? "" : ` aria-disabled="true" title="${esc(CANT_MOVE)}"`}`, "Change folder…")}${modelItem(s)}${modeItem(s)}${slot("connections", s)}${!empty && unreachable(s) ? item(`data-h="wake" data-k="wake" title="${WAKE_TIP}"`, "Wake") : ""}${item(`data-h="copy-id" data-k="copy-id"${hasSessionId(s) ? "" : ` aria-disabled="true" title="${NO_SESSION}"`}`, "Copy session ID")}`;
-  if (cc.sid !== null && (cc.sid !== s.id || empty || !closeStops(s))) endConfirm(); // another chat shows, or nothing would stop now
-  const c = closeLook(s);
-  if (!empty) sayEl();
+  const c = closeLook(s, empty);
   return `<div class="c-acts"><span class="c-split" role="group" aria-label="Close chat, and more for this chat">`
     + `<button class="btn c-close${c.on ? " confirm" : ""}" type="button" data-close-chat data-k="close" data-alt="${c.alt}" title="${esc(c.title)}"${c.on ? ' aria-describedby="close-note"' : ""}><span class="lab">${c.label}</span></button>`
     + `<button class="btn c-more" type="button" data-head-menu data-k="more" aria-haspopup="menu" aria-controls="head-menu" aria-expanded="${open}" aria-label="More for this chat" title="Find, Rename, Move to group, Change folder, Change model, Change mode, Connections and Copy session ID">${CHEV}</button>`
@@ -104,6 +102,14 @@ function actsHTML(s, empty) {
 const CONFIRM_MS = 4000;
 const WARN = "Press again to close the chat; Claude stops working on it.";
 const cc = { sid: null, timer: 0 };
+/* Rename, the group list, the menu and Close chat's question follow a new id; a closed chat's go (state.js perChat) */
+perChat({
+  rekey(from, to) { for (const o of [rn, gp, hm, cc]) if (o.sid === from) o.sid = to; },
+  drop(sid) {
+    for (const o of [rn, gp, hm]) if (o.sid === sid) o.sid = null;
+    if (cc.sid === sid) { cc.sid = null; clearTimeout(cc.timer); }
+  },
+});
 /* the page's one spoken line for it: outside the header, which renders again on each frame, so the change is read */
 function sayEl() { // made with the first header, before it speaks, so its first words are read too
   let p = document.getElementById("close-say");
@@ -121,8 +127,9 @@ export function closeStops(s) {
   const work = [...(s.state.light !== "amber" && s.state.status !== "idle" ? ["Claude's turn"] : []), ...runningWords(n)];
   return [...(work.length ? [`Stops ${list(work)}.`] : []), ...(n.cron ? [`Cancels ${kindCount("cron", n.cron)}.`] : [])].join(" ");
 }
-function closeLook(s) {
-  const on = closeConfirming(), words = on ? closeStops(s) : "";
+/* the button asks: its chat shows, has had a message, and closing would still stop something */
+function closeLook(s, empty = isEmptyChat(s)) {
+  const words = closeConfirming() && !empty ? closeStops(s) : "", on = !!words;
   return { on, words, label: on ? "Confirm?" : "Close chat", alt: on ? "Close chat" : "Confirm?", title: on ? `${WARN} ${words}` : "Close chat (⌘W)" };
 }
 /* the button and its note follow the state in place: a redraw would swap the button a press is on */
@@ -158,11 +165,21 @@ export function headHTML(s, { nowLine }) {
   return `${titleHTML(s, false)}${acts}${nowLine}${worksHTML(s)}${groupListShown() ? groupListHTML(s) : ""}`;
 }
 
+/* After a header is drawn (the builders above only build its HTML): a main conversation's header has its spoken
+   line, made before it speaks so its first words are read too, and a Close chat that asks no more (another chat
+   shows, or nothing would stop now) is back to its plain state. */
+function afterHead(head) {
+  if (!head?.querySelector("[data-close-chat]")) return;
+  const s = cur(); if (!s) return;
+  if (!isEmptyChat(s)) sayEl();
+  if (cc.sid !== null && !closeLook(s).on) endConfirm();
+}
 /* a header render while you type keeps the field, its text and caret; a focused button or menu item keeps the focus */
 export function keepFields(head, render) {
   const keep = ["title-input", "gp-input"].map(id => { const el = document.getElementById(id); return el && { id, value: el.value, a: el.selectionStart, b: el.selectionEnd, focus: document.activeElement === el }; }).filter(Boolean);
   const a = document.activeElement, k = head?.contains(a) ? a.dataset?.k : null;
   render();
+  afterHead(head);
   for (const k of keep) {
     const el = document.getElementById(k.id); if (!el) continue;
     el.value = k.value; if (k.focus) { el.focus({ preventScroll: true }); el.setSelectionRange(k.a, k.b); }

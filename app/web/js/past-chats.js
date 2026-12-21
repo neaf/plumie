@@ -36,7 +36,7 @@ export function showWhenThere(sid, show) {
   if (store.sessions.has(sid)) { arriving.sid = null; arriving.show = null; select(sid); show(); return; }
   arriving.sid = sid; arriving.show = show;
 }
-export const openList = { el: null, rows: [], sel: 0, filter: "", loading: false, failed: false, timer: null, totals: null, gone: new Map(), asked: new Set() };
+export const openList = { el: null, rows: [], sel: 0, filter: "", loading: false, failed: false, timer: null, scrollTimer: null, totals: null, gone: new Map(), asked: new Set() };
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /* a past chat's day: Today, Yesterday, else "28 Nov" (with the year when it isn't this one) */

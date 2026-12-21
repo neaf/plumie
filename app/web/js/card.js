@@ -6,7 +6,7 @@
    - A permission: Plumie's own sentence, then Claude's reason; three equal buttons that act on one click (P4.4).
    - A plan: rendered in the card, scrolling inside it with a scroll bar always drawn (P4.5).
    - Another app's ask: read-only (P4.6). A send that fails keeps every pick (P4.10, P4.11). */
-import { view, cur, mounted, agentById, bgById, requestsOf, folderName } from "./state.js";
+import { view, cur, mounted, agentById, bgById, requestsOf, folderName, perChat, rekeyIn, dropIn } from "./state.js";
 import { serverOf } from "./log-steps.js";
 import { copyWhatHappened, HINT } from "./diag-copy.js";
 import { act } from "./connection.js";
@@ -29,6 +29,11 @@ const BLANK = () => ({ qi: 0, picks: {}, other: {}, own: {}, notes: {}, noteOpen
    Not kept over a reload. It holds the ask, so the card stays while the answer is on its way and after Claude
    stopped (its request is gone by then). */
 const sends = new Map();
+/* the sends follow a new id and go with a closed chat (state.js perChat); its picks are ui-state.js's */
+perChat({
+  rekey(from, to) { rekeyIn(sends, from, to); for (const v of sends.values()) if (v.sid === from) v.sid = to; },
+  drop(sid) { dropIn(sends, sid); },
+});
 
 /* ---------- Plumie's sentence for a permission (decision 3): a fixed sentence per kind of step ---------- */
 const READS = ["Read", "Glob", "Grep", "LS", "NotebookRead"];
@@ -179,12 +184,12 @@ function send(s, a, answer) {
   if (!sent) fail("failed", "Plumie can't reach Claude right now.");
   else renderCard();
 }
-/* the send whose request went (on its way, or Claude stopped first): its card stays */
+/* the send whose request went (on its way, or Claude stopped first): its card stays. A failed one whose request
+   went reads as stopped: Claude can no longer take it. A read, so the send itself is left as it is. */
 function heldOf(s) {
   for (const v of sends.values()) {
     if (v.sid !== s.id || requestsOf(s).some(r => r.id === v.ask.id)) continue;
-    if (v.state === "failed") v.state = "stopped";
-    return v;
+    return v.state === "failed" ? { ...v, state: "stopped" } : v;
   }
   return null;
 }
@@ -443,7 +448,7 @@ export function renderCard() {
   if (snd) qstate[askKey(s, pa)] ||= snd.st; // a held card keeps its picks after ui-state let its request go
   const html = pa ? qaHTML(s, pa, snd) : ea ? qaHTML(s, ea) : !A && !signedOut(s) && (s.state.light === "red" || (s.state.status === "failed" && s.state.detail?.error)) ? statusLine(s)
     : !A ? rulesCardHTML(s) || rulesLineHTML(s) : ""; // the rules line or card (rules.js) only when nothing else is in the dock
-  if (still(html) === lastCard && !focusNext) { fit(); return; }
+  if (still(html) === lastCard && !focusNext) return; // the same card: its measure holds until the chat's size changes (watchFit)
   lastCard = still(html);
   const conv = document.getElementById("conv"), dock = conv.querySelector(".dock-inner"), composer = dock.querySelector(".composer");
   const scrolled = dock.querySelector(".qa-card .plan-box")?.scrollTop || 0;
@@ -456,9 +461,11 @@ export function renderCard() {
   if (pa) wire(s, pa, dock.querySelector(".qa-card.ask"), snd);
   else if (ea) wireBar(dock.querySelector(".qa-card.ask"));
   else wireRules(s);
-  fit();
+  fitDock(conv);
 }
-/* the card takes at most 60% of the chat's height (P4.2); a plan box scrolls inside it, with its bar always drawn */
+/* The card takes at most 60% of the chat's height (P4.2); a plan box scrolls inside it, with its bar always drawn.
+   A new card is measured once; the chat's size changing measures it again, and the answered plan cards in the log
+   with it (they keep the dock's measure; a new one is measured as the log draws it, wireDone). */
 let observed = null;
 function watchFit(conv) {
   if (observed === conv) return;
@@ -466,7 +473,10 @@ function watchFit(conv) {
 }
 function fit() {
   const conv = document.getElementById("conv"); if (!conv) return;
-  for (const el of conv.querySelectorAll("#log .ans-card.plan")) wireDone(el); // the plan cards in the log keep the dock's measure
+  for (const el of conv.querySelectorAll("#log .ans-card.plan")) wireDone(el);
+  fitDock(conv);
+}
+function fitDock(conv) {
   const card = conv.querySelector(".dock-inner > .qa-card.ask"); if (!card) return;
   card.style.maxHeight = `${Math.floor(conv.clientHeight * 0.6)}px`;
   drawBar(card);

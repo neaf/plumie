@@ -219,6 +219,22 @@ check('answered: the other questions keep their lines, with the answer and the n
 await ev(`document.querySelector('${AC} summary.acc[data-line="1"]').click()`);
 check('a line opens its question: the picks marked, the note where it was written', JSON.stringify(await texts(`${AC} details[open] .o.on .l`)) === '["Starters","Mains","Desserts"]'
   && (await text(`${AC} details[open] .note-row .field`)) === 'Put the two soups under Starters', JSON.stringify(await texts(`${AC} details[open] .o.on .l`)));
+// answers that can no longer change show no hover: under the pointer the selected option keeps its fill and blue
+// border, and an option not picked gets no fill either
+const look = (sel) => ev(`(() => { const o = document.querySelector('${AC} ${sel}'); if (!o) return null; o.scrollIntoView({ block: 'nearest' });
+  const r = o.getBoundingClientRect(), s = getComputedStyle(o); return { x: r.x + r.width / 2, y: r.y + r.height / 2, bg: s.backgroundColor, border: s.borderTopColor, hover: o.matches(':hover') }; })()`);
+const pointAt = (x, y) => c.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0 });
+const underPointer = async (sel) => {
+  await pointAt(1, 1); await sleep(50);
+  const was = await look(sel); if (!was) return { was };
+  await pointAt(was.x, was.y); await sleep(100);
+  const now = await look(sel); await pointAt(1, 1);
+  return { was, now };
+};
+const onSel = await underPointer('details[open] .o.on'), offSel = await underPointer('.acc-open .o.ro:not(.on)');
+check('answered: no hover on an option, the selected one keeps its box under the pointer', !!onSel.now?.hover && !!offSel.now?.hover
+  && onSel.now.bg === onSel.was.bg && onSel.now.border === onSel.was.border && onSel.was.bg !== 'rgba(0, 0, 0, 0)'
+  && offSel.now.bg === offSel.was.bg && offSel.now.bg === 'rgba(0, 0, 0, 0)', JSON.stringify({ onSel, offSel }));
 await ev(`document.querySelector('${AC} summary.acc[data-line="1"]').click()`);
 check('a short chat: the room above the card goes once Claude\'s words come under it', await until(`/A5 with three sections/.test(document.getElementById('log').textContent)`, 8000)
   && await until(`!document.querySelector('${AC}').style.marginTop`, 2000), await ev(`document.querySelector('${AC}').style.marginTop`));

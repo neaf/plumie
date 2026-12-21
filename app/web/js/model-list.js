@@ -4,7 +4,7 @@
    one boxed. ↓ ↑ move, ← → pick a level, Enter or Space sets both; Tab, Esc (keys.js through escapeHead) and a
    press outside close it. A choice applies from the next message (setModel; the backend stores it per session).
    This module holds only page state: which chat's list is open, its selected row and level. */
-import { store, cur } from "./state.js";
+import { store, cur, perChat } from "./state.js";
 import { act } from "./connection.js";
 import { esc, modelLabel } from "./format.js";
 
@@ -22,8 +22,11 @@ export function modelName(s = cur()) {
 }
 
 const ml = { sid: null, sel: 0, eff: null }; // the list open for this chat, its selected row and level
+perChat({ rekey(from, to) { if (ml.sid === from) ml.sid = to; }, drop(sid) { if (ml.sid === sid) ml.sid = null; } }); // state.js
 export const modelListShown = () => ml.sid !== null && ml.sid === cur()?.id;
-const items = () => menuOf(cur()).models;
+/* the rows drawn, the first ROWS models: the keys and a pick move only through these */
+const ROWS = 40;
+const items = () => menuOf(cur()).models.slice(0, ROWS);
 /* the selected model's level: the session's, when that model has it */
 const effortFor = m => { const s = cur(), lv = m?.effort || []; return s?.effort && lv.includes(s.effort) ? s.effort : null; };
 const effortRow = m => `<span class="eff" role="radiogroup" aria-label="Thinking"><span class="eff-l">Thinking</span>${m.effort.map(l =>
@@ -31,7 +34,7 @@ const effortRow = m => `<span class="eff" role="radiogroup" aria-label="Thinking
 function rowsHTML() {
   const its = items(), v = modelValue(cur());
   if (!its.length) return `<div class="empty">No models to choose from yet</div>`;
-  return its.slice(0, 40).map((it, i) => `<div class="it" role="option" data-i="${i}" aria-selected="${i === ml.sel}"><span class="n">${it.value === v ? "❯ " : "  "}${esc(it.name)}</span><span class="d">${esc(it.description || "")}</span>${i === ml.sel && (it.effort || []).length ? effortRow(it) : ""}</div>`).join("");
+  return its.map((it, i) => `<div class="it" role="option" data-i="${i}" aria-selected="${i === ml.sel}"><span class="n">${it.value === v ? "❯ " : "  "}${esc(it.name)}</span><span class="d">${esc(it.description || "")}</span>${i === ml.sel && (it.effort || []).length ? effortRow(it) : ""}</div>`).join("");
 }
 /* the list's markup in the header (chat-head.js draws it on every render, hidden while closed); data-k keeps its
    focus across a render (keepFields) */

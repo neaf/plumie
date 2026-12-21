@@ -17,7 +17,7 @@
    or waits for a folder of its own, then `newFolder`) and makes the new folders: a chat with "A new folder for this
    chat" asks for one inside the chats folder (`newFolder`, folders.ts makeDated), made with its first message. Each
    folder of the list gets one check per opening (`checkFolders`, chosen: you picked it). */
-import { cur, store, isEmptyChat, needsFolder, folderName } from "./state.js";
+import { cur, store, isEmptyChat, needsFolder, folderName, perChat } from "./state.js";
 import { request, act } from "./connection.js";
 import { esc } from "./format.js";
 import { pickFolder } from "./folder-pick.js";
@@ -30,6 +30,15 @@ export const chatsDir = () => (typeof window.PLUMIE_CHATS_DIR === "string" && wi
 /* `confirm`: Change folder's question before a chat with messages moves ({ sid, path, newFolder, name, error, busy });
    `probe`: a typed `/cd <path>` waiting for its folder's check ({ sid, path }) */
 export const fl = { sid: null, mode: null, added: [], gone: new Map(), error: "", busy: false, changed: () => {}, confirm: null, probe: null };
+/* the list, Change folder's question and a typed `/cd` follow a new id; a closed chat's go (state.js perChat) */
+perChat({
+  rekey(from, to) { for (const o of [fl, fl.confirm, fl.probe]) if (o?.sid === from) o.sid = to; },
+  drop(sid) {
+    if (fl.sid === sid) { fl.sid = null; fl.mode = null; fl.error = ""; }
+    if (fl.confirm?.sid === sid) fl.confirm = null;
+    if (fl.probe?.sid === sid) fl.probe = null;
+  },
+});
 export const folderListShown = () => !!fl.sid && fl.sid === cur()?.id;
 /* a new chat with no folder: its list can't be closed, only Close chat ends it (decision 47) */
 const mustPick = s => needsFolder(s) && !s.gone;

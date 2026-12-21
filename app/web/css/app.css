@@ -324,7 +324,7 @@ details.step > summary::-webkit-details-marker { display: none; }
 .adur { color: var(--ink-3); font-variant-numeric: tabular-nums; text-align: right; }
 
 /* ---------- the files Claude made, under its reply (Plumie P5.2, made-files.js; prototype/plumie/files-storyboard.html) ----------
-   one line per file as Synopia's Files changed row (R5.9, 2026-12-04): the name a link, "new" or +N −M aligned in a
+   one line per file (R5.9): the name a link, "new" or +N −M aligned in a
    column, the loupe (Show in Finder) after it, always drawn; a gone one grey. Folded under the heading as a run of
    steps is (details.fold, decision 38) */
 .fxs { display: grid; grid-template-columns: 3ch minmax(0, max-content) auto auto 1fr; justify-content: start; /* 1fr: the rest, so a diff shown in place has the full width */ align-items: baseline; gap: 4px 0; margin-top: 4px; }
@@ -489,7 +489,6 @@ button.thumb:focus-visible { outline: 2px solid var(--link); outline-offset: 1px
 .ol-it[aria-selected="true"] { background: #DDF4FF; }
 .ol-it[aria-selected="true"] .n { color: var(--link); }
 .ol-empty { color: var(--ink-3); margin: 0; padding: 5.5px 14.5px; }
-.ol-keys { margin: 0; padding: 6.5px 14.5px; border-top: 1px solid var(--line-2); font-size: 11px; color: var(--ink-3); }
 .ol-note { margin: 0; padding: 4px 14.5px 5px; font-family: var(--mono); font-size: 12px; line-height: 1.4; color: var(--ink-3); }
 .ol-note[hidden] { display: none; }
 .ol-it .f.gone { text-decoration: line-through; text-decoration-color: var(--faint); }
@@ -989,7 +988,7 @@ body:not(.drop-gaps) .g-gap { display: none; }
 .nd-foot .hint span { display: inline-flex; gap: 4px; align-items: center; }
 /* the read-only card of another process's question (R6.8): rows that don't answer to the pointer */
 .qa-card.ro .o { cursor: default; }
-.qa-card.ro .o:hover { background: none; }
+.qa-card.ro .o:not(.on):hover { background: none; }
 .waitln b { color: var(--red); }
 
 /* accordion: one line per question, the current one open */
@@ -1081,7 +1080,7 @@ html.in-app:not(.fullscreen) .side-head { padding-top: 3.5px; }
    untouched. css/dark.css sets the dark frame and cards.
    ===================================================================================================== */
 :root {
-  /* the frame: plum (2026-12-04, to tell Plumie from Synopia), its hover and mark-box steps, its line, its text */
+  /* the frame: plum, its hover and mark-box steps, its line, its text */
   --frame: #462F40; --frame-2: #51394A; --frame-3: #573E50; --frame-line: #604659; --frame-guide: #7C6175;
   --frame-ink: #F3ECF1; --frame-ink-2: #CDBDC8; --frame-ink-3: #C4B2BF;
   --frame-red: #FF8A80; --frame-amber: #E8BC4E; --frame-green: #5FDB6E; --frame-blue: #79B8FF;
@@ -1391,7 +1390,8 @@ body { background: none; image-rendering: auto; }
 .copied { font-family: var(--sans); font-size: 12px; font-weight: 500; color: var(--green); transition: opacity .4s linear; }
 .copied.fading { opacity: 0; }
 /* Claude Code missing: the chat card's whole area */
-.claude-missing { grid-column: 2; grid-row: 1; z-index: 7; display: flex; min-height: 0; padding: 10px 10px 10px 0; background: var(--grain) fixed, var(--frame); }
+.claude-missing { grid-column: 2; grid-row: 1; z-index: 7; display: flex; min-height: 0; padding: 10px 10px 10px 0; background: var(--grain) fixed, var(--frame); image-rendering: pixelated; } /* the frame's grain, unsmoothed as on html */
+.claude-missing > * { image-rendering: auto; }
 .claude-missing > .panel { flex: 1; padding: 28px 28px 32px; font-family: var(--sans); background: var(--panel); }
 .claude-missing h2 { font-size: 15px; margin: 0 0 6px; }
 .claude-missing p { color: var(--ink-2); max-width: 54ch; margin: 0; }
@@ -1420,7 +1420,8 @@ body { background: none; image-rendering: auto; }
 :is(.qa-card, .ans-card).ask .o > .radio, :is(.qa-card, .ans-card).ask .o > .box, :is(.qa-card, .ans-card).ask .o > .pen { align-self: baseline; }
 :is(.qa-card, .ans-card).ask .o.other { cursor: pointer; }
 :is(.qa-card, .ans-card).ask .o.ro, :is(.qa-card, .ans-card).ask.ro .o { cursor: default; }
-:is(.qa-card, .ans-card).ask .o.ro:hover { background: none; }
+/* answers that can no longer change: no option answers to the pointer, the selected one keeps its fill and border */
+:is(.qa-card, .ans-card).ask .o.ro:not(.on):hover, :is(.qa-card, .ans-card).ask.ro .o:not(.on):hover { background: none; }
 :is(.qa-card, .ans-card).ask .qt .hint { color: var(--ink-3); }
 /* a text field in the card: mono like Claude's words, the blue ring of a focused field */
 :is(.qa-card, .ans-card).ask .field { display: block; width: 100%; max-width: 90ch; box-sizing: border-box; border: 1px solid var(--line); border-radius: 4px; padding: 1px 7px;

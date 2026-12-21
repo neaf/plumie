@@ -11,7 +11,7 @@
 import { request, act } from "./connection.js";
 import { esc } from "./format.js";
 import { ind } from "./marks.js";
-import { current } from "./state.js";
+import { current, perChat, rekeyIn, dropIn } from "./state.js";
 import { OFFICIAL } from "./official.js";
 import { copyWhatHappened, HINT } from "./diag-copy.js";
 import { registerHeaderSlot } from "./chat-head.js";
@@ -19,6 +19,20 @@ import { registerHeaderSlot } from "./chat-head.js";
 export const mp = { el: null, sid: null, details: new Set(), signing: new Set(), signed: new Map(), ro: null };
 const frames = new Map(); // sid -> its last `mcp` frame
 export const mcpOf = sid => frames.get(sid) || null;
+/* the list open for a chat, its rows' Details and sign-ins, and its last frame follow a new id; a closed chat's go,
+   with the list when it shows that chat (state.js perChat) */
+perChat({
+  rekey(from, to) {
+    if (mp.sid === from) mp.sid = to;
+    for (const c of [frames, mp.details, mp.signing, mp.signed]) rekeyIn(c, from, to);
+    const f = frames.get(to); if (f) frames.set(to, { ...f, sid: to });
+  },
+  drop(sid) {
+    if (mp.sid === sid) { hideMcp(); mp.sid = null; }
+    dropIn(mp.signed, sid, clearTimeout);
+    for (const c of [frames, mp.details, mp.signing]) dropIn(c, sid);
+  },
+});
 const SIGNED_MS = 2600, FADE_MS = 400;
 
 /* status -> [mark, word, class] */

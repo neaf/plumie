@@ -33,8 +33,6 @@ let earlierAsked = null; // "<sid>|<bg>|<before>" until its reply, so a second c
 
 /* the shell or monitor on screen, or null */
 export const shownBg = () => { const s = cur(); return s && view ? bgById(s, view) || null : null; };
-/* where the output the page has of it begins, for the view request after a reload (ui-state.js) */
-export const outFrom = (sid, bg) => outs.get(`${sid}|${bg}`)?.from ?? null;
 
 /* Where each line of the output the page has ends: the offset after its line feed (bytes for a shell, events for
    a monitor), for what you saw of it (ui-state.js). The line still being written ends at `to`. Kept as the output

@@ -2,7 +2,8 @@
 // A 256 px tile shown at 128 CSS px (one tile pixel per device pixel on a 2x display), per-pixel noise with no
 // correlation between neighbours, triangular around zero: below zero a dark speck, above it a light one, as alpha.
 // It sits under the frame's colour layer only, never under text panels, so contrast does not depend on it.
-// Deterministic: the same seed gives the same bytes.  usage: node app/web/img/grain.mjs
+// Deterministic: the same seed gives the same pixels; the PNG's bytes stay the same only with the same zlib, as
+// another zlib build may compress them differently.  usage: node app/web/img/grain.mjs
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { resolve } from 'node:path';

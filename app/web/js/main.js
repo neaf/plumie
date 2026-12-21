@@ -13,7 +13,7 @@ import * as preview from "./preview.js";
 import { applyPathState } from "./path-links.js";
 import * as transcript from "./transcript.js";
 import { applyOutput, applyTerm } from "./bg-view.js";
-import { renderCard, qstate } from "./card.js";
+import { renderCard } from "./card.js";
 import { syncActs, syncTakeover, syncGone, restoreTexts, focusBox } from "./composer.js";
 import { arriving, showWhenThere, applyRecent, recentAgain, applyOpenFolderState, onShowOpen } from "./past-chats.js";
 import { applyFolderState, foldersAgain, askFolder } from "./folder-list.js";
@@ -21,7 +21,7 @@ import { applyPicked, pickAgain } from "./folder-pick.js";
 import { onNewChat } from "./new-chat.js";
 import { renderAll } from "./keys.js";
 import { applyMcp, mcpAgain } from "./mcp-panel.js";
-import { applyClaude, troubleHooks } from "./trouble.js";
+import { applyClaude, troubleHooks, followConns } from "./trouble.js";
 import { applyEvents } from "./diag-copy.js";
 import { renderMemLine } from "./mem-line.js";
 import { toast } from "./toast.js";
@@ -36,7 +36,7 @@ import { installMarkTimes } from "./mark-time.js";
    A hidden page gets no animation frames (WKWebView with the window away, docs/WKWebView and AppKit.md), so there the
    pass runs on a 0 ms timeout and the page stays current. renderNow() draws at once, for code that reads the layout
    after its render. */
-const ORDER = ["conv", "header", "log", "stream", "card", "rail", "side"]; // the sidebar last: a row's "Needs you, sign-in" comes from the log's connection lines (trouble.js)
+const ORDER = ["conv", "header", "log", "stream", "card", "rail", "side"];
 const dirty = new Set();
 let frame = 0, timer = 0, passes = 0, waiters = [];
 function render(...parts) {
@@ -76,7 +76,10 @@ const settled = () => new Promise(r => { if (!frame && !timer) r(); else waiters
 function onMessage(m) {
   switch (m.t) {
     case "hello": {
-      state.applyHello(m); ui.applyHello(m.ui); state.pickCurrent(); // the stored ui state first: no default view flashes
+      const had = [...store.sessions.keys()];
+      state.applyHello(m);
+      for (const sid of had) if (!store.sessions.has(sid)) state.dropChat(sid); // closed while the page was away
+      ui.applyHello(m.ui); state.pickCurrent(); // the stored ui state first: no default view flashes
       transcript.clearAsked(); recentAgain(); foldersAgain(); mcpAgain(); pickAgain(); // requests sent before a drop get no reply: ask again
       showUpdate(m.update);
       state.applyMemory({ low: false, total: 0 }); renderMemLine(); // a `memory` frame follows hello while memory is low
@@ -108,11 +111,13 @@ function onMessage(m) {
     case "removed": {
       /* a closed chat on screen: the next one in the list shows, the one above when it was last (P3.15) */
       const i = sidebar.KEYS.indexOf(m.id), next = i < 0 ? null : sidebar.KEYS[i + 1] ?? sidebar.KEYS[i - 1] ?? null;
+      state.dropChat(m.id); // what the page kept for it goes (state.js perChat)
       if (state.applyRemoved(m)) { if (next && store.sessions.has(next)) state.select(next); renderAll(); } else render("side");
       break;
     }
     case "items": {
       if (!state.applyItems(m)) break;
+      if (!m.agent) followConns(m.sid); // its connection lines and its row's word (trouble.js)
       // the shell view of Claude's foreground Bash (R7.2, 2026-11-26): its step's own item comes while the view is on
       if (!isViewed(m.sid, m.agent)) { if (m.sid === state.current && !m.agent && state.view && m.upsert.some(i => i.id === state.view)) render("log", "header", "rail"); break; }
       ui.resetIn(m); // the log a view switch held back renders now, once
@@ -175,7 +180,7 @@ function onMessage(m) {
     case "toolOutput": transcript.applyToolOutput(m); break;
     case "found": applyFound(m); break; // ⌘F's matches (find.js)
     case "recent": applyRecent(m); break;
-    case "mcp": applyMcp(m); if (isCurrent(m.sid)) render("log", "side"); break; // the list (mcp-panel.js), the chat's connection lines (trouble.js), then its row's word
+    case "mcp": applyMcp(m); followConns(m.sid); render("side", ...(isCurrent(m.sid) ? ["log"] : [])); break; // the list (mcp-panel.js), the chat's connection lines and its row's word (trouble.js)
     /* plain errors (P1.2, P7.9): Claude Code there or not, and "Copy what happened"'s text */
     case "claude": applyClaude(m); break;
     case "events": applyEvents(m); break; // what "Copy what happened" words (diag-copy.js)
@@ -197,9 +202,7 @@ function onMessage(m) {
 function renamed(from, to) {
   /* the view on screen keeps its frame: renderConv sees the same key under the new id */
   if (state.mounted && state.mounted.startsWith(from + "|")) state.setMounted(to + state.mounted.slice(from.length));
-  // a card still up moves with what you picked on it
-  for (const k of Object.keys(qstate)) if (k.startsWith(from + ":")) { qstate[to + k.slice(from.length)] = qstate[k]; delete qstate[k]; }
-  ui.rekey(from, to); // its scroll, draft, open steps and the rest
+  state.rekeyChat(from, to); // its scroll, draft, open steps, card picks, open panels and the rest (state.js perChat)
 }
 
 /* a backend update waits for the running work to end: one quiet footer line, until the daemon hands over */

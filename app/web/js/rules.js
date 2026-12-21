@@ -8,7 +8,7 @@
      Choose stays off until you pick. With nothing undecided, /rules lists every finding to change a decision.
    card.js puts the line or the card in the dock when no question card or status line is up; every choice is a
    click, and Esc closes the card as its Close does (keys.js). */
-import { cur, view, harnessOf } from "./state.js";
+import { cur, view, harnessOf, perChat } from "./state.js";
 import { act } from "./connection.js";
 import { esc } from "./format.js";
 import { ind } from "./marks.js";
@@ -19,6 +19,8 @@ import { toast } from "./toast.js";
    none), edit the merged wording's field open; merged: the wording you edited, by conflict key; n and done count
    the conflicts of this opening for "1 of 2" and the toast */
 export const rc = { open: false, sid: null, list: false, row: 0, key: null, oi: 0, sel: -1, edit: false, merged: {}, n: 0, done: 0, sending: false };
+/* the card follows a new id; a closed chat's closes (state.js perChat) */
+perChat({ rekey(from, to) { if (rc.sid === from) rc.sid = to; }, drop(sid) { if (rc.sid === sid) { rc.open = false; rc.sid = null; } } });
 let redraw = () => {};
 /* card.js's renderCard: rules.js can't import card.js (it imports this) */
 export function onRulesChange(f) { redraw = f; }

@@ -161,10 +161,13 @@ check('it is back between the same two sessions', JSON.stringify(await group()) 
 
 // an idle session: nothing to stop, it closes at once
 await show(C);
+await ev(`__plumie.inject({ t: 'mcp', sid: '${C}', servers: [], reading: false })`); // what the page keeps for the chat: its connections
+const keptBefore = await ev(`!!__plumie.mcpFrame('${C}')`);
 await clickOn(c, CLOSE);
 const s2 = await closes();
 check('an idle session: Close chat closes at once, no Confirm?', s2.length === 2 && s2[1].sid === C && (await ev('__plumie.prompt()')) === null, JSON.stringify(s2));
 check('the idle session\'s row goes', await c.until(`!document.querySelector('.row[data-id="${C}"]')`));
+check('what the page kept for it goes with it: its connections frame', keptBefore && (await ev(`__plumie.mcpFrame('${C}') === null`)), String(keptBefore));
 // a session another process drives: only removed from Plumie, at once, by ⌘W too
 await show(B);
 check('the other session is not driven', await c.until(`__plumie.current() === '${B}' && __plumie.cur().state.driven === false`));

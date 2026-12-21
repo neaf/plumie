@@ -13,12 +13,18 @@
 import { request, act } from "./connection.js";
 import { esc, hhmm } from "./format.js";
 import { ind } from "./marks.js";
-import { store, signInFor } from "./state.js";
+import { store, signInFor, perChat, rekeyIn, dropIn } from "./state.js";
 import { mcpOf, showMcp, connAction, failText } from "./mcp-panel.js";
 import { OFFICIAL } from "./official.js";
 import { copyWhatHappened, HINT } from "./diag-copy.js";
 
 export const trouble = { claude: true, broken: new Map(), asked: new Set(), raw: new Set() };
+const fails = new Map(); // sid -> its last failed step per connection (lastFails), kept while its items are off the page
+/* keyed "<sid>|…" or by sid: they follow a new id and go with a closed chat (state.js perChat) */
+perChat({
+  rekey(from, to) { for (const c of [trouble.broken, trouble.asked, trouble.raw, fails, signInFor]) rekeyIn(c, from, to); },
+  drop(sid) { for (const c of [trouble.broken, trouble.asked, trouble.raw, fails, signInFor]) dropIn(c, sid); },
+});
 const COPY = `<button class="btn" type="button" data-tr="copy" title="${esc(HINT)}">Copy what happened</button>`;
 const folderOf = s => String(s?.cwd || "").split("/").filter(Boolean).pop() || "";
 /* a tool name's server part, and a connection's name as the CLI puts it in tool names */
@@ -37,7 +43,30 @@ function rowFor(s, server) {
   const rows = mcpOf(s.id)?.servers || [];
   return rows.find(r => r.kind !== "sdk" && norm(r.name) === server) || null;
 }
-/* the lines for a run of steps (log-items.js itemsHTML flush): [key, html] after it */
+/* The chat's items or its `mcp` frame changed (main.js): what its lines and its row show, worked out here and not
+   while drawing, so a chat not on screen gets its row's word too. Per last failed step of a connection: its status
+   asked for once; whether it was seen broken, and when it worked again; the row reads "Needs you, sign-in" while a
+   connection such a step needed waits on a sign-in (row-state.js). */
+export function followConns(sid) {
+  const s = store.sessions.get(sid); if (!s) return;
+  /* only the chat on screen has its items on the page (state.js keepOnly): another keeps the last fails seen */
+  if (s.items.length) fails.set(sid, lastFails(s));
+  const names = new Set();
+  for (const [server, id] of fails.get(sid) || []) {
+    const key = `${sid}|${id}`;
+    if (!trouble.asked.has(key)) { trouble.asked.add(key); request({ t: "mcp", sid }); } // the status now, once per failed step
+    const r = rowFor(s, server); if (!r) continue;
+    if (r.status === "needs-auth") names.add(r.name);
+    if (r.busy) continue; // its line says what runs; seen broken or not stays as it was
+    const was = trouble.broken.get(key);
+    if (r.status === "connected" || r.status === "pending") { if (was && !was.fixedAt) was.fixedAt = Date.now(); }
+    else if (!was) trouble.broken.set(key, { fixedAt: null });
+    else was.fixedAt = null;
+  }
+  if (names.size) signInFor.set(sid, names); else signInFor.delete(sid);
+}
+/* the lines for a run of steps (log-items.js itemsHTML flush): [key, html] after it. Drawing only: followConns keeps
+   the state they read. */
 export function connLines(s, run) {
   /* a run with no failed connection step has no line: the chat's last fails aren't looked for (each run of a long
      log looked through all its items on every render) */
@@ -46,14 +75,8 @@ export function connLines(s, run) {
   for (const t of run) {
     const server = serverOf(t.name);
     if (!server || t.state !== "failed" || last.get(server) !== t.id) continue;
-    const key = `${s.id}|${t.id}`;
-    if (!trouble.asked.has(key)) { trouble.asked.add(key); request({ t: "mcp", sid: s.id }); } // the status now, once per failed step
     const r = rowFor(s, server); if (!r) continue;
-    /* the row reads "Needs you, sign-in" while a connection this chat's step needed waits on a sign-in (sidebar.js) */
-    const names = signInFor.get(s.id) || new Set();
-    if (r.status === "needs-auth") names.add(r.name); else names.delete(r.name);
-    if (names.size) signInFor.set(s.id, names); else signInFor.delete(s.id);
-    const html = lineHTML(s, t, r, key);
+    const html = lineHTML(s, t, r, `${s.id}|${t.id}`);
     if (html) out.push([`conn:${t.id}`, html]);
   }
   return out;
@@ -64,12 +87,9 @@ function lineHTML(s, t, r, key) {
   if (r.busy === "reconnect") return line("work", `Reconnecting ${name}…`, []);
   if (r.busy === "login") return line("work", `Waiting for the browser to sign in to ${name}…`, [`<button class="btn" type="button" data-tr="cancel">Cancel</button>`]);
   if (r.status === "connected" || r.status === "pending") {
-    if (!was) return ""; // connected, never seen broken: the step failed for another reason, its own line says so
-    if (!was.fixedAt) was.fixedAt = Date.now();
+    if (!was?.fixedAt) return ""; // connected, never seen broken: the step failed for another reason, its own line says so
     return line("done", `<b>${name} works again</b> <span class="dim">(${r.status === "pending" ? "connecting" : `reconnected at ${hhmm(was.fixedAt)}`})</span>`, [], { ok: true });
   }
-  if (!was) trouble.broken.set(key, { fixedAt: null });
-  else was.fixedAt = null;
   const open = trouble.raw.has(key), raw = open ? r.raw : null;
   const btn = (a, label) => `<button class="btn" type="button" data-tr="${a}">${label}</button>`;
   let mark = "failed", msg;

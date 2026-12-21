@@ -5,7 +5,7 @@
    Esc (keys.js through escapeHead) and a press outside close it. A pick goes to the backend (setMode), which owns the
    mode: a running Claude takes it from its next step, a stopped chat at its next start.
    This module holds only page state: which chat's list is open and its selected row. */
-import { cur } from "./state.js";
+import { cur, perChat } from "./state.js";
 import { act } from "./connection.js";
 import { esc } from "./format.js";
 
@@ -22,6 +22,7 @@ const MODES = {
 export const modeName = (s = cur()) => MODES[s?.mode]?.name ?? "";
 
 const ml = { sid: null, sel: 0 }; // the list open for this chat, and its selected row
+perChat({ rekey(from, to) { if (ml.sid === from) ml.sid = to; }, drop(sid) { if (ml.sid === sid) ml.sid = null; } }); // state.js
 export const modeListShown = () => ml.sid !== null && ml.sid === cur()?.id;
 const items = () => (cur()?.modes || []).filter(m => MODES[m]);
 function rowsHTML() {

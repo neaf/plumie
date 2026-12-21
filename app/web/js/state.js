@@ -18,9 +18,32 @@ export function setMounted(key) { mounted = key || null; }
 /* the 1 s ticker's time (main.js), so every live time in one render agrees */
 export let nowish = Date.now();
 export function tick(now) { nowish = now; }
-/* sid -> the names of the connections a chat's failed step waits on a sign-in for: trouble.js, which draws that
-   line, is its one writer; the sidebar's row reads it ("Needs you, sign-in", P8.2) */
+/* sid -> the names of the connections a chat's failed step waits on a sign-in for: trouble.js is its one writer
+   (from the chat's items and its `mcp` frame, not while drawing); the sidebar's row reads it ("Needs you, sign-in", P8.2) */
 export const signInFor = new Map();
+
+/* The page's state per chat outside the store: each module that keeps some by chat id says how it follows a new id
+   (a new chat's real id, a reset) and how it goes when the chat closes. main.js calls rekeyChat on a `session`
+   with `replaces`, before the store moves the chat, and dropChat on `removed` and for a chat a new hello no longer has. */
+const perChats = [];
+export function perChat(h) { perChats.push(h); }
+export function rekeyChat(from, to) { for (const h of perChats) h.rekey?.(from, to); }
+export function dropChat(sid) { for (const h of perChats) h.drop?.(sid); }
+/* a key of one chat: its id, or the id then "|" or ":" and more */
+const ofChat = (k, sid) => typeof k === "string" && (k === sid || ((k[sid.length] === "|" || k[sid.length] === ":") && k.startsWith(sid)));
+/* a Map, Set or plain object keyed by chat: its keys of `from` under `to` */
+export function rekeyIn(c, from, to) {
+  const swap = k => to + k.slice(from.length);
+  if (c instanceof Map) { for (const [k, v] of [...c]) if (ofChat(k, from)) { c.delete(k); c.set(swap(k), v); } }
+  else if (c instanceof Set) { for (const k of [...c]) if (ofChat(k, from)) { c.delete(k); c.add(swap(k)); } }
+  else for (const k of Object.keys(c)) if (ofChat(k, from)) { c[swap(k)] = c[k]; delete c[k]; }
+}
+/* the same: its keys of `sid` gone; `each(value)` first, for a timer to clear */
+export function dropIn(c, sid, each) {
+  if (c instanceof Map) { for (const [k, v] of [...c]) if (ofChat(k, sid)) { each?.(v); c.delete(k); } }
+  else if (c instanceof Set) { for (const k of [...c]) if (ofChat(k, sid)) c.delete(k); }
+  else for (const k of Object.keys(c)) if (ofChat(k, sid)) { each?.(c[k]); delete c[k]; }
+}
 /* memory pressure (resources.ts, 2026-11-30): the last `memory` frame; mem-line.js draws it */
 export const memory = { low: false, total: 0, sid: null, bytes: null };
 export function applyMemory(m) { Object.assign(memory, { low: m.low, total: m.total, sid: m.sid ?? null, bytes: m.bytes ?? null }); }

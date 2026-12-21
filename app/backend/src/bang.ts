@@ -1,24 +1,25 @@
-// Bash mode (R5.13, 2026-11-24; a terminal, 2026-11-26), as `!` in the Claude Code CLI: a command typed
+// Bash mode, as `!` in the Claude Code CLI: a command typed
 // after `!` runs in the session's folder through the user's shell (`$SHELL -c <command>`, the daemon's env,
 // which login-env.ts merged at start), never interpolated into another shell string. It runs in one
 // pseudo-terminal for its whole run (pty.ts), so it sees a terminal (isatty) and can read a line typed into
-// it, with stderr on its own pipe as before. Its shell view is that terminal (2026-11-27): terms.ts keeps the
+// it, with stderr on its own pipe. Its shell view is that terminal: terms.ts keeps the
 // raw stream for the page's terminal emulator (stderr in red), and takes your keys and the view's size.
 // TERM=xterm-256color, and PAGER=cat, so `git log` and the like print and end instead of waiting in a
-// pager. Its output as plain text (pty.ts plainText: no escape sequences, the pty's CRLF as LF), capped at
-// 30,000 characters (the Bash tool's default), is what the row, the preview and Claude get. Ctrl-C typed in
+// pager. Its output as plain text (pty.ts PlainText: no escape sequences, the pty's CRLF as LF), capped at
+// 30,000 characters of that plain text (the Bash tool's default), is what the row, the preview and Claude
+// get; past the cap only its terminal gets more. Ctrl-C typed in
 // its terminal interrupts it (the pty's SIGINT to its group; an exit of 130 after it reads as stopped by
 // you); kill() (its stop) ends its whole tree (pty.ts stop: SIGCONT to what is stopped, SIGTERM leaves
 // first, SIGKILL 3 s later). It waits for input by
-// pty.ts InputWatch's rule (live run IN-1), which never makes the session need you (R8.2, 2026-12-01: you
-// started it and know it's there), and gets its panel card by runs.ts cardAt. The
+// pty.ts InputWatch's rule (docs/Claude Code terminals.md, "Waits for input"), which never makes the session
+// need you (you started it and know it's there), and gets its panel card by runs.ts cardAt. The
 // command and its output then go to the session in the CLI's format (`<bash-input>`, `<bash-stdout>`,
 // `<bash-stderr>`), joined with "\n" into one user message that starts a turn (bash-mode.ts share,
 // sdk.ts pushBang), so Claude reacts to it without a follow-up of yours. A command you typed into (a key
 // of yours reached its terminal while it ran: `typed`) is yours instead: its end wakes no one, and Claude
 // gets one line in place of it (bashNote), as context that goes with your next message (bash-mode.ts note). The record format itself (`bashInput`, `bashOutput`,
 // `bashNote`, `splitBash`) is claude-jsonl.ts's.
-import { InputWatch, plainText, shellPty } from './pty.ts';
+import { InputWatch, PlainText, shellPty } from './pty.ts';
 import type { PtyRun, PtyStart } from './pty.ts';
 import { cardAt } from './runs.ts';
 import type { Term, Terms } from './terms.ts';
@@ -32,8 +33,8 @@ export const BANG_TICK_MS = 100; // the page gets the output at most this often 
 // `waiting`: it waits for input now (pty.ts InputWatch: a prompt-shaped last line, quiet); `quiet`: no
 // output for a while without such a line, so it may wait (a hint only); `waitedAt`: when it first waited.
 // `cardAt`: when its panel card shows (runs.ts), null for none. `typed`: a key of yours reached it while it
-// ran (terms.ts Term.typedInto), set at its end: it is yours, and its end wakes no one (R5.13, 2026-12-01).
-// `bg`: when you sent it to the background (ms), null while it ties up the box (Plumie decision 56, 2026-12-10):
+// ran (terms.ts Term.typedInto), set at its end: it is yours, and its end wakes no one.
+// `bg`: when you sent it to the background (ms), null while it ties up the box:
 // the same process goes on, only the session's one foreground slot is free (session.ts backgroundBang).
 export type BangRun = {
   id: string; cmd: string; out: string; err: string; cut: boolean;
@@ -68,8 +69,9 @@ export class Bang {
   private tick: NodeJS.Timeout | null = null;
   private watch: InputWatch | null = null;
   private finished = false;
-  private raw = { out: '', err: '' }; // what the pty gave, before plainText and the cap
-  private full = false; // the cap was reached: nothing more is kept
+  // what the pty gave as plain text, before the cap; dropped once the cap is reached (`full`): nothing more is kept
+  private plain: { out: PlainText; err: PlainText } | null = { out: new PlainText(), err: new PlainText() };
+  private full = false;
 
   constructor(opts: BangOptions) {
     this.opts = opts;
@@ -89,6 +91,7 @@ export class Bang {
     }
     this.watch = new InputWatch({ now: () => this.now(), promptMs: opts.promptMs, hintMs: opts.hintMs, onChange: (st) => {
       if (this.finished) return;
+      this.sync();
       Object.assign(this.run, st);
       this.run.cardAt = cardAt(this.run.at, null, st.waitedAt);
       this.opts.onUpdate(this.run);
@@ -108,10 +111,11 @@ export class Bang {
     this.pty.stop(this.opts.killAfterMs ?? KILL_AFTER_MS);
   }
 
-  // Sent to the background (Plumie decision 56): a state change only. Its process, terminal and output go on as
+  // Sent to the background: a state change only. Its process, terminal and output go on as
   // they were; nothing is restarted or signalled. False once it ended, or when it is there already.
   toBackground(): boolean {
     if (this.finished || this.run.bg !== null) return false;
+    this.sync();
     this.run.bg = this.now();
     this.opts.onUpdate(this.run);
     return true;
@@ -131,27 +135,34 @@ export class Bang {
     return (this.opts.now ?? Date.now)();
   }
 
-  // The output as plain text (pty.ts plainText, the one place the pty's CRLF and escapes go), out and err
-  // together cut at the cap by code point (a cut never splits a surrogate pair).
+  // The output as plain text (pty.ts PlainText, the one place the pty's CRLF and escapes go), out and err
+  // together cut at the cap by code point (a cut never splits a surrogate pair). Each chunk costs work in
+  // proportion to itself; the run's text is put together at its updates (sync).
   private take(which: 'out' | 'err', d: string): void {
     if (this.finished) return;
     this.watch?.take(which, d);
     if (which === 'out') this.term?.push(d);
     else this.term?.pushLines(`\x1b[31m${d}\x1b[39m`);
-    if (this.full) { this.run.cut = true; return; }
-    this.raw[which] += d;
-    const out = [...plainText(this.raw.out)], err = [...plainText(this.raw.err)];
-    if (out.length + err.length > this.cap || this.raw.out.length + this.raw.err.length > 8 * this.cap) {
+    if (this.full || !this.plain) { this.run.cut = true; return; }
+    const p = this.plain;
+    p[which].push(d);
+    if (p.out.bound() + p.err.bound() > this.cap && p.out.size() + p.err.size() > this.cap) {
+      const out = [...p.out.text()], err = [...p.err.text()];
       this.full = true;
+      this.plain = null;
       this.run.cut = true;
       const keepOut = Math.min(out.length, this.cap);
       this.run.out = out.slice(0, keepOut).join('');
       this.run.err = err.slice(0, Math.max(0, this.cap - keepOut)).join('');
-    } else {
-      this.run.out = out.join('');
-      this.run.err = err.join('');
     }
-    if (!this.tick) this.tick = setTimeout(() => { this.tick = null; if (!this.finished) this.opts.onUpdate(this.run); }, this.opts.tickMs ?? BANG_TICK_MS);
+    if (!this.tick) this.tick = setTimeout(() => { this.tick = null; if (!this.finished) { this.sync(); this.opts.onUpdate(this.run); } }, this.opts.tickMs ?? BANG_TICK_MS);
+  }
+
+  // the run's text from what came, before the run is handed on
+  private sync(): void {
+    if (!this.plain) return;
+    this.run.out = this.plain.out.text();
+    this.run.err = this.plain.err.text();
   }
 
   private fail(e: unknown): void {
@@ -164,6 +175,8 @@ export class Bang {
     if (this.finished) return;
     this.finished = true;
     if (this.tick) clearTimeout(this.tick);
+    this.sync();
+    this.plain = null;
     this.watch?.stop();
     if (this.term?.ctrlC() && this.run.exit === 130) this.run.interrupted = true; // Ctrl-C typed in its terminal ended it
     this.run.typed = this.term?.typedInto ?? false;

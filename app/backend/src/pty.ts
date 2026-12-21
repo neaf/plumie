@@ -1,14 +1,14 @@
 // A command run in one pseudo-terminal for its whole run, its output read live and what you type sent to
-// it as typed: a terminal (R5.13, R7.2, 2026-11-27). bang.ts runs your `!` commands
+// it as typed: a terminal. bang.ts runs your `!` commands
 // with it. macOS's script(1) gives the pty. Its stdin can't be Node's own pipe, a socket
-// ("tcgetattr/ioctl: Operation not supported on socket", MC-2), so `cat` copies Node's pipe into a real one
+// ("tcgetattr/ioctl: Operation not supported on socket"), so `cat` copies Node's pipe into a real one
 // (sh's `|`), which script takes (tcgetattr there is ENOTTY, which it allows) and writes on to the pty; the
 // pty's line discipline then does what a terminal does with it (its echo, Ctrl-C as SIGINT to the
 // foreground group, Backspace). Inside the pty a small /bin/sh (the session leader) names the terminal, sets
 // its size and turns on job control, so the command runs in a process group of its own, the terminal's
 // foreground group: Ctrl-C reaches it, and the sh lives on to write the command's exit code to fd 3. Then
 // Node ends cat's input. stop() ends the tree under that sh (reap.ts), stopped processes and children that
-// left the group included (2026-11-30). resize() sets the terminal's size on its device (stty -f), and
+// left the group included. resize() sets the terminal's size on its device (stty -f), and
 // the kernel sends the command SIGWINCH. With `onErr`, the command's stderr goes to its own pipe (fd 4)
 // instead of the terminal. The output is only handed to `onData` and `onErr`: never logged nor stored here
 // (a sign-in's can hold a code or a URL). Facts: docs/Claude Code terminals.md, "A command in a pseudo-terminal".
@@ -143,21 +143,145 @@ export const shellPty: PtyStart = (command, o) => {
 
 // A pty's output as plain text, the one place its terminal quirks go: escape sequences (colours, cursor
 // moves, titles) out, the pty's CRLF as LF, a line a carriage return rewrote (a progress bar) as it ended,
-// other control characters and script's `^D` out.
+// other control characters out, and the terminal's echo of a typed Ctrl-D (docs/macOS.md, "Quirk: the echo
+// of a typed Ctrl-D"); a literal "^D" in the output stays.
 export function plainText(s: string): string {
-  return s.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '').replace(/\x1b[@-Z\\-_]/g, '')
-    .replace(/\r+\n/g, '\n').replace(/[^\n]*\r(?!\n|$)/g, '').replace(/\r$/, '').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').replace(/\^D/g, '');
+  const p = new PlainText();
+  p.push(s);
+  return p.text();
 }
 
-// ---------- waits for input (R5.13, R8.2; live run IN-1, 2026-11-26) ----------
+// The longest escape sequence waited for: past it, what began as one is text (an OSC title that never ends).
+const ESC_MAX = 4096;
+const OPEN = -1, BAD = -2, BAD_OSC = -3;
+// Where the escape sequence at s[i] ends: CSI (ESC [ params, intermediates, a final byte), OSC (ESC ], ended by
+// BEL or ESC \), or ESC and one byte. OPEN: it may still end in what comes. BAD: no sequence, the ESC is a control
+// character. BAD_OSC: an OSC that never ends: its ESC ] go, its body is text.
+function escEnd(s: string, i: number): number {
+  const open = s.length - i <= ESC_MAX;
+  const n = s.charCodeAt(i + 1);
+  if (Number.isNaN(n)) return OPEN;
+  if (n === 0x5b) {
+    let j = i + 2;
+    while (j < s.length && s.charCodeAt(j) >= 0x30 && s.charCodeAt(j) <= 0x3f) j++;
+    while (j < s.length && s.charCodeAt(j) >= 0x20 && s.charCodeAt(j) <= 0x2f) j++;
+    if (j === s.length) return open ? OPEN : BAD;
+    const f = s.charCodeAt(j);
+    return f >= 0x40 && f <= 0x7e ? j + 1 : BAD;
+  }
+  if (n === 0x5d) {
+    const stop = /[\x07\x1b]/g;
+    stop.lastIndex = i + 2;
+    const k = stop.exec(s)?.index ?? -1;
+    if (k < 0 || (s[k] === '\x1b' && k + 1 === s.length)) return open ? OPEN : BAD_OSC;
+    if (s[k] === '\x07') return k + 1;
+    return s[k + 1] === '\\' ? k + 2 : BAD_OSC;
+  }
+  return (n >= 0x40 && n <= 0x5a) || (n >= 0x5c && n <= 0x5f) ? i + 2 : BAD;
+}
+
+const codePoints = (s: string): number => {
+  let n = s.length;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c >= 0xdc00 && c < 0xe000) n--; }
+  return n;
+};
+// what stays of an ended line's backspaces: the echo of a typed Ctrl-D goes whole, other backspaces alone
+const clean = (s: string): string => (s.includes('\b') ? s.replace(/\^D\x08\x08/g, '').replace(/\x08/g, '') : s);
+
+// plainText a chunk at a time, for a run's output as it comes: each chunk costs work in proportion to its own
+// length, as only the open line and an escape sequence not ended yet wait for what follows.
+export class PlainText {
+  private done = ''; // the ended lines, as plain text
+  private doneSize = 0; // their code points
+  private line = ''; // the open line: escapes and control characters out, a carriage return's rewrite done
+  private crs = 0; // carriage returns at the open line's end: what comes next decides what they do
+  private esc = ''; // an escape sequence that began and hasn't ended
+
+  push(chunk: string): void {
+    const s = this.esc + chunk;
+    this.esc = '';
+    const special = /[\x00-\x08\x0a-\x1f\x7f]/g;
+    let i = 0;
+    while (i < s.length) {
+      special.lastIndex = i;
+      const m = special.exec(s);
+      const at = m ? m.index : s.length;
+      if (at > i) this.add(s.slice(i, at));
+      if (!m) break;
+      const c = s[at];
+      i = at + 1;
+      if (c === '\x1b') {
+        const e = escEnd(s, at);
+        if (e === OPEN) { this.esc = s.slice(at); break; }
+        if (e === BAD_OSC) i = at + 2;
+        else if (e === BAD) this.control();
+        else i = e;
+      } else if (c === '\n') this.endLine();
+      else if (c === '\r') this.crs++;
+      else if (c === '\b') this.add('\b');
+      else this.control();
+    }
+  }
+
+  // the plain text so far, as if the output ended here
+  text(): string {
+    const p = this.ended();
+    return p.done + clean(p.crs > 1 ? '' : p.line);
+  }
+
+  // text()'s code points
+  size(): number {
+    const p = this.ended();
+    return p.doneSize + codePoints(clean(p.crs > 1 ? '' : p.line));
+  }
+
+  // at least size(), without the open line's work
+  bound(): number {
+    return this.doneSize + this.line.length + this.esc.length;
+  }
+
+  // text after a carriage return replaces the line it rewrote
+  private add(t: string): void {
+    if (this.crs) { this.line = ''; this.crs = 0; }
+    this.line += t;
+  }
+
+  // a control character goes, and ends a rewrite as text does
+  private control(): void {
+    if (this.crs) { this.line = ''; this.crs = 0; }
+  }
+
+  private endLine(): void {
+    const t = clean(this.line);
+    this.done += `${t}\n`;
+    this.doneSize += codePoints(t) + 1;
+    this.line = '';
+    this.crs = 0;
+  }
+
+  // a copy whose open escape sequence is cut by the end: no sequence, its text stays
+  private ended(): PlainText {
+    if (!this.esc) return this;
+    const p = Object.assign(new PlainText(), this);
+    while (p.esc) {
+      const s = p.esc;
+      p.esc = '';
+      if (s.startsWith('\x1b]')) p.push(s.slice(2));
+      else { p.control(); p.push(s.slice(1)); }
+    }
+    return p;
+  }
+}
+
+// ---------- waits for input ----------
 // No signal says a command blocks reading its terminal: `ps` shows the same state (S+) and wait channel (-)
-// for `read` as for `sleep`, `curl` or a timer (docs/Claude Code terminals.md, "Waits for input", IN-1).
+// for `read` as for `sleep`, `curl` or a timer (docs/Claude Code terminals.md, "Waits for input").
 // Silence alone isn't one either: at any quiet time from 1 to 15 s most silent commands that don't wait
-// (a build, a slow spec, a download) read as waiting. What IN-1 found reliable is the prompt's shape: the
+// (a build, a slow spec, a download) read as waiting. What proved reliable is the prompt's shape: the
 // last line written, by the stream written last (Python writes input()'s prompt to stderr), is left open
 // and ends in `:`, `?` or `>` ("Password: ", "Continue? [y/N] ", "> "), or names Enter or a yes/no choice
 // ("Press Enter when done"), and nothing came for PROMPT_QUIET_MS. Then the run waits for input until
-// output comes again: a quiet state of the run alone for your `!` command (R8.2, 2026-12-01). A run quiet for QUIET_HINT_MS without such a line only may wait: a quiet hint.
+// output comes again: a quiet state of the run alone for your `!` command. A run quiet for QUIET_HINT_MS without such a line only may wait: a quiet hint.
 export const PROMPT_QUIET_MS = 1000;
 export const QUIET_HINT_MS = 10_000;
 const TAIL_KEEP = 2048;

@@ -15,7 +15,7 @@ import { request, send } from "./connection.js";
 import { esc, lineHTML, markAt, live, took, hhmm } from "./format.js";
 import { ind, KG } from "./marks.js";
 import { bgState } from "./runs.js";
-import { feed, mountTerm, unmountTerm, keepStream, termOn, focusTerm } from "./term.js";
+import { feed, mountTerm, unmountTerm, keepStream, focusTerm } from "./term.js";
 
 /* "<sid>|<tool use id>" -> { text, from, to, total, lost }: the part of the output the page has, [from, to)
    of total (bytes for a shell, events for a monitor). Only the view on screen's (leaveRuns). */
@@ -37,19 +37,22 @@ export const shownBg = () => { const s = cur(); return s && view ? bgById(s, vie
 export const outFrom = (sid, bg) => outs.get(`${sid}|${bg}`)?.from ?? null;
 
 /* Where each line of the output the page has ends: the offset after its line feed (bytes for a shell, events for
-   a monitor), for what you saw of it (ui-state.js). The line still being written ends at `to`. */
+   a monitor), for what you saw of it (ui-state.js). The line still being written ends at `to`. Kept as the output
+   grows: an append scans only what it added; a reset or earlier output scans again. */
 export function outEnds(sid, bg) {
   const o = outs.get(`${sid}|${bg}`); if (!o) return [];
-  if (o.ends && o.endsOf === `${o.from}|${o.text.length}`) return o.ends;
-  const mon = bgById(store.sessions.get(sid), bg)?.kind === "monitor", ends = [];
-  let at = o.from;
-  for (let i = 0; i < o.text.length; i++) {
-    const c = o.text.charCodeAt(i);
-    if (mon) { if (c === 10) ends.push(o.from + ends.length + 1); continue; }
+  const mon = bgById(store.sessions.get(sid), bg)?.kind === "monitor";
+  let e = o.endsOf;
+  if (!e || e.from !== o.from || e.mon !== mon || e.n > o.text.length) e = o.endsOf = { from: o.from, mon, n: 0, at: o.from, ends: [] };
+  const { text } = o, ends = e.ends;
+  let at = e.at;
+  for (let i = e.n; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (mon) { if (c === 10) ends.push(e.from + ends.length + 1); continue; }
     at += c < 0x80 ? 1 : c < 0x800 ? 2 : c >= 0xDC00 && c < 0xE000 ? 2 : c >= 0xD800 && c < 0xDC00 ? 2 : 3; // UTF-8: a surrogate pair is 4
     if (c === 10) ends.push(at);
   }
-  o.ends = ends; o.endsOf = `${o.from}|${o.text.length}`;
+  e.n = text.length; e.at = at;
   return ends;
 }
 /* the line of the output the page has that begins at `at`; -1 when that isn't on the page */

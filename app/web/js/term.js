@@ -1,4 +1,4 @@
-/* The terminal emulator of a shell view (requirements R7.2, 2026-11-27): xterm.js 6.0.0 (vendor/xterm, its
+/* The terminal emulator of a shell view: xterm.js 6.0.0 (vendor/xterm, its
    documented API only) draws a run's raw output, escape sequences and all: colours, cursor moves, progress
    bars, a cleared line, with its own scrollback. One terminal at a time, for the view on screen. This module
    holds the raw stream the page has of each run (`term` frames for a run Plumie holds a pty for, `output`
@@ -9,6 +9,7 @@
 import { Terminal } from "../vendor/xterm/xterm.js";
 import { FitAddon } from "../vendor/xterm/addon-fit.js";
 import { findIn } from "./preview.js";
+import { keepLast } from "./raw-cut.js";
 
 const KEEP = 1024 * 1024; // the raw characters kept per run; the backend keeps the last 512 KB of a pty's
 /* lines, about 2.4 KB each at 200 columns; one terminal at a time, disposed when its view leaves (keepStream). Not
@@ -44,15 +45,16 @@ function theme() {
 new MutationObserver(() => { if (shown) shown.term.options.theme = theme(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
 /* What came for a run: `reset` replaces what the page had (a view's first frame); `keep` with it: earlier output
-   loaded before what the page had, so the line you read stays where it is on screen. */
+   loaded before what the page had, so the line you read stays where it is on screen. The kept stream is cut on a
+   character and escape sequence boundary (raw-cut.js), for the next time a terminal draws it; the terminal on
+   screen keeps its own lines and only gets what came. */
 export function feed(id, data, { reset = false, eol = false, keep = false } = {}) {
   let s = streams.get(id);
   if (!s || reset) streams.set(id, s = { data: "", eol });
   s.data += data;
-  const cut = s.data.length > KEEP * 1.25;
-  if (cut) s.data = s.data.slice(-KEEP);
+  if (s.data.length > KEEP * 1.25) s.data = keepLast(s.data, KEEP);
   if (shown?.id !== id) return;
-  if (!reset && !cut) { write(data); return; }
+  if (!reset) { write(data); return; }
   const b = shown.term.buffer.active, fromEnd = keep ? b.length - b.viewportY : null, term = shown.term;
   term.reset();
   if (shown.ro) term.write("\x1b[?25l");
@@ -108,8 +110,6 @@ export function unmountTerm() {
 export const termOn = () => (shown && shown.box.isConnected ? shown : null);
 
 export function focusTerm() { const t = termOn(); if (!t || !t.writable) return false; t.term.focus(); return true; }
-export function blurTerm() { termOn()?.term.blur(); }
-export function sendKeys(d) { const t = termOn(); if (!t || !t.writable) return false; t.onKeys(d); return true; }
 
 /* the lines it shows, scrollback and screen, as text (the find bar, the test API) */
 export function termLines() {

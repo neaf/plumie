@@ -523,3 +523,27 @@ Not verified:
 - A quit within 3 s of stopping a detached run whose process ignores SIGTERM, in the app: only the unit test that the SIGKILL is tracked.
 - `mcp.ts`, `preview.ts`, `thumbs.ts` settling on a spawn error: Phase 20.
 - The other page suites (the milestone run after Phase 21).
+
+## Phase 19: `!` output and terminals (2026-12-21, base fd072ca)
+
+Main had not moved past the run branch. Done as planned, with these changes:
+- `pty.ts` `PlainText` (new class): the plain text a chunk at a time; only the open line (after the last LF, a carriage return's rewrite applied at once) and an escape sequence not ended yet wait. `plainText` is now a wrapper over it. Same output as the old regex chain on 20,000 random chunked inputs (scripted check, /tmp, not kept), except: an ESC directly before a CSI that is followed by a capital letter (`ESC ESC [0m A`) keeps the letter; an escape sequence longer than 4,096 characters is text. B1 fixed.
+- `^D`: a scripted check under `shellPty` showed `script` never echoes `^D` there (Node ends `cat`'s input only after `script` ended); the `^D` in the output is the pty's echo of a typed Ctrl-D, `^D\b\b`. `PlainText` drops that echo only; a literal `^D` stays (B3). Fact added to docs/macOS.md ("Quirk: the echo of a typed Ctrl-D", and the `script` `^D` quirk says `pty.ts` never gets it). `mcp.ts` `sentence` still drops every `^D` (its `script` has stdin `/dev/null`): left for Phase 20.
+- bang.ts: the cap counts plain code points only; the 8 x cap raw rule is gone (B2); the plain-text state is dropped once the cap is reached or the run ends. `run.out`/`run.err` are put together at each update (tick, wait change, background, end), not per chunk.
+- terms.ts: a tick hands on at most 256 KB (`TERM_FRAME_MAX`); more in one tick goes as its last 256 KB with `gap` (B4). The kept 512 KB, the frame and the page's 1 MB are cut by the new `app/web/js/raw-cut.js` (one place for the rule, imported by terms.ts and term.js; B8, web-app B6). `Terms.resize` sets the next run's size only when the term has a pty (B6).
+- output-views.ts: a `gap` part goes as a reset that waits for the socket like an append, and later parts merge into it (seams B4, terminal side). A `yes` run against a paused page: no frame while paused, one reset when it reads.
+- term.js: a cut of the page's stream no longer resets and rewrites the terminal on screen (the 4x rewrite of web-app B6); the terminal keeps its own lines, and the cut stream is what a remount draws. `blurTerm`, `sendKeys` deleted. bg-view.js: `outEnds` scans only what an append added; `termOn` import deleted.
+- Files outside Touches: app/web/js/raw-cut.js (new), app/backend/test/output-views.test.ts (the gap test), docs/macOS.md, docs/Claude Code terminals.md, docs/architecture.md (terms.ts, term.js rows, a raw-cut.js row). Words: requirement ids and dates left the comments of bang.ts, pty.ts, terms.ts, runs.ts, term.js's first line and bang.test.ts's header.
+
+Changed 12 (src: bang, output-views, pty, runs, terms; test: bang, output-views; web: bg-view.js, term.js; docs: Claude Code terminals, architecture, macOS), plus this file. Added 3 (app/web/js/raw-cut.js, app/backend/test/terms.test.ts, app/web/test/term-cut.test.js). Deleted 0 files.
+
+Verification (load about 20):
+- `app/check.sh`: backend pass (types, 810 tests, none left running), shell pass, web pass (93 tests), merge pass.
+- `PLUMIE_BUDGETS=1 app/check.sh`: 9 budgets pass, values as after Phase 18.
+- Page suites, each alone: bang 117/117, detached 26/26 and 7/7, background 50/50, rail 108/108.
+- `yes` for 2 s (bang.test.ts): about 32 MB written, every part at most 256 KB, one part per tick, none to the paused page, a reset when it reads; run cut at 30,000.
+
+Not verified:
+- How xterm.js on the page keeps up with 256 KB frames every 16 ms from a `yes` run (renderer CPU, memory): no page check drives that; needs a look in the app.
+- The terminal keeping its lines past the page's 1 MB cut instead of redrawing: no page check writes more than 1.25 MB to a view.
+- The other page suites (the milestone run after Phase 21).

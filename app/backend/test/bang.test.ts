@@ -1,4 +1,4 @@
-// Bash mode (R5.13): the run (cwd, env, cap, exit code, the kill on interrupt), the CLI's record
+// Bash mode: the run (cwd, env, cap, exit code, the kill on interrupt), the CLI's record
 // shapes, and the delivery to the session as context that starts no turn.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,9 +8,12 @@ import path from 'node:path';
 import { Bang } from '../src/bang.ts';
 import { bashInput, bashNote, bashOutput, parseBashInput, parseBashOutput, splitBash, took, typedLine, BANG_CAP } from '../src/claude-jsonl.ts';
 import type { BangRun, BangOptions } from '../src/bang.ts';
-import { InputWatch, looksLikePrompt, plainText, shellPty } from '../src/pty.ts';
+import { InputWatch, looksLikePrompt, PlainText, plainText, shellPty } from '../src/pty.ts';
+import type { PtyEnd, PtyOptions, PtyStart } from '../src/pty.ts';
 import { reaper } from '../src/reap.ts';
-import { Terms } from '../src/terms.ts';
+import { Terms, TERM_FRAME_MAX, RAW_KEEP } from '../src/terms.ts';
+import type { TermPart } from '../src/terms.ts';
+import { OutputViews } from '../src/output-views.ts';
 import { cardAt, CARD_AFTER_MS } from '../src/runs.ts';
 import { sessionState } from '../src/session-state.ts';
 import { Transcript } from '../src/transcript.ts';
@@ -73,6 +76,42 @@ const waitUntil = async (ok: () => boolean, what: string, ms = 10_000) => {
   }
 };
 const gone = (pid: number) => { try { process.kill(pid, 0); return false; } catch { return true; } };
+
+test('bang: `yes` for 2 s against a page that doesn\'t read: each tick hands on one bounded frame, the page gets none until it reads, then a reset', async () => {
+  const terms = new Terms();
+  const parts: (TermPart & { at: number })[] = [];
+  terms.onPart((p) => parts.push({ ...p, at: performance.now() }));
+  let behind = 1 << 30;
+  const got: Record<string, unknown>[] = [];
+  const page = { send: (m: unknown) => got.push(m as Record<string, unknown>), close: () => {}, buffered: () => behind } as unknown as Client;
+  const views = new OutputViews({ transcripts: { outputOf: () => null } as unknown as Transcripts, clients: () => new Set([page]), terms, outputMs: 0, own: () => null, sendSoft: 1024 });
+  let done!: (r: BangRun) => void;
+  const ended = new Promise<BangRun>((r) => { done = r; });
+  const bang = new Bang({ id: ID, cmd: 'yes', cwd: tmp(), shell: '/bin/sh', terms, onUpdate: () => {}, onDone: (r) => done({ ...r }) });
+  try {
+    await views.view(page, 's1', ID);
+    const opened = got.length;
+    assert.equal(got[0]?.reset, true, 'the view opens with a reset');
+    await new Promise((r) => setTimeout(r, 2000));
+    assert.equal(got.length, opened, 'nothing while the page does not read');
+    const wrote = parts.reduce((n, p) => n + p.data.length, 0);
+    assert.ok(wrote > 2 * TERM_FRAME_MAX, `yes wrote ${wrote} characters`);
+    assert.ok(parts.every((p) => p.data.length <= TERM_FRAME_MAX), `the largest frame: ${Math.max(...parts.map((p) => p.data.length))}`);
+    // from the third on: the view's open hands on what waited at once (Term.snapshot), then the ticks
+    for (let i = 2; i < parts.length; i++) assert.ok(parts[i].at - parts[i - 1].at >= 10, 'one frame a tick');
+    assert.ok((terms.get(ID)?.snapshot().data.length ?? 0) <= RAW_KEEP * 1.25, 'the kept stream stays bounded');
+    behind = 0;
+    await waitUntil(() => got.length > opened, 'a frame once the page reads');
+    assert.equal(got[opened].reset, true, 'what the page missed comes as a reset');
+    assert.ok(got.every((m) => String(m.data).length <= RAW_KEEP * 1.25));
+  } finally {
+    bang.kill();
+    views.stop();
+  }
+  const r = await ended;
+  assert.equal(r.cut, true);
+  assert.equal(r.out.length, BANG_CAP, 'Claude gets the plain text up to the cap');
+});
 
 test('bang: kill ends the whole group (TERM), and KILL follows for what ignores TERM', async () => {
   const dir = tmp();
@@ -321,6 +360,44 @@ test('pty: one pseudo-terminal for the whole run: stdin is a TTY, a typed line r
 test('pty plainText: CRLF as LF, escapes out, a rewritten line as it ended', () => {
   assert.equal(plainText('a\r\nb\x1b[31mc\x1b[0m\r\nprog 10%\rprog 99%\r\n\x1b]0;title\x07d'), 'a\nbc\nprog 99%\nd');
   assert.equal(plainText('half\r'), 'half', 'a CR at the end waits for what comes');
+  assert.equal(plainText('Press ^D to exit\r\n'), 'Press ^D to exit\n', 'a literal ^D stays');
+  assert.equal(plainText('ab\r\nab\r\n^D\b\bdone\r\n'), 'ab\nab\ndone\n', 'the echo of a typed Ctrl-D goes');
+  assert.equal(plainText('\x1b]0;never ends'), '0;never ends', 'an escape cut by the end is text, as before');
+});
+
+test('pty PlainText: a chunk at a time gives what the whole gives, at any cut', () => {
+  const whole = 'a\r\nb\x1b[31mc\x1b[0m\r\nprog 10%\rprog \x1b[32m99%\x1b[0m\r\n\x1b]0;title\x07d\x1b]2;t\x1b\\e\x1b(B😀\tf\r\r\ng\x07h\r\x1b[2Ki\x1b[12';
+  for (let size = 1; size <= 8; size++) {
+    const p = new PlainText();
+    for (let i = 0; i < whole.length; i += size) p.push(whole.slice(i, i + size));
+    assert.equal(p.text(), plainText(whole), `chunks of ${size}`);
+    assert.equal(p.size(), [...plainText(whole)].length);
+  }
+});
+
+// A pty that a test writes to: what `onData` and `onErr` get, and the end when the test says.
+function fakePty(): { start: PtyStart; out: (d: string) => void; end: (code: number) => void } {
+  let o: PtyOptions | null = null, done!: (e: PtyEnd) => void;
+  const ended = new Promise<PtyEnd>((r) => { done = r; });
+  return {
+    start: (_cmd, opts) => { o = opts; return { write: () => {}, resize: () => {}, stop: () => {}, group: () => null, done: ended }; },
+    out: (d) => o?.onData(d),
+    end: (code) => done({ code, timedOut: false, killed: false }),
+  };
+}
+
+test('bang: a progress bar that rewrites one line is never cut, and each chunk costs work in proportion to itself', async () => {
+  const pty = fakePty();
+  const at = performance.now();
+  const ran = run('progress', { start: pty.start });
+  // 1.2 MB in 10-character chunks, two lines of plain text: the cap counts the plain text only
+  for (let i = 0; i < 120_000; i++) pty.out(i % 2 ? `\r\x1b[32m${String(i).padStart(4)}\x1b[0m` : '\rstep');
+  pty.out('\r\ndone\r\n');
+  pty.end(0);
+  const { run: r } = await ran;
+  assert.equal(r.cut, false);
+  assert.equal(r.out, '119999\ndone\n');
+  assert.ok(performance.now() - at < 3000, `took ${Math.round(performance.now() - at)} ms`);
 });
 
 test('terms: keys for a terminal that isn\'t there, or ended, are refused', () => {

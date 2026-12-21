@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 19 of 27 (run output, terminals)
+Phase: 20 of 27 (SDK adapter)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -54,7 +54,8 @@ Phase: 19 of 27 (run output, terminals)
 - Phase 15 session split part 1, wire 12 (session-types, stream-preview, outbox, idle, chat-settings; session.ts 1721 to 1416; stream bytes for a 20 kB reply 393 to 23 kB, bound 60 kB; publisher no longer imports session): b755717
 - Phase 16 session split part 2 (bash-mode, takeover, controls; session.ts 1416 to 1119, target 850 missed; B1, B3, B11 fixed; quit dropping queued and held messages matches the base, checked by the orchestrator in 753aadc session.ts stop()): 4700d89
 - Phase 17 state ownership (one writer per state.json field, pinned by a grep test; newest 500 closed chats keep entries, pruned at start and close, older ones also leave the Open list; per-chat maps empty after close; K4 passes): 154a6cc
-- Phase 18 process table (child.ts settles every child command; one process listing per tick for resources, detached runs and leftovers; thumbs.ts added to Phase 20; one sed comment rename): commit "rearch(phase 18)"
+- Phase 18 process table (child.ts settles every child command; one process listing per tick for resources, detached runs and leftovers; thumbs.ts added to Phase 20; one sed comment rename): fd072ca
+- Phase 19 run output and terminals (raw-cut.js shared by page and backend; at most 256 KB per frame, one frame per tick; `yes` against a paused page sends nothing until it reads, then one reset): commit "rearch(phase 19)"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -76,5 +77,5 @@ Phase: 19 of 27 (run output, terminals)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 19 (run output, terminals).
+Next: Phase 20 (SDK adapter).
 ```

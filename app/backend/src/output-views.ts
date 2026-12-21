@@ -209,10 +209,12 @@ export class OutputViews {
     return { t: 'output', sid: v.sid, bg: v.bg, text: o.out, err: o.err, from: 0, to: o.out.length, total: o.out.length, reset: true };
   }
 
-  // what a terminal's pty wrote, to each page that shows it
+  // What a terminal's pty wrote, to each page that shows it. A part after a gap (terms.ts TERM_FRAME_MAX) goes as
+  // a reset with that part alone, and waits for the socket as an append does: a run that writes faster than a
+  // page reads costs the page one frame of at most TERM_FRAME_MAX per tick, and nothing while it doesn't read.
   private termPart(p: TermPart): void {
     for (const [client, v] of this.live()) {
-      if (v.term && v.bg === p.id) void this.run(client, v, async () => ({ t: 'term', sid: v.sid, bg: p.id, ...termFields(p) }));
+      if (v.term && v.bg === p.id) void this.run(client, v, async () => ({ t: 'term', sid: v.sid, bg: p.id, ...termFields(p), ...(p.gap ? { reset: true, gap: true } : {}) }));
     }
   }
 
@@ -228,7 +230,15 @@ export class OutputViews {
   }
 
   // A reset or a prepend goes at once (a reset makes every append that waits stale); an append waits for the tick's end.
+  // A terminal's part after a gap is a reset that waits as an append does, and what comes after it merges into it.
   private deliver(client: Client, v: View, m: Frame): void {
+    if (m.gap) {
+      delete m.gap;
+      v.waiting = m;
+      v.resetDue = false;
+      this.drainSoon(client, v, 0);
+      return;
+    }
     if (m.reset || m.prepend) {
       if (m.reset) { v.waiting = null; v.resetDue = false; }
       client.send(m);

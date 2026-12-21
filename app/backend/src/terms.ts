@@ -1,19 +1,25 @@
-// The terminals of the runs Plumie holds a pseudo-terminal for (R5.13, R7.2, 2026-11-27): your `!`
+// The terminals of the runs Plumie holds a pseudo-terminal for: your `!`
 // commands (bang.ts). The one owner of each run's raw stream: the
 // bytes the pty gave, escape sequences and all, as a terminal emulator on the page draws them. The plain
-// text that the transcript, the preview and Claude see is the run's own (pty.ts plainText); this keeps the
+// text that the transcript, the preview and Claude see is the run's own (pty.ts PlainText); this keeps the
 // raw stream beside it, the last RAW_KEEP characters, with how far in it the kept part begins, and hands
-// what comes to the pages that show the run (publisher.ts `term` frames). It also takes the page's keys
+// what comes to the pages that show the run (output-views.ts `term` frames). It also takes the page's keys
 // and size for the run's pty. A run's terminal stays after its end until KEPT_ENDED newer ones ended.
 // Nothing here is logged or stored (a sign-in's output can hold a code).
+import { keepLast } from '../../web/js/raw-cut.js';
+
 export const RAW_KEEP = 512 * 1024;
 export const KEPT_ENDED = 20;
 export const TERM_TICK_MS = 16; // what comes is handed on at most this often
+// The most one tick hands on: a run that writes more in a tick (`yes`) gives its last part only, as a `gap`,
+// so the work per tick stays bounded however fast it writes.
+export const TERM_FRAME_MAX = 256 * 1024;
 export const DEFAULT_SIZE = { cols: 100, rows: 30 };
 
 export type TermPty = { write(data: string): void; resize(cols: number, rows: number): void };
-// `from`: where `data` begins in the whole stream; `to`: its end (characters). `live`: the run runs.
-export type TermPart = { id: string; data: string; from: number; to: number; live: boolean };
+// `from`: where `data` begins in the whole stream; `to`: its end (characters). `live`: the run runs. `gap`: more
+// came since the last part than a tick hands on, so `data` doesn't follow it: a page draws it in place of what it had.
+export type TermPart = { id: string; data: string; from: number; to: number; live: boolean; gap?: boolean };
 
 export class Term {
   readonly id: string;
@@ -23,9 +29,10 @@ export class Term {
   private pty: TermPty | null;
   private hub: Terms;
   private pending = '';
+  private gap = false; // pending lost its start: more came in this tick than one hands on
   private tick: NodeJS.Timeout | null = null;
   private typed = ''; // the last keys typed, for interrupted()
-  // A key of yours reached the run while it ran (R5.13, 2026-12-01): a `!` command you typed into is yours,
+  // A key of yours reached the run while it ran: a `!` command you typed into is yours,
   // and its end wakes no one (bang.ts BangRun.typed). The view's size is no key.
   typedInto = false;
 
@@ -35,13 +42,15 @@ export class Term {
     this.hub = hub;
   }
 
-  // what the pty wrote: the terminal's output (CRLF, escapes)
+  // what the pty wrote: the terminal's output (CRLF, escapes). Both cuts land on a character and an escape
+  // sequence's boundary (raw-cut.js).
   push(chunk: string): void {
     if (!chunk) return;
     this.kept += chunk;
     this.total += chunk.length;
-    if (this.kept.length > RAW_KEEP * 1.25) this.kept = this.kept.slice(-RAW_KEEP);
+    if (this.kept.length > RAW_KEEP * 1.25) this.kept = keepLast(this.kept, RAW_KEEP);
     this.pending += chunk;
+    if (this.pending.length > TERM_FRAME_MAX * 1.25) { this.pending = keepLast(this.pending, TERM_FRAME_MAX); this.gap = true; }
     if (!this.tick) {
       this.tick = setTimeout(() => this.flush(), this.hub.tickMs);
       this.tick.unref?.();
@@ -92,9 +101,11 @@ export class Term {
 
   private flush(): void {
     this.tick = null;
-    const data = this.pending;
+    let data = this.pending, gap = this.gap;
     this.pending = '';
-    if (data) this.hub.emit({ id: this.id, data, from: this.total - data.length, to: this.total, live: this.live });
+    this.gap = false;
+    if (data.length > TERM_FRAME_MAX) { data = keepLast(data, TERM_FRAME_MAX); gap = true; }
+    if (data) this.hub.emit({ id: this.id, data, from: this.total - data.length, to: this.total, live: this.live, ...(gap ? { gap } : {}) });
   }
 }
 
@@ -126,11 +137,12 @@ export class Terms {
     return this.terms.get(id)?.input(data) ?? false;
   }
 
+  // only a run with a pty sets the size the next run starts with, never a read-only view
   resize(id: string, cols: number, rows: number): boolean {
     const t = this.terms.get(id);
-    if (!t?.live) return false;
+    if (!t?.resize(cols, rows)) return false;
     this.size = { cols, rows };
-    return t.resize(cols, rows);
+    return true;
   }
 
   // what comes, for the pages (publisher.ts)

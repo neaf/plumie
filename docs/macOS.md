@@ -215,8 +215,15 @@ Plumie gets a pty from macOS's `/usr/bin/script` instead of a native module. How
 
 - Symptom: the output of a command under `script` ends with a stray `^D`.
 - Cause: at the end of its stdin, `script` echoes `^D` to the pty.
-- Workaround: the error sentence of a sign-in drops it; a waiting CLI ignores it.
+- Workaround: the error sentence of a sign-in drops it; a waiting CLI ignores it. `pty.ts` never gets it: Node ends `cat`'s input only after `script` wrote `end N`, so `script`'s stdin is still open while it runs (one scripted batch under `shellPty`, macOS 26.6: `echo hi` gives `hi\r\n` and nothing more).
 - Code: `mcp.ts` `sentence`.
+
+### Quirk: the echo of a typed Ctrl-D
+
+- Symptom: a Ctrl-D typed into a command under the pty (`cat` reading) puts `^D` and two backspaces in its output: `ab\r\nab\r\n^D\b\bdone\r\n` (one scripted batch under `shellPty`, macOS 26.6).
+- Cause: the pty's line discipline echoes control characters as `^X` (echoctl) and backs over the two characters.
+- Workaround: `pty.ts` `PlainText` drops `^D` with its two backspaces from the plain text; a literal `^D` with no backspaces after it ("Press ^D to exit") stays. The terminal on the page draws the echo as a terminal does.
+- Code: `pty.ts` `PlainText`. Test: `bang.test.ts` ("plainText").
 
 ### Quirk: the pty's child dies with `script`
 

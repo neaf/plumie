@@ -69,6 +69,25 @@ test('appends to a page that does not read wait and go as one; past the budget, 
   v.stop();
 });
 
+test('a terminal part after a gap goes as a reset, only once the page reads, with what came after it', async () => {
+  const terms = new Terms();
+  terms.open('run5', null);
+  let behind = 1000;
+  const c = page(() => behind);
+  const v = views(new Map(), new Set([c]), terms);
+  await v.view(c, 's1', 'run5');
+  c.take();
+  terms.emit({ id: 'run5', data: 'a', from: 0, to: 1, live: true });
+  terms.emit({ id: 'run5', data: 'tail', from: 500, to: 504, live: true, gap: true });
+  terms.emit({ id: 'run5', data: '!', from: 504, to: 505, live: true });
+  await tick(); await tick();
+  assert.deepEqual(c.take(), [], 'the page is behind: no reset goes either');
+  behind = 0;
+  await new Promise((r) => setTimeout(r, 150));
+  assert.deepEqual(c.take().map((m) => [m.data, m.from, m.to, m.reset ?? false, 'gap' in m]), [['tail!', 500, 505, true, false]]);
+  v.stop();
+});
+
 test('appends that come in one tick go as one frame', async () => {
   const terms = new Terms();
   terms.open('run3', null);

@@ -37,7 +37,7 @@ function rowFor(s, server) {
   const rows = mcpOf(s.id)?.servers || [];
   return rows.find(r => r.kind !== "sdk" && norm(r.name) === server) || null;
 }
-/* the lines for a run of steps (transcript.js itemsHTML flush): [key, html] after it */
+/* the lines for a run of steps (log-items.js itemsHTML flush): [key, html] after it */
 export function connLines(s, run) {
   /* a run with no failed connection step has no line: the chat's last fails aren't looked for (each run of a long
      log looked through all its items on every render) */

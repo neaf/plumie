@@ -19,6 +19,7 @@ import { openList, pastChatsShown, restorePastChats } from "./past-chats.js";
 import { fl, folderListOpened, restoreFolderList, setAdded } from "./folder-list.js";
 import { esc, hhmm } from "./format.js";
 import { outEnds, lineAt } from "./bg-view.js";
+import { notAnchor, isYours, itemOf, seenAt, splitSeen as split } from "./log-keys.js";
 
 const uiS = {}; // sid -> { scroll: {view: anchor}, earlier: {view: oldest item id}, folds: Set }
 const drafts = new Map(); // sid -> { text, cursor, atts } for the sessions not on screen
@@ -141,7 +142,6 @@ export const holding = () => !!restoring && restoring.key === mounted && !restor
 export function resetIn(m) { if (m.reset && restoring && restoring.key === mounted) restoring.got = true; }
 
 /* ---------- the log: the anchor, the earlier items, open diffs and folds (main.js, transcript.js) ---------- */
-const NOT_ANCHOR = /^(earlier|day:|live|stream|held:|queue)/;
 /* The item blocks, read once until the log's blocks change: a scroll reads them three times (the anchor, what is on
    screen, what you saw), and on a long chat with its earlier pages loaded each read of 2,600 blocks was 4 ms
    (2026-12-15). The observer's records are taken at each read, so a block a render added in this task counts. */
@@ -152,7 +152,7 @@ const blocks = log => {
   if (blockWatch.takeRecords().length || blockList?.inner !== inner) blockList = null;
   if (!blockList) {
     blockWatch.disconnect(); blockWatch.observe(inner, { childList: true });
-    const list = [...inner.children].filter(c => !NOT_ANCHOR.test(c.dataset.key || ""));
+    const list = [...inner.children].filter(c => !notAnchor(c.dataset.key || ""));
     blockList = { inner, list, at: new Map(list.map((c, i) => [c.dataset.key, i])) };
   }
   return blockList.list;
@@ -219,7 +219,6 @@ function trimLater(log) {
    or monitor's run (one block that grows) "run@<offset>", its output up to the end of a line (bytes, or events). */
 const SEEN_MS = 1000;
 const recOf = (key = mounted) => key ? uiS[key.slice(0, key.indexOf("|"))]?.scroll[key.slice(key.indexOf("|") + 1)] : undefined;
-const split = v => { const m = /^(.*)@(\d+)$/.exec(v); return m ? { key: m[1], at: +m[2] } : { key: v, at: null }; };
 /* where a value sits in the log: [block, offset]; null when its block isn't on the page */
 const rank = (log, v) => { const p = split(v), i = blockAt(log, p.key); return i < 0 ? null : [i, p.at ?? -1]; };
 const later = (a, b) => a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]);
@@ -240,7 +239,7 @@ function outLines(el, r, run) {
   const line = y => { const c = document.caretRangeFromPoint(o.left + 1, y); return c && out.contains(c.startContainer) ? linesBefore(out, c.startContainer, c.startOffset) : null; };
   const a = line(top), z = line(bot); if (a === null || z === null) return [];
   const ends = outEnds(run.sid, run.bg), vals = [];
-  for (let n = a; n <= z; n++) vals.push(`${el.dataset.key}@${ends[n] ?? +el.dataset.end}`);
+  for (let n = a; n <= z; n++) vals.push(seenAt(el.dataset.key, ends[n] ?? +el.dataset.end));
   return vals;
 }
 /* what is on screen now: the blocks whose first line shows, a run's output lines */
@@ -288,7 +287,7 @@ function touchSeen() {
 /* the local time of an item block, from its item; null when the block names none */
 function timeOf(k) {
   const s = cur(), A = s && view && agentById(s, view), list = (A || s)?.items || [];
-  const id = k.replace(/#\d+$/, ""), bare = id.replace(/^(you|ans|run|wave|files|bang|wait|na):/, "");
+  const [id, bare] = itemOf(k);
   const it = list.find(x => x.id === id) || list.find(x => x.id === bare), t = it ? Date.parse(it.ts) : NaN;
   return t > 0 ? t : null;
 }
@@ -298,7 +297,7 @@ function firstUnseen(log, rec) {
   const all = blocks(log), p = split(rec.seen), i = blockAt(log, p.key); if (i < 0) return null;
   const at = rec.seenAt || Date.now();
   /* what you wrote is seen: your messages and `!` commands never start what's new (2026-11-27) */
-  let last = i; all.forEach((c, j) => { if (j > last && /^(you|bang):/.test(c.dataset.key || "")) last = j; });
+  let last = i; all.forEach((c, j) => { if (j > last && isYours(c.dataset.key || "")) last = j; });
   if (last === i && p.at !== null && +(all[i].dataset.end || 0) > p.at) return { id: rec.seen, at };
   const el = all[last + 1];
   return el ? { id: el.dataset.key, at: timeOf(el.dataset.key) ?? at } : null;

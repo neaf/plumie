@@ -1,8 +1,11 @@
-// transcript.js: a block's signature and how a turn ends in the log, on stand-ins of the browser globals.
+// The log's blocks (log-items.js, made-files.js, diff.js): a block's signature and how a turn ends in the log, on
+// stand-ins of the browser globals.
 import "./stub-dom.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { itemsHTML, filesHTML, netPatches } from "../js/transcript.js";
+import { itemsHTML } from "../js/log-items.js";
+import { filesHTML } from "../js/made-files.js";
+import { netPatches, toggleDiff, showWholeDiff, diffOpen, diffWhole } from "../js/diff.js";
 import { live, age, until, still } from "../js/format.js";
 
 test("the ticking spans don't change a block's signature, other text does", () => {
@@ -174,4 +177,23 @@ test("a step of Plumie's own tools reads as its own under either server name, no
     assert.ok(!new RegExp(`Looked in ${server}|${server}`).test(html.replace(/mcp__\w+/g, "")), `${server}: no connection named after the server`);
     assert.match(html, /calendar/, "a connection's step names its connection");
   }
+});
+
+test("the step the live line names comes in as an argument: its row loses the foreground mark, and nothing carries over", () => {
+  const items = [
+    { id: "u1", k: "you", ts: "2026-11-20T14:24:00.000Z", text: "Build it" },
+    { id: "t1", k: "tool", ts: "2026-11-20T14:24:01.000Z", name: "Bash", verb: "Ran", obj: "Build", state: "running", fg: true },
+  ];
+  const run = onLive => itemsHTML(items, true, s, onLive).find(([k]) => k === "run:t1")[1];
+  assert.match(run(null), /data-fg/, "no live line naming it: the row has the mark");
+  assert.doesNotMatch(run("t1"), /data-fg/, "named on the live line: the mark is there only");
+  assert.match(run(null), /data-fg/, "the call before leaves nothing behind");
+});
+
+test("open and whole diffs are kept for the newest 200 keys only", () => {
+  for (let i = 0; i < 250; i++) { toggleDiff(`k${i}`); showWholeDiff(`k${i}`); }
+  assert.ok(!diffOpen("k0") && !diffWhole("k49"), "the oldest went");
+  assert.ok(diffOpen("k50") && diffWhole("k249"), "the newest stay");
+  toggleDiff("k249");
+  assert.ok(!diffOpen("k249") && diffWhole("k249"), "a second click closes it; shown whole stays");
 });

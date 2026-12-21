@@ -202,7 +202,7 @@ When your `!` command ends, its command and output go to Claude as a turn, so Cl
 | Idle, the message alone | one `system/init`, assistant replies, one `result` (`success`, `queued_turn_count: 0`) whose `user_message_uuids` lists the uuid | `queue-operation` enqueue, then one `user` record, string content as sent, `uuid` the message's, `promptSource`, `promptId`, `turnOrigin`, `turnPosition`, `queueSkipAttachments`, `queueSkipSlashCommands`; no `queueTranscriptOnly` |
 | Pushed during a running Bash | one `result` for the whole turn (folded in, as any queued message), the uuid in its `user_message_uuids` and on no `system/status` | `queue-operation` enqueue, one `attachment` `queued_command` (`commandMode`, `delivery_id`, `prompt` the whole text as sent, `source_uuid` the message's uuid, `timestamp`), then `queue-operation` remove |
 
-- What reads it: `claude-jsonl.ts` `bodyOf` (`context` is `queueTranscriptOnly`: a `!` record without it started a turn), `transcript.ts` `user` (such a record is the turn's start for its "Worked for"; one taken in from the queue is `queued`), the page's `transcript.js` `itemsHTML` (a queued one is `mid`: no "Worked for" before it).
+- What reads it: `claude-jsonl.ts` `bodyOf` (`context` is `queueTranscriptOnly`: a `!` record without it started a turn), `transcript.ts` `user` (such a record is the turn's start for its "Worked for"; one taken in from the queue is `queued`), the page's `log-items.js` `itemsHTML` (a queued one is `mid`: no "Worked for" before it).
 - Code: `sdk.ts` `SessionProcess.pushBang`, `bash-mode.ts` `share`, `session.ts` `quietBangs`. Test: `bang.test.ts` ("delivery: …"), page check `bang`.
 
 ### A `!` command you typed into
@@ -342,7 +342,7 @@ Source: a capture by a spike script (`prototype/menu.js` keeps its shape with in
 - Symptom: a running step can show how long it has run, but not what it printed.
 - Cause: `tool_progress` (sdk.d.ts `SDKToolProgressMessage`) carries elapsed seconds and no output. A 5 s and a 10 s foreground Bash got none at all (2026-12-08, CLI 2.1.330). When the first one comes for a foreground Bash, and whether subagent tools get them, is `unverified` (check: one scripted run with a 30 s Bash in the main thread and in a subagent, recording message types and times).
 - Workaround: a tool's start is now minus the elapsed seconds, kept once per tool; the step says "Output shows when it finishes" unless its output file is found.
-- Code: `publisher.ts` `toolProgress`; page `transcript.js` (the running step's line).
+- Code: `publisher.ts` `toolProgress`; page `log-steps.js` `stepHTML` (the running step's line).
 
 ### `backgroundTasks()` and the 2 s gap
 

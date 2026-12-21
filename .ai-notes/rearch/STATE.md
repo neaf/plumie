@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 23 of 27 (log builders)
+Phase: 24 of 27 (log render, caches)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -62,7 +62,8 @@ Phase: 23 of 27 (log builders)
 - Phase 19 run output and terminals (raw-cut.js shared by page and backend; at most 256 KB per frame, one frame per tick; `yes` against a paused page sends nothing until it reads, then one reset): 3614da9
 - Phase 20 SDK adapter (prompt-content.ts; sent images no longer held for the process's life; one MCP probe per folder; K1, K2, K9 plain tests): afc98a9
 - Phase 21 daemon and shell (stop watchdog, code hash no longer walks app/web every 10 s, open.ts folder fix, path cache; K5 passes; upgrade test passes): 69843c9
-- Phase 22 render scheduling (one render per animation frame, 0 ms timeout while hidden; patch.js redraws only changed sidebar and rail rows; field-sizing for the box (min macOS 26); idle 2.8-4.4 ms/s; 251 frames drew 61 times in 62 animation frames; 47 suites pass alone): commit "rearch(phase 22)"
+- Phase 22 render scheduling (one render per animation frame, 0 ms timeout while hidden; patch.js redraws only changed sidebar and rail rows; field-sizing for the box (min macOS 26); idle 2.8-4.4 ms/s; 251 frames drew 61 times in 62 animation frames; 47 suites pass alone): 4702ab7
+- Phase 23 log builders (transcript.js 1022 to 439 lines; log-keys, log-items, log-steps, diff, log-live; find marks messages from other chats; log goldens byte-identical; 29 suites pass alone): commit "rearch(phase 23)"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -84,5 +85,5 @@ Phase: 23 of 27 (log builders)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 23 (log builders).
+Next: Phase 24 (log render, caches).
 ```

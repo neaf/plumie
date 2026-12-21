@@ -18,6 +18,7 @@ import { findIn } from "./preview.js";
 import { jumpTo } from "./ui-state.js";
 import { shownBg, loadEarlierOutput } from "./bg-view.js";
 import { termOn, termFind, termFindClear } from "./term.js";
+import { foundIn, LIVE } from "./log-keys.js";
 
 const DEBOUNCE = 150, GAP = 48; // ms after the last key; a match scrolled to sits this far under the log's top
 const BUDGET = 8; // ms of work on an answer before it yields to the browser
@@ -188,18 +189,17 @@ function shownRect(r) {
 /* the log redrew: what was found on the page is found again when needed */
 function drop() { f.idx = null; f.own.clear(); f.rc.clear(); f.bg = null; }
 /* An item's elements on the page, in the log's order. In a conversation an item's text is in its block (keyed by
-   its id: a prompt `you:`, a `!` command `bang:`, an answer `ans:`) and in rows that carry its id (a step's
-   data-item or data-step); the index of them is built once per redraw */
-const keyId = k => /^(you|bang|ans):/.test(k) ? k.slice(k.indexOf(":") + 1) : k;
+   its id, log-keys.js foundIn) and in rows that carry its id (a step's data-item or data-step); the index of them
+   is built once per redraw */
 function elsOf(id) {
   let own = f.own.get(id); if (own) return own;
   if (!f.idx) {
     f.idx = new Map();
     const log = document.getElementById("log"), inner = log?.querySelector(".log-inner");
     const add = (k, el) => { if (!k) return; const l = f.idx.get(k); if (l) l.push(el); else f.idx.set(k, [el]); };
-    if (inner) { for (const b of inner.children) add(keyId(b.dataset.key || ""), b); for (const el of inner.querySelectorAll("[data-item], details[data-step]")) add(el.dataset.item || el.dataset.step, el); }
+    if (inner) { for (const b of inner.children) add(foundIn(b.dataset.key || ""), b); for (const el of inner.querySelectorAll("[data-item], details[data-step]")) add(el.dataset.item || el.dataset.step, el); }
   }
-  own = (f.idx.get(id) || []).filter((el, j, a) => !el.closest('[data-key="live"]') && !a.some(o => o !== el && o.contains(el))); // a row inside its own block counts once; the live line's copy of a step doesn't
+  own = (f.idx.get(id) || []).filter((el, j, a) => !el.closest(`[data-key="${LIVE}"]`) && !a.some(o => o !== el && o.contains(el))); // a row inside its own block counts once; the live line's copy of a step doesn't
   own.sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
   f.own.set(id, own);
   return own;
@@ -230,7 +230,7 @@ function markNear() {
     all = [];
     const take = id => { if (!id || seen.has(id) || !f.n.has(id)) return; seen.add(id); all.push(...rangesOf(id)); };
     for (let j = a; j < bs.length && bs[j].getBoundingClientRect().top <= hi; j++) {
-      take(keyId(bs[j].dataset.key || ""));
+      take(foundIn(bs[j].dataset.key || ""));
       for (const el of bs[j].querySelectorAll("[data-item], details[data-step]")) take(el.dataset.item || el.dataset.step);
     }
   }

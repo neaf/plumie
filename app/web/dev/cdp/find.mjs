@@ -4,7 +4,7 @@
 // Checks: ⌘F opens the bar with nothing focused and from the box, the header's Find button too; the count; Enter,
 // Shift+Enter, ⌘G, Shift+⌘G and the bar's Next and Previous move, greyed with "No matches"; a match in an earlier
 // page the page hadn't loaded is found and shown; one inside a collapsed group opens it; Esc and the Close button
-// close the bar and keep the place, the box focused again; a subagent's view searches its own transcript; the bar's
+// close the bar and keep the place, the box focused again; a match in a message from another chat; a subagent's view searches its own transcript; the bar's
 // items on one baseline; on a 3,000-item chat one letter searches without a jump, a key cancels the search running,
 // the count ends right, Next opens a folded step's match, only matches near the view are marked. With PLUMIE_PERF=1
 // (run.sh perf) also no main-thread task over 200 ms and the main thread's summed work under a budget (a Chrome trace),
@@ -18,10 +18,18 @@ const ts = (s) => new Date(Date.UTC(2026, 10, 20, 9, 0, 0) + s * 7000).toISOStri
 const R = records(CWD, ts);
 const words = (i) => Array.from({ length: 4 + (i * 7) % 19 }, (_, w) => `word${(i + w) % 89}`).join(' ');
 // The matches of "quokka": a reply in the first page (an earlier page, not loaded at first), a step's output in a
-// run of three searches near the end (a collapsed group), and twice in a reply after it. 4 in all.
+// run of three searches near the end (a collapsed group), and twice in a reply after it. 4 in all. "platypus" is
+// once, in a message from another chat near the end (its block keyed `peer:<id>`).
+const PEER = 'p-peer1';
+const peer = (i, body) => R.rec(SID, {
+  type: 'user', uuid: PEER, timestamp: ts(i), isMeta: true, promptSource: 'system', turnOrigin: 'peer',
+  origin: { kind: 'peer', from: 'uds:/tmp/made-up/505.sock', name: 'Trail notes', fromMode: 'prompting', body },
+  message: { role: 'user', content: `Another Claude session sent a message:\n<cross-session-message from="uds:/tmp/made-up/505.sock" from-name="Trail notes" from-mode="prompting">\n${body}\n</cross-session-message>\n\nMade-up paragraph for Claude.` },
+});
 function mainBody() {
   let out = '';
   for (let i = 0; i < N; i++) {
+    if (i === N - 20) { out += peer(i, 'Saw one platypus by the river.'); continue; }
     if (i === N - 10) {
       for (const [n, text] of [[1, 'build ok'], [2, 'counted 1 quokka on the trail'], [3, 'tests ok']]) {
         out += R.tool(SID, `t${n}`, i, `toolu_q${n}`, 'Grep', { pattern: `step ${n}` }); // three steps in one group
@@ -203,6 +211,16 @@ await K.cmdF();
 check('⌘F from the box opens the bar too', await until(`__plumie.find().shown && __plumie.focused() === 'tf-q'`));
 await K.esc();
 check('Esc from it goes back to the message box', await until(`!__plumie.find().shown && __plumie.focused() === 'msg'`));
+
+// a message from another chat is found as any block is
+await K.cmdF();
+await until(`__plumie.focused() === 'tf-q'`);
+await type('platypus');
+check('a match in a message from another chat: 1 of 1', await countIs('1 of 1'), JSON.stringify(await F()));
+m = await cur();
+check('it is marked and on screen, in that message\'s block', m?.text === 'platypus' && m.seen && m.block === `peer:${PEER}`, JSON.stringify(m));
+await K.esc();
+check('Esc closes the bar', await until(`!__plumie.find().shown && __plumie.focused() === 'msg'`));
 
 if (tracing) {
   const t = await tracing();

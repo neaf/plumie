@@ -636,3 +636,26 @@ Not verified:
 - `run.sh perf` (NFR-13): the machine was loaded (load 12).
 - In WKWebView: that kept rows keep hover and focus and that marks run without a jump while frames arrive; idle CPU of the WebContent process; the 0 ms timeout path with the window really hidden (the scroll suite fakes `visibilityState`, where frames still run).
 - `field-sizing` in the built app's web view (the scripted check used a plain WKWebView on this Mac's macOS 26.7).
+
+## Phase 23: Page: log builders out of transcript.js (2026-12-21, base 4702ab7)
+
+Main had not moved past the run branch. Done as planned, with these changes:
+- transcript.js 1022 to 439 lines. New: log-keys.js (40), log-items.js (249, no module state), log-steps.js (217), diff.js (89), and log-live.js (72, not in Touches: the live line and its phase words, taken from Phase 24 so transcript.js gets under about 450; phases.md Phase 24 edited).
+- log-items.js `itemsHTML(items, busy, s, onLive)`: the live line's step comes in as an argument (`onLive` and `rowOf` singletons gone; `bangHTML` takes `s`). Block keys are passed, not sniffed from the HTML; the keys are byte for byte the old ones, the log goldens unchanged (not updated). A scheduled task's line, the resumed line and a queued message from another chat keep the `bang:` key they had, so the line above what you hadn't seen still passes them as yours.
+- log-keys.js: the key builders and every parser (ui-state.js anchor, `run@offset` values, the item of a block for its time, "yours"; find.js `foundIn`). find now strips `peer:` (web-log B1). ui-state's time lookup keeps its old prefix set (no `peer:`): no behaviour change asked for there.
+- diff.js: diff view, `netPatches`, and the one owner of open and shown-whole diffs for edit steps and file lines (the newest 200 keys each, web-log B5). made-files.js uses it and now holds `filesHTML`; its own sets and redraw hook (`onFilesRedraw`) are gone, transcript.js wires `onDiffRedraw`.
+- log-steps.js: `serverOf` (an MCP tool's server) is shared: card.js's `connOf` is `serverOf(r.toolName)`, same output. card.js's `folderName` is state.js's (same result for every path: last non-empty segment). transcript.js's `connOf` stays log-steps.js's (display name, own servers excluded).
+- format.js `ago` deleted; transcript.js's duplicate imports and unused `bytes` import gone; the stale "Show N more" comment gone (plumie-storyboards B3).
+- Tests import from the new modules: transcript.test.js, escape.test.js, log-golden.test.js (the last two outside Touches, import lines only). New log-keys.test.js; transcript.test.js adds the live-step argument and the diff bound. find.mjs: a message from another chat with one match (3 checks).
+- Docs: docs/architecture.md module rows (four new, three updated, the missing `|` of the transcript.js row fixed); docs/Agent SDK.md two code pointers; trouble.js one comment.
+
+Changed 13 (plus phases.md and this file), added 6 (app/web/js/log-keys.js, log-items.js, log-steps.js, log-live.js, diff.js, app/web/test/log-keys.test.js), deleted 0.
+
+Verification (load about 3):
+- `app/check.sh`: backend pass (types, 834 tests; the first run failed one bang test, which passed alone and in the second full run), shell pass, web pass (100 tests, the log goldens byte-identical), merge pass; the web module check finds no import cycle.
+- Page suites alone, all pass: find 56/56, flicker 10/10 (0 whole-log builds while streaming), files 29, made 58, steps 73, peers 12, replies 22, stream 7, scroll 87, earlier 21, bigchat 18, gap 32, images 90, asks 93, extcard 31, bang 117, queued 72, sendnow 31, states 45, background 50, restore 64, titles 11, detached 26+7, motion 25, words 9, mcp 57, trouble 25, agenttools 21, keys 62.
+- B1 control: with `peer:` taken out of `foundIn`, find fails "it is marked and on screen, in that message's block" (55/56); put back, 56/56.
+
+Not verified:
+- The other page suites (the milestone run after Phase 25), dark and preview among them.
+- In WKWebView: nothing here is engine-specific beyond what the suites cover in headless Chrome.

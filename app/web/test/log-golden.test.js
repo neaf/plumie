@@ -1,6 +1,6 @@
 // The log's blocks for every fixture conversation: itemsHTML's [key, html] pairs, for the items, helpers and
 // background work the backend reads from the fixtures (app/backend/test/golden/items/), idle and with a turn
-// running, equal the recorded ones in golden/log/. The split of transcript.js must keep these byte for byte.
+// running, equal the recorded ones in golden/log/ (log-items.js, split out of transcript.js, keeps them byte for byte).
 // The blocks are built in a child Node with a fixed clock, time zone, locale and 24-hour setting, so the times
 // they print read the same on any machine. PLUMIE_GOLDEN=update rewrites the files (then read the diff).
 import { test } from "node:test";
@@ -23,7 +23,7 @@ if (process.env[CHILD]) {
   await import("./stub-dom.js");
   globalThis.PLUMIE_CLOCK24 = true;
   Date.now = () => NOW;
-  const { itemsHTML } = await import("../js/transcript.js");
+  const { itemsHTML } = await import("../js/log-items.js");
   const out = {};
   for (const f of files()) {
     const g = JSON.parse(fs.readFileSync(path.join(ITEMS, f), "utf8"));

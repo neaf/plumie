@@ -8,7 +8,8 @@ import { md } from "../js/md.js";
 import { rowHTML } from "../js/sidebar.js";
 import { railHTML } from "../js/rail.js";
 import { thumbsHTML } from "../js/images.js";
-import { filesHTML, itemsHTML, heldHTML } from "../js/transcript.js";
+import { itemsHTML, heldHTML } from "../js/log-items.js";
+import { filesHTML } from "../js/made-files.js";
 import { qaHTML, askOf } from "../js/card.js";
 
 // The reviewer's payload (H1), plus an element and a single quote.

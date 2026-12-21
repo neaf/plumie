@@ -6,7 +6,8 @@
    - A permission: Plumie's own sentence, then Claude's reason; three equal buttons that act on one click (P4.4).
    - A plan: rendered in the card, scrolling inside it with a scroll bar always drawn (P4.5).
    - Another app's ask: read-only (P4.6). A send that fails keeps every pick (P4.10, P4.11). */
-import { view, cur, mounted, agentById, bgById, requestsOf } from "./state.js";
+import { view, cur, mounted, agentById, bgById, requestsOf, folderName } from "./state.js";
+import { serverOf } from "./log-steps.js";
 import { copyWhatHappened, HINT } from "./diag-copy.js";
 import { act } from "./connection.js";
 import { esc, age, still, hhmm, markAt } from "./format.js";
@@ -32,11 +33,10 @@ const sends = new Map();
 /* ---------- Plumie's sentence for a permission (decision 3): a fixed sentence per kind of step ---------- */
 const READS = ["Read", "Glob", "Grep", "LS", "NotebookRead"];
 const CHANGES = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
-const connOf = r => (/^mcp__(.+?)__/.exec(r.toolName || "") || [])[1] || "";
+const connOf = r => serverOf(r.toolName);
 const START_CHAT = /__start_session$/;
 /* a step's plain name: "NotebookEdit" -> "Notebook edit", "mcp__notes__create_page" -> "Create page" */
 export const plainName = t => { const w = String(t || "").replace(/^mcp__.+?__/, "").replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim().toLowerCase(); return w.charAt(0).toUpperCase() + w.slice(1); };
-const folderName = p => { const t = String(p || "").replace(/\/+$/, ""); return t.split("/").pop() || t; };
 /* a path inside the chat's folder (the request's folder is shown with ~, so its tail is compared) */
 const inFolder = (r, p) => { if (!p || !String(p).startsWith("/")) return true; const c = String(r.cwd || "").replace(/^~/, ""); return !c || p === c || p.includes(c + "/"); };
 /* the kind of step: its sentence after "<who> wants to", and the short form for the chat's "Waiting for you" line */

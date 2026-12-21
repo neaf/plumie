@@ -267,12 +267,12 @@ Exit: web-log B1, B5 fixed; plumie-storyboards B3 comment gone; no import cycle 
 ## Phase 24: Page: log render, scroll and caches
 Goal: the end-of-log choreography and the live line leave transcript.js; caches are bounded in bytes.
 Covers: FR-LOG-07, FR-LOG-10, FR-LOG-11, FR-LOG-12, FR-BOX-07 (page), FR-BOX-08 (page), FR-UI-02, NFR-11, NFR-13
-Touches: app/web/js/transcript.js (signatures as short hashes; `logBuilds` kept), app/web/js/log-live.js (new), app/web/js/log-scroll.js (new), app/web/js/md.js (cache bounded in bytes; list items not cached apart), app/web/js/state.js (if the stream append needs it), app/web/test/md.test.js, app/web/test/transcript.test.js, app/web/dev/cdp/memory.mjs (markdown cache bytes and hit rate printed on the 2,600-item chat)
+Touches: app/web/js/transcript.js (signatures as short hashes; `logBuilds` kept), app/web/js/log-live.js (made in Phase 23: the live line and its words are there already; this phase adds the live updates it owns, if any), app/web/js/log-scroll.js (new), app/web/js/md.js (cache bounded in bytes; list items not cached apart), app/web/js/state.js (if the stream append needs it), app/web/test/md.test.js, app/web/test/transcript.test.js, app/web/dev/cdp/memory.mjs (markdown cache bytes and hit rate printed on the 2,600-item chat)
 Deletes: the moved code in transcript.js
 Hot: transcript.js.
 Verify: log golden unchanged; `app/web/dev/cdp/run.sh scroll earlier queued sendnow stream bigchat memory restore`; `app/check.sh --page`; `app/web/dev/cdp/run.sh perf` on a quiet machine, else "Not verified".
 Manual checks: none.
-Exit: web-log I1-I4 measured in deviations.md; the memory suite's heap and DOM bounds hold; transcript.js under about 350 lines.
+Exit: web-log I1-I4 measured in deviations.md; the memory suite's heap and DOM bounds hold; transcript.js under about 350 lines (439 after Phase 23; the scroll choreography, about 100 lines, is what is left to move).
 
 ## Phase 25: Page: per-chat state, cards and look fixes
 Goal: per-chat page state follows id changes and closes, builders have no side effects, and the answered card has no hover.

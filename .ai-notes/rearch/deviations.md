@@ -52,3 +52,33 @@ Not verified:
 
 Questions for the author:
 - The incident that motivated the merge guard was a plain commit, not a merge. Keep the guard to merges (recommended: yes, for this run), or add a second check that flags a commit removing lines a recent commit added (noisy: every deliberate removal would need a note)?
+
+## Phase 2b: The merge guard also checks plain commits (2026-12-21, base 591b139)
+
+Measurement (main a2487e6: 433 plain commits, 129 merges; window N counts first-parent commits, merges counted but not compared; lines net of the whole commit, per file). Commits flagged:
+
+| Rule | N=1 | N=2 | N=3 | N=5 | N=10 | 5191a05 |
+|---|---:|---:|---:|---:|---:|---|
+| removes >= 20 of A's added lines | 12 | 17 | 22 | 28 | 34 | flagged |
+| removes >= 10 and >= half of A's added | 4 | 4 | 4 | 5 | 5 | flagged |
+| the same, and puts back >= half of what A removed (chosen) | 2 | 2 | 2 | 2 | 2 | flagged |
+
+(Cumulative over the window, removed lines alone: N=1 33 commits at >= 10, N=10 128: too noisy.)
+
+Rule chosen: N = 10, MIN_LINES = 10, SHARE = 0.5, all three tests. Opt-out: git revert's `This reverts commit <hash>` line or a `Drops: <hash>` line. 5191a05 fails (removes 71 of 2b75b76's 73 added lines, puts back 12 of 12). False positives on main: none. f0fc60a (a `git revert` of 9e2402f, named in its message) passes as excused. The three the looser rule adds (17cd3ae, 894a733, 10f21a5: follow-ups that rewrote their parent's new lines) put back nothing.
+
+Changes beyond the plan's list:
+- `--range` and `--last` now check every commit, not only merges; the default (no argument) checks HEAD whether merge or plain. Output: `merge: pass (<sha>: not a merge, takes back no recent commit)`; range `merge: pass (N commits, M merges, no line lost)`. check.sh and check.yml commands unchanged; their comments updated. AGENTS.md (the merge guard line) and docs/Page checks.md ("In CI", the merge-guard job) say commits instead of merges.
+- Requirement text FR-TOOL-04 in requirements.md still says merges only; not edited here (orchestrator's file). It should add: a plain commit that takes back most of one of the 10 commits before it fails unless its message names that commit.
+- Merges flagged over all of main: 14 of 129 (Phase 2 reported 4 of the newest 50; the other 10 are older). This phase's question for the author ("keep the guard to merges?") is answered by the plan amendment.
+
+Verification:
+- `node --test app/web/test/merge-guard.test.js`: 10 pass (3 new: a plain commit that puts back its parent's file fails naming the commit and lines; `This reverts commit` and `Drops:` pass; a rewrite without the old lines passes).
+- `node app/web/dev/merge-guard.mjs 5191a05`: fail, takes back 2b75b76. `--range <root>..main`: fail, 15 of 562 commits (5191a05 plus the 14 old merges), about 2.5 min at load 12.
+- `node app/web/dev/merge-guard.mjs --range main..HEAD`: pass (6 commits, 1 merge).
+- `app/check.sh --times`: backend pass (types, 722 tests), shell pass, web pass (83 tests), merge pass (591b139: not a merge). Load about 12.
+
+Not verified:
+- The CI job on GitHub with plain commits in the range (the first pull request or push after the scrub settles it; same open point as Phase 2).
+- The 10 older flagged merges dropped lines on purpose: `unverified` (docs/Merge guard.md says so).
+- `app/check.sh --page`: not run (author's rule for this run).

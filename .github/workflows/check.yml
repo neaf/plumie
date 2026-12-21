@@ -1,5 +1,6 @@
 # The full gate (docs/Page checks.md "In CI"): every push to main and every pull request.
-#   merge-guard  no merge loses a line one side added (app/web/dev/merge-guard.mjs, docs/Merge guard.md); first
+#   merge-guard  no merge loses a line one side added, no plain commit takes back a recent one (app/web/dev/merge-guard.mjs,
+#                docs/Merge guard.md); first
 #   linux  the backend's type check and tests, the web tests and every page suite on chrome-headless-shell (app/check.sh --page),
 #          without the parts that drive macOS itself (app/check.sh's and run.sh's MACOS_ONLY lists)
 #   macos  only when the shell or the backend's macOS-facing modules change (macOS minutes count 10x): the Swift
@@ -67,8 +68,9 @@ jobs:
               - 'app/check.sh'
               - '.github/workflows/check.yml'
 
-  # No merge in the change loses a line one side added (docs/Merge guard.md): a pull request's merges and the
-  # merge GitHub makes of it, or the merges a push to main brings. Seconds, no npm; the page job waits for it.
+  # No merge in the change loses a line one side added, and no plain commit takes back a recent one (docs/Merge
+  # guard.md): a pull request's commits and the merge GitHub makes of it, or the commits a push to main brings.
+  # Seconds, no npm; the page job waits for it.
   merge-guard:
     runs-on: ubuntu-latest
     timeout-minutes: 5

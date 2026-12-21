@@ -1,5 +1,6 @@
 // The merge guard (dev/merge-guard.mjs, docs/Merge guard.md) on a throwaway repository: a hand-resolved merge that
 // drops a line one side added fails with the file and line; a merge that keeps it, or that both sides changed, passes.
+// A plain commit that puts back what the commit before it replaced fails, unless its message names that commit.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -101,18 +102,61 @@ test("merge guard: a merge that names the path in Merge-guard-drops passes", () 
   assert.equal(run(dir).code, 0);
 });
 
-test("merge guard: not a merge passes; --range checks each merge in it, --last the newest", () => {
+test("merge guard: a plain commit passes; --range checks each commit in it, --last the newest", () => {
   const dir = repo();
-  assert.deepEqual(run(dir), { code: 0, out: "merge: pass (not a merge)\n" });
+  assert.match(run(dir).out, /^merge: pass \([0-9a-f]{7}: not a merge, takes back no recent commit\)\n$/);
   const before = git(dir, "rev-parse", "HEAD");
   merge(dir, lines("one", "two", "three, rewritten on main", "four"));
   writeFileSync(join(dir, "later.txt"), "after the merge\n");
   git(dir, "add", "-A"); git(dir, "commit", "-qm", "a commit after the merge");
-  assert.equal(run(dir).out, "merge: pass (not a merge)\n", "HEAD is no merge");
+  assert.equal(run(dir).code, 0, "HEAD is a plain commit that takes nothing back");
   const range = run(dir, "--range", `${before}..HEAD`);
   assert.equal(range.code, 1);
-  assert.match(range.out, /^merge: fail \(1 of 1 merges lose lines\)$/m);
+  assert.match(range.out, /^merge: fail \(1 of 3 commits lose lines\)$/m);
   assert.match(run(dir, "--last", "5").out, /notes\.txt:3/);
-  assert.equal(run(dir, "--range", "HEAD..HEAD").out, "merge: pass (no merges)\n");
+  assert.equal(run(dir, "--range", "HEAD..HEAD").out, "merge: pass (no commits)\n");
   assert.equal(run(dir, "--last", "x").code, 2);
+});
+
+// a repository whose last commit `Mark: a new mark` replaces the base's 4 ring lines with 12 bar lines; `then`
+// writes the file the next commit leaves, committed with `message`
+function plain(then, message) {
+  const dir = join(root, `r${n++}`);
+  mkdirSync(dir);
+  git(dir, "init", "-q", "-b", "main");
+  const head = ["the mark's file", "the frame"], tail = ["the end"];
+  const rings = ["ring one", "ring two", "ring three", "ring four"];
+  const bars = Array.from({ length: 12 }, (_, i) => `bar line ${i + 1}`);
+  writeFileSync(join(dir, "mark.css"), lines(...head, ...rings, ...tail));
+  git(dir, "add", "-A"); git(dir, "commit", "-qm", "Mark: rings");
+  writeFileSync(join(dir, "mark.css"), lines(...head, ...bars, ...tail));
+  git(dir, "commit", "-qam", "Mark: a new mark");
+  const mark = git(dir, "rev-parse", "HEAD");
+  writeFileSync(join(dir, "mark.css"), then({ head, rings, bars, tail }));
+  writeFileSync(join(dir, "other.txt"), "the commit's own change\n");
+  git(dir, "add", "-A"); git(dir, "commit", "-qm", message(mark));
+  return dir;
+}
+const stale = ({ head, rings, tail }) => lines(...head, ...rings, ...tail);
+
+test("merge guard: a plain commit that puts back the file its parent changed fails, naming that commit and the lines", () => {
+  const dir = plain(stale, () => "Card: an unrelated change, from a stale copy");
+  const r = run(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^merge: fail \([0-9a-f]{7}: not a merge, takes back a recent commit\)$/m);
+  assert.match(r.out, /^ {2}takes back [0-9a-f]{7} Mark: a new mark: removes 12 of the 12 lines it added, puts back 4 of the 4 it removed$/m);
+  assert.match(r.out, /^ {2}mark\.css:3 {2}bar line 1$/m);
+});
+
+test("merge guard: a plain commit that names the commit it takes back passes (git revert's line, or Drops:)", () => {
+  for (const message of [(h) => `Revert "Mark: a new mark"\n\nThis reverts commit ${h}.\n`, (h) => `Mark: rings again\n\nDrops: ${h.slice(0, 9)}\n`]) {
+    const r = run(plain(stale, message));
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /takes back [0-9a-f]{7} as its message says\)$/m);
+  }
+});
+
+test("merge guard: a plain commit that rewrites its parent's lines without putting the old ones back passes", () => {
+  const dir = plain(({ head, tail }) => lines(...head, ...Array.from({ length: 12 }, (_, i) => `block ${i + 1}`), ...tail), () => "Mark: blocks instead of bars");
+  assert.equal(run(dir).code, 0);
 });

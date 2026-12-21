@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 2b (merge guard on plain commits); then 3 of 27
+Phase: 3 of 27 (characterization tests and budgets)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -33,6 +33,7 @@ Phase: 2b (merge guard on plain commits); then 3 of 27
 ## Done
 - Phase 1 topic docs: 3f75ca0
 - Phase 2 type check (tsc strict, 114 errors fixed by type-only changes), merge guard on merges, K checks (K3, K4, K9 reproduce: todo for phases 12, 17, 20): commit "rearch(phase 2)". The 2026-12-11 incident 5191a05 is a plain commit, so Phase 2b was added (orchestrator, 2026-12-21).
+- Phase 2b guard on plain commits (window 10, at least 10 and half of the lines removed, half put back; flags only 5191a05 on main): commit "rearch(phase 2b)"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -54,5 +55,5 @@ Phase: 2b (merge guard on plain commits); then 3 of 27
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 2b (the merge guard also checks plain commits).
+Next: Phase 3 (characterization tests and budgets).
 ```

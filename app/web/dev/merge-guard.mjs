@@ -1,12 +1,14 @@
 // The merge guard: fails when a merge drops lines that one side added and neither side removed, the way a
-// hand-resolved conflict can undo a recent change unnoticed. What counts as lost, and why: docs/Merge guard.md.
+// hand-resolved conflict can undo a recent change unnoticed; and when a plain commit takes back most of what one of
+// the commits just before it did (a stale copy committed over newer files). What counts, and why: docs/Merge guard.md.
 // Read-only git commands only; run in the repository's folder.
-// usage: node app/web/dev/merge-guard.mjs              HEAD if it is a merge, else the merge in progress, else a pass
-//        node app/web/dev/merge-guard.mjs <rev>        that merge commit
-//        node app/web/dev/merge-guard.mjs --range <a>..<b>      every merge in a..b (CI: a pull request's, a push's)
-//        node app/web/dev/merge-guard.mjs --last <n> [<ref>]   the newest n merges reachable from ref (default HEAD)
+// usage: node app/web/dev/merge-guard.mjs              the merge in progress, else HEAD
+//        node app/web/dev/merge-guard.mjs <rev>        that commit
+//        node app/web/dev/merge-guard.mjs --range <a>..<b>      every commit in a..b (CI: a pull request's, a push's)
+//        node app/web/dev/merge-guard.mjs --last <n> [<ref>]   the newest n commits reachable from ref (default HEAD)
 //        --all lists every lost line (default: the first 20)
-// A merge that drops lines on purpose names each path in its message: `Merge-guard-drops: <path>`.
+// A merge that drops lines on purpose names each path in its message: `Merge-guard-drops: <path>`. A plain commit
+// that takes back a commit on purpose names it: git revert's `This reverts commit <hash>.`, or `Drops: <hash>`.
 // Prints one line `merge: pass (...)` or `merge: fail (...)` and the lost lines under it; exits 0, 1, or 2 (usage,
 // not a git repository).
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -164,6 +166,81 @@ export function lostLines(m) {
   return { parents, base, lost, files: paths.length };
 }
 
+// A plain commit C takes back commit A, one of the WINDOW commits before it along first parents (merges are
+// counted but not compared), when C removes at least MIN_LINES of the lines A added and at least SHARE of them,
+// and puts back at least SHARE of the lines A removed (if A removed any). Measured on main's history:
+// docs/Merge guard.md "Plain commits".
+export const WINDOW = 10, MIN_LINES = 10, SHARE = 0.5;
+
+// C and the WINDOW commits before it, each with the lines it adds and removes per path, net of the whole commit
+// (a line moved to another path is neither): [{ sha, parents, add: Map<path, Map<text, n>>, rem }]. A merge's
+// diff is not read.
+function recent(c) {
+  const raw = git('log', '--first-parent', '-n', String(WINDOW + 1), '--format=%x01%H %P', '-p', '-U0', '--no-renames',
+    '--no-color', '--no-ext-diff', '--no-textconv', c);
+  const out = [];
+  for (const chunk of raw.split('\x01').slice(1)) {
+    const nl = chunk.indexOf('\n');
+    const [sha, ...parents] = (nl < 0 ? chunk : chunk.slice(0, nl)).trim().split(' ');
+    const files = new Map();
+    let path = null, old = null;
+    if (parents.length === 1 && nl >= 0) for (const l of chunk.slice(nl + 1).split('\n')) {
+      if (l.startsWith('diff --git ')) { path = old = null; continue; }
+      if (l.startsWith('--- ')) { old = l.slice(4).replace(/^a\//, ''); continue; }
+      if (l.startsWith('+++ ')) { path = l.slice(4) === '/dev/null' ? old : l.slice(4).replace(/^b\//, ''); continue; }
+      if (!path || (l[0] !== '+' && l[0] !== '-')) continue;
+      const text = l.slice(1).trimEnd();
+      if (!text.trim()) continue;
+      if (!files.has(path)) files.set(path, { add: new Map(), rem: new Map() });
+      const m = files.get(path)[l[0] === '+' ? 'add' : 'rem'];
+      m.set(text, (m.get(text) ?? 0) + 1);
+    }
+    const net = (kind, other) => {
+      const all = new Map(), r = new Map();
+      for (const f of files.values()) for (const [t, n] of f[other]) all.set(t, (all.get(t) ?? 0) + n);
+      for (const [p, f] of files) for (const [t, n] of f[kind]) {
+        const k = n - (all.get(t) ?? 0);
+        if (k > 0) { if (!r.has(p)) r.set(p, new Map()); r.get(p).set(t, k); }
+      }
+      return r;
+    };
+    out.push({ sha, parents, add: net('add', 'rem'), rem: net('rem', 'add') });
+  }
+  return out;
+}
+
+// The lines both per-path counts share: [{ path, text, n }]
+function shared(x, y) {
+  const out = [];
+  for (const [p, m] of x) { const o = y.get(p); if (o) for (const [t, n] of m) { const k = Math.min(n, o.get(t) ?? 0); if (k) out.push({ path: p, text: t, n: k }); } }
+  return out;
+}
+const total = (x) => { let r = 0; for (const m of x.values()) for (const n of m.values()) r += n; return r; };
+const sum = (l) => l.reduce((s, x) => s + x.n, 0);
+
+// The commits plain commit c takes back: { taken: [{ commit, lines: [{ path, line, text, n }], removed, added,
+// restored, removedThere }], excused: [hash] }. A commit c's message names (`This reverts commit <hash>`, `Drops:
+// <hash>`) is excused.
+export function takenBack(c) {
+  const [me, ...before] = recent(c);
+  const msg = tryGit('log', '-1', '--format=%B', c) ?? '';
+  const named = [...msg.matchAll(/^(?:This reverts commit|Drops:)[ \t]*([0-9a-f]{7,40})/gm)].map((x) => x[1]);
+  const taken = [], excused = [];
+  for (const a of before) {
+    if (a.parents.length !== 1) continue;
+    const lines = shared(me.rem, a.add), removed = sum(lines), added = total(a.add);
+    if (removed < MIN_LINES || removed < SHARE * added) continue;
+    const removedThere = total(a.rem), restored = sum(shared(me.add, a.rem));
+    if (removedThere && restored < SHARE * removedThere) continue;
+    if (named.some((h) => a.sha.startsWith(h))) { excused.push(a.sha); continue; }
+    taken.push({ commit: a.sha, lines, removed, added, restored, removedThere });
+  }
+  // where each line stood in c's parent
+  const got = blobs([...new Set(taken.flatMap((t) => t.lines.map((l) => `${me.parents[0]}:${l.path}`)))]);
+  for (const t of taken) for (const l of t.lines) l.line = (got.get(`${me.parents[0]}:${l.path}`) ?? '').split('\n').findIndex((x) => x.trimEnd() === l.text) + 1;
+  return { taken, excused };
+}
+
 const short = (sha) => sha.slice(0, 7);
 function report(label, r, all) {
   if (r.octopus) return [`merge: pass (${label}: more than two parents, not checked)`, 0];
@@ -178,6 +255,25 @@ function report(label, r, all) {
   return [`merge: fail (${label}: ${n} line${n === 1 ? '' : 's'} lost)\n${rows.join('\n')}`, 1];
 }
 
+function reportPlain(label, r, all) {
+  if (!r.taken.length) return [`merge: pass (${label}: not a merge, takes back no recent commit${r.excused.length ? `; takes back ${r.excused.map(short).join(', ')} as its message says` : ''})`, 0];
+  const parts = r.taken.map((t) => {
+    const subject = tryGit('log', '-1', '--format=%h %s', t.commit) ?? short(t.commit);
+    const rows = (all ? t.lines : t.lines.slice(0, 20)).map((l) => `  ${l.path}:${l.line}  ${l.text.trim().slice(0, 100)}${l.n > 1 ? ` (x${l.n})` : ''}`);
+    if (!all && t.lines.length > 20) rows.push(`  … ${t.lines.length - 20} more (--all)`);
+    return `  takes back ${subject}: removes ${t.removed} of the ${t.added} lines it added${t.removedThere ? `, puts back ${t.restored} of the ${t.removedThere} it removed` : ''}\n${rows.join('\n')}`;
+  });
+  return [`merge: fail (${label}: not a merge, takes back ${r.taken.length === 1 ? 'a recent commit' : `${r.taken.length} recent commits`})\n${parts.join('\n')}`, 1];
+}
+
+// one commit: a merge's lost lines, a plain commit's taken-back commits, a root commit passes
+function check(rev, label, all) {
+  const parents = git('rev-list', '--parents', '-n', '1', rev).split(' ').slice(1);
+  if (!parents.length) return [`merge: pass (${label}: the first commit)`, 0, false];
+  if (parents.length === 1) return [...reportPlain(label, takenBack(rev), all), false];
+  return [...report(label, lostLines(rev), all), true];
+}
+
 const USAGE = 'usage: merge-guard.mjs [<rev> | --range <a>..<b> | --last <n> [<ref>]] [--all]';
 function main(argv) {
   const all = argv.includes('--all');
@@ -186,29 +282,27 @@ function main(argv) {
   if (args[0] === '--last' || args[0] === '--range') {
     const n = Number(args[1]);
     if (args[0] === '--last' ? !Number.isInteger(n) || n < 1 || args.length > 3 : !args[1] || args.length > 2) { console.error(USAGE); return 2; }
-    const list = args[0] === '--last' ? tryGit('rev-list', '--merges', '-n', String(n), args[2] ?? 'HEAD') : tryGit('rev-list', '--merges', args[1]);
+    const list = args[0] === '--last' ? tryGit('rev-list', '-n', String(n), args[2] ?? 'HEAD') : tryGit('rev-list', args[1]);
     if (list == null) { console.error(`merge-guard: no such revisions: ${args.slice(1).join(' ')}`); return 2; }
-    const merges = list.split('\n').filter(Boolean);
-    if (!merges.length) { console.log('merge: pass (no merges)'); return 0; }
+    const commits = list.split('\n').filter(Boolean);
+    if (!commits.length) { console.log('merge: pass (no commits)'); return 0; }
     const bad = [];
-    for (const m of merges) { const [text, code] = report(short(m), lostLines(m), all); if (code) bad.push(text); }
-    console.log(bad.length ? `merge: fail (${bad.length} of ${merges.length} merges lose lines)\n${bad.join('\n')}`
-      : `merge: pass (${merges.length} merges, no line lost)`);
+    let merges = 0;
+    for (const c of commits) { const [text, code, merge] = check(c, short(c), all); if (merge) merges++; if (code) bad.push(text); }
+    console.log(bad.length ? `merge: fail (${bad.length} of ${commits.length} commits lose lines)\n${bad.join('\n')}`
+      : `merge: pass (${commits.length} commits, ${merges} merges, no line lost)`);
     return bad.length ? 1 : 0;
   }
   if (args.length > 1 || (args[0] && args[0].startsWith('-'))) { console.error(USAGE); return 2; }
-  let m = args[0] ?? null, label;
-  if (m) {
-    if (tryGit('rev-parse', '--verify', '--quiet', `${m}^{commit}`) == null) { console.error(`merge-guard: no commit ${m}`); return 2; }
-    label = short(git('rev-parse', m));
-  } else if (tryGit('rev-parse', '--verify', '--quiet', 'MERGE_HEAD') != null) {
-    label = 'the merge in progress';
-  } else {
-    m = 'HEAD'; label = short(git('rev-parse', 'HEAD'));
+  let m = args[0] ?? null;
+  if (!m && tryGit('rev-parse', '--verify', '--quiet', 'MERGE_HEAD') != null) {
+    const [text, code] = report('the merge in progress', lostLines(null), all);
+    console.log(text);
+    return code;
   }
-  const r = lostLines(m);
-  if (r.parents.length < 2) { console.log('merge: pass (not a merge)'); return 0; }
-  const [text, code] = report(label, r, all);
+  m ??= 'HEAD';
+  if (tryGit('rev-parse', '--verify', '--quiet', `${m}^{commit}`) == null) { console.error(`merge-guard: no commit ${m}`); return 2; }
+  const [text, code] = check(m, short(git('rev-parse', m)), all);
   console.log(text);
   return code;
 }

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs every check: the backend's type check and unit tests, a type check of the shell and its DaemonFilesTest, a
-# check of the page scripts (classic and modules), and the merge guard on a merge. Prints one pass or fail line per part, plus
+# check of the page scripts (classic and modules), and the merge guard on HEAD. Prints one pass or fail line per part, plus
 # the names of failing tests, and exits nonzero if any part fails.
 #   app/check.sh             the fast parts, no Chrome
 #   app/check.sh --changed   then the page suites a change against main can break (run.sh changed): while you work
@@ -117,8 +117,8 @@ web() {
   fi
 }
 
-# Merge guard: when HEAD is a merge, or a merge is in progress, no line one side added is lost in it
-# (docs/Merge guard.md); otherwise its pass line says it isn't a merge
+# Merge guard (docs/Merge guard.md): the merge in progress, or a merge at HEAD, loses no line one side added; a plain
+# commit at HEAD takes back none of the commits just before it
 merge() {
   local t=$SECONDS line code
   line="$(cd "$app/.." && node "$app/web/dev/merge-guard.mjs" 2>&1)"; code=$?

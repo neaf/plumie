@@ -1,6 +1,6 @@
 {
   "t": "hello",
-  "v": 10,
+  "v": 11,
   "code": "<code>",
   "sessions": [
     {
@@ -51,7 +51,6 @@
       "detached": [],
       "mem": null,
       "files": {
-        "ready": [],
         "gone": [
           "/Users/fixture/dev/demo/notes.md",
           "/Users/fixture/dev/demo/CHANGELOG.md",
@@ -110,7 +109,6 @@
       "detached": [],
       "mem": null,
       "files": {
-        "ready": [],
         "gone": []
       },
       "newFolder": false,
@@ -164,7 +162,6 @@
       "detached": [],
       "mem": null,
       "files": {
-        "ready": [],
         "gone": []
       },
       "newFolder": false,
@@ -257,7 +254,6 @@
       "detached": [],
       "mem": null,
       "files": {
-        "ready": [],
         "gone": []
       },
       "newFolder": false,
@@ -421,7 +417,6 @@
       "detached": [],
       "mem": null,
       "files": {
-        "ready": [],
         "gone": []
       },
       "newFolder": false,

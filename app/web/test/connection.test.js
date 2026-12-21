@@ -72,3 +72,56 @@ test("a newer daemon reloads the page once for its version, then waits as for an
     globalThis.setTimeout = realTimeout;
   }
 });
+
+test("an action: done gets the ack's result; no ack within ACK_MS fails it as a loss does, and a late ack is ignored", async () => {
+  const c = await import("../js/connection.js?acks"); // a module of its own: the one above waits for an update
+  const timers = [], realClear = globalThis.clearTimeout;
+  globalThis.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+  globalThis.clearTimeout = id => { if (timers[id - 1]) timers[id - 1].fn = null; };
+  try {
+    const toasts = [], dones = [];
+    const done = (...a) => dones.push(a);
+    c.connect({ message() {}, open() {}, close() {}, refused() {}, toast: t => toasts.push(t) });
+    const s = sockets.at(-1);
+    s.open();
+    s.frame(hello(VERSION));
+    const lastId = () => s.sent.at(-1).id;
+
+    assert.equal(c.act({ t: "newSession", cwd: "" }, { done }), true);
+    s.frame({ t: "ack", id: lastId(), ok: true, result: { sid: "new-1" } });
+    assert.deepEqual(dones.shift(), [true, "", { sid: "new-1" }]);
+    assert.equal(timers.at(-1).fn, null, "its timer is cleared");
+    c.act({ t: "close", sid: "s1" }, { done });
+    s.frame({ t: "ack", id: lastId(), ok: true });
+    assert.deepEqual(dones.shift(), [true, "", null], "no result: null");
+    assert.equal(c.acting(), 0);
+
+    c.act({ t: "interrupt", sid: "s1" }, { done });
+    const late = lastId(), timer = timers.at(-1);
+    assert.equal(timer.ms, c.ACK_MS);
+    assert.equal(c.acting(), 1);
+    timer.fn();
+    assert.deepEqual(dones.shift(), [false, "Plumie didn't confirm that in time. Check that it happened.", null]);
+    assert.deepEqual(toasts.splice(0), ["Plumie didn't confirm that in time. Check that it happened."]);
+    assert.equal(c.acting(), 0, "nothing waits for ever");
+    s.frame({ t: "ack", id: late, ok: true });
+    assert.deepEqual(dones, [], "the late ack is ignored");
+
+    c.act({ t: "interrupt", sid: "s1" }, { done, quiet: true });
+    timers.at(-1).fn();
+    assert.equal(dones.shift()[0], false);
+    assert.deepEqual(toasts, [], "quiet: no toast");
+    c.act({ t: "mcpAction", sid: "s1", name: "x", action: "login" }, { ackMs: 360_000 });
+    assert.equal(timers.at(-1).ms, 360_000, "a longer wait where asked");
+    s.frame({ t: "ack", id: lastId(), ok: false, error: "No." });
+    assert.deepEqual(toasts.splice(0), ["No."]);
+
+    c.act({ t: "interrupt", sid: "s1" }, { done });
+    const pending = timers.at(-1);
+    s.close();
+    assert.deepEqual(dones.shift(), [false, "Plumie lost its connection before it confirmed that. Check that it happened.", null]);
+    assert.equal(pending.fn, null, "a loss clears the timers");
+  } finally {
+    globalThis.setTimeout = realTimeout; globalThis.clearTimeout = realClear;
+  }
+});

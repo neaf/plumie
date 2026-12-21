@@ -1,7 +1,7 @@
 // The page's frames through a real daemon's socket (router.ts), on the fixture tree under the scripted SDK:
 // what each one changes, as the next hello or a reply shows it, the ack of an action, and the log line of
-// one it ignores. Then the router alone, on stand-ins: a handler that throws, and a stop with an action
-// still running.
+// one it ignores. Then the router alone, on stand-ins (support/router-options.ts): a handler that throws, an
+// ack's result, the parsed fields, a failed request, and a stop with an action still running.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
@@ -9,8 +9,8 @@ import { join } from 'node:path';
 import { startDaemon, connectPage, waitFor, scripted, tmp, api } from './daemon-harness.ts';
 import type { Daemon } from './daemon-harness.ts';
 import { Router, FAILED, STOPPING, UNREADABLE } from '../src/router.ts';
-import type { RouterOptions } from '../src/router.ts';
 import type { Client } from '../src/server.ts';
+import { routerOptions } from './support/router-options.ts';
 
 const S1 = '11111111-0000-4000-8000-000000000001', S2 = '22222222-0000-4000-8000-000000000002', S3 = '33333333-0000-4000-8000-000000000003';
 const S4 = '44444444-0000-4000-8000-000000000004', S5 = '55555555-0000-4000-8000-000000000005';
@@ -48,12 +48,8 @@ test('reviewed: stored once; the next hello shows the deliverable reviewed and t
   assert.equal(hello.reviewed, undefined, 'the page gets the marks only as the subagents\' review flag');
 });
 
-test('fileRead: nothing to clear for an unknown session or file; open with reveal goes to Finder (made-files.ts, open.ts)', async () => {
+test('open with reveal goes to Finder (open.ts)', async () => {
   const p = await connectPage(d.info);
-  p.send({ t: 'fileRead', id: 'f1', sid: 'no-such-session', path: '/tmp/x.html' });
-  assert.deepEqual(await p.next('ack', (m) => m.id === 'f1'), { t: 'ack', id: 'f1', ok: true });
-  p.send({ t: 'fileRead', id: 'f2', sid: S1, path: '/tmp/not-made-here.html' });
-  assert.equal((await p.next('ack', (m) => m.id === 'f2')).ok, true, 'a file the session didn\'t make: nothing to clear');
   const txt = join(d.stateDir, 'flyer.txt'), reveals = () => d.log().split(' open how=reveal dry=true').length;
   writeFileSync(txt, 'made-up\n');
   const was = reveals();
@@ -86,7 +82,7 @@ test('ui: the patch is stored and comes back in hello', async () => {
   const hello = await sendThenHello({ t: 'ui', patch: { current: S2, view: null, mode: 'insert', openList: { filter: 'demo' }, theme: 'dark' } });
   const ui = hello.ui as Record<string, unknown>;
   assert.equal(ui.current, S2);
-  assert.equal(ui.mode, 'insert');
+  assert.equal(ui.mode, undefined, 'a field no page uses is not kept');
   assert.deepEqual(ui.openList, { filter: 'demo' });
   assert.equal(ui.theme, 'dark');
   const later = (await sendThenHello({ t: 'ui', patch: { openList: null } })).ui as Record<string, unknown>;
@@ -106,9 +102,11 @@ test('open: a path or an http link is planned and logged (dry run), anything els
   await logged(/ open how=url dry=true/);
   const at = p.frames.length;
   p.send({ t: 'open', url: 'file:///etc/hosts' });
-  assert.equal((await p.next('toast', () => true, 5000, at)).text, 'Only http and https links open from Plumie.');
+  const first = await p.next('toast', () => true, 5000, at);
+  assert.equal(first.text, 'Only http and https links open from Plumie.');
+  const after = p.frames.indexOf(first) + 1; // the next toast, whatever came between
   p.send({ t: 'open', path: 'relative/notes.txt' });
-  assert.match(String((await p.next('toast', (m) => m !== p.frames[at], 5000, at + 1)).text), /the path is not absolute/);
+  assert.match(String((await p.next('toast', () => true, 5000, after)).text), /the path is not absolute/);
   await p.close();
 });
 
@@ -167,25 +165,88 @@ test('actions: one ack each, to the page that sent it, with the error when not d
   await p.close(); await q.close();
 });
 
+test('an action\'s ack carries its result: the new chat\'s id, the opened chat\'s id', async () => {
+  const p = await connectPage(d.info);
+  try {
+    const known = new Set((p.hello.sessions as { id: string }[]).map((x) => x.id));
+    p.send({ t: 'newSession', id: 'n1', cwd: '' });
+    const ack = await p.next('ack', (m) => m.id === 'n1');
+    const sid = (ack.result as { sid?: string } | undefined)?.sid ?? '';
+    assert.match(sid, /^new-/, JSON.stringify(ack));
+    assert.equal(known.has(sid), false, 'a chat that wasn\'t there');
+    const at = p.frames.findIndex((m) => m === ack);
+    assert.ok(p.frames.slice(0, at).some((m) => m.t === 'session' && m.id === sid), 'its session frame came before the ack');
+    p.send({ t: 'openSession', id: 'o1', sid: S1 }); // already open: the same id back
+    assert.deepEqual(await p.next('ack', (m) => m.id === 'o1'), { t: 'ack', id: 'o1', ok: true, result: { sid: S1 } });
+    p.send({ t: 'close', id: 'c1', sid });
+    assert.equal((await p.next('ack', (m) => m.id === 'c1')).ok, true);
+  } finally {
+    await p.close();
+  }
+});
+
+test('a request on a chat closed meanwhile gets a reply: Open folder a toast, Connections an mcp frame with the error', async () => {
+  const p = await connectPage(d.info);
+  try {
+    let at = p.frames.length;
+    p.send({ t: 'openFolder', sid: 'not-a-session' });
+    assert.equal((await p.next('toast', () => true, 5000, at)).text, "That session isn't open any more.");
+    at = p.frames.length;
+    p.send({ t: 'mcp', sid: 'not-a-session' });
+    assert.deepEqual(await p.next('mcp', (m) => m.sid === 'not-a-session', 5000, at), { t: 'mcp', sid: 'not-a-session', servers: [], error: "That session isn't open any more." });
+  } finally {
+    await p.close();
+  }
+});
+
 // ---------- the router alone ----------
 
 type Sent = { to: Client; msg: Record<string, unknown> };
 function standIn(session: Record<string, unknown>) {
   const sent: Sent[] = [], lines: string[] = [];
-  const opts = {
+  const toasts: string[] = [];
+  const opts = routerOptions({
     sessions: { resolve: (id: string) => id, get: (id: string) => (id === 'S' ? session : undefined) },
-    publisher: { reply: (to: Client, msg: Record<string, unknown>) => sent.push({ to, msg }), toast: () => {} },
+    publisher: { reply: (to: Client, msg: Record<string, unknown>) => sent.push({ to, msg }), toast: (text: string) => toasts.push(text) },
     log: (event: string, fields?: object) => lines.push(`${event} ${JSON.stringify(fields ?? {})}`),
-  } as unknown as RouterOptions;
+  });
   const page = { send: () => {}, close: () => {}, buffered: () => 0 } as Client;
-  return { router: new Router(opts), sent, lines, page, acks: () => sent.map((s) => s.msg) };
+  return { router: new Router(opts), sent, lines, page, toasts, acks: () => sent.map((s) => s.msg) };
 }
+
+test('router: an ack carries what the handler returned besides ok; a failed one only the error', async () => {
+  const r = standIn({ cancelTakeover: () => ({ ok: true }), interrupt: () => ({ ok: false, error: 'No.' }) });
+  r.router.handle(r.page, { t: 'cancelTakeover', id: 'x1', sid: 'S' });
+  r.router.handle(r.page, { t: 'interrupt', id: 'x2', sid: 'S' });
+  assert.deepEqual(r.acks(), [{ t: 'ack', id: 'x1', ok: true }, { t: 'ack', id: 'x2', ok: false, error: 'No.' }]);
+});
+
+test('router: array and object fields reach the handler parsed (protocol.js parsed)', () => {
+  const got: unknown[] = [];
+  const r = standIn({
+    send: (_t: string, images: unknown) => { got.push(images); return { ok: true, sid: 'S' }; },
+    sendNow: (draft: unknown) => { got.push(draft); return { ok: true, sid: 'S' }; },
+  });
+  const png = { mediaType: 'image/png', data: 'AAAA', n: 1 };
+  r.router.handle(r.page, { t: 'send', id: 's1', sid: 'S', text: 'hi', images: [png, null, { mediaType: 3, data: 'x' }, { ...png, extra: true }] });
+  r.router.handle(r.page, { t: 'sendNow', id: 's2', sid: 'S', draft: { text: 7, images: 'no' } });
+  r.router.handle(r.page, { t: 'sendNow', id: 's3', sid: 'S' });
+  assert.deepEqual(got, [[png, png], { text: '', images: [] }, null]);
+  assert.deepEqual(r.acks().map((a) => a.result), [{ sid: 'S' }, { sid: 'S' }, { sid: 'S' }]);
+});
+
+test('router: a request that fails is a toast to that page; one without a result says nothing', () => {
+  const r = standIn({ cwd: '/w' });
+  r.router.handle(r.page, { t: 'openFolder', sid: 'gone' });
+  assert.deepEqual(r.toasts, ["That session isn't open any more."]);
+  assert.deepEqual(r.acks(), [], 'a request has no ack');
+});
 
 test('router: a handler that throws acks ok:false and is logged; the next frame is served (NFR-07)', () => {
   const r = standIn({ send: () => { throw new TypeError('boom'); }, cancelTakeover: () => ({ ok: true, sid: 'S' }) });
   r.router.handle(r.page, { t: 'send', id: 'x1', sid: 'S', text: 'hi' });
   r.router.handle(r.page, { t: 'cancelTakeover', id: 'x2', sid: 'S' });
-  assert.deepEqual(r.acks(), [{ t: 'ack', id: 'x1', ok: false, error: FAILED }, { t: 'ack', id: 'x2', ok: true }]);
+  assert.deepEqual(r.acks(), [{ t: 'ack', id: 'x1', ok: false, error: FAILED }, { t: 'ack', id: 'x2', ok: true, result: { sid: 'S' } }]);
   assert.match(r.lines[0], /^router\.failed .*"t":"send".*"error":"TypeError"/);
 });
 

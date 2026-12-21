@@ -180,7 +180,7 @@ const transcripts = new Transcripts({
   planOf: (toolUseId) => store.state.plans[toolUseId],
 });
 // The files Claude made (made-files.ts): which a page opened is kept with the reviewed marks.
-const madeFiles = new MadeFiles({ home, isRead: (k) => marks.has(k), markRead: (k) => marks.mark(k), changed: (sid) => publisher.changed(sid) });
+const madeFiles = new MadeFiles({ home, isRead: (k) => marks.has(k), changed: (sid) => publisher.changed(sid) });
 // The terminals of the runs Plumie holds a pty for (terms.ts): your `!` commands.
 const terms = new Terms();
 const publisher = new Publisher({

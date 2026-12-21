@@ -22,8 +22,7 @@ import type { PluginError } from './sdk.ts';
 import type { Transcripts } from './transcripts.ts';
 import type { Publisher } from './publisher.ts';
 import type { Store, OpenEntry } from './store.ts';
-import { Folders, knownFolders } from './folders.ts';
-import type { Known } from './folders.ts';
+import { Folders } from './folders.ts';
 import { rank } from '../../web/js/fuzzy.js';
 import { Layouts } from './layout.ts';
 import { toolServer } from './agent-tools.ts';
@@ -305,13 +304,6 @@ export class Sessions {
     if ('error' in r) return { ok: false, error: r.error };
     if (create) this.log('folders.created', {});
     return { ok: true, sid: this.newSession(r.abs, '', o) };
-  }
-
-  // The folder list (R3.3): every folder a known session ran in, Plumie's and listSessions()'s, newest
-  // first. No folder is read for it (R3.13).
-  async listFolders(): Promise<Known[]> {
-    const listed = await (this.opts.sdk ?? realSdk).listSessions();
-    return knownFolders(this.store.state.open, listed, this.home);
   }
 
   // The Open list: past sessions from listSessions(), without the open ones. No filter: the newest

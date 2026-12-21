@@ -1,4 +1,4 @@
-/* Connections (Plumie P6, decisions 21 and 23; Synopia's MCP panel, FR-BOX-05, R5.15): "Connections" in the chat
+/* Connections (Plumie P6, decisions 21 and 23; the MCP panel, FR-BOX-05, R5.15): "Connections" in the chat
    header's menu opens this list over the chat, in its place under the header, and "Close" (or the button again, or Esc)
    brings the chat back as it was. The backend owns what it shows (mcp.ts): each connection's status, the action
    running on it, its last action's error, sent whole as one `mcp` frame per chat; this module keeps the last
@@ -57,10 +57,12 @@ export function actionsOf(r) {
     default: return [];
   }
 }
-/* one action on one connection, from the list or a chat's line; its outcome comes as `mcp` */
+/* one action on one connection, from the list or a chat's line; its outcome comes as `mcp`. The backend acks it once
+   it ran, a sign-in after the browser flow (mcp.ts LOGIN_TIMEOUT_MS, 5 minutes): the ack may take that long. */
+const MCP_ACK_MS = 6 * 60_000;
 export function connAction(sid, name, action) {
   if (action === "details") { const k = `${sid}|${name}`; if (mp.details.has(k)) mp.details.delete(k); else mp.details.add(k); draw(); return; }
-  act({ t: "mcpAction", sid, name, action });
+  act({ t: "mcpAction", sid, name, action }, { ackMs: MCP_ACK_MS });
 }
 
 export const mcpShown = () => !!mp.el?.isConnected;
@@ -156,7 +158,8 @@ function draw() {
   note.textContent = say; note.hidden = !say; note.classList.toggle("err", lost);
   count.textContent = servers.length > 3 ? `${servers.length} connections` : "";
   if (!servers.length) {
-    box.innerHTML = f?.note ? "" : `<p class="cn-empty">${!f || f.reading ? "Reading this chat's connections…" : "This chat has no connections."}</p>`;
+    /* a failed read (the chat closed meanwhile, router.ts) says so in the note, and nothing more */
+    box.innerHTML = f?.note || lost ? "" : `<p class="cn-empty">${!f || f.reading ? "Reading this chat's connections…" : "This chat has no connections."}</p>`;
     return;
   }
   box.innerHTML = servers.map(r => rowHTML(mp.sid, r, !f.note)).join(""); // a terminal holds the chat: its rows, no buttons

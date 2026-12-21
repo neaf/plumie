@@ -26,7 +26,6 @@ export type UiSession = {
   scroll?: Record<string, Anchor>; // per view: "" for the main conversation, else the agent id
   earlier?: Record<string, string>; // per view: the oldest item id loaded
   steps?: string[]; // "<agent>|<item id>"
-  diffs?: string[]; // "<agent>|<diff id>"
   folds?: string[]; // "<agent>|<block key>#<n>"
   draft?: Draft;
   cards?: Record<string, unknown>; // per request id
@@ -34,8 +33,6 @@ export type UiSession = {
 export type UiState = {
   current?: string | null;
   view?: string | null;
-  mode?: 'normal' | 'insert';
-  openBg?: string | null;
   openList?: { filter: string } | null;
   folderList?: { filter: string; sid: string | null } | null; // the folder list (R3.3), and the session it continues (R3.11)
   preview?: { path: string; scroll: number; find: string } | null;
@@ -93,7 +90,7 @@ function cleanSession(v: unknown): UiSession {
     out.scroll = sc;
   }
   const e = strMap(v.earlier); if (e) out.earlier = e;
-  for (const k of ['steps', 'diffs', 'folds'] as const) { const l = strList(v[k]); if (l) out[k] = l; }
+  for (const k of ['steps', 'folds'] as const) { const l = strList(v[k]); if (l) out[k] = l; }
   const d = draftOf(v.draft); if (d) out.draft = d;
   if (isObj(v.cards)) {
     const cards: Record<string, unknown> = {};
@@ -115,10 +112,8 @@ function draftOf(v: unknown): Draft | undefined {
 function cleanTop(v: Record<string, unknown>, out: UiState): void {
   if ('current' in v) out.current = str(v.current, 256) ? v.current : null;
   if ('view' in v) out.view = str(v.view, 256) ? v.view : null;
-  if (v.mode === 'normal' || v.mode === 'insert') out.mode = v.mode;
   if ('theme' in v) out.theme = v.theme === 'light' || v.theme === 'dark' ? v.theme : null;
   if ('folders' in v) out.folders = [...new Set(strList(v.folders) ?? [])].slice(0, FOLDERS_MAX);
-  if ('openBg' in v) out.openBg = str(v.openBg, 256) ? v.openBg : null;
   if ('openList' in v) out.openList = isObj(v.openList) && str(v.openList.filter, 1024) ? { filter: v.openList.filter } : null;
   if ('folderList' in v) {
     const f = v.folderList;

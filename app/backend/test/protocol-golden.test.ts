@@ -1,6 +1,6 @@
 // The server's frames on the fixture tree, through a real daemon's socket, equal the recorded ones in
-// test/golden/: hello, items (a session and a subagent), session, pending (a request and a clear),
-// agents, and the menu a hello carries once a folder's menu is read. Every frame the page got fits the
+// test/golden/: hello, items (a session and a subagent), session, pending (a request and a clear), a send's
+// ack, agents, and the menu a hello carries once a folder's menu is read. Every frame the page got fits the
 // shared schema (app/web/js/protocol.js), with no field it doesn't name.
 // PLUMIE_GOLDEN=update rewrites the files (then read the diff).
 import { test } from 'node:test';
@@ -77,6 +77,7 @@ test('protocol: the fixture tree\'s frames equal the goldens', async (t) => {
 
   p.send({ t: 'send', id: 'golden-send', sid: S1, text: 'List the folder.' });
   golden('pending-request', n(await p.next('pending', (m) => m.sid === S1, 10_000)));
+  golden('ack-send', n(await p.next('ack', (m) => m.id === 'golden-send'))); // with its result, the chat's id
 
   // a subagent's transcript grows: its agent entry goes out again
   at = p.frames.length;

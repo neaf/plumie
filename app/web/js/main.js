@@ -15,7 +15,7 @@ import * as transcript from "./transcript.js";
 import { applyOutput, applyTerm } from "./bg-view.js";
 import { renderCard, qstate } from "./card.js";
 import { syncActs, syncTakeover, syncGone, restoreTexts, focusBox } from "./composer.js";
-import { want, applyRecent, recentAgain, applyOpenFolderState, onShowOpen } from "./past-chats.js";
+import { arriving, showWhenThere, applyRecent, recentAgain, applyOpenFolderState, onShowOpen } from "./past-chats.js";
 import { applyFolderState, foldersAgain, askFolder } from "./folder-list.js";
 import { applyPicked, pickAgain } from "./folder-pick.js";
 import { onNewChat } from "./new-chat.js";
@@ -63,8 +63,7 @@ function onMessage(m) {
       const had = store.sessions.has(m.id) || store.sessions.has(m.replaces);
       if (m.replaces) renamed(m.replaces, m.id);
       state.applySession(m);
-      if (!had && want.new && m.id.startsWith("new-")) { want.new = false; state.select(m.id); askFolder(state.cur()); renderAll(); focusBox(); break; } // a new session: its folder list open with the focus (focusBox, decision 57)
-      if (want.open === m.id) { want.open = null; state.select(m.id); renderAll(); break; } // opened from the Open list
+      if (arriving.sid === m.id) { const show = arriving.show; arriving.sid = null; arriving.show = null; state.select(m.id); show(); break; } // the chat an ack named, now here (past-chats.js showWhenThere)
       if (!state.current) state.pickCurrent();
       syncActs(); syncTakeover(); syncGone(); // the box's buttons follow the turn
       if (state.memory.low && state.memory.sid === m.id) renderMemLine(); // the largest session's title
@@ -193,7 +192,7 @@ onNewChat(() => { askFolder(state.cur()); renderAll(); focusBox(); }); // New ch
 /* a start_session step's link (R3.15): the session it started, or, once closed, opened again from the Open list's route */
 transcript.onSession(sid => {
   if (store.sessions.has(sid)) { state.select(sid); renderAll(); return; }
-  if (act({ t: "openSession", sid }, { done: ok => { if (!ok && want.open === sid) want.open = null; } })) want.open = sid;
+  act({ t: "openSession", sid }, { done: (ok, _error, res) => { if (ok) showWhenThere(res?.sid, renderAll); } });
 });
 onThemeChange(preview.previewRetheme); // bat's colours come from the backend
 installMarkTimes(); // the time a transcript row appeared, over its mark

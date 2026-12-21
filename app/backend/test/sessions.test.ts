@@ -1415,7 +1415,7 @@ test('bash mode: refused while another process runs the turn, as with a terminal
   sessions.stop();
 });
 
-test('openSession: reopening makes it the most recently opened, the newest folder of the folder list', async () => {
+test('openSession: reopening makes it the most recently opened', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-sessions-'));
   const cwd = path.join(root, 'scratch');
   writePast(path.join(root, 'claude'), cwd);
@@ -1429,7 +1429,6 @@ test('openSession: reopening makes it the most recently opened, the newest folde
   now = 3000;
   await t.sessions.openSession(PAST);
   assert.equal(t.store.state.open.find((e) => e.id === PAST)?.openedAt, 3000);
-  assert.equal((await t.sessions.listFolders())[0].path, '~/scratch', 'the reopened one\'s folder is the newest');
 });
 
 test('start: the page ui state of a session that is not open goes, with its draft images', () => {
@@ -1466,17 +1465,6 @@ test('newSessionIn: a folder that is there; create makes it first; a missing one
   assert.equal(publisher.meta(sid)?.cwd, '~/dev/new-app');
   assert.equal(sessions.get(sid)!.cwd, made);
   assert.equal(store.state.open.length, 0, 'still a placeholder until its first message');
-});
-
-test('listFolders: the folders of the open list and listSessions(), with no disk read', async () => {
-  const io = { readdir: () => { throw new Error('read'); }, stat: () => { throw new Error('stat'); }, mkdir: () => { throw new Error('mkdir'); } };
-  const t = setup(undefined, [info(PAST, { cwd: '/w/demo-app', lastModified: 4000 }), info(REAL, { cwd: '/w/demo-app', lastModified: 3000 })], { folders: new Folders('/home-x', io as never) });
-  t.store.state.open.push({ id: RESET, cwd: '/w/notes', openedAt: 5000, closedAt: 6000 });
-  assert.deepEqual(await t.sessions.listFolders(), [
-    { path: '/w/notes', sessions: 1, lastUsed: 5000 },
-    { path: '/w/demo-app', sessions: 2, lastUsed: 4000 },
-    { path: '~', sessions: 0, lastUsed: 0 },
-  ]);
 });
 
 test('searchRecent: the matcher over every past session, not only the newest 50, with the totals (R3.2)', async () => {

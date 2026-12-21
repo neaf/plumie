@@ -11,8 +11,8 @@ import type { OpenEntry } from '../src/store.ts';
 import { Layouts, cleanLayout, moveGroup, moveSession, newGroup, ownGroup, reconcile, renameGroup, renameId } from '../src/layout.ts';
 import type { Layout } from '../src/layout.ts';
 import { Router } from '../src/router.ts';
-import type { RouterOptions } from '../src/router.ts';
 import type { Client } from '../src/server.ts';
+import { routerOptions } from './support/router-options.ts';
 
 const open = (ids: string[], closed: string[] = []): OpenEntry[] => [
   ...ids.map((id) => ({ id, cwd: '/x', openedAt: 1, closedAt: null })),
@@ -125,7 +125,7 @@ test('renameId: swaps in place, or adds last under Not in a group', () => {
 // ---------- the owner ----------
 
 function owner(entries: OpenEntry[]) {
-  const store = openStore(mkdtempSync(join(tmpdir(), 'synopia-layout-')), { minIntervalMs: 0 });
+  const store = openStore(mkdtempSync(join(tmpdir(), 'plumie-layout-')), { minIntervalMs: 0 });
   const sent: Layout[] = [];
   const layouts = new Layouts({ store, entries: () => entries, publish: (l) => sent.push(structuredClone(l)) });
   return { store, sent, layouts, entries };
@@ -168,11 +168,10 @@ test('router: an intent with an old id moves the session that id became', () => 
   o.layouts.sync();
   const aliases: Record<string, string> = { 'new-1': 'real' };
   const acks: unknown[] = [];
-  const router = new Router({
+  const router = new Router(routerOptions({
     sessions: { resolve: (id: string) => aliases[id] ?? id, layout: o.layouts },
     publisher: { reply: (_c: Client, msg: unknown) => acks.push(msg), toast: () => {} },
-    log: () => {},
-  } as unknown as RouterOptions);
+  }));
   const page = { send: () => {}, close: () => {}, buffered: () => 0 } as Client;
   router.handle(page, { t: 'newGroup', id: 'n1', sid: 'new-1', onto: 'b', group: 'g1' });
   router.handle(page, { t: 'moveSession', id: 'm1', sid: 'c', before: 'new-1' });

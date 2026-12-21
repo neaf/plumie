@@ -1,5 +1,5 @@
-// made-files.ts: the files a session's steps made, ready until a page reads them, and gone once not where Claude
-// left them. Invented paths; existence is a stub.
+// made-files.ts: the files a session's steps made, ready while there and not marked read, and gone once not where
+// Claude left them. Invented paths; existence is a stub.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MadeFiles, madeOf } from '../src/made-files.ts';
@@ -16,7 +16,7 @@ const tick = () => new Promise((ok) => setTimeout(ok, 5));
 
 function made(there: Set<string>) {
   const marks = new Set<string>(), changed: string[] = [];
-  const m = new MadeFiles({ home: '/h', isRead: (k) => marks.has(k), markRead: (k) => (marks.has(k) ? false : (marks.add(k), true)), changed: (sid) => changed.push(sid), exists: async (p) => there.has(p) });
+  const m = new MadeFiles({ home: '/h', isRead: (k) => marks.has(k), changed: (sid) => changed.push(sid), exists: async (p) => there.has(p) });
   return { m, marks, changed };
 }
 
@@ -26,14 +26,12 @@ test('madeOf: each step\'s files, created or changed, keyed by the step', () => 
   ]);
 });
 
-test('ready: the created files only; a read clears one, once', async () => {
-  const { m, changed } = made(new Set(['/w/chat/flyer.html', '/w/chat/list.txt', '/w/chat/a.png', '/w/Desktop/b.png']));
+test('ready: the created files only; one with a kept read mark is left out', async () => {
+  const { m, marks, changed } = made(new Set(['/w/chat/flyer.html', '/w/chat/list.txt', '/w/chat/a.png', '/w/Desktop/b.png']));
   assert.deepEqual(m.files('s1', items(), '/w/chat'), { ready: ['/w/chat/flyer.html', '/w/chat/a.png', '/w/Desktop/b.png'], gone: [] });
   await tick();
   assert.deepEqual(changed, [], 'all there as assumed: nothing to send again');
-  assert.equal(m.read(items(), '/w/chat/flyer.html'), true);
-  assert.equal(m.read(items(), '/w/chat/flyer.html'), false);
-  assert.equal(m.read(items(), '/w/chat/list.txt'), false, 'a changed file was never ready');
+  marks.add('file:t1|/w/chat/flyer.html');
   assert.deepEqual(m.files('s1', items(), '/w/chat').ready, ['/w/chat/a.png', '/w/Desktop/b.png']);
   // made again by a later step: new again
   const again = [...items(), { id: 't4', k: 'tool', ts: null, name: 'Write', patch: patch('/w/chat/flyer.html', true) } as Item];
@@ -55,7 +53,7 @@ test('gone: a file not there reads gone and stops counting; put back, it counts 
 
 test('a file in a folder macOS protects is not looked at unless the chat works there', async () => {
   const asked: string[] = [];
-  const m = new MadeFiles({ home: '/h', isRead: () => false, markRead: () => true, changed: () => {}, exists: async (p) => { asked.push(p); return false; } });
+  const m = new MadeFiles({ home: '/h', isRead: () => false, changed: () => {}, exists: async (p) => { asked.push(p); return false; } });
   const list: Item[] = [{ id: 't1', k: 'tool', ts: null, name: 'Write', patch: patch('/h/Documents/x.txt', true) }];
   m.files('s1', list, '/h/work/chat');
   await tick();
@@ -68,7 +66,7 @@ test('a file in a folder macOS protects is not looked at unless the chat works t
 
 test('a check that throws settles: the file counts as there, and the next look tries again', async () => {
   let calls = 0;
-  const m = new MadeFiles({ home: '/h', isRead: () => false, markRead: () => true, changed: () => {}, exists: async () => { calls++; throw new Error('no'); } });
+  const m = new MadeFiles({ home: '/h', isRead: () => false, changed: () => {}, exists: async () => { calls++; throw new Error('no'); } });
   m.files('s1', items(), '/w/chat');
   await tick();
   assert.deepEqual(m.files('s1', items(), '/w/chat').gone, []);

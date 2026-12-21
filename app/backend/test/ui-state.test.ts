@@ -12,38 +12,39 @@ const NEW = '66666666-7777-4888-8999-aaaaaaaaaaaa';
 const png = (n: number) => { const b = Buffer.alloc(n); Buffer.from([0x89, 0x50, 0x4e, 0x47]).copy(b); return b.toString('base64'); };
 
 function setup() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-ui-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-ui-'));
   const store = openStore(dir, { minIntervalMs: 0 });
   return { dir, store, drafts: (sid: string) => path.join(dir, 'drafts', sid) };
 }
 
 test('ui: a patch merges top-level fields and per-session fields; null removes; unknown fields are ignored', () => {
   const { store } = setup();
-  patchUi(store, { current: SID, view: 'agent-1', mode: 'insert', bogus: 1, openList: { filter: 'demo' }, sessions: { [SID]: { steps: ['|toolu_1'], scroll: { '': { id: 'run:toolu_1', off: 12.4 } }, junk: true } } });
+  // `mode`, `openBg` and a session's `diffs` are fields no page sends any more: dropped like any unknown one
+  patchUi(store, { current: SID, view: 'agent-1', mode: 'insert', openBg: 'toolu_1', bogus: 1, openList: { filter: 'demo' }, sessions: { [SID]: { steps: ['|toolu_1'], diffs: ['|diff-x-0'], scroll: { '': { id: 'run:toolu_1', off: 12.4 } }, junk: true } } });
   const ui = store.state.ui;
   assert.equal(ui.current, SID);
   assert.equal(ui.view, 'agent-1');
-  assert.equal(ui.mode, 'insert');
   assert.deepEqual(ui.openList, { filter: 'demo' });
-  assert.equal((ui as Record<string, unknown>).bogus, undefined);
+  for (const k of ['bogus', 'mode', 'openBg']) assert.equal((ui as Record<string, unknown>)[k], undefined, k);
   assert.deepEqual(ui.sessions[SID], { steps: ['|toolu_1'], scroll: { '': { id: 'run:toolu_1', off: 12 } } });
   // a second patch keeps what it doesn't name
-  patchUi(store, { mode: 'normal', openList: null, sessions: { [SID]: { diffs: ['|diff-x-0'], steps: null } } });
+  patchUi(store, { openList: null, sessions: { [SID]: { folds: ['|k#0'], steps: null } } });
   assert.equal(ui.current, SID);
-  assert.equal(ui.mode, 'normal');
   assert.equal(ui.openList, null);
-  assert.deepEqual(ui.sessions[SID], { scroll: { '': { id: 'run:toolu_1', off: 12 } }, diffs: ['|diff-x-0'] });
-  // a bad mode and a bad anchor are dropped, not stored
-  patchUi(store, { mode: 'visual', sessions: { [SID]: { scroll: { '': { id: 3 }, a: { bottom: true } } } } });
-  assert.equal(ui.mode, 'normal');
+  assert.deepEqual(ui.sessions[SID], { scroll: { '': { id: 'run:toolu_1', off: 12 } }, folds: ['|k#0'] });
+  // a bad anchor is dropped, not stored
+  patchUi(store, { sessions: { [SID]: { scroll: { '': { id: 3 }, a: { bottom: true } } } } });
   assert.deepEqual(ui.sessions[SID].scroll, { a: { bottom: true } });
+  // an older state file's fields of those kinds load as nothing
+  const loaded = normalizeUi({ mode: 'insert', openBg: 'toolu_1', sessions: { [SID]: { diffs: ['|diff-x-0'], steps: ['|t'] } } });
+  assert.deepEqual(loaded, { sessions: { [SID]: { steps: ['|t'] } } });
   // at the end: the last block on screen and what you last saw there; a seen that isn't a string is dropped
   patchUi(store, { sessions: { [SID]: { scroll: { '': { bottom: true, id: 'a9:0', off: -300.4, seen: 'run@120', seenAt: 5.2, newAt: { id: 'a10', at: 9 } }, a: { id: 'b1', off: 4, seen: 7, newAt: { id: 3, at: 1 } } } } } });
   assert.deepEqual(ui.sessions[SID].scroll, { '': { bottom: true, id: 'a9:0', off: -300, seen: 'run@120', seenAt: 5, newAt: { id: 'a10', at: 9 } }, a: { id: 'b1', off: 4 } });
   // the theme choice: light or dark is kept, null (follow the system) and anything else clears it
   patchUi(store, { theme: 'dark' });
   assert.equal(ui.theme, 'dark');
-  patchUi(store, { mode: 'insert' });
+  patchUi(store, { view: null });
   assert.equal(ui.theme, 'dark');
   patchUi(store, { theme: 'sepia' });
   assert.equal(ui.theme, null);

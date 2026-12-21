@@ -1,12 +1,11 @@
 // The files Claude made in a session: which files the main conversation's steps created or changed (each Edit's or
-// Write's `patch`, a Bash command's `patches`), whether each is still where Claude left it, and which created ones no
-// page has opened yet. The one owner of that answer: the `session` frame's `files {ready, gone}` and the state's
-// `ready` count (status.ts; the Dock badge counts it when the backend runs with --badge …,ready) come from here. A
-// page may use them or not.
+// Write's `patch`, a Bash command's `patches`), and whether each is still where Claude left it. The one owner of that
+// answer: the `session` frame's `files {gone}` and the state's `ready` count (session-state.ts; the Dock badge counts
+// it when the backend runs with --badge …,ready) come from here.
 //
-// - Ready: every file a step created, until a page sends `fileRead` for it. The mark is kept per creating step and
-//   file (`file:<item id>|<path>`) with the subagents' reviewed marks (store.ts ReviewedMarks), so a file Claude makes
-//   again later is unread again. A file that's gone isn't ready.
+// - Ready: every file a step created that is still there and carries no read mark. The marks are per creating step
+//   and file (`file:<item id>|<path>`, store.ts ReviewedMarks); no page sets one now, so only marks kept from before
+//   count.
 // - Gone: a stat each, never a read. Checked when a file first shows up and again each time a page views the session
 //   (router.ts `view`), so a file put back is there again; nothing looks for where a moved file went. A file inside a
 //   folder macOS protects is never stat'ed unless the session works there (a stat there can bring a privacy prompt,
@@ -43,9 +42,9 @@ type Chat = { sid: string; there: Map<string, boolean>; asking: Set<string>; lis
 
 export class MadeFiles {
   private chats = new Map<string, Chat>();
-  private o: { home: string; isRead: (key: string) => boolean; markRead: (key: string) => boolean; changed: (sid: string) => void; exists?: Exists };
+  private o: { home: string; isRead: (key: string) => boolean; changed: (sid: string) => void; exists?: Exists };
 
-  constructor(o: { home: string; isRead: (key: string) => boolean; markRead: (key: string) => boolean; changed: (sid: string) => void; exists?: Exists }) {
+  constructor(o: { home: string; isRead: (key: string) => boolean; changed: (sid: string) => void; exists?: Exists }) {
     this.o = o;
   }
 
@@ -68,13 +67,6 @@ export class MadeFiles {
   // The chat is shown: every file of it is looked at again.
   recheck(sid: string, items: readonly Item[], cwd: string): void {
     this.look(this.chat(sid), [...new Set(madeOf(items).map((m) => m.abs))], cwd);
-  }
-
-  // `fileRead` for a file: each step that created it is read. False when nothing changed.
-  read(items: readonly Item[], abs: string): boolean {
-    let any = false;
-    for (const m of madeOf(items)) if (m.created && m.abs === abs && this.o.markRead(m.key)) any = true;
-    return any;
   }
 
   // The chat closed: what was kept for it goes; a look still on its way tells no one.

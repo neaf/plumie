@@ -137,7 +137,7 @@ test('budget: no backend map grows with 200 chats opened and closed (NFR-04)', {
   let sessions: Sessions | null = null;
   const transcripts = new Transcripts({ claudeDir: cl, home: dir, pollMs: 0, watch: false, onAssistant: (sid, mid, types) => sessions?.landed(sid, mid, types) });
   // the per-chat caches, wired as main.ts wires them
-  const madeFiles = new MadeFiles({ home: dir, isRead: () => false, markRead: () => true, changed: () => {}, exists: async () => true });
+  const madeFiles = new MadeFiles({ home: dir, isRead: () => false, changed: () => {}, exists: async () => true });
   const fileRefs = new FileRefs({ home: dir }), thumbs = new Thumbs(async () => null);
   const publisher = new Publisher({ transcripts, clients: () => new Set([c]), home: dir, recheckMs: 0, onRunning: (sid, r) => sessions?.runningChanged(sid, r), layout: () => sessions?.layout.get(),
     files: (sid, items, cwd) => madeFiles.files(sid, items, cwd, transcripts.get(sid)?.rev) });

@@ -9,8 +9,7 @@
    as gone (made-files.ts, the session's `files.gone`) is grey with a dashed square, "Moved or deleted" and no link.
    The name (openFile, also a path link's plain click, path-links.js): a page to the browser, an image or a document
    to its usual app (`open`), anything else to the preview, which marks what Claude changed (preview.js). The loupe is
-   `open {reveal}`. (2026-12-04: no Ready for you, Done reading or Copy file; the backend's `files.ready`, the state's
-   `ready` and `fileRead` stay for Synopia's backend and go unused here.) */
+   `open {reveal}`. There is no Ready for you, Done reading or Copy file. */
 import { request } from "./connection.js";
 import { current } from "./state.js";
 import { esc } from "./format.js";

@@ -2,10 +2,12 @@
    DOM-free: the page imports it (connection.js), and so does the backend (router.ts, publisher.ts and their
    tests). A frame is JSON `{t, ...}`. The backend's `hello` carries VERSION; a page whose VERSION differs
    waits for a daemon of its own version (connection.js). An action carries an `id` and gets one
-   `ack {id, ok, error}` back, to the page that sent it.
+   `ack {id, ok, error, result}` back, to the page that sent it; `result` is what the action made (the `sid` of
+   the chat it made, opened or woke), so the page shows that chat and no other. A request that fails gets a reply
+   the page shows (router.ts).
 
    Field types: "str", "num", "bool", "obj", "arr", "any"; a trailing "?" also takes a missing field or null. */
-export const VERSION = 10; // 4 had the openItems frame (tried and reverted, 2026-11-27); 6: terminals (`term`, `termInput`, `termSize`); 7: `menu.aliases`; 8: the rules card (`harness`); 9: memory (`session.mem`, `memory`); 10: new folders and groups (`newFolder`, `first`, `chooseFolder`, `rename`, `moveToGroup`, `removeGroup`, `openFolder`, `pickFolder`/`picked`, `ui.folders`), connections and plain errors (`events`, `claude`, `mcp` servers' `raw` and `fail`), the files Claude made (`session.files`, `fileRead`, `open.reveal`), a permission's `session` choice in `answer`, a search by session id (`listRecent.idPrefix`)
+export const VERSION = 11; // one more on every change a page of the other version can't read (connection.js waits or reloads)
 
 /* page to backend */
 export const PAGE = {
@@ -24,10 +26,7 @@ export const PAGE = {
   /* idPrefix: the session id, or its first 8 characters and more, that the search names (past-chats.js idQuery),
      lowercased; with it the rows are the past sessions whose id starts with it, and `filter` only comes back */
   listRecent: { filter: "str?", idPrefix: "str?" },
-  /* the folder list (R3.3, R3.13): the known folders; one folder's child folders, on Tab; whether named paths are
-     gone (a path inside a protected folder only when `chosen`) */
-  listFolders: {},
-  completeFolder: { path: "str" },
+  /* the folder list (R3.3, R3.13): whether named paths are gone (a path inside a protected folder only when `chosen`) */
   checkFolders: { paths: "arr", chosen: "bool?" },
   /* a folder picker for a page with no native one (dev and checks; the app's shell has its own): answered by
      `picked` from the backend's fallback (main.ts, <state>/pick-folder) */
@@ -76,8 +75,6 @@ export const PAGE = {
      chat at its next start; refused while a terminal holds the chat */
   setMode: { id: "str?", sid: "str", mode: "str" },
   reviewed: { id: "str?", agentId: "str" },
-  /* a file Claude made was opened or marked read on the page (made-files.ts): no longer in `session.files.ready` */
-  fileRead: { id: "str?", sid: "str", path: "str" },
   /* the sidebar's layout, which the backend owns (layout.ts): a session moves before or after another, or last
      into a group ("others" is Not in a group); a new group of a session not in a group and the one dropped on it;
      a new group of one session alone, before the group `before` or last (a drop in the gap between groups);
@@ -116,7 +113,7 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024;
 
 /* the page's frames that are actions: the router acks each one that has an id */
-export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "wake", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "setMode", "reviewed", "fileRead", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "bangStop", "bangBackground", "stopTask", "detachedStop", "harness", "chooseFolder", "rename", "moveToGroup", "removeGroup"]);
+export const ACTIONS = new Set(["send", "bang", "answer", "interrupt", "background", "sendNow", "close", "wake", "newSession", "continueSession", "openSession", "cancelTakeover", "setModel", "setMode", "reviewed", "moveSession", "newGroup", "ownGroup", "moveGroup", "renameGroup", "mcpAction", "bangStop", "bangBackground", "stopTask", "detachedStop", "harness", "chooseFolder", "rename", "moveToGroup", "removeGroup"]);
 
 /* backend to page */
 export const SERVER = {
@@ -136,8 +133,7 @@ export const SERVER = {
     detached: "arr?",
     /* its processes' memory in bytes, rounded as shown (resources.ts, 2026-11-30); null with no process */
     mem: "num?",
-    /* the files Claude made (made-files.ts): {ready: [path], gone: [path]}, absolute paths; ready
-       are the created ones not opened yet, gone the ones not where Claude left them */
+    /* the files Claude made (made-files.ts): {gone: [path]}, the absolute paths of those not where Claude left them */
     files: "obj?",
     /* a new session before its first message that works in a folder of its own, made with that message (`cwd` is
        '' until then); a new session with neither has no folder yet and won't start (Plumie decision 45) */
@@ -176,12 +172,8 @@ export const SERVER = {
   term: { sid: "str", bg: "str", data: "str", from: "num", to: "num", live: "bool", reset: "bool?" },
   /* the Open list: at most 50 rows, and the totals: past sessions, their folders, how many match the filter */
   recent: { filter: "str", sessions: "arr", total: "num?", folders: "num?", matched: "num?", error: "bool?" },
-  /* the known folders ({path, sessions, lastUsed}), newest first */
-  folders: { rows: "arr", error: "bool?" },
   /* the dev fallback of the folder picker (router.ts pickFolder): the folder chosen, or none with why */
   picked: { path: "str?", error: "str?" },
-  /* the child folders of `path`, the folder typed so far */
-  completion: { path: "str", names: "arr", error: "str?" },
   /* per path asked: {path, gone} */
   folderState: { states: "arr" },
   /* per path asked: {p, path, kind}; path the absolute one and kind "file" or "folder" when it is there, both null when not */
@@ -205,8 +197,42 @@ export const SERVER = {
      topic, ours, theirs, line, why, merged, choice: <the app's id>|mine|merged|null, text}; overlaps {…, line, both}; effects
      (sentences); clashes {what: skill|agent, name, where: user|folder}; comparing; failed {…, reason: call|reply|quotes} */
   harness: { cwd: "str", files: "arr", conflicts: "arr", overlaps: "arr", effects: "arr", clashes: "arr", comparing: "arr", failed: "arr" },
-  ack: { id: "str", ok: "bool", error: "str?" },
+  /* result: what the action returned besides ok and error, when anything ({sid} for newSession, openSession,
+     continueSession, wake and the chat actions) */
+  ack: { id: "str", ok: "bool", error: "str?", result: "obj?" },
 };
+
+/* The page frames' array and object fields whose elements the type check above can't see, each read by one parser:
+   the router hands its handlers the parsed value (router.ts). `ui.patch` has its own, field by field (ui-state.ts
+   patchUi). */
+const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+/* a send's images: {mediaType, data, n?} with strings, the rest left out (sdk.ts imageError checks the bytes) */
+export function imagesOf(v) {
+  if (!Array.isArray(v)) return [];
+  return v.filter(im => isObj(im) && typeof im.mediaType === "string" && typeof im.data === "string")
+    .map(im => ({ mediaType: im.mediaType, data: im.data, ...(typeof im.n === "number" ? { n: im.n } : {}) }));
+}
+/* sendNow's draft: the box's message as a send's {text, images, uuid?}, or null */
+export function draftOf(v) {
+  if (!isObj(v)) return null;
+  return { text: typeof v.text === "string" ? v.text : "", images: imagesOf(v.images), ...(typeof v.uuid === "string" ? { uuid: v.uuid } : {}) };
+}
+/* checkFolders' and resolvePaths' paths: the strings only */
+export const stringsOf = v => Array.isArray(v) ? v.filter(x => typeof x === "string") : [];
+export const PARSE = {
+  send: { images: imagesOf },
+  sendNow: { draft: draftOf },
+  checkFolders: { paths: stringsOf },
+  resolvePaths: { paths: stringsOf },
+};
+/* the frame with its parsed fields (a copy; the frame is left as it came) */
+export function parsed(msg) {
+  const fields = PARSE[msg.t];
+  if (!fields) return msg;
+  const out = { ...msg };
+  for (const [k, f] of Object.entries(fields)) out[k] = f(msg[k]);
+  return out;
+}
 
 const TYPES = {
   str: v => typeof v === "string",

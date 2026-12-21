@@ -1,10 +1,14 @@
 // Page to server (FR-PLAT-15, NFR-07): one handler per frame type. Each frame is checked against the
-// shared schema (app/web/js/protocol.js), an id the page holds is resolved once, and one module acts.
-// An action (protocol.js ACTIONS) with an `id` gets one `ack {id, ok, error}`, to the page that sent it,
-// once it is done: the page shows `error` and keeps what it had (Q9). A handler that throws is logged
-// (`router.failed`) and acked `ok: false`; the daemon goes on serving. Once stopped (a shutdown or a
-// handover), every action is refused with an ack, and an action still running is acked at once.
-import { ACTIONS, PAGE, problem } from '../../web/js/protocol.js';
+// shared schema (app/web/js/protocol.js), its array and object fields go through the schema's parsers
+// (protocol.js `parsed`), an id the page holds is resolved once, and one module acts.
+// An action (protocol.js ACTIONS) with an `id` gets one `ack {id, ok, error, result}`, to the page that sent
+// it, once it is done: the page shows `error` and keeps what it had (Q9); `result` is the rest of what the
+// handler returned (a new or opened chat's `sid`), so the page shows the chat it asked for. A request that
+// is not an action and fails (`{ok: false, error}`, a chat closed meanwhile) is answered by a toast to that
+// page. A handler that throws is logged (`router.failed`) and acked `ok: false`; the daemon goes on serving.
+// Once stopped (a shutdown or a handover), every action is refused with an ack, and an action still running
+// is acked at once.
+import { ACTIONS, PAGE, parsed, problem } from '../../web/js/protocol.js';
 import { APP } from './identity.ts';
 import type { Client } from './server.ts';
 import type { Sessions } from './sessions.ts';
@@ -60,11 +64,11 @@ export type RouterOptions = {
   pickFolder?: () => { path?: string; error?: string };
   events?: () => object; // the recent events and the versions, as one `events` frame (events.ts)
   claude?: () => object; // whether Claude Code is there now, as one `claude` frame (main.ts)
-  madeFiles?: Pick<MadeFiles, 'recheck' | 'read'>; // the files Claude made: looked at again on view, read on `fileRead`
+  madeFiles?: Pick<MadeFiles, 'recheck'>; // the files Claude made: looked at again on view
 };
 
 type Msg = { t: string; [k: string]: unknown };
-type Result = SendResult | LayoutResult | void;
+type Result = { ok: true; [k: string]: unknown } | { ok: false; error: string } | SendResult | LayoutResult | void;
 type Handler = (client: Client, m: Msg) => Result | Promise<Result>;
 
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -92,19 +96,20 @@ export class Router {
   }
 
   // One frame from an authenticated page (server.ts).
-  handle(client: Client, m: Msg): void {
-    const action = ACTIONS.has(m.t), id = action ? str(m.id) : null;
+  handle(client: Client, raw: Msg): void {
+    const action = ACTIONS.has(raw.t), id = action ? str(raw.id) : null;
     if (this.stopped) {
       if (id) this.ack(client, id, { ok: false, error: STOPPING });
       return;
     }
-    const handler = Object.hasOwn(this.handlers, m.t) ? this.handlers[m.t] : undefined;
-    const bad = handler ? problem(PAGE, m) : `unknown type ${m.t}`;
+    const handler = Object.hasOwn(this.handlers, raw.t) ? this.handlers[raw.t] : undefined;
+    const bad = handler ? problem(PAGE, raw) : `unknown type ${raw.t}`;
     if (!handler || bad) {
-      this.log(handler ? 'router.invalid' : 'router.unknown', { t: m.t, problem: bad });
+      this.log(handler ? 'router.invalid' : 'router.unknown', { t: raw.t, problem: bad });
       if (id) this.ack(client, id, { ok: false, error: UNREADABLE });
       return;
     }
+    const m = parsed(raw) as Msg;
     let r: Result | Promise<Result>;
     try {
       r = handler(client, m);
@@ -113,14 +118,20 @@ export class Router {
       return;
     }
     if (!(r instanceof Promise)) {
-      if (id) this.ack(client, id, r);
+      this.done(client, action, id, r);
       return;
     }
     if (id) this.begin(client, id);
     r.then(
-      (res) => { if (id && this.end(client, id)) this.ack(client, id, res); },
+      (res) => { if (!id || this.end(client, id)) this.done(client, action, id, res); },
       (e) => { this.failed(client, m.t, id && this.end(client, id) ? id : null, e); },
     );
+  }
+
+  // A handler's result: an action's ack, or for a request that failed, the error as a toast to that page.
+  private done(client: Client, action: boolean, id: string | null, r: Result): void {
+    if (id) this.ack(client, id, r);
+    else if (!action && r && !r.ok) this.o.publisher.toast(r.error, client);
   }
 
   // Shutdown: no frame acts any more; the actions still running are acked now, as not done.
@@ -137,7 +148,9 @@ export class Router {
   }
 
   private ack(client: Client, id: string, r: Result): void {
-    this.o.publisher.reply(client, r && !r.ok ? { t: 'ack', id, ok: false, error: r.error } : { t: 'ack', id, ok: true });
+    if (r && !r.ok) { this.o.publisher.reply(client, { t: 'ack', id, ok: false, error: r.error }); return; }
+    const { ok: _ok, ...result } = r ?? { ok: true };
+    this.o.publisher.reply(client, Object.keys(result).length ? { t: 'ack', id, ok: true, result } : { t: 'ack', id, ok: true });
   }
 
   private begin(client: Client, id: string): void {
@@ -198,18 +211,10 @@ export class Router {
           },
         );
       },
-      // the folder list (R3.3, R3.13): known folders (no disk read), one folder's children on Tab, gone checks
-      listFolders: (client) => sessions.listFolders().then(
-        (rows) => publisher.reply(client, { t: 'folders', rows }),
-        (e) => {
-          log('sessions.foldersFailed', { error: String((e as Error)?.name ?? 'error') });
-          publisher.reply(client, { t: 'folders', rows: [], error: true });
-        },
-      ),
       // a folder picker for a page with no native one (dev and checks): the dev fallback main.ts gives, else none
       pickFolder: (client) => { publisher.reply(client, { t: 'picked', ...(this.o.pickFolder?.() ?? { error: PICK_NONE }) }); },
-      completeFolder: (client, m) => sessions.folders.complete(m.path as string).then((r) => publisher.reply(client, { t: 'completion', ...r })),
-      checkFolders: (client, m) => sessions.folders.check((m.paths as unknown[]).filter((x): x is string => typeof x === 'string'), m.chosen === true)
+      // the folder list's gone checks (R3.13): only the paths the page names
+      checkFolders: (client, m) => sessions.folders.check(m.paths as string[], m.chosen === true)
         .then((states) => publisher.reply(client, { t: 'folderState', states })),
       // a text file's read-only preview; anything else opens as `open` does, and the page hears it did
       preview: (client, m) => this.o.bat.then((bat) => previewFile(m.path, {
@@ -220,21 +225,20 @@ export class Router {
       resolvePaths: (client, m) => {
         const sid = sessions.resolve(m.sid as string), cwd = sessions.get(sid)?.cwd ?? publisher.meta(sid)?.cwd ?? '';
         if (!this.o.fileRefs) return;
-        return this.o.fileRefs.resolve(sid, cwd, m.paths as unknown[]).then((states) => publisher.reply(client, { t: 'pathState', sid: m.sid as string, states }));
+        return this.o.fileRefs.resolve(sid, cwd, m.paths as string[]).then((states) => publisher.reply(client, { t: 'pathState', sid: m.sid as string, states }));
       },
       open: (client, m) => { openTarget({ path: m.path, url: m.url, reveal: m.reveal === true }, { dryRun: this.o.dryRun, log, onError: toastTo(client) }); },
-      // the session's folder itself in Finder (`open` of a folder shows it in the one above)
+      // the session's folder itself in Finder (`open` of a folder shows it in the one above); a chat closed
+      // meanwhile is a toast
       openFolder: (client, m) => this.act(m.sid, (s) => {
         if (s.cwd) openTarget({ path: s.cwd, folder: true }, { dryRun: this.o.dryRun, log, onError: toastTo(client) });
       }),
-      // a page opened a file Claude made, or marked it read: it is no longer ready (made-files.ts); a session no
-      // longer open has nothing to clear
-      fileRead: (_client, m) => {
-        const sid = sessions.resolve(m.sid as string), t = transcripts.get(sid);
-        if (t && this.o.madeFiles?.read(t.items, m.path as string)) publisher.changed(sid);
+      // /mcp (R5.15): the session's MCP servers, as one `mcp` frame (mcp.ts). A chat closed meanwhile gets an
+      // `mcp` frame with the error, to the page that asked, so its list stops reading.
+      mcp: (client, m) => {
+        const r = this.act(m.sid, (s) => { void this.o.mcp?.list(mcpTarget(s)); });
+        if (r && !r.ok) publisher.reply(client, { t: 'mcp', sid: m.sid as string, servers: [], error: r.error });
       },
-      // /mcp (R5.15): the session's MCP servers, as one `mcp` frame (mcp.ts)
-      mcp: (_client, m) => this.act(m.sid, (s) => { void this.o.mcp?.list(mcpTarget(s)); }),
       // what a client shows when something is wrong: the recent events (events.ts), Claude Code there or not
       events: (client) => { if (this.o.events) publisher.reply(client, this.o.events()); },
       claude: (client) => { if (this.o.claude) publisher.reply(client, this.o.claude()); },
@@ -243,10 +247,7 @@ export class Router {
       ui: (client, m) => { patchUi(store, m.patch, { resolve: (id) => sessions.resolve(id), known: (id) => transcripts.has(id), toast: toastTo(client) }); },
       // ---------- actions ----------
       // shown at once, queued while a turn runs (session.ts)
-      send: (client, m) => this.act(m.sid, (s) => {
-        const images = ((m.images ?? []) as Image[]).filter((im) => im && typeof im.mediaType === 'string' && typeof im.data === 'string');
-        return s.send(str(m.text) ?? '', images, str(m.uuid) ?? undefined, client);
-      }),
+      send: (client, m) => this.act(m.sid, (s) => s.send(str(m.text) ?? '', m.images as Image[], str(m.uuid) ?? undefined, client)),
       bang: (client, m) => this.act(m.sid, (s) => s.runBang(m.command as string, str(m.uuid) ?? undefined, client)), // bash mode (R5.13)
       // a run's terminal (terms.ts, 2026-11-27): the keys typed in its shell view, and the size it has there
       termInput: (_client, m) => { this.o.terms?.input(m.bg as string, m.data as string); },
@@ -260,11 +261,7 @@ export class Router {
       interrupt: (client, m) => this.act(m.sid, (s) => s.interrupt(client)),
       background: (_client, m) => this.act(m.sid, (s) => s.background()), // b, b (R9): an error only when nothing moved
       // f, f (R9.8): the queued messages go now; session.ts picks the route, the draft goes as a send's
-      sendNow: (client, m) => this.act(m.sid, (s) => {
-        const d = (m.draft && typeof m.draft === 'object' ? m.draft : null) as { text?: unknown; images?: unknown; uuid?: unknown } | null;
-        const images = (Array.isArray(d?.images) ? d!.images as Image[] : []).filter((im) => im && typeof im.mediaType === 'string' && typeof im.data === 'string');
-        return s.sendNow(d ? { text: str(d.text) ?? '', images, uuid: str(d.uuid) ?? undefined } : null, client);
-      }),
+      sendNow: (client, m) => this.act(m.sid, (s) => s.sendNow(m.draft as { text: string; images: Image[]; uuid?: string } | null, client)),
       setModel: (_client, m) => this.act(m.sid, (s) => s.setModel(m.model as string, str(m.effort) || null)),
       setMode: (_client, m) => this.act(m.sid, (s) => s.setMode(m.mode as string)),
       cancelTakeover: (_client, m) => this.act(m.sid, (s) => s.cancelTakeover()),

@@ -56,7 +56,7 @@ export type SessionMeta = {
   crons: Cron[]; // its process's scheduled tasks (session.ts setCrons)
   detached: DetachedMeta[]; // the processes Claude left running past its Bash calls (detached.ts)
   mem: number | null; // its processes' memory in bytes, as shown (resources.ts); null with none
-  files: Files; // the files Claude made: the created ones not opened yet, those gone (made-files.ts)
+  files: { gone: string[] }; // the files Claude made that are gone (made-files.ts)
   newFolder: boolean; // a new chat whose own folder is made with its first message (session.ts newFolderIn)
   // Whether other chats reach it (session.ts Reach): 'awake' while its process runs, 'asleep' when Wake could
   // start one, '' neither; `peer`: it took part in cross-chat messaging.
@@ -726,7 +726,7 @@ export class Publisher {
       scheduled: crons.length, // counted like background work for Waiting
       waiting: w?.waiting === true, // the writer's answer
       review: agents.filter((a) => a.finished && this.toReview(a)).length,
-      ready: files.ready.length, // the files Claude created that you haven't opened (made-files.ts)
+      ready: files.ready.length, // the files Claude created that are still there and not marked read, for `--badge ready` (made-files.ts)
       // a status from Plumie's own process, not the transcript alone nor a terminal that holds it
       driven: p.status !== null && !p.statusDetail.terminal && !p.statusDetail.external,
     });
@@ -751,7 +751,7 @@ export class Publisher {
       crons,
       detached: (this.opts.detached?.(p.id) ?? []).map((d) => (d.path ? { ...d, path: displayPath(d.path, this.home) } : d)),
       mem: this.opts.mem?.(p.id) ?? null,
-      files,
+      files: { gone: files.gone },
       newFolder: p.shown?.newFolder?.() ?? false,
       reach: p.shown?.reach?.() ?? '',
       peer: p.shown?.peer?.() ?? false,

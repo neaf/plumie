@@ -7,11 +7,11 @@
    (state.js), first, with its sidebar mark; the id itself is never drawn. A click on a row (or ↑↓ and Enter, as
    extras) opens it: a past one is back in the list, in its old group, and shows; it resumes on its first message;
    an open one just shows. Esc is Back to chat. The rows on screen get one gone check per opening ("Moved or
-   deleted"). New chat and the opened chat both show when their `session` frame arrives (main.js, `want`). */
+   deleted"). New chat and the opened chat both show by the id their ack names (showWhenThere). */
 import { request, act } from "./connection.js";
 import { esc } from "./format.js";
 import { ind } from "./marks.js";
-import { folderName, data, select } from "./state.js";
+import { folderName, data, select, store } from "./state.js";
 import { rowState } from "./row-state.js";
 
 /* The session id the search names, lowercased, or null: the whole field as an id or its first 8 characters and
@@ -27,9 +27,15 @@ export function idQuery(q) {
 let showOpen = () => {};
 export function onShowOpen(fn) { showOpen = fn; }
 
-/* the chat asked for, until it arrives: a new one (any `new-` id) or the id opened. A refused or failed ack
-   clears it, so a later frame doesn't switch the view. */
-export const want = { new: false, open: null };
+/* The chat an action made or opened, by the id its ack names (protocol.js `ack.result`), never a chat another page
+   or Claude's start_session made meanwhile: shown now when the page has it (its `session` frame goes before the ack,
+   publisher.ts), else when that frame comes (main.js reads `arriving`). `show` draws it. */
+export const arriving = { sid: null, show: null };
+export function showWhenThere(sid, show) {
+  if (!sid) return;
+  if (store.sessions.has(sid)) { arriving.sid = null; arriving.show = null; select(sid); show(); return; }
+  arriving.sid = sid; arriving.show = show;
+}
 export const openList = { el: null, rows: [], sel: 0, filter: "", loading: false, failed: false, timer: null, totals: null, gone: new Map(), asked: new Set() };
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -148,8 +154,8 @@ function draw() {
 function pickRecent(i) {
   const r = openList.rows[i]; if (!r) return;
   if (r.open) { hidePastChats(); select(r.id); showOpen(); return; } // already in the list: it shows, as a row's click
-  if (!act({ t: "openSession", sid: r.id }, { done: ok => { if (!ok && want.open === r.id) want.open = null; } })) return; // the list stays, to try again
-  want.open = r.id; hidePastChats();
+  if (!act({ t: "openSession", sid: r.id }, { done: (ok, _error, res) => { if (ok) showWhenThere(res?.sid, showOpen); } })) return; // the list stays, to try again
+  hidePastChats();
 }
 /* its keys while it is shown (keys.js: the layer over the chat's keys); the rest type into the search */
 export function pastChatsKey(e) {

@@ -12,7 +12,7 @@ import { openStore } from '../src/store.ts';
 import { placeUnder } from '../src/layout.ts';
 import { callServed } from '../src/agent-tools.ts';
 import { SERVER, cardOf, currentRule, firstWords, fullName, sessionOf, startedText, stepOf, wokeText } from '../src/own-tools.ts';
-import { toolLine } from '../src/transcript.ts';
+import { toolLine } from '../src/step-display.ts';
 import { writerOptions } from '../src/sdk.ts';
 import { emit, fakeQuery } from './support/fake-query.ts';
 import type { FakeCall } from './support/fake-query.ts';

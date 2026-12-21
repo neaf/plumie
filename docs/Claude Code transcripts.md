@@ -187,14 +187,14 @@ A `/rename` sent while a turn runs is queued (`queue-operation` enqueue at once)
 - Image blocks in tool results are `{type: 'image', source: {type: 'base64', media_type, data}}`. All 725 seen came from Read; no MCP image result appears in any transcript seen, and the code reads one like a Read image.
 - A Read of an image repeats the bytes in `toolUseResult.file` `{base64, type, originalSize, dimensions}` (614 of 614). Plumie reads only the block. Test: `images.test.ts`.
 - A pasted image: one text block holding `[Image #N]` tags, then the image blocks in tag order, never interleaved. The counter spans the session (#3, #4, then #5 in the next prompt). Records carry `imagePasteIds`. A message Plumie sends gets the same shape and the CLI adds `imagePasteIds` with its own counter. Whether the CLI renumbers after a removal is `unverified`.
-- Image size comes from the header bytes: PNG IHDR; GIF `GIF89a` width and height little-endian at 6-9; WebP VP8 start code `9d 01 2a`, VP8L signature `0x2f` with 14-bit width-1 and height-1, VP8X 24-bit width-1 and height-1; JPEG SOF gives height before width, APP segments are skipped (scan the first 64 KB). Test: `images.test.ts`. Code: `transcript.ts` `imageSize`.
+- Image size comes from the header bytes: PNG IHDR; GIF `GIF89a` width and height little-endian at 6-9; WebP VP8 start code `9d 01 2a`, VP8L signature `0x2f` with 14-bit width-1 and height-1, VP8X 24-bit width-1 and height-1; JPEG SOF gives height before width, APP segments are skipped (scan the first 64 KB). A WebP whose VP8 start code or VP8L signature doesn't match gives no size. Test: `images.test.ts`. Code: `image-header.ts` `imageSize`.
 
 #### Quirk: mislabelled image type
 
 - Symptom: a thumbnail has no size or the wrong shape.
 - Cause: a record can label JPEG bytes `image/png`; browsers go by the bytes.
 - Workaround: `imageSize` tries the declared type first, then the other served types.
-- Code: `transcript.ts` `imageSize`.
+- Code: `image-header.ts` `imageSize`.
 
 ## Messages sent during a turn
 
@@ -205,7 +205,16 @@ A `/rename` sent while a turn runs is queued (`queue-operation` enqueue at once)
 - A `shouldQuery: false` message (bash mode) is written as a `queue-operation` record, then a plain `user` record with string content and `queueTranscriptOnly`, `promptId`, `promptSource`, `turnAttributionKey`, `permissionMode`; the ones held together go in one record (see Bash mode records).
 - The reader cuts any prompt text past `MAX_TEXT` (6,000 characters) and ends it with `\n\n[cut: message continues]`; the outbox match takes that marker off before it compares a landed prompt with the message sent. The marker is Plumie's, not the CLI's.
 
-Code: `claude-jsonl.ts` `classify` (attachment); `transcript.ts` `clip`, `MAX_TEXT`; `session.ts` `settleOutbox`, `landsAs`. Source: live runs S3 and `bang`.
+Code: `claude-jsonl.ts` `classify` (attachment); `step-display.ts` `clip`, `MAX_TEXT`; `session.ts` `settleOutbox`, `landsAs`. Source: live runs S3 and `bang`.
+
+### Text cuts
+
+The reader cuts record text it keeps: prompts and replies at 6,000 characters, a step's object at 200, a command at 300, a name at 80, a preview at 20 lines and 4,096 bytes, a diff at 400 lines.
+
+- A cut counted in UTF-16 units (`cutAt`, `clip`) stops one unit early when it would split a surrogate pair, so an emoji at the cut goes whole or not at all.
+- A cut counted in bytes (`cutBytes`: previews, diff lines) backs off to the start of the UTF-8 character it would split. A U+FFFD the text itself holds stays.
+- A diff line is kept to 2,048 bytes and then ends in `…`: a Write of a minified bundle is one line of megabytes, and the item keeps its patch while the log is open. The patch's counts and its `cut` (400 lines) still describe the whole diff.
+- Code: `step-display.ts` `cutAt`, `cutBytes`, `clip`, `previewOf`, `patchOf`, `MAX_DIFF_LINE_BYTES`. Test: `step-display.test.ts`, `transcript.test.ts` "a step whose command has an emoji at the 300th unit".
 
 ### Quirk: a message sent during a turn has no prompt record
 
@@ -218,7 +227,7 @@ Code: `claude-jsonl.ts` `classify` (attachment); `transcript.ts` `clip`, `MAX_TE
 
 Plumie shares a `!` command as one message that starts a turn, `<bash-input>CMD</bash-input>\n<bash-stdout>OUT</bash-stdout><bash-stderr>ERR</bash-stderr>` with `client_composed: true` ([Agent SDK](Agent%20SDK.md#a--commands-end-as-a-turn)). Idle, the CLI writes it as a plain prompt `user` record, the content as sent, the message's uuid as the record's, no `queueTranscriptOnly`. During a turn it is one `queued_command` attachment whose `prompt` is the whole text, with `source_uuid` the message's uuid. `claude-jsonl.ts` `bodyOf` tells the two idle kinds apart by `queueTranscriptOnly` (`context`).
 
-A command you typed into, and a command's context an interrupt cancelled, go as `shouldQuery: false` context ([Agent SDK](Agent%20SDK.md#a--command-you-typed-into)); a typed-into one has one line for its output, `<bash-stdout>The user ran \`CMD\` interactively for 4h 0m; it has ended.</bash-stdout><bash-stderr></bash-stderr>`, which `bang.ts` `parseBashOutput` reads back as `typed`, and its row shows no output. Context sent as two `shouldQuery: false` messages, `<bash-input>CMD</bash-input>`, then `<bash-stdout>OUT</bash-stdout><bash-stderr>ERR</bash-stderr>`, is not written as two records:
+A command you typed into, and a command's context an interrupt cancelled, go as `shouldQuery: false` context ([Agent SDK](Agent%20SDK.md#a--command-you-typed-into)); a typed-into one has one line for its output, `<bash-stdout>The user ran \`CMD\` interactively for 4h 0m; it has ended.</bash-stdout><bash-stderr></bash-stderr>`, which `claude-jsonl.ts` `parseBashOutput` reads back as `typed`, and its row shows no output. Context sent as two `shouldQuery: false` messages, `<bash-input>CMD</bash-input>`, then `<bash-stdout>OUT</bash-stdout><bash-stderr>ERR</bash-stderr>`, is not written as two records:
 
 - Idle: one `user` record with string content, the two texts joined with one `\n`: `<bash-input>CMD</bash-input>\n<bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr>`. Fields: `queueTranscriptOnly: true`, `mergedSendUuids` (one uuid for the two sends; not the record's own), `promptSource: 'sdk'`, `promptId`, `permissionMode`, `turnAttributionKey`. Before it: `queue-operation` enqueue, then one dequeue per send. It is written when the command is shared, at its own time, not with the next prompt (2 of 2, a live SDK-driven session, 2026-11-25).
 - During a turn: two `attachment` records, `attachment.type: queued_command`, `commandMode: 'prompt'`, string `prompt` (the input, then the output), with `source_uuid`, `delivery_id`, `timestamp` (the enqueue time), and `rendered`, `renderedRole` on the record. They are written when the turn takes them in, after the tool result that was running; `queue-operation` `remove` records (`commandUuid`, `deliveryId`, `reason`) sit between them (2 of 2, same session).
@@ -228,8 +237,8 @@ A command you typed into, and a command's context an interrupt cancelled, go as 
 
 - Symptom: a `!` row would stay below later messages, just above the live line, as the run was never matched to a record.
 - Cause: the CLI joins a command and its output, several commands in a row, and text after them, into one `user` record; during a turn the two `queued_command` records start with `<`, as system text does.
-- Workaround: `bang.ts` `splitBash` reads every leading command with its output and keeps the text after them. `transcript.ts` makes one bang item per command, in place: the record's uuid goes to its only command, or to the prompt after them (the commands get `<uuid>:bang<n>`), and that prompt keeps only its own text. `claude-jsonl.ts` `classify` keeps `queued_command` records whose prompt starts with `<bash-input>` or `<bash-stdout>`; they make one bang item and no queued prompt. The scripted SDK writes both shapes.
-- Code: `bang.ts` `splitBash`, `claude-jsonl.ts` `bodyOf` and `classify`, `transcript.ts` `user`, `session.ts` `settleBang`, `dev/scripted-sdk.ts` `flushHeld`. Test: `bang.test.ts` "splitBash", "in one record", "two commands in a row", "two queued_command attachments", "the one record the CLI joins it into"; `scripted-sdk.test.ts`; page check `bang`.
+- Workaround: `claude-jsonl.ts` `splitBash` reads every leading command with its output and keeps the text after them. `transcript.ts` makes one bang item per command, in place: the record's uuid goes to its only command, or to the prompt after them (the commands get `<uuid>:bang<n>`), and that prompt keeps only its own text. `claude-jsonl.ts` `classify` keeps `queued_command` records whose prompt starts with `<bash-input>` or `<bash-stdout>`; they make one bang item and no queued prompt. The scripted SDK writes both shapes.
+- Code: `claude-jsonl.ts` `splitBash`, `claude-jsonl.ts` `bodyOf` and `classify`, `transcript.ts` `user`, `session.ts` `settleBang`, `dev/scripted-sdk.ts` `flushHeld`. Test: `bang.test.ts` "splitBash", "in one record", "two commands in a row", "two queued_command attachments", "the one record the CLI joins it into"; `scripted-sdk.test.ts`; page check `bang`.
 
 ## Plumie's own context lines
 
@@ -239,7 +248,7 @@ Plumie writes a few messages of its own into a session, which then live in its t
 |---|---|---|
 | `<plumie-moved to="…">This session continues in <folder>. …</plumie-moved>` | a chat goes on in another folder, as a fork ([Agent SDK](Agent%20SDK.md#resume-and-fork-in-another-folder)) | `claude-jsonl.ts` `movedContext` |
 | `Continue: the model's credentials were refreshed.` | an older version's resume of a turn that failed on the credentials, after its sign-in refresh; Plumie reads it, never sends it | `claude-jsonl.ts` `RESUME_TEXT` |
-| `The user ran \`CMD\` interactively for …; it has ended.` | a `!` command you typed into ("Bash mode records") | `bang.ts` `typedLine`, `parseBashOutput` |
+| `The user ran \`CMD\` interactively for …; it has ended.` | a `!` command you typed into ("Bash mode records") | `claude-jsonl.ts` `typedLine`, `parseBashOutput` |
 | a recovered report as the CLI's `<task-notification>` | a report whose turn the process didn't live to run ("A subagent its process ended before its report turn") | `claude-jsonl.ts` `agentDoneNote` |
 
 Code: `claude-jsonl.ts` `bodyOf` (the `moved` and `resumed` kinds). Test: `claude-jsonl.test.ts`, `sessions.test.ts`.
@@ -527,7 +536,7 @@ Code: `claude-jsonl.ts` `peerOf`, `reportText`, `FOR_CLAUDE`; `transcript.ts` (`
 - Symptom: a `sed -i` or a script that writes files shows no change in the transcript.
 - Cause: the CLI writes `bashEditDiff` only with both the flag setting `bashEditDiffEnabled: true` and a folder in a git repo. Without the setting nothing comes, in a git repo too. With both, `sed -i`, a `python3` write and an `echo >>` were each recorded.
 - Workaround: `buildOptions` passes `settings: {bashEditDiffEnabled: true}` on every session's process.
-- Code: `sdk.ts` `buildOptions`, `claude-jsonl.ts` `bashEditOf`, `transcript.ts` `bashPatchesOf`. Source: a scripted check (CLI 2.1.330), shapes only.
+- Code: `sdk.ts` `buildOptions`, `claude-jsonl.ts` `bashEditOf`, `step-display.ts` `bashPatchesOf`. Source: a scripted check (CLI 2.1.330), shapes only.
 
 ## Plans
 

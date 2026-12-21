@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isProtected } from './folders.ts';
-import { SERVED_IMAGE_TYPES } from './transcript.ts';
+import { SERVED_IMAGE_TYPES } from './image-header.ts';
 
 export const MAX_PATHS = 200; // one request's candidates
 export const MAX_LEN = 1024;

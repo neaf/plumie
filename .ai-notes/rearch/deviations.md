@@ -275,3 +275,24 @@ Verification (load 7 to 17):
 Not verified:
 - `app/check.sh --page` (author's rule): the page modules changed (row-state.js, trouble.js, transcript.js, main.js, card.js, protocol.js) reach every suite; the orchestrator's milestone run covers them.
 - A live expired sign-in in the app: only the scripted SDK.
+
+## Phase 10: Pure transcript helpers out of transcript.ts (2026-12-21, base 5a7c09d)
+
+Done as planned, with these changes:
+- `isSettingCommand` (the CLI's setting commands) went to claude-jsonl.ts, not step-display.ts: it is a CLI fact, and session.ts and the reducer both read it. `BANG_CAP` went there too (the `!` record format's cap); bang.ts imports it.
+- transcript.ts keeps `export type { Item, Patch, … } from './transcript-types.ts'`, so the type-only readers outside this phase's list (publisher.ts, find.ts, made-files.ts, detached.ts, leftovers.ts and 9 tests) are unchanged. Phase 11 can point them at transcript-types.ts. No module imports a value helper (display or image) from transcript.ts; transcripts.ts takes `SERVED_IMAGE_TYPES` from image-header.ts.
+- B3: a diff line is kept to 2,048 bytes (`MAX_DIFF_LINE_BYTES`, value chosen here) and ends in `…`; `Patch.cut` keeps meaning "past 400 lines" (the page writes "diff cut at 400 lines" from it), counts stay whole. `inputEdits` and `handbackDrafts` still hold full strings until a result (audit P2): not in this phase.
+- B4: cuts keep counting UTF-16 units (goldens unchanged) and stop one unit early at a surrogate pair (`cutAt`); every cut the audit lists goes through it.
+- B14: `previewOf` backs off to a UTF-8 character start instead of stripping trailing U+FFFD.
+- `sessionDirOf` stays in transcript.ts (Phase 12 moves it to transcript-files.ts).
+- Files outside Touches, imports or words only: transcripts.ts, test/bang.test.ts, test/agent-tools.test.ts, test/paths.test.ts (also `synopia-` temp and fixture names), test/thumbs.test.ts (shared `png()` now `test/support/png.ts`), docs/Claude Code transcripts.md (new "Text cuts" section; code locations), docs/Agent SDK.md, docs/architecture.md (code locations, three module rows).
+
+Changed 19, added 5 (src/transcript-types.ts, src/step-display.ts, src/image-header.ts, test/step-display.test.ts, test/support/png.ts), deleted 0. transcript.ts 1734 -> 1449 lines.
+
+Verification (load 3 to 7):
+- `app/check.sh`: backend pass (types, 720 tests), shell pass, web pass (87 tests, log golden included), merge pass. Items and log goldens unchanged (no golden file in the diff).
+- `grep -rnE "from '[./]*(src/)?(transcript|bang)\.ts'"`: only `Transcript`, `sessionDirOf`, `Bang` and type imports remain.
+
+Not verified:
+- Page suites (author's rule; none edited): steps, files, images and bang read these items; the next milestone run covers them. A 2 KB+ diff line on the page (the `…` end) has no page check.
+- Budgets (`PLUMIE_BUDGETS=1`): none listed for this phase, not run.

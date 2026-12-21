@@ -6,7 +6,7 @@
 // Pure apart from the file reads.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { OutEvent } from './transcript.ts';
+import type { OutEvent } from './transcript-types.ts';
 
 export const OUTPUT_WINDOW = 64 * 1024; // the bytes a shell's view gets, and an earlier page of them
 export const EVENT_WINDOW = 500; // the events a monitor's view gets, and an earlier page of them

@@ -4,7 +4,7 @@ Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that 
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
 Stage: 5 (phase execution)
-Phase: 10 of 27 (pure transcript helpers)
+Phase: 11 of 27 (reducer split)
 
 ## Author's goals (2026-12-21)
 - Synopia is fully deprecated: Plumie stands alone. Drop every Synopia dependency and mention: the dual-backend rule and `app/backend/dev/same-backend.sh`, "Working on Synopia" in AGENTS.md, DEVELOPMENT.md, the architecture doc, code names and comments.
@@ -21,6 +21,7 @@ Phase: 10 of 27 (pure transcript helpers)
 
 ## Progress
 - Phase in flight: none.
+- Milestone full page run on 5a7c09d (2026-12-21): backend 715, shell, web pass; page 47/48, 2044 checks; only the known preview bat check fails. Green otherwise.
 - For the author after the run's first install: the backend log should stay at ~/Library/Logs/Plumie/backend.log; recovery from the one refused handover is rebuild, "Stop All Work…", relaunch (Phase 8 not-verified).
 - Milestone full page run on 65f81b3 (2026-12-21): backend, shell, web pass; page 47/48 suites, 2045 checks; the only failure is the known preview bat check. Green otherwise.
 - For Phase 26 (day-job data): a credential script name that may be day-job data stays in store.test.ts and rail.mjs after Phase 9 deletes creds.ts (Phase 1 report). docs/functional-requirements.md still names a device-management tool; it is deleted at Stage 6.
@@ -42,7 +43,8 @@ Phase: 10 of 27 (pure transcript helpers)
 - Phase 6 Plumie tooling names (PLUMIE_TEST_RUN/LEDGER, PLUMIE_GOLDEN, package plumie-backend; under load the backend part fails 1-3 different tests per run, each passes alone): eccfe1e
 - Phase 7 read the old names (own-tools.ts and text-limit.ts new; old names in transcripts and state.json read; isOurs deleted; mcp and steps suites matter at the next milestone run): c8becd9
 - Phase 8 one identity (Plumie only; old switches exit 2; same-backend.sh deleted; AGENTS.md dual-backend rule gone; upgrade test from the base passes; 87 files still mention Synopia, Phase 26 may split): 1953d19
-- Phase 9 drop sign-in refresh (creds.ts and its test deleted; creds.mjs renamed trouble.mjs, kept for the missing-Claude, retry and signed-out lines; the credential script name gone from store.test.ts and rail.mjs): commit "rearch(phase 9)"
+- Phase 9 drop sign-in refresh (creds.ts and its test deleted; creds.mjs renamed trouble.mjs, kept for the missing-Claude, retry and signed-out lines; the credential script name gone from store.test.ts and rail.mjs): 5a7c09d
+- Phase 10 pure transcript helpers (transcript-types, step-display, image-header; transcript.ts 1734 to 1449 lines; diff lines capped at 2048 bytes with …; goldens unchanged): commit "rearch(phase 10)"
 - Stage 0 setup, Stage 1 inventory (16 aspects), Stage 2 audits (16 aspects + 4 second passes + seams): commit "rearch: setup, inventory, audits"
 
 ## Decisions
@@ -64,5 +66,5 @@ Phase: 10 of 27 (pure transcript helpers)
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Phase 10 (pure transcript helpers); the milestone full page run on the Phase 9 commit runs in its own worktree meanwhile.
+Next: Phase 11 (reducer split).
 ```

@@ -82,8 +82,8 @@
 // came); the caller stores it.
 import path from 'node:path';
 import type { SDKAssistantMessageError, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { toolLine } from './transcript.ts';
-import type { Item, PendingAsk } from './transcript.ts';
+import { toolLine } from './step-display.ts';
+import type { Item, PendingAsk } from './transcript-types.ts';
 
 export type Status = 'busy' | 'idle' | 'waiting' | 'stopped' | 'failed' | 'signedout' | 'stale' | 'retrying' | 'compacting';
 type Outcome = 'idle' | 'stopped' | 'failed';
@@ -508,7 +508,7 @@ export function transcriptStatus(r: Running): Status {
 const WRITING_SCAN = 4000;
 const STRING_FIELD = /"([A-Za-z_]+)"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
 // The target of a step whose input the model still writes (Phase `step`): from the string fields of its partial
-// input_json_delta text that are complete, as the step's own line names it (transcript.ts toolLine); a file by its
+// input_json_delta text that are complete, as the step's own line names it (step-display.ts toolLine); a file by its
 // name alone ("writing Edit(CHANGELOG.md)"). Empty until a field it names is complete.
 export function writingObj(name: string, json: string): string {
   const input: Record<string, string> = {};

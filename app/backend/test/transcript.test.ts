@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Tailer, SubagentWatcher } from '../src/tail.ts';
 import type { JsonRecord, Span } from '../src/tail.ts';
-import { Transcript, sessionDirOf, clip, previewOf } from '../src/transcript.ts';
+import { Transcript, sessionDirOf } from '../src/transcript.ts';
 import { findTranscript, readLine } from '../src/transcripts.ts';
 import { resultTextIn, agentDoneNote } from '../src/claude-jsonl.ts';
 import { ASK_STALE_MS, transcriptStatus } from '../src/status.ts';
@@ -105,18 +105,6 @@ test('bashEditDiff: the 400-line cut, and the result before its tool use', () =>
   assert.equal(it.patches!.length, 1);
   assert.deepEqual([it.patches![0].file, it.patches![0].add, it.patches![0].cut, it.patches![0].hunks[0].lines.length], ['~/big.txt', 450, true, 400]);
   assert.equal(it.moreFiles, undefined);
-});
-
-test('previewOf: 20 lines, 4 KB at most, the count of all lines', () => {
-  assert.deepEqual(previewOf(''), { text: '', lines: 0, cut: false });
-  assert.deepEqual(previewOf('one\ntwo\n'), { text: 'one\ntwo', lines: 2, cut: false });
-  const lines = Array.from({ length: 25 }, (_, i) => `l${i}`);
-  assert.deepEqual(previewOf(lines.join('\n')), { text: lines.slice(0, 20).join('\n'), lines: 25, cut: true });
-  assert.deepEqual(previewOf(lines.slice(0, 20).join('\n')), { text: lines.slice(0, 20).join('\n'), lines: 20, cut: false });
-  const wide = previewOf('é'.repeat(3000)); // 6000 bytes on one line
-  assert.equal(wide.cut, true);
-  assert.equal(wide.text, 'é'.repeat(2048), 'cut at a character, not inside one');
-  assert.equal(wide.lines, 1);
 });
 
 test('tool steps: input and result preview, the span of the result record, and the full read', async () => {
@@ -312,7 +300,14 @@ test('long text is clipped at MAX_TEXT, with the cut marked', () => {
   const t = new Transcript({ home: HOME });
   t.push({ type: 'user', uuid: 'long', message: { content: 'x'.repeat(7000) } });
   assert.equal(byId(t, 'long').text, 'x'.repeat(6000) + '\n\n[cut: message continues]');
-  assert.equal(clip('short'), 'short');
+});
+
+test('a step whose command has an emoji at the 300th unit keeps the whole emoji or none of it', () => {
+  const t = new Transcript({ home: HOME });
+  const command = 'x'.repeat(299) + '😀' + 'tail';
+  t.push({ type: 'assistant', uuid: 'a1', timestamp: '2026-12-01T10:00:00.000Z', message: { id: 'm1', content: [{ type: 'tool_use', id: 'tu-1', name: 'Bash', input: { command, run_in_background: true } }] } });
+  const bg = t.background().find((b) => b.toolUseId === 'tu-1');
+  assert.equal(bg?.command, 'x'.repeat(299));
 });
 
 test('a plan shows as Claude\'s reply, and a stored card answer lands on the tool once its result does', () => {

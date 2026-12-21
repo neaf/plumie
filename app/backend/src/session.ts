@@ -25,13 +25,13 @@ import { Cards } from './cards.ts';
 import type { CardAnswer } from './cards.ts';
 import type { Transcripts } from './transcripts.ts';
 import type { Publisher } from './publisher.ts';
-import type { ImageRef, Item } from './transcript.ts';
-import { imageSize, isSettingCommand } from './transcript.ts';
+import type { ImageRef, Item } from './transcript-types.ts';
+import { imageSize } from './image-header.ts';
 import type { Client } from './server.ts';
 import type { Store } from './store.ts';
 import type { Log } from './log.ts';
-import { Bang, bashInput, bashNote, bashOutput } from './bang.ts';
-import { movedContext } from './claude-jsonl.ts';
+import { Bang } from './bang.ts';
+import { bashInput, bashNote, bashOutput, isSettingCommand, movedContext } from './claude-jsonl.ts';
 import type { BangRun } from './bang.ts';
 import type { Terms } from './terms.ts';
 import { seedTitle } from './writer.ts';
@@ -72,7 +72,7 @@ export type By = Client | null;
 // `queued`: sent during a turn. `imgs`: its pasted images as the page loads them (`GET /api/image`
 // with ref `queued:<id>:<n>`, queuedImage), in the order the message sends them, so they show as a
 // posted prompt's do (R5.5, R5.13).
-// `setting`: a slash command that changes the session (transcript.ts `isSettingCommand`): the page draws its
+// `setting`: a slash command that changes the session (claude-jsonl.ts `isSettingCommand`): the page draws its
 // command line at once, as it draws the landed one.
 export type QueuedMessage = { id: string; text: string; images: number; imgs?: ImageRef[]; landed?: string; queued?: boolean; setting?: true };
 type Outbox = QueuedMessage & { at: number; pics: Image[] };

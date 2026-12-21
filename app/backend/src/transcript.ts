@@ -4,111 +4,16 @@
 // item has a stable id; takeChanges() lists what changed since the last call.
 import os from 'node:os';
 import type { JsonRecord, Span } from './tail.ts';
-import { displayIn } from './paths.ts';
-import { BANG_CAP } from './bang.ts';
-import { stepOf, sessionOf } from './own-tools.ts';
-import type { BashOutput } from './bang.ts';
-import { classify, agentMetaOf, reportText } from './claude-jsonl.ts';
-import type { AgentMeta, AssistantRecord, BashEdit, ClaudeRecord, Denial, FileEdit, ImageBlock, Question, RawHunk, TaskNote, ToolUse, UserRecord } from './claude-jsonl.ts';
+import { sessionOf } from './own-tools.ts';
+import { BANG_CAP, classify, agentMetaOf, isSettingCommand, reportText } from './claude-jsonl.ts';
+import type { AgentMeta, AssistantRecord, ClaudeRecord, Denial, FileEdit, TaskNote, ToolUse, UserRecord } from './claude-jsonl.ts';
+import { bashPatchesOf, clip, cutAt, inputOf, patchOf, previewOf, toolLine } from './step-display.ts';
+import { imageRefs, parseRef } from './image-header.ts';
+import type { Agent, Background, BashCall, BgOutput, Changes, ImageRef, Item, OutEvent, Output, Patch, PendingAsk, WrittenTitle } from './transcript-types.ts';
 
-export type { Question } from './claude-jsonl.ts';
-export type Hunk = { o: number; n: number; lines: string[] };
-// `bare`: a file a shell command changed with no diff in the record (bashEditDiff.changedFiles).
-// `unnumbered`: a diff from the tool's input, with no line numbers (claude-jsonl.ts inputEditOf).
-export type Patch = {
-  file: string; abs: string; add: number; del: number; created: boolean; cut: boolean; hunks: Hunk[]; bare?: boolean; unnumbered?: true;
-};
-// A tool result's preview: its first PREVIEW_LINES lines, PREVIEW_BYTES at most; `lines` counts all
-// of them, `cut` says the preview isn't all (the page asks for the rest with `toolOutput`).
-// `at`: the result's time (its record's), where a foreground Bash's shell view ends its time (R7.2, 2026-11-26).
-export type Output = { text: string; lines: number; cut: boolean; interrupted?: boolean; at?: string };
-// An image block in a record (a pasted image in your prompt, or one in a tool's result): only where it
-// is, never its bytes. `ref` is `<record id>:<block path>` (`3`, or `1.0` for a block in a tool_result's
-// content); the page loads it from `GET /api/image`. `w` and `h` come from the image's header when cheap.
-export type ImageRef = { ref: string; mediaType: string; w?: number; h?: number };
-export type Item = {
-  id: string; k: 'you' | 'claude' | 'tool' | 'report' | 'peer' | 'ask' | 'title' | 'bang' | 'moved' | 'resumed' | 'aside' | 'sched' | 'waitnote'; ts: string | null;
-  // peer: a message from another Claude session (docs/Claude Code transcripts.md, "Messages between sessions"): its
-  // `text`, the sender's name (`from`) and session id when its host gave one (`fromSession`); it opens Claude's turn
-  // as your prompt does, or is `queued` when a running turn took it in.
-  from?: string; fromSession?: string;
-  // waitnote: a subagent's "is waiting on its own background work" notifications, one quiet line per subagent
-  // (`agent`) at the first one, `n` of them, the latest at `last` (2026-12-01). claude: `folded` names the
-  // waitnote line a text-only reply to a repeat of them folds into; the page doesn't show it.
-  n?: number; last?: string | null; folded?: string;
-  // aside: f, f interrupted the turn for your queued messages (R9.8, 2026-11-26): the live line as it was then, a
-  // still record. `step`: the main step it named (a tool item's id), none while Claude only wrote or thought.
-  // claude: `aside` is the id of the aside whose interrupted reply this text was, so it shows greyed above it.
-  step?: string; aside?: string;
-  cwd?: string; // moved: the folder the session continues in (R3.11), as the page shows it
-  cmd?: string; sh?: BashOutput; // bang: a bash-mode command (`!`) and its output, from Plumie or the CLI (R5.13)
-  title?: string; by?: 'claude' | 'you'; // title: the shown title changed to this, renamed by you (custom-title) or by Claude
-  text?: string; images?: number; workedMs?: number; // you (workedMs also a bang that started a turn); sched: the fired task's prompt
-  setting?: true; // you: a slash command that changes the session, not a message to Claude (SETTING_COMMAND, R5.5)
-  queued?: boolean; // you, bang: a message a running turn took in from its queue (a `queued_command`), not a turn's start
-  // you: an interrupt marker. `interrupted`: you stopped the turn; `turnedDown`: you turned a tool
-  // down and Claude carries on (docs/Claude Code transcripts.md#interrupts).
-  interrupted?: boolean; turnedDown?: boolean;
-  imgs?: ImageRef[]; // you, tool: the images the prompt sent or the result holds (R5.13)
-  agent?: string | null; // report
-  name?: string; verb?: string; obj?: string; to?: string; state?: string; toolUseId?: string; patch?: Patch; // tool (to: SendMessage's recipient)
-  patches?: Patch[]; moreFiles?: number; // tool: the files a Bash command changed (bashEditDiff), and how many more it didn't list
-  input?: string; out?: Output; // tool: its input as the expanded step shows it, and its result's preview (R5.6)
-  fg?: boolean; // tool: a foreground Bash or Agent still running, which b, b can send to the background (R9)
-  bg?: boolean; // tool: a step still running in the background (a background subagent), not the main turn's own (R5.5)
-  session?: string; // tool: the session a finished start_session started (R3.15), which its result line links to
-  denied?: Denial; // tool, state denied: who said no when it has no card answer (auto mode, or you at a terminal)
-  qs?: Question[]; answer?: string | null; // ask
-};
-export type Background = {
-  toolUseId: string; taskId: string | null; kind: 'shell' | 'monitor'; description: string; command: string;
-  timeout: unknown; persistent: boolean; start: string | null;
-  status: string; summary: string; end: string | null;
-  agentId?: string; // started by this subagent (from its own transcript); absent for the main thread's
-  // A subagent's shell or monitor left over after it handed its report back, with no process of it in the
-  // session's tree (status `ended`): the CLI still lists it, so stopTask still goes (2026-12-01, leftovers.ts).
-  leftover?: boolean;
-};
-export type Agent = {
-  id: string; type: string; fork: boolean; description: string; toolUseId: string | null;
-  model: unknown; depth: unknown; finished: boolean; running: boolean; review: boolean; stopped: boolean;
-  // running, but idle: its turn ended with its own shells or monitors still running, and it wakes when they end
-  // (docs/Claude Code transcripts.md#a-subagent-waiting-on-its-own-background-work)
-  waiting: boolean;
-  // over with no report and no notification: its meta says finished (docs/Claude Code transcripts.md, "A subagent
-  // that ended without a word", 2026-12-01); the panel says "ended without a report"
-  noReport?: boolean;
-  start: string | null; end: string | null; total: number;
-  parent?: string; // the subagent that started it, from its own file; absent for the main conversation's (2026-11-27)
-  // the first line of its prompt (its own file's first message), so a subagent with no description still has a
-  // name in the panel and the sidebar (2026-12-02); '' before its file has a message
-  prompt: string;
-};
-// A question or plan card waiting in the transcript: an AskUserQuestion or ExitPlanMode tool_use of
-// the latest assistant message with no tool_result yet (Transcript.pendingAsk). `agentId`: the
-// subagent that asked (null: the main conversation). `since`: the tool_use's time (ms, 0 unknown).
-export type PendingAsk = { kind: 'question' | 'plan'; toolUseId: string; agentId: string | null; since: number; qs?: Question[]; plan?: string };
-// A title Plumie's writer gave the session, and when (ms): state.json `written[sid].history`.
-export type WrittenTitle = { title: string; at: number };
-export type Changes = { items: string[]; background: string[]; agents: string[]; meta: boolean };
-// One event of a monitor (its notification's `<event>`): `n` counts its events from 0, so a reader's
-// place survives the oldest ones being dropped past MAX_EVENTS.
-export type OutEvent = { n: number; ts: string | null; text: string };
-// Where a background shell's or monitor's output is (R7.2): a shell's output file (null until its
-// result names it), a monitor's events. `task`: a shell's task id, by which task-output.ts finds the file
-// the CLI writes while it runs and nothing names it yet (a running foreground Bash, `step`, has only that).
-export type BgOutput = { kind: 'shell' | 'monitor'; file: string | null; events: OutEvent[]; task?: string | null; step?: true };
-
-// The CLI's own commands that change the session (its model, name, effort, servers, permissions, view) and send
-// Claude nothing (2026-12-02, the user: "It's more like a session/setting change than my message to a model"). A
-// skill or a custom command is a message to Claude and stays a prompt band. The names are the CLI's built-ins.
-// The one rule for a landed command's item and for a sent one's outbox entry (session.ts `sent`), so a sent
-// /rename shows as its command line at once, never as a prompt band first (2026-12-08).
-const SETTING_COMMAND = /^\/(model|effort|rename|fast|mcp|rules|config|permissions|output-style|add-dir|theme|vim|clear|plugin|hooks|agents|statusline|login|logout)(\s|$)/;
-export const isSettingCommand = (text: string): boolean => SETTING_COMMAND.test(text.trim());
-const MAX_TEXT = 6000;
+// The reducer's surface for its readers: the shapes it builds live in transcript-types.ts.
+export type { Agent, Background, BashCall, BgOutput, Changes, Hunk, ImageRef, Item, OutEvent, Output, Patch, PendingAsk, Question, WrittenTitle } from './transcript-types.ts';
 const MAX_BANG_CMD = 4000;
-const MAX_DIFF_LINES = 400;
 const MAX_EVENTS = 20000;
 // Records in an ended subagent's file this long after its end notification: it was woken again. Its last
 // record comes a few ms before the notification (docs/Claude Code transcripts.md#a-subagent-resumed-by-sendmessage).
@@ -120,199 +25,9 @@ const HOLD_TITLE_FOR = 3;
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const titleKey = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
 
-export function clip(s: string, n = MAX_TEXT): string {
-  return s.length <= n ? s : s.slice(0, n) + '\n\n[cut: message continues]';
-}
-
-// Paths as the page shows them (paths.ts): /tmp and home as you know them, home as `~`.
-function tilde(p: string, home: string): string {
-  return displayIn(p, home);
-}
-
-// A step's verb and object. `input` is the tool's own parameters (the Claude Code tools' inputs),
-// read here for display only.
-export function toolLine(name: string, input: JsonRecord, home: string): [string, string] {
-  const inp = input;
-  const ours = stepOf(name, inp); // Plumie's own tools (own-tools.ts), under either server name: "Start session(<title>)"
-  if (ours) return ours;
-  if (name === 'Bash') return ['Ran', str(inp.description) || str(inp.command).slice(0, 120)];
-  if (name === 'Read' || name === 'Edit' || name === 'Write' || name === 'NotebookEdit') {
-    const p = str(inp.file_path) || str(inp.notebook_path);
-    const verb = { Read: 'Read', Edit: 'Edited', Write: 'Wrote', NotebookEdit: 'Edited' }[name];
-    return [verb, tilde(p, home)];
-  }
-  if (name === 'Grep' || name === 'Glob') return ['Searched', str(inp.pattern)];
-  if (name === 'Agent' || name === 'Task') return ['Subagent', str(inp.description)];
-  if (name === 'Skill') return ['Skill', str(inp.skill)];
-  if (name === 'WebFetch') return ['Fetched', str(inp.url)];
-  if (name === 'WebSearch') return ['Searched the web', str(inp.query)];
-  if (name === 'AskUserQuestion') {
-    const qs = Array.isArray(inp.questions) ? inp.questions : [];
-    return ['Asked you', qs.map((q) => str((q as JsonRecord | null)?.question)).join('; ')];
-  }
-  if (name === 'ExitPlanMode') return ['Plan', 'shown for approval'];
-  if (name === 'ToolSearch') return ['Loaded tools', str(inp.query).split('select:').join('')];
-  if (name === 'ScheduleWakeup') return ['Scheduled a check-in', str(inp.reason)];
-  if (name === 'TaskOutput') return ['Checked a background task', ''];
-  if (name === 'SendMessage') return ['Sent a message', str(inp.summary) || str(inp.message).split('\n')[0].slice(0, 120)]; // the recipient is the item's `to`
-  if (name === 'Monitor') return ['Watched', str(inp.description)];
-  if (name.startsWith('mcp__')) {
-    const parts = name.split('__');
-    return [(parts[1] ?? '').split('_').join(' '), parts[parts.length - 1].split('_').join(' ')];
-  }
-  return [name, ''];
-}
-
-// An Edit's or Write's change as a patch.
-export function patchOf(edit: FileEdit, home: string): Patch {
-  const p = patchFrom(edit.hunks, edit.filePath, edit.created, home);
-  return edit.unnumbered ? { ...p, unnumbered: true } : p;
-}
-
-// The files a Bash command edited: one patch per diffed file, built as an Edit's, then each
-// changed file with no diff as a bare patch (no counts, no diff).
-export function bashPatchesOf(edit: BashEdit, home: string): { patches: Patch[]; more: number } {
-  const patches = edit.files.map((f) => patchFrom(f.hunks, f.filePath, f.created, home));
-  for (const file of edit.changedFiles) {
-    if (!patches.some((x) => x.abs === file)) {
-      patches.push({ file: tilde(file, home), abs: file, add: 0, del: 0, created: false, cut: false, hunks: [], bare: true });
-    }
-  }
-  return { patches, more: edit.moreFiles };
-}
-
-function patchFrom(hunks: RawHunk[], abs: string, created: boolean, home: string): Patch {
-  let add = 0;
-  let del = 0;
-  for (const h of hunks) {
-    for (const l of h.lines) {
-      if (l.startsWith('+')) add++;
-      else if (l.startsWith('-')) del++;
-    }
-  }
-  const out: Hunk[] = [];
-  let budget = MAX_DIFF_LINES;
-  for (const h of hunks) {
-    const lines = h.lines.slice(0, Math.max(budget, 0));
-    budget -= lines.length;
-    out.push({ o: h.oldStart, n: h.newStart, lines });
-    if (budget <= 0) break;
-  }
-  return { file: tilde(abs, home), abs, add, del, created, cut: budget <= 0, hunks: out };
-}
-
-export const PREVIEW_LINES = 20;
-export const PREVIEW_BYTES = 4096;
-
-export function previewOf(text: string): Output {
-  const body = text.endsWith('\n') ? text.slice(0, -1) : text;
-  let lines = 1;
-  let end = -1;
-  for (let i = body.indexOf('\n'); i !== -1; i = body.indexOf('\n', i + 1)) {
-    if (lines === PREVIEW_LINES) end = i;
-    lines++;
-  }
-  let head = end === -1 ? body : body.slice(0, end);
-  let cut = end !== -1;
-  const buf = Buffer.from(head, 'utf8');
-  if (buf.length > PREVIEW_BYTES) {
-    head = buf.subarray(0, PREVIEW_BYTES).toString('utf8').replace(/�+$/, ''); // no half character at the end
-    cut = true;
-  } else head = buf.toString('utf8'); // a copy, so the record's whole text isn't kept alive by a slice of it
-  return { text: body ? head : '', lines: body ? lines : 0, cut };
-}
-
-// The input of a tool as an expanded step shows it: a Bash command in full (4 KB at most), else one
-// `key: value` line per short field. Edit and Write show nothing here: their diff is the way to see them.
-export function inputOf(name: string, input: JsonRecord): string {
-  if (name === 'Bash') return clip(str(input.command), PREVIEW_BYTES);
-  if (name === 'SendMessage') return clip(str(input.message), PREVIEW_BYTES); // the message, as the step shows it
-  if (name === 'Edit' || name === 'Write' || name === 'NotebookEdit' || name === 'AskUserQuestion' || name === 'ExitPlanMode') return '';
-  const out: string[] = [];
-  for (const [k, v] of Object.entries(input)) {
-    if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') continue;
-    const s = String(v);
-    out.push(`${k}: ${s.length > 300 ? s.slice(0, 300) + '…' : s}`);
-    if (out.length === 8) break;
-  }
-  return out.join('\n');
-}
-
-// The image types the page is served (GET /api/image); any other gets a 415. protocol.js
-// IMAGE_TYPES is the other set: what a message you send may carry.
-export const SERVED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
-const JPEG_SCAN = 64 * 1024; // how far into a JPEG to look for its size (EXIF can come first)
-const sized = (w: number, h: number) => (w > 0 && h > 0 ? { w, h } : null);
-
-// Width and height from the first bytes of a PNG, GIF, WebP or JPEG, given as base64; null when the
-// header doesn't say within the first bytes. Decodes a prefix only, never the whole image. The declared
-// type goes first, then the other served types: a record can label a JPEG a PNG, and the browser goes
-// by the bytes, so this still gives the thumbnail its shape before it loads.
-export function imageSize(mediaType: string, b64: string): { w: number; h: number } | null {
-  if (!SERVED_IMAGE_TYPES.includes(mediaType)) return null;
-  for (const t of [mediaType, ...SERVED_IMAGE_TYPES.filter((x) => x !== mediaType)]) {
-    const size = sizeAs(t, b64);
-    if (size) return size;
-  }
-  return null;
-}
-function sizeAs(mediaType: string, b64: string): { w: number; h: number } | null {
-  const head = (n: number) => Buffer.from(b64.slice(0, Math.ceil(n / 3) * 4), 'base64');
-  try {
-    if (mediaType === 'image/png') {
-      const b = head(24);
-      if (b.length >= 24 && b.readUInt32BE(0) === 0x89504e47 && b.toString('latin1', 12, 16) === 'IHDR') return sized(b.readUInt32BE(16), b.readUInt32BE(20));
-    } else if (mediaType === 'image/gif') {
-      const b = head(10);
-      if (b.length >= 10 && b.toString('latin1', 0, 4) === 'GIF8') return sized(b.readUInt16LE(6), b.readUInt16LE(8));
-    } else if (mediaType === 'image/webp') {
-      const b = head(30);
-      if (b.length < 30 || b.toString('latin1', 0, 4) !== 'RIFF' || b.toString('latin1', 8, 12) !== 'WEBP') return null;
-      const chunk = b.toString('latin1', 12, 16);
-      if (chunk === 'VP8 ') return sized(b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff);
-      if (chunk === 'VP8L') return sized(1 + (((b[22] & 0x3f) << 8) | b[21]), 1 + (((b[24] & 0x0f) << 10) | (b[23] << 2) | ((b[22] & 0xc0) >> 6)));
-      if (chunk === 'VP8X') return sized(1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3));
-    } else if (mediaType === 'image/jpeg') {
-      const b = head(JPEG_SCAN);
-      if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null;
-      for (let i = 2; i + 9 <= b.length;) {
-        if (b[i] !== 0xff) return null;
-        const m = b[i + 1];
-        if (m === 0xff) { i++; continue; } // fill byte
-        if (m === 0x01 || (m >= 0xd0 && m <= 0xd8)) { i += 2; continue; } // markers with no length
-        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return sized(b.readUInt16BE(i + 7), b.readUInt16BE(i + 5));
-        if (m === 0xd9 || m === 0xda) return null; // the end, or a scan with no frame header before it
-        i += 2 + b.readUInt16BE(i + 2);
-      }
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-
-// The image blocks of a content array (a user record's, or a tool_result's under `at`), as refs.
-export function imageRefs(recordId: string, blocks: ImageBlock[], at = ''): ImageRef[] {
-  return blocks.map((b) => {
-    const ref: ImageRef = { ref: `${recordId}:${at}${b.index}`, mediaType: b.mediaType };
-    const size = b.data !== null ? imageSize(b.mediaType, b.data) : null;
-    if (size) Object.assign(ref, size);
-    return ref;
-  });
-}
-
-// A ref's record id and block path (`[3]`, or `[1, 0]` inside a tool_result); null when it isn't one.
-export function parseRef(ref: string): { recordId: string; path: number[] } | null {
-  const m = /^(.+):(\d{1,4}(?:\.\d{1,4})?)$/.exec(ref);
-  return m ? { recordId: m[1], path: m[2].split('.').map(Number) } : null;
-}
-
 type ToolUseRef = { id: string; ts: string | null; name: string };
 // `waiting`: a subagent's "waiting on its own background work" (claude-jsonl.ts TaskNote), not its end
 type Note = { status: string; summary: string; end: string | null; waiting?: boolean };
-// A Bash tool call (Transcript.bashCalls): times in ms, `end` null while it runs.
-export type BashCall = { id: string; description: string; command: string; start: number; end: number | null };
 const BASH_KEPT = 200;
 type AgentLink = { meta: AgentMeta | null; sub: Transcript | null };
 
@@ -837,8 +552,8 @@ export class Transcript {
       r.turnOpen = true;
       r.afterMarker = false;
       r.lastErrors = [];
-      r.lastYou = this.put({ id: uuid, k: 'peer', ts: u.ts, text: clip(body.text), from: body.name.slice(0, 80),
-        ...(body.session ? { fromSession: body.session.slice(0, 120) } : {}), ...(queued ? { queued } : {}) });
+      r.lastYou = this.put({ id: uuid, k: 'peer', ts: u.ts, text: clip(body.text), from: cutAt(body.name, 80),
+        ...(body.session ? { fromSession: cutAt(body.session, 120) } : {}), ...(queued ? { queued } : {}) });
       if (!queued) this.opened(u.ts);
       return;
     }
@@ -995,7 +710,7 @@ export class Transcript {
     const name = b.name;
     r.bgTool.set(tid, b.background);
     if (name === 'Bash' && !r.bash.has(tid)) {
-      r.bash.set(tid, { description: b.description, command: b.command.slice(0, 300), start: ts, end: null });
+      r.bash.set(tid, { description: b.description, command: cutAt(b.command, 300), start: ts, end: null });
       if (r.bash.size > BASH_KEPT) r.bash.delete(r.bash.keys().next().value as string);
     }
     if (b.edit && !r.results.has(tid)) r.inputEdits.set(tid, b.edit);
@@ -1003,13 +718,13 @@ export class Transcript {
     if (name === 'Monitor' || (name === 'Bash' && b.background)) {
       r.bg.set(tid, {
         toolUseId: tid, taskId: r.taskIds.get(tid) ?? null, kind: name === 'Monitor' ? 'monitor' : 'shell', description: b.description,
-        command: b.command.slice(0, 300), timeout: b.timeoutMs, persistent: b.persistent,
+        command: cutAt(b.command, 300), timeout: b.timeoutMs, persistent: b.persistent,
         start: ts, status: 'running', summary: '', end: null,
       });
       this.stopIfEnded(tid);
       r.changedBg.add(tid);
     } else if (name === 'Bash') {
-      r.fgBash.set(tid, { description: b.description, command: b.command.slice(0, 300), timeout: b.timeout, start: ts });
+      r.fgBash.set(tid, { description: b.description, command: cutAt(b.command, 300), timeout: b.timeout, start: ts });
       if (this.isLive(tid)) this.toBackground(tid); // backgrounded before this file was read again
     }
     if (name === 'AskUserQuestion') {
@@ -1020,9 +735,9 @@ export class Transcript {
       const plan = name === 'ExitPlanMode' ? this.planOf(tid) ?? b.plan : '';
       if (plan.trim()) this.put({ id: `plan:${tid}`, k: 'claude', ts, text: clip(plan) });
       const [verb, o] = toolLine(name, b.input, this.home);
-      const item: Item = { id: tid, k: 'tool', ts, name, verb, obj: o.slice(0, 200), state: 'running' };
+      const item: Item = { id: tid, k: 'tool', ts, name, verb, obj: cutAt(o, 200), state: 'running' };
       // whom it went to; a reply to a peer session goes to its address, which its message here names
-      if (name === 'SendMessage' && b.to !== null) item.to = (r.peerNames.get(b.to) ?? b.to).slice(0, 80);
+      if (name === 'SendMessage' && b.to !== null) item.to = cutAt(r.peerNames.get(b.to) ?? b.to, 80);
       if (name === 'Agent' || name === 'Task') item.toolUseId = tid;
       const input = inputOf(name, b.input);
       if (input) item.input = input;
@@ -1710,7 +1425,7 @@ export class Transcript {
       // a background subagent over with no report and no word of its end (its meta says finished, 2026-12-01)
       ...(!running && meta?.finished && !note && meta.toolUseId && this.r.bgTool.get(meta.toolUseId) && !this.r.reportKind.has(id) && !this.endedAgent(id) ? { noReport: true } : {}),
       start: a.sub?.firstTs ?? null, end: a.sub?.lastTs ?? null, total: a.sub?.total ?? 0,
-      prompt: (a.sub?.items.find((i) => i.k === 'you')?.text ?? '').trim().split('\n')[0].slice(0, 200),
+      prompt: cutAt((a.sub?.items.find((i) => i.k === 'you')?.text ?? '').trim().split('\n')[0], 200),
       ...this.parentOf(id, meta?.toolUseId ?? ''),
     };
   }

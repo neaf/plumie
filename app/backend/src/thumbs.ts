@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { imageSize } from './transcript.ts';
+import { imageSize } from './image-header.ts';
 
 export const THUMB_H = 240;
 const KEEP_BYTES = 16 * 1024 * 1024;

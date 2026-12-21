@@ -196,9 +196,9 @@ When your `!` command ends, its command and output go to Claude as a turn, so Cl
 A `!` command that any `termInput` reached while it ran is yours, and its end wakes no one. Claude gets one line in place of its command and output, with your next message.
 
 - Documented surface: `shouldQuery: false` messages ("Quirk: a `shouldQuery: false` message starts nothing"). The idle record shape of such a send is pinned ([Claude Code transcripts](Claude%20Code%20transcripts.md#bash-mode-records)).
-- What Plumie sends: one `shouldQuery: false` message in the record shape of any `!` command, so its row lands in place: `<bash-input>CMD</bash-input>\n<bash-stdout>The user ran \`CMD\` interactively for 4h 0m; it has ended.</bash-stdout><bash-stderr></bash-stderr>`, or `…; they stopped it.` when it ended on an interrupt; the run's id as its uuid; no `client_composed`. The duration is written as the page's `took` writes it. `bang.ts` `parseBashOutput` reads that exact line back as `typed` (and `interrupted`), only with nothing on stderr.
+- What Plumie sends: one `shouldQuery: false` message in the record shape of any `!` command, so its row lands in place: `<bash-input>CMD</bash-input>\n<bash-stdout>The user ran \`CMD\` interactively for 4h 0m; it has ended.</bash-stdout><bash-stderr></bash-stderr>`, or `…; they stopped it.` when it ended on an interrupt; the run's id as its uuid; no `client_composed`. The duration is written as the page's `took` writes it. `claude-jsonl.ts` `parseBashOutput` reads that exact line back as `typed` (and `interrupted`), only with nothing on stderr.
 - When: with no turn running and no card waiting, at once (into a process started for it if none runs). During a turn, or behind a card, Plumie keeps it (`notes`) and sends it at the turn's `result`, or right before your next message if that comes first, so it never goes into a running turn as a `queued_command`.
-- Code: `bang.ts` `bashNote`, `typedLine`, `parseBashOutput`; `terms.ts` `Term.typedInto`; `session.ts` `noteBang`, `flushNotes`, `input`. Test: `bang.test.ts` ("typed into: …", "bang format: the line for a command you typed into …"), page check `bang`.
+- Code: `claude-jsonl.ts` `bashNote`, `typedLine`, `parseBashOutput`; `terms.ts` `Term.typedInto`; `session.ts` `noteBang`, `flushNotes`, `input`. Test: `bang.test.ts` ("typed into: …", "bang format: the line for a command you typed into …"), page check `bang`.
 
 ### Quirk: `interrupt()` takes no argument in the typings
 
@@ -492,7 +492,7 @@ So a subagent's call is told by `options.agentID !== undefined`. No tool of Plum
 
 - The transcript names the new session through the result's text (`own-tools.ts` `startedText`, `startedFrom`); a refused call's string content has no id.
 - `wake_session`: input `{session_id}`, the full Claude Code session id of a chat open in Plumie. It starts that chat's process with no message ("Reachable by other sessions") and answers `Woke session <id> “<name>”. Other sessions reach it as “<name>” now; no message was sent to it.`, or `Session <id> “<name>” is already running. Other sessions reach it as “<name>”.`; `<name>` is what ListAgents lists it by. Refused (`isError`): not an id, an id no open chat has, a closed chat, a chat a terminal holds, a folder that is gone.
-- Code: `agent-tools.ts`, `own-tools.ts`, `sdk.ts` `toolServer`, `buildOptions`; `cards.ts` `park`; `transcript.ts` `toolLine`. Test: `agent-tools.test.ts`, `scripted-sdk.test.ts`.
+- Code: `agent-tools.ts`, `own-tools.ts`, `sdk.ts` `toolServer`, `buildOptions`; `cards.ts` `park`; `step-display.ts` `toolLine`. Test: `agent-tools.test.ts`, `scripted-sdk.test.ts`.
 
 ## MCP servers: status, sign-in
 

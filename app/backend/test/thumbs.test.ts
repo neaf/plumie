@@ -5,22 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Thumbs, THUMB_H, sipsShrink } from '../src/thumbs.ts';
 import type { Img } from '../src/thumbs.ts';
-import { deflateSync, crc32 } from 'node:zlib';
-import { imageSize } from '../src/transcript.ts';
-
-// a made-up w x h PNG, one grey (images.test.ts has the same)
-function png(w: number, h: number): Buffer {
-  const chunk = (type: string, data: Buffer) => {
-    const t = Buffer.concat([Buffer.from(type, 'latin1'), data]), len = Buffer.alloc(4), crc = Buffer.alloc(4);
-    len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(t));
-    return Buffer.concat([len, t, crc]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 0;
-  const rows = Buffer.alloc((w + 1) * h, 0x99);
-  for (let y = 0; y < h; y++) rows[y * (w + 1)] = 0;
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
-}
+import { imageSize } from '../src/image-header.ts';
+import { png } from './support/png.ts';
 
 const pngImg = (w: number, h: number): Img => ({ type: 'image/png', body: png(w, h) });
 // a shrink that records its calls and returns a made-up image of the asked height

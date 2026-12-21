@@ -6,8 +6,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { request } from 'node:http';
-import { deflateSync, crc32 } from 'node:zlib';
-import { Transcript, imageSize, imageRefs, parseRef } from '../src/transcript.ts';
+import { Transcript } from '../src/transcript.ts';
+import { imageSize, imageRefs, parseRef } from '../src/image-header.ts';
+import { png } from './support/png.ts';
 import { readImage } from '../src/transcripts.ts';
 import { imageBlocks } from '../src/claude-jsonl.ts';
 import { Tailer } from '../src/tail.ts';
@@ -16,20 +17,6 @@ import { Transcripts } from '../src/transcripts.ts';
 import { startServer } from '../src/server.ts';
 import type { Client } from '../src/server.ts';
 
-// A made-up w x h PNG, one grey.
-export function png(w: number, h: number): Buffer {
-  const chunk = (type: string, data: Buffer) => {
-    const t = Buffer.concat([Buffer.from(type, 'latin1'), data]);
-    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
-    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(t));
-    return Buffer.concat([len, t, crc]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 0; // 8-bit greyscale
-  const rows = Buffer.alloc((w + 1) * h, 0x99);
-  for (let y = 0; y < h; y++) rows[y * (w + 1)] = 0;
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
-}
 const b64 = (b: Buffer) => b.toString('base64');
 const img = (mediaType: string, data: string) => ({ type: 'image', source: { type: 'base64', media_type: mediaType, data } });
 
@@ -45,6 +32,9 @@ test('imageSize: PNG, GIF, the three WebP headers and JPEG, from the base64 pref
   assert.deepEqual(imageSize('image/webp', b64(riff('VP8L', [0, 0, 0, 0, 0x2f, v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >> 24) & 0xff]))), { w: 400, h: 100 });
   // VP8X: flags (4), then 24-bit width-1 and height-1
   assert.deepEqual(imageSize('image/webp', b64(riff('VP8X', [0, 0, 0, 0, 0, 0, 0, 0, 0x8f, 0x01, 0, 0x63, 0, 0]))), { w: 400, h: 100 });
+  // a damaged VP8 start code or VP8L signature gives no size, not a made-up one
+  assert.equal(imageSize('image/webp', b64(riff('VP8 ', [0, 0, 0, 0, 0, 0, 0, 0x9d, 0x01, 0x2b, 0x90, 0x01, 0x64, 0x00]))), null);
+  assert.equal(imageSize('image/webp', b64(riff('VP8L', [0, 0, 0, 0, 0x2e, v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >> 24) & 0xff]))), null);
   // JPEG: an APP1 segment first, then SOF0 (height before width)
   const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, 0x01, 0x02]), Buffer.alloc(0x100)]);
   const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), app1, Buffer.from([0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x64, 0x01, 0x90, 0x03]), Buffer.alloc(20)]);
@@ -82,7 +72,7 @@ const line = (o: object) => JSON.stringify(o) + '\n';
 const SID = 'abcdabcd-0000-4000-8000-0000000000aa';
 const PNG = png(20, 20);
 function session(): { dir: string; file: string } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-images-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-images-'));
   fs.mkdirSync(path.join(dir, 'projects', '-tmp-x'), { recursive: true });
   const file = path.join(dir, 'projects', '-tmp-x', `${SID}.jsonl`);
   fs.writeFileSync(file, line({ type: 'user', uuid: 'u1', timestamp: '2026-11-20T10:00:00.000Z', message: { role: 'user', content: [img('image/png', b64(PNG)), img('image/svg+xml', b64(Buffer.from('<svg/>'))), { type: 'text', text: 'Look' }] } })
@@ -114,7 +104,7 @@ test('readImage: the block read again from its line; null when gone or rewritten
 // Real shapes (facts, 2026-11-24): a Read of an image repeats the base64 in toolUseResult.file (614 of
 // 614 seen); a message with a pasted image sent during a turn is a queued_command whose prompt is blocks.
 test('real shapes: a Read of a PNG, and a queued message with an image, read again from its line', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-images-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-images-'));
   const file = path.join(dir, `${SID}.jsonl`);
   const data = b64(PNG);
   fs.writeFileSync(file, line({ type: 'assistant', uuid: 'a1', timestamp: '2026-11-20T10:00:01.000Z', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_rd', name: 'Read', input: { file_path: '/tmp/shot.png' } }] } })
@@ -141,7 +131,7 @@ test('real shapes: a Read of a PNG, and a queued message with an image, read aga
 });
 
 const TOKEN = 'b'.repeat(64);
-const base = fs.mkdtempSync(path.join(os.tmpdir(), 'synopia-images-web-'));
+const base = fs.mkdtempSync(path.join(os.tmpdir(), 'plumie-images-web-'));
 fs.writeFileSync(path.join(base, 'index.html'), '<p>index</p>');
 const s = session();
 const transcripts = new Transcripts({ claudeDir: s.dir, home: '/Users/fixture', pollMs: 0, watch: false });

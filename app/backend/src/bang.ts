@@ -17,13 +17,14 @@
 // session.ts shareBang, sdk.ts pushBang), so Claude reacts to it without a follow-up of yours. A command
 // you typed into (a key of yours reached its terminal while it ran: `typed`) is yours instead (R5.13,
 // 2026-12-01): its end wakes no one, and Claude gets one line in place of it (bashNote), as context that
-// goes with your next message (session.ts noteBang).
+// goes with your next message (session.ts noteBang). The record format itself (`bashInput`, `bashOutput`,
+// `bashNote`, `splitBash`) is claude-jsonl.ts's.
 import { InputWatch, plainText, shellPty } from './pty.ts';
 import type { PtyRun, PtyStart } from './pty.ts';
 import { cardAt } from './runs.ts';
 import type { Term, Terms } from './terms.ts';
+import { BANG_CAP } from './claude-jsonl.ts';
 
-export const BANG_CAP = 30_000;
 export const KILL_AFTER_MS = 3000;
 export const BANG_TICK_MS = 100; // the page gets the output at most this often while it runs
 
@@ -175,87 +176,4 @@ export class Bang {
     this.run.cardAt = cardAt(this.run.at, this.run.end, this.run.waitedAt);
     this.opts.onDone(this.run);
   }
-}
-
-// ---------- the CLI's format ----------
-
-export const bashInput = (cmd: string): string => `<bash-input>${cmd}</bash-input>`;
-
-// The output record. A cut output, and a non-zero exit (or the interrupt that ended it), end the
-// stderr with a line each, so Claude reads them as the page shows them (parseBashOutput takes them off).
-// `cap`: the run's cap (Bang.cap).
-export function bashOutput(run: Pick<BangRun, 'out' | 'err' | 'cut' | 'exit'> & { interrupted?: boolean }, cap = BANG_CAP): string {
-  const tail: string[] = [];
-  if (run.cut) tail.push(`[Output cut at ${cap.toLocaleString('en-US')} characters]`);
-  if (run.interrupted) tail.push(`Interrupted by the user, exit code ${run.exit ?? '?'}`);
-  else if (run.exit !== null && run.exit !== 0) tail.push(`Exit code ${run.exit}`);
-  const err = tail.length ? [run.err.replace(/\n$/, ''), ...tail].filter(Boolean).join('\n') : run.err;
-  return `<bash-stdout>${run.out}</bash-stdout><bash-stderr>${err}</bash-stderr>`;
-}
-
-// How long it ran, as the page's format.js took writes it: "5s", "8m", "4h 0m".
-export function took(ms: number): string {
-  const m = Math.round(ms / 60000);
-  if (m < 1) return `${Math.max(1, Math.round(ms / 1000))}s`;
-  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
-}
-
-// A command you typed into (R5.13, 2026-12-01, the user: "I closed a staging console after we finished our
-// QA session. The output went to the agent and he responded to it while it's completely irrelevant"): one
-// line for Claude in place of its output, in the record shape of any `!` command, so its row lands in place
-// and reads as ended (parseBashOutput's `typed`). Sent as `shouldQuery: false` context (session.ts noteBang).
-// One you stopped with Ctrl-C (or its stop) says so, so its row still reads "Stopped by you".
-export const typedLine = (cmd: string, ms: number, stopped = false): string =>
-  `The user ran \`${cmd}\` interactively for ${took(ms)}; ${stopped ? 'they stopped it' : 'it has ended'}.`;
-export function bashNote(run: Pick<BangRun, 'cmd' | 'at' | 'end'> & { interrupted?: boolean }): string {
-  return `${bashInput(run.cmd)}\n<bash-stdout>${typedLine(run.cmd, Math.max(0, (run.end ?? run.at) - run.at), run.interrupted)}</bash-stdout><bash-stderr></bash-stderr>`;
-}
-const TYPED = /^The user ran `[\s\S]*` interactively for (\d+s|\d+m|\d+h \d+m); (it has ended|they stopped it)\.$/;
-
-// One user record's `!` commands, as the CLI writes them (docs/Claude Code transcripts.md, "Bash mode
-// records"): the CLI joins the `shouldQuery: false` messages it holds into one record with "\n", so a
-// record can hold a command and its output, several commands, and the next prompt after them. `runs`:
-// the commands in order, each with its output when the record holds it; `rest`: the text after them
-// (a prompt, or ''). Null when the text doesn't start with a command.
-export type BashRun = { cmd: string; out: BashOutput | null };
-const RUN = /^<bash-input>([\s\S]*?)<\/bash-input>\s*(?:<bash-stdout>([\s\S]*?)<\/bash-stdout>\s*<bash-stderr>([\s\S]*?)<\/bash-stderr>\s*)?/;
-export function splitBash(text: string): { runs: BashRun[]; rest: string } | null {
-  const runs: BashRun[] = [];
-  let rest = text;
-  for (let m = RUN.exec(rest); m; m = RUN.exec(rest)) {
-    runs.push({ cmd: m[1], out: m[2] === undefined ? null : parseBashOutput(`<bash-stdout>${m[2]}</bash-stdout><bash-stderr>${m[3]}</bash-stderr>`) });
-    rest = rest.slice(m[0].length);
-  }
-  if (!runs.length) return null;
-  // An output that holds the tags' own text: then the record is one command and its output, read whole.
-  if (/<\/bash-(?:stdout|stderr|input)>/.test(rest)) {
-    const one = /^<bash-input>([\s\S]*?)<\/bash-input>\s*(<bash-stdout>[\s\S]*)$/.exec(text);
-    const out = one ? parseBashOutput(one[2]) : null;
-    if (one && out) return { runs: [{ cmd: one[1], out }], rest: '' };
-    const cmd = parseBashInput(text);
-    if (cmd !== null) return { runs: [{ cmd, out: null }], rest: '' };
-  }
-  return { runs, rest };
-}
-
-export function parseBashInput(text: string): string | null {
-  const m = /^<bash-input>([\s\S]*)<\/bash-input>\s*$/.exec(text);
-  return m ? m[1] : null;
-}
-
-// `typed`: the record is bashNote's line for a command you typed into, how long it ran ("4h 0m"); its
-// output went to no one.
-export type BashOutput = { out: string; err: string; cut: boolean; exit: number | null; interrupted?: boolean; typed?: string };
-
-export function parseBashOutput(text: string): BashOutput | null {
-  const m = /^<bash-stdout>([\s\S]*)<\/bash-stdout>\s*<bash-stderr>([\s\S]*)<\/bash-stderr>\s*$/.exec(text);
-  if (!m) return null;
-  const typed = m[2] === '' ? TYPED.exec(m[1]) : null;
-  if (typed) return typed[2] === 'it has ended' ? { out: '', err: '', cut: false, exit: null, typed: typed[1] } : { out: '', err: '', cut: false, exit: null, interrupted: true, typed: typed[1] };
-  let err = m[2], exit: number | null = null, cut = false, interrupted = false;
-  const ex = /(?:^|\n)(Interrupted by the user, exit code|Exit code) (\d+)$/.exec(err);
-  if (ex) { exit = Number(ex[2]); interrupted = ex[1] !== 'Exit code'; err = err.slice(0, ex.index); }
-  const ct = /(?:^|\n)\[Output cut at [\d,]+ characters\]$/.exec(err);
-  if (ct) { cut = true; err = err.slice(0, ct.index); }
-  return interrupted ? { out: m[1], err, cut, exit, interrupted } : { out: m[1], err, cut, exit };
 }

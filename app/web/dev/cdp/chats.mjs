@@ -23,6 +23,7 @@
 // chat leaves an empty one. Writes chats-*.png.
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { records, keyTable, spySent, serverSend, clickOn, fromHeadMenu, writeScript, shot as shotTo } from './helpers.mjs';
 
 const G = 'c4a7c4a7-0000-4000-8000-0000000000a1'; // open, in "garden"
@@ -62,6 +63,8 @@ if (process.argv[2] === 'make') {
 const { connect, sleep } = await import('./cdp.mjs');
 const [url, state, claudeDir] = process.argv.slice(2);
 const fx = path.join(state, 'fx'), PICK = path.join(state, 'pick-folder');
+// a folder under fx as the page sends it: as is, or from `~` when the state folder is in the home folder (CI's is)
+const inFx = (p, name) => { const a = path.join(fx, name), h = os.homedir(); return p === a || (a.startsWith(`${h}/`) && p === `~${a.slice(h.length)}`); };
 const c = await connect();
 const { ev, check, key, until } = c;
 await c.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
@@ -500,7 +503,7 @@ check('before the first message, /cd alone opens the folder list, as Change', aw
 await K.esc(); await until(`!__plumie.folderList().shown`);
 await box('/cd ../letters'); await K.enter();
 check('/cd with a path from the chat\'s folder picks that folder; "Works in: letters"', await until(`/\\/letters$/.test(__plumie.cur().cwd)`) && await until(`document.getElementById('works')?.textContent.startsWith('Works in: letters')`)
-  && (await sent('chooseFolder')).at(-1)?.cwd === `${fx}/letters`, JSON.stringify((await sent('chooseFolder')).at(-1)));
+  && inFx((await sent('chooseFolder')).at(-1)?.cwd, 'letters'), JSON.stringify((await sent('chooseFolder')).at(-1)));
 await box('/cd /nowhere-plumie-check'); await K.enter();
 check('/cd with a folder that isn\'t there says so, the folder kept', await toastIs(/There's no folder \/nowhere-plumie-check\./) && /\/letters$/.test(await ev('__plumie.cur().cwd')), await ev(`document.getElementById('toast').textContent`));
 await clickOn(c, '.c-head [data-close-chat]'); // it goes, leaving nothing
@@ -525,7 +528,7 @@ await until(`document.activeElement?.hasAttribute('data-fl-go')`);
 await enter(); // a keyboard's Enter, with its '\r': the focused Continue takes it as a click
 check('Enter on Continue goes on in lisbon: the chat\'s folder, "Continued in lisbon" in the log, nothing sent to Claude', await until(`/\\/lisbon$/.test(__plumie.cur().cwd) && !__plumie.folderList().confirm`, 8000)
   && await until(`[...document.querySelectorAll('#log .retitle.moved')].some(e => e.textContent === 'Continued in lisbon')`, 8000)
-  && (await sent('continueSession')).at(-1)?.cwd === `${fx}/lisbon` && (await sent('send')).length === sends, JSON.stringify([await sent('continueSession'), await fl()]));
+  && inFx((await sent('continueSession')).at(-1)?.cwd, 'lisbon') && (await sent('send')).length === sends, JSON.stringify([await sent('continueSession'), await fl()]));
 check('the header reads "Works in lisbon"', await until(`/^Works in lisbon/.test(document.querySelector('.c-head .c-works')?.textContent ?? '')`), await text('.c-head .c-works'));
 
 // ---------- no chat left: an empty one ----------

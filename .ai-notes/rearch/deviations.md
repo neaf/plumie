@@ -827,3 +827,19 @@ Not verified:
 - No unit test pins page-log B1: main.js has no unit harness (it imports every page module). A page suite with a part that throws would.
 - The error view after a failed start in the built app (launching the app is barred): DaemonFilesTest pins the reading only.
 - `load1` on a real Linux runner: a stubbed sysctl and /proc/loadavg only; the CI linux job's result line shows it.
+
+## Phase 26d: Stage 6 docs cleanup (2026-12-22, base 1677e88)
+
+- No rule was missing from docs/requirements.md: the table storyboard (colons win, FR-LOG-07 and the 2026-11-25 log), the unread storyboard (1 s seen rule, FR-UI-04), the working-shell storyboard (option C, 2026-11-25 log and "Not planned"), the depth options, the 3 s rule and its rejections (FR-LOG-12, 2026-11-27 log, "Not planned"), the shell, open-items and status storyboards (logs and "Not planned") were all there. Nothing added.
+- docs-plan.md names docs/bat.md; the tree has docs/highlight.js.md instead (an earlier phase). README.md and AGENTS.md point at highlight.js.md.
+- DEVELOPMENT.md's one fact no topic doc held (`dev.sh` has no update check, restart it after a backend change) went into docs/Daemon files.md "Handover"; the rest was already in Daemon files, Agent SDK and Page checks.
+- The Plumie storyboards' hand-copied notes (decisions 29, 30, 31, 50 and "Your turn") were removed with the banner; the header storyboard keeps its "Decided" line, the reports storyboard its "Decided" paragraph, now citing FR-LOG-15 and FR-BG-04. Mentions of the deleted prototype/app.html stay as history text in the storyboards (no links).
+- Code comments: besides the listed ids, the links to deleted storyboards in app.css, bang.mjs, harness.mjs, steps.mjs, log-live.js, log-steps.js, rules.js, runs.js now cite current ids; old FR-HAR-03/05/06/07 in protocol.js, app.css and harness.mjs became FR-HAR-01/02. Three test names changed with their ids (daemon, router, transcript).
+- protocol.js keeps R-number back-links (they resolve through "Was:"); one cites R9.4 (dropped keys) for Esc in a shell view, left as is: whether that key still stops a run is `unverified` (check: the keys or bang page suite).
+
+Verification (load 4.8, then 21 during the rerun):
+- `app/check.sh`: backend fail (2: bang progress bar, child SIGKILL, the known load-timing tests), shell pass (23 checks), web pass (55 files; 105 tests), merge pass. `bang.test.ts` and `child.test.ts` alone: 47/47 pass.
+- `git grep -n "functional-requirements\|plumie-requirements\|DEVELOPMENT.md"` outside .ai-notes/rearch: nothing. No reference left to any deleted storyboard, .ai-notes/app or .ai-notes/plumie. AGENTS.md 34 lines. No untracked files.
+
+Not verified:
+- Page suites (no page checks, the author's decision of 2026-12-21): comment-only edits in page modules, suites and app.css; the storyboards' banners were not opened in a browser.

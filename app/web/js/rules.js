@@ -1,5 +1,4 @@
-/* Rules: the rules line and the rules card (R3.17, R5.17, FR-HAR-02; the accepted design is option B of
-   prototype/storyboards/conflict-card-storyboard.html). The backend's `harness` frame of the session's folder
+/* Rules: the rules line and the rules card (FR-HAR-02). The backend's `harness` frame of the session's folder
    (assess.ts, state.js harnessOf) is the one source; this module only draws it and sends your choice.
    - The line: one quiet grey line above the box while a conflict is undecided, "Rules differ: N points in your
      CLAUDE.md". No mark, no red: it never makes the session Needs you, and it has no Later.

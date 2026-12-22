@@ -1,6 +1,6 @@
 // Tool steps (R5.6), on a copy of the fixture tree: Claude's Bash steps, foreground and background, and its Monitor
 // steps fold with the steps around them and expand in place (2026-11-26, the user's decision); your `!` command is a
-// run row (prototype/shell-storyboard.html).
+// run row (FR-BOX-05).
 // usage: node steps.mjs make <fixture-dir> <claude-dir>   copies the fixture and adds two running steps (run.sh does this)
 //        node steps.mjs <url> <state-dir> <claude-dir>
 // Checks: the fixture's Bash folds with the steps around it ("2 Bash commands, read 1 file, …") and expands in place to its

@@ -46,7 +46,7 @@ test('poll: a new session\'s file is found once it appears, read, and told once 
   assert.deepEqual([transcripts.get(id)?.total, heard], [0, []], 'no file yet: nothing to tell');
   fs.mkdirSync(path.join(dir, 'projects', '-tmp-x'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'projects', '-tmp-x', `${id}.jsonl`), you(1) + you(2));
-  await transcripts.poll(); // the look for a new file is async (NFR-06)
+  await transcripts.poll(); // the look for a new file is async (NFR-01)
   assert.deepEqual(heard, [`changed ${id}`], 'told once the file is found');
   assert.deepEqual(transcripts.get(id)?.items.map((i) => i.id), ['u1', 'u2']);
   assert.deepEqual(transcripts.takeChanges(id)?.items, ['u1', 'u2']);

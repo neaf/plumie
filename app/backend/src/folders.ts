@@ -1,4 +1,4 @@
-// Folders for New session and "Continue in a folder" (R3.3, R3.11, R3.13, NFR-13): the only module that
+// Folders for New session and "Continue in a folder" (R3.3, R3.11, R3.13, FR-SES-02): the only module that
 // looks at your folders for the folder list, and the one place that writes one. It never lists a folder.
 // - check: is a named path gone? One stat each, only for paths the page names (rows on screen, the row
 //   chosen, the path typed). A path inside a folder macOS protects is checked only when chosen, since a

@@ -1,4 +1,4 @@
-// Page to server (FR-WIRE-06, NFR-07): one handler per frame type. Each frame is checked against the
+// Page to server (FR-WIRE-06, NFR-21): one handler per frame type. Each frame is checked against the
 // shared schema (app/web/js/protocol.js), its array and object fields go through the schema's parsers
 // (protocol.js `parsed`), an id the page holds is resolved once, and one module acts.
 // An action (protocol.js ACTIONS) with an `id` gets one `ack {id, ok, error, result}`, to the page that sent

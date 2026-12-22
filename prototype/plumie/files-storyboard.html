@@ -1,4 +1,4 @@
-<!-- Design history, not the spec: docs/plumie-requirements.md (section P5) wins where it differs from this storyboard. All content in it is invented. -->
+<!-- Design history, not the spec: docs/requirements.md wins where it differs from this storyboard. All content in it is invented. -->
 <!-- 2026-12-04, not redrawn here: the file line was stripped to Synopia's Files changed row (P5.2): the name as a link, "new" or +N −M, and a magnifier for Show in Finder. The kind word, "Open", "Show in Finder" and "Copy file" buttons, and all of "Ready for you" (the blue mark, "Done reading", the sidebar line, the Dock badge count; P5.5, decision 4) are gone. -->
 <!doctype html>
 <html lang="en">
@@ -286,15 +286,13 @@ footer { margin-top: 52px; padding-top: 12px; border-top: 1px solid var(--line-2
 </style>
 </head>
 <body>
+<p style="margin:0;padding:8px 16px;font:14px/1.4 system-ui,sans-serif;background:#F4EEF2;color:#3A2A35;border-bottom:1px solid #D9CBD4">Design history: docs/requirements.md wins where this page differs.</p>
 <div class="page">
 
 <header class="top">
   <div>
     <h1>The files Claude makes, and how you open them</h1>
-    <p><b>Note, 2026-12-04 (decision 29):</b> the sidebar drawn here is out of date. "New chat" and "Past chats" now sit on one row at the sidebar's foot, with the look switch at its right. Help and the foot's "Copy what happened" are gone; "Copy what happened" stays on error lines. Where this page differs, <code>docs/plumie-requirements.md</code> wins.</p>
-    <p><b>Note, 2026-12-04 (decision 30):</b> the sidebar is Synopia's again (the author: "Just restore synopia left sidebar for me."). Each row has Synopia's state, mark and details in plain words ("Thinking", "Running a command, 2m 14s", "Trying again (4 of 10) in 3s"), not "Working"; a chat with no message yet has no row, and a row has no "Folder moved or deleted" note; the helpers and commands running in the background each have a sub-line under the row; "Not in a group" always shows; a double-click on a group's name renames it, beside its Edit. No "Your turn", no "Ready for you". This page isn't redrawn: <code>docs/plumie-requirements.md</code> P8 wins.</p>
     <p class="intro">Plumie's rule is that anything Claude made opens with one click. This page draws where a file shows up, how you open it or find it in Finder, how "Ready for you" tells you what is new, how a change to one of your own files reads, and what a file that is gone looks like. It keeps Synopia's look and changes only the file lines under a reply. Every chat, file, name and number here is invented.</p>
-    <p><b>2026-12-04:</b> "Your turn" is gone (the author: "Completely remove your turn indicator."). Where a sidebar row here reads "Your turn", the app shows no status word, only Synopia's still grey square (docs/plumie-requirements.md P8.2, decision 27; until later that day an empty mark box).</p>
     <ul class="toc">
       <li><a href="#summary">Summary</a></li>
       <li><a href="#picture">The design in one picture</a></li>

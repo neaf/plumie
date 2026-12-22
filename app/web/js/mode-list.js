@@ -9,7 +9,7 @@ import { cur, perChat } from "./state.js";
 import { act } from "./connection.js";
 import { esc } from "./format.js";
 
-/* the plain names and what each mode means (docs/plumie-requirements.md, the word table) */
+/* the plain names and what each mode means (docs/requirements.md, "The words Plumie uses") */
 const MODES = {
   default: { name: "Ask each time", d: "Asks before each edit or command" },
   acceptEdits: { name: "Accept edits", d: "Edits files freely; asks before commands" },

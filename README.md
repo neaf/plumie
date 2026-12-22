@@ -63,8 +63,40 @@ git clone git@github.com:neaf/agent-harness.git ~/dev/agent-harness
 - The chats are Claude Code's own sessions, in `~/.claude/projects/`.
 - A chat with a new folder works in `~/Plumie/`.
 
-## More
+## Work on Plumie
 
-To work on Plumie itself (checks, the page checks' browser, the CI), see [DEVELOPMENT.md](DEVELOPMENT.md).
+Plumie is a Swift shell (`app/shell/`) that shows a web page (`app/web/`) in a WKWebView, and a Node backend (`app/backend/`) that runs the chats through the Claude Agent SDK and keeps running when the app quits. The page also runs in a browser.
+
+### Run without the app
+
+```sh
+app/dev.sh            # real chats, state in app/.dev-state/; prints the URL to open
+app/dev.sh --script   # the scripted SDK over a copy of the test fixtures, no model calls
+```
+
+`app/dev.sh` doesn't pick up backend changes: restart it after one. Page changes show on reload. In the app, a backend or page change takes effect once nothing runs, or at once with **Restart Backend Now…** ([Daemon files](docs/Daemon%20files.md#handover)).
+
+### Test
+
+```sh
+app/check.sh                  # backend type check and tests, shell, page unit tests, merge guard: one line each
+app/check.sh --page           # the same, then every page check: five pass lines
+app/check.sh --changed        # the fast parts, then only the page checks your change can break
+app/web/dev/cdp/run.sh keys   # one page check (the list is at the top of run.sh)
+```
+
+Page checks run on Playwright's chrome-headless-shell only, so no window takes focus ([Page checks](docs/Page%20checks.md)). CI runs the full set on every push to `main` and every pull request.
+
+### The bundled harness
+
+`app/harness/bundle/` is a pinned copy of agent-harness, loaded as the plugin `harness` by every chat. `app/harness/pin.sh <checkout>` pins a newer one; `app/.harness-live` builds against a live checkout ([Agent SDK](docs/Agent%20SDK.md)).
+
+### Docs
+
+- [docs/requirements.md](docs/requirements.md): what Plumie does, with every decision and what is not planned. It wins over everything else.
+- [docs/architecture.md](docs/architecture.md): modules, data flow, protocol, files and who owns each piece of state.
+- One doc per outside system: [Claude Code transcripts](docs/Claude%20Code%20transcripts.md), [Claude Code terminals](docs/Claude%20Code%20terminals.md), [Agent SDK](docs/Agent%20SDK.md), [Daemon files](docs/Daemon%20files.md), [macOS](docs/macOS.md), [WKWebView and AppKit](docs/WKWebView%20and%20AppKit.md), [highlight.js](docs/highlight.js.md), [Page checks](docs/Page%20checks.md), [Merge guard](docs/Merge%20guard.md).
+- `prototype/`: design storyboards, kept as history.
+- [AGENTS.md](AGENTS.md): rules for changing the code.
 
 [MIT](LICENSE). The bundled fonts in `app/web/fonts/` keep their own SIL Open Font License files.

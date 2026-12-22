@@ -130,7 +130,7 @@ test('under the app a daemon serves the page it started with; under app/dev.sh t
   }
 });
 
-test('code hash: async, and an unchanged file is not read again (NFR-06)', async () => {
+test('code hash: async, and an unchanged file is not read again (FR-PLAT-09, NFR-01)', async () => {
   const dir = join(tmp(), 'backend');
   mkdirSync(join(dir, 'src'), { recursive: true });
   writeFileSync(join(dir, 'src', 'a.ts'), 'export const a = 1;\n');

@@ -43,8 +43,7 @@ export function liveLine(s, A, onLive) {
   if (phase || extra) return line(s.state.mark, null, phase || "Thinking", extra);
   return line(s.state.mark, t, (t && liveWord(t)) || "Thinking", t ? "" : modelText(s.state));
 }
-/* what Claude does, after "Thinking", while no step of the turn runs (status.ts Phase, R5.5,
-   prototype/storyboards/working-vs-running-storyboard.html scenario 2). Its thinking needs no words: the word says it. */
+/* what Claude does, after "Thinking", while no step of the turn runs (status.ts Phase, FR-LOG-12). Its thinking needs no words: the word says it. */
 function modelText(st) {
   const d = st.status === "busy" ? st.detail : {};
   if (d.phase === "model") return "waiting for Claude";

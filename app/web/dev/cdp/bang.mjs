@@ -8,7 +8,7 @@
 // Send into Run, the `!` leaves the text; Backspace on the empty box leaves the mode, with the focus outside the box too,
 // and so does Esc, sending nothing and keeping a typed command as text (P3.1a);
 // `echo hi; echo err >&2; exit 3` runs: the command on the band, stdout, stderr apart, "Exit code 3", landed
-// once as the transcript's item. The run row (2026-11-26, prototype/shell-storyboard.html): the last 3 lines and a
+// once as the transcript's item. The run row (FR-BOX-05): the last 3 lines and a
 // state line ("Finished, …, 45 lines"), no input field and no "Show all"; a drag or a double click selecting its
 // command's text opens nothing (2026-12-03); a plain click on the row opens its shell view
 // with all of it. A command over at once with no output is the band alone, and gets no card nor Past line; a

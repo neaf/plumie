@@ -1,4 +1,4 @@
-// The scripted check behind docs/Agent SDK.md "Resume and fork in another folder" (decision 8, 2026-11-25):
+// The scripted check behind docs/Agent SDK.md "Resume and fork in another folder" (FR-SES-09):
 // can a session continue with another cwd than it was made in? Opt-in, outside check.sh: one real haiku call.
 // usage: node app/backend/perf/fork-cwd.mjs <repo>. Prints shapes only; deletes its own session files after,
 // under ~/.claude/projects/-private-tmp-plumie-cwdcheck-a and -b, and reads nothing else there.

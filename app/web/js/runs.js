@@ -1,4 +1,4 @@
-/* Runs (requirements R5.6, R5.13, R7.1, R7.2, 2026-11-26; prototype/shell-storyboard.html): a shell command you or
+/* Runs (FR-BOX-05, FR-BG-08, FR-LOG-18): a shell command you or
    Claude started, in one shape. A run is one row: its command line (yours on the pink `!` band), its last 3 lines of output, and a state line with a status mark. The row opens the run's shell
    view (bg-view.js), the only place for its whole output, its input and its stop. Claude's Bash and Monitor steps
    are steps in the transcript instead (transcript.js, 2026-11-26, the user's decision); their state and the who

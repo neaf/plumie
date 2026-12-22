@@ -321,6 +321,13 @@ Out of scope: FR-BOX-04 image drop, FR-UI-04 guard (record in deviations.md as g
 Verify: `app/check.sh --changed`; `app/check.sh --shell` if Swift changed.
 Exit: each finding fixed or listed in deviations.md with the reason; uncommitted.
 
+## Phase 26d: Stage 6 docs cleanup (2026-12-22)
+Goal: every doc and comment points at the folded docs; the exploratory files docs-plan.md marks for deletion are gone; README.md and AGENTS.md describe Plumie as built.
+Covers: docs-plan.md "Fate of every current doc" rows marked Stage 6; FR-DOC-*.
+Touches: README.md, AGENTS.md (under 60 lines), DEVELOPMENT.md (folded, deleted), prototype/ (deletions and banners), .ai-notes/README.md, .ai-notes/app/ and .ai-notes/plumie/ (deleted), app/web/js/protocol.js (comment history trimmed: it is in docs/architecture.md "Protocol"), and every file whose comment cites an id that now means something else or links a deleted doc.
+Verify: `app/check.sh` (fast parts); `git grep -n "functional-requirements\|plumie-requirements\|DEVELOPMENT.md"` finds nothing outside .ai-notes/rearch.
+Exit: uncommitted.
+
 ## Phase 27: History scrub (orchestrator step, needs the author's go)
 Goal: no commit in main's history holds day-job data (FR-TOOL-12, author decision 2026-12-21).
 Covers: FR-TOOL-12

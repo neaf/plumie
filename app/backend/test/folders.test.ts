@@ -1,4 +1,4 @@
-// folders.ts (R3.3, R3.13, NFR-13): gone checks stat only the paths named (protected ones only when chosen),
+// folders.ts (R3.3, R3.13, FR-SES-02): gone checks stat only the paths named (protected ones only when chosen),
 // and create is one mkdir -p.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

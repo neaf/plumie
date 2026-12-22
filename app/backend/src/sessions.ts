@@ -1,4 +1,4 @@
-// The set of open sessions (FR-SES-01..04): the open list in state.json, new and past sessions,
+// The set of open sessions (FR-SES-02, FR-SES-07, FR-SES-08, FR-SES-18): the open list in state.json, new and past sessions,
 // close, and the ids the page holds. A new session is a placeholder (`new-…`) until system/init
 // gives its real id; a conversation_reset moves a session to a new id. Both swaps keep an alias, so
 // a late `send` or `view` with an old id reaches the session, and `rekey` moves the whole record.

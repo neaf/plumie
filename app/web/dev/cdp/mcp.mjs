@@ -1,4 +1,4 @@
-// Connections (Plumie P6, P7.2, decisions 21-23; FR-BOX-05) and terminal-only commands (R5.16), on a made-up fixture
+// Connections (Plumie P6, P7.2, decisions 21-23; FR-CONN-01) and terminal-only commands (R5.16), on a made-up fixture
 // with the scripted SDK (its MCP servers, a step that makes one fail mid-turn, and its pretend `claude mcp
 // login|logout`, dev/scripted-sdk.ts). Checks: "Connections" in the chat header opens the list over the chat under
 // the header, pressed, with no mark, and Close (or Esc) brings the chat back with its draft; each row's word and

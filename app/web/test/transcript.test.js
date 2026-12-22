@@ -36,7 +36,7 @@ test("a finished turn ends with its Worked for line", () => {
   assert.deepEqual(keys(itemsHTML(items, true, s)), ["day", "you", "c1"], "no Worked for while it runs");
 });
 
-test("FR-NEED-02: a turn waiting for you ends with Files changed, then one Waiting for you line, no Worked for", () => {
+test("FR-NEED-01: a turn waiting for you ends with Files changed, then one Waiting for you line, no Worked for", () => {
   const patch = { file: "~/dev/app/a.txt", abs: "/Users/fixture/dev/app/a.txt", add: 1, del: 0, hunks: [{ o: 1, n: 1, lines: ["+a"] }] };
   const items = [
     { id: "u1", k: "you", ts: "2026-11-20T14:24:00.000Z", text: "Go" },

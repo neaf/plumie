@@ -52,10 +52,10 @@ export const PAGE = {
   answer: { id: "str?", sid: "str", requestId: "str", answer: "obj?" },
   interrupt: { id: "str?", sid: "str" },
   background: { id: "str?", sid: "str" },
-  /* f, f (R9.8): send the queued messages now; `draft` the box's message as a send's {text, images, uuid}, if any */
+  /* Send now: send the queued messages now; `draft` the box's message as a send's {text, images, uuid}, if any */
   sendNow: { id: "str?", sid: "str", draft: "obj?" },
   close: { id: "str?", sid: "str" },
-  /* Wake (Plumie decision 54): the chat's process starts with no message, so other sessions reach it again */
+  /* Wake: the chat's process starts with no message, so other sessions reach it again */
   wake: { id: "str?", sid: "str" },
   /* a folder as the page shows it (`~/…` or absolute); `create`: mkdir -p it first, the create row's. `newFolder`:
      the session works in a new folder of its own made inside `cwd`, named by the date and time (folders.ts
@@ -90,22 +90,22 @@ export const PAGE = {
   removeGroup: { id: "str?", group: "str" },
   /* /mcp (R5.15): one server's action: login, logout, reconnect, enable, disable, or cancel (kills a running sign-in) (mcp.ts); its outcome comes as `mcp` */
   mcpAction: { id: "str?", sid: "str", name: "str", action: "str" },
-  /* the terminal of a run Plumie holds a pty for (terms.ts, 2026-11-27; bg: the run's id, a `!` run's): keys as typed, raw ("\x03" is Ctrl-C), and the size the view gives it.
+  /* the terminal of a run Plumie holds a pty for (terms.ts; bg: the run's id, a `!` run's): keys as typed, raw ("\x03" is Ctrl-C), and the size the view gives it.
      Not actions: no ack, as a terminal's keys have none */
   termInput: { sid: "str", bg: "str", data: "str" },
   termSize: { sid: "str", bg: "str", cols: "num", rows: "num" },
   /* stop your `!` command, or Claude's background shell or monitor (stopTask, Esc, Esc in its shell view, R9.4), by its id */
   bangStop: { id: "str?", sid: "str", bg: "str" },
-  /* Send to background on your running `!` command (Plumie decision 56): it goes on, the box is free; bg: its run id */
+  /* Send to background on your running `!` command: it goes on, the box is free; bg: its run id */
   bangBackground: { id: "str?", sid: "str", bg: "str" },
   stopTask: { id: "str?", sid: "str", bg: "str" },
-  /* stop a detached process (detached.ts, x, x in its view, 2026-11-30): SIGTERM, SIGKILL after 3 s; bg: its run id */
+  /* stop a detached process (detached.ts, Stop in its view): SIGTERM, SIGKILL after 3 s; bg: its run id */
   detachedStop: { id: "str?", sid: "str", bg: "str" },
-  /* the rules card (assess.ts, FR-HAR-06): act "decide", a conflict's key, choice <the app's id> (identity.ts: plumie; an older version's id loads as it, store.ts), mine or merged (text: the merged wording) */
+  /* the rules card (assess.ts, FR-HAR-02): act "decide", a conflict's key, choice <the app's id> (identity.ts: plumie; an older version's id loads as it, store.ts), mine or merged (text: the merged wording) */
   harness: { id: "str?", act: "str", key: "str", choice: "str", text: "str?" },
 };
 
-/* a send's images (FR-SES-14): PNG or JPEG, 5 MB each and 20 MB together, decoded. Base64 makes 20 MB about
+/* a send's images (FR-BOX-04): PNG or JPEG, 5 MB each and 20 MB together, decoded. Base64 makes 20 MB about
    27 MB, so the frame stays under the socket's 32 MB cap (server.ts MAX_PAYLOAD), which closes the socket
    instead of answering. The page checks before it sends (composer.js), the backend again (prompt-content.ts imageError). */
 export const IMAGE_TYPES = ["image/png", "image/jpeg"];
@@ -126,24 +126,24 @@ export const SERVER = {
     agents: "arr?", background: "arr?", stream: "str?", layout: "obj?", gone: "bool?",
     /* its permission mode (the SDK's PermissionMode; null until known) and the ones Change mode… offers */
     mode: "any", modes: "arr?",
-    /* its process's scheduled tasks (R7.1, 2026-11-30): [{id, schedule, recurring, prompt}] */
+    /* its process's scheduled tasks: [{id, schedule, recurring, prompt}] */
     crons: "arr?",
-    /* the processes Claude left running past its Bash calls (detached.ts, R7.1, 2026-11-30):
+    /* the processes Claude left running past its Bash calls (detached.ts):
        [{id, pid, cmd, at, end, stopped, out, path}] */
     detached: "arr?",
-    /* its processes' memory in bytes, rounded as shown (resources.ts, 2026-11-30); null with no process */
+    /* its processes' memory in bytes, rounded as shown (resources.ts); null with no process */
     mem: "num?",
     /* the files Claude made (made-files.ts): {gone: [path]}, the absolute paths of those not where Claude left them */
     files: "obj?",
     /* a new session before its first message that works in a folder of its own, made with that message (`cwd` is
-       '' until then); a new session with neither has no folder yet and won't start (Plumie decision 45) */
+       '' until then); a new session with neither has no folder yet and won't start */
     newFolder: "bool?",
-    /* whether other sessions reach it (session.ts Reach, Plumie decision 54): "awake" while its process runs, "asleep"
+    /* whether other sessions reach it (session.ts Reach): "awake" while its process runs, "asleep"
        when Wake can start one, "" neither (no conversation yet, a terminal holds it); `peer`: it took part in
        cross-session messaging, so the header says when other sessions can't reach it */
     reach: "str?", peer: "bool?",
   },
-  /* memory pressure (resources.ts, 2026-11-30), to every page: `low` while under it, what the sessions use in all
+  /* memory pressure (resources.ts), to every page: `low` while under it, what the sessions use in all
      (bytes), and under it the largest session and its bytes */
   memory: { low: "bool", total: "num", sid: "str?", bytes: "num?" },
   /* a session started another (Plumie's start_session tool, R3.15): a page viewing `from` shows `sid` */
@@ -158,7 +158,7 @@ export const SERVER = {
   /* the text Claude is writing (server.ts sendStream): `text` goes at offset `from` of the page's text, 0 the whole
      text; `clear` ends it */
   stream: { sid: "str", text: "str?", from: "num?", clear: "bool?" },
-  /* aliases: with the bundled harness, each of its skills' bare name and the row it runs (`handoff` to `harness:handoff`, FR-HAR-03) */
+  /* aliases: with the bundled harness, each of its skills' bare name and the row it runs (`handoff` to `harness:handoff`, FR-HAR-01) */
   menu: { cwd: "str", commands: "arr", models: "arr", aliases: "obj?" },
   toast: { text: "str" },
   toolOutput: { sid: "str", agent: "str?", toolUseId: "str", text: "str" },
@@ -167,9 +167,9 @@ export const SERVER = {
   found: { sid: "str", view: "str?", q: "str", seq: "num?", hits: "arr", total: "num", more: "bool?" },
   /* a shown shell's or monitor's output (R7.2): a part [from, to) of total, in bytes for a shell, in events for a
      monitor; a reset, the part before what the page has (prepend), else what came after it. lost: "none" (no
-     output file to read yet, decision 41) or "gone" (it can't be read) */
+     output file to read yet) or "gone" (it can't be read) */
   output: { sid: "str", bg: "str", text: "str", err: "str?", from: "num", to: "num", total: "num", reset: "bool?", prepend: "bool?", lost: "str?" },
-  /* a run's terminal (terms.ts, 2026-11-27): the raw stream its pty wrote, [from, to) of it in characters; `reset`
+  /* a run's terminal (terms.ts): the raw stream its pty wrote, [from, to) of it in characters; `reset`
      with all that is kept, then each part as it comes; `live` false once the run ended */
   term: { sid: "str", bg: "str", data: "str", from: "num", to: "num", live: "bool", reset: "bool?" },
   /* the Open list: at most 50 rows, and the totals: past sessions, their folders, how many match the filter */
@@ -194,8 +194,8 @@ export const SERVER = {
   events: { app: "str", claude: "any", os: "any", events: "arr" },
   /* whether Claude Code is there: after hello, and to the page that asked again */
   claude: { found: "bool" },
-  /* the rules assessment of a folder (assess.ts, FR-HAR-05 to -07), whole: to the page that views a session there, and to
-     every page after a change. Each file named {kind: user, name} (only your CLAUDE.md is compared, 2026-12-01): files compared {…, at}; conflicts {…, key,
+  /* the rules assessment of a folder (assess.ts, FR-HAR-02), whole: to the page that views a session there, and to
+     every page after a change. Each file named {kind: user, name} (only your CLAUDE.md is compared): files compared {…, at}; conflicts {…, key,
      topic, ours, theirs, line, why, merged, choice: <the app's id>|mine|merged|null, text}; overlaps {…, line, both}; effects
      (sentences); clashes {what: skill|agent, name, where: user|folder}; comparing; failed {…, reason: call|reply|quotes} */
   harness: { cwd: "str", files: "arr", conflicts: "arr", overlaps: "arr", effects: "arr", clashes: "arr", comparing: "arr", failed: "arr" },

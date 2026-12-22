@@ -1,5 +1,4 @@
-// The rules line and the rules card (R3.17, R5.17, FR-HAR-05 to -07; prototype/storyboards/conflict-card-storyboard.html,
-// option B), on made-up rules: an invented bundle whose rules disagree with an invented CLAUDE.md on two points, a
+// The rules line and the rules card (FR-HAR-02), on made-up rules: an invented bundle whose rules disagree with an invented CLAUDE.md on two points, a
 // folder's AGENTS.md that would disagree on a third, the scripted SDK's assessment reply (no model call), and an
 // invented skill of yours whose name the bundle has. Checks: one grey line "Rules differ: 2 points in your
 // CLAUDE.md", never Needs you; a click opens the card in place, 1 of 2, both rules quoted with the file's line,

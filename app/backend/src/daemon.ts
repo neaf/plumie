@@ -84,7 +84,7 @@ export type PageFiles = ReadonlyMap<string, Buffer>;
 // The backend's code version: a SHA-256 over `src/**/*.ts`, `package-lock.json` and the page files
 // (each path and its content's digest), its first 16 hex digits. null while a file can't be read (a
 // save or a checkout in progress). Async, and a file whose size, times and inode are unchanged since
-// the last reading isn't read again (NFR-06). `snapshot` reads the page files anew and keeps their
+// the last reading isn't read again (FR-PLAT-09, NFR-01). `snapshot` reads the page files anew and keeps their
 // bytes: the page a daemon serves is the one its code hash describes.
 export class CodeHasher {
   private dir: string;

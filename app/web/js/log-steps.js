@@ -99,7 +99,7 @@ export function stepHTML(t) {
   /* the SDK's tool_progress carries only the elapsed time (sdk.d.ts SDKToolProgressMessage), so a
      driven session's step says its output comes at the end; a session Plumie doesn't drive has no progress.
      The command the session runs, once past 3 s (status.ts commandOf), has the shell mark on its state line, and
-     the main turn's own says how to watch it (prototype/storyboards/working-vs-running-storyboard.html):
+     the main turn's own says how to watch it (FR-LOG-03):
      with its task id (`fg`) the live line opens its shell view, which shows its output as it comes */
   const st = cur()?.state, c = running && st?.command?.id === t.id ? st.command : null;
   const note = !running || !st?.driven ? "" : c && !c.agent && t.fg ? "Output shows when it finishes · Click the live line to watch it" : "Output shows when it finishes";

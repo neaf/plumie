@@ -242,7 +242,7 @@ test('router: a request that fails is a toast to that page; one without a result
   assert.deepEqual(r.acks(), [], 'a request has no ack');
 });
 
-test('router: a handler that throws acks ok:false and is logged; the next frame is served (NFR-07)', () => {
+test('router: a handler that throws acks ok:false and is logged; the next frame is served (NFR-21)', () => {
   const r = standIn({ send: () => { throw new TypeError('boom'); }, cancelTakeover: () => ({ ok: true, sid: 'S' }) });
   r.router.handle(r.page, { t: 'send', id: 'x1', sid: 'S', text: 'hi' });
   r.router.handle(r.page, { t: 'cancelTakeover', id: 'x2', sid: 'S' });

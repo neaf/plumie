@@ -1,8 +1,8 @@
-// The read-only file preview (requirements R5.9): `preview {path}` from the page gets back
+// The read-only file preview (FR-LOG-05): `preview {path}` from the page gets back
 // `preview {path, display, lang, html, lines, truncated, size}`, the file highlighted by highlight.js
 // (highlight.ts) as escaped HTML spans with `hljs-*` classes, which the page colours for its theme. Any regular
 // file that looks like text (no NUL byte in the first 8 KB) is shown, whatever its extension or execute bit,
-// except images and PDFs. Anything else gets today's `open` (the caller's fallback). The text is at most 2 MB
+// except images and PDFs. Anything else is opened as `open` opens it (open.ts, the caller's fallback). The text is at most 2 MB
 // and 5,000 lines; a language highlight.js doesn't know shows plain. The file is read off the event loop (a hung
 // mount stalls only its preview), and a long text is highlighted in a child process, 5 s at most
 // ([highlight.js](../../../docs/highlight.js.md#quirk-highlighting-is-synchronous)).
@@ -47,7 +47,7 @@ async function readHead(p: string, n: number): Promise<Buffer> {
   }
 }
 
-// What a `preview` request gets: the preview, today's `open`, or why neither.
+// What a `preview` request gets: the preview, an `open`, or why neither.
 export async function planPreview(p: unknown): Promise<PreviewPlan> {
   if (typeof p !== 'string' || !p) return { ok: false, error: 'Nothing to preview.' };
   if (!path.isAbsolute(p)) return { ok: false, error: `Can't open ${p}: the path is not absolute.` };
@@ -60,7 +60,7 @@ export async function planPreview(p: unknown): Promise<PreviewPlan> {
     return { ok: false, error: `Can't open ${p}: it no longer exists.` };
   }
   // Viewing runs nothing, so any regular text file previews, scripts and executables included ("Open in
-  // app" still goes through open's allow-list). Media (images, PDF) and binaries keep today's `open`.
+  // app" still goes through open's allow-list). Media (images, PDF) and binaries are opened as `open` opens them.
   if (!st.isFile() || MEDIA.has(extOf(p)) || MEDIA.has(extOf(real))) return { ok: true, how: 'open' };
   let head: Buffer;
   try {

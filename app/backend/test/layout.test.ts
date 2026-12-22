@@ -161,6 +161,20 @@ test('Layouts: an id swap keeps the place and is not sent alone (the session fra
   o.store.close();
 });
 
+test('Layouts: an entry stored before openedAt (0) sorts as the oldest into a group; a chat not stored yet as the newest', () => {
+  const o = owner([
+    { id: 'old', cwd: '/x', openedAt: 0, closedAt: null },
+    { id: 'mid', cwd: '/x', openedAt: 5, closedAt: null },
+    { id: 'new-1', cwd: '/x', openedAt: Number.MAX_SAFE_INTEGER, closedAt: null },
+  ]);
+  o.layouts.sync();
+  assert.deepEqual(o.layouts.newGroup('old', 'mid', 'g1'), { ok: true });
+  assert.deepEqual(o.layouts.toGroup('new-1', 'g1'), { ok: true });
+  assert.deepEqual(o.layouts.removeGroup('g1'), { ok: true });
+  assert.deepEqual(o.store.state.layout, { groups: [], others: ['new-1', 'mid', 'old'] });
+  o.store.close();
+});
+
 // ---------- a late intent ----------
 
 test('router: an intent with an old id moves the session that id became', () => {

@@ -10,6 +10,7 @@ import { Tailer, SubagentWatcher } from './tail.ts';
 import type { JsonRecord } from './tail.ts';
 import { Transcript } from './transcript.ts';
 import { SERVED_IMAGE_TYPES } from './image-header.ts';
+import { cutAt } from './text-limit.ts';
 import type { BgOutput } from './transcript-types.ts';
 import { landedBlocks, cwdOfRecords, resultTextIn } from './claude-jsonl.ts';
 import { findTranscript, findTranscriptLater, nextLookAt, readImage, readLine, sessionDirOf } from './transcript-files.ts';
@@ -280,11 +281,11 @@ export class Transcripts {
     for (const b of s.t.background()) {
       if (b.agentId) continue; // a subagent's own: its subagent's line covers it
       if (b.status !== 'running' && !recent(b.end)) continue;
-      out.push(`${b.kind} “${(b.description || b.command).slice(0, 80)}”: ${b.status === 'completed' ? 'finished' : b.status}`);
+      out.push(`${b.kind} “${cutAt(b.description || b.command, 80)}”: ${b.status === 'completed' ? 'finished' : b.status}`);
     }
     for (const a of s.t.agents()) {
       if (!a.running && !recent(a.end)) continue;
-      out.push(`${a.fork ? 'fork' : 'subagent'} “${a.description.slice(0, 80)}”: ${a.running ? 'running' : a.stopped ? 'stopped' : 'finished'}`);
+      out.push(`${a.fork ? 'fork' : 'subagent'} “${cutAt(a.description, 80)}”: ${a.running ? 'running' : a.stopped ? 'stopped' : 'finished'}`);
     }
     return out;
   }
@@ -334,18 +335,23 @@ export class Transcripts {
   }
 
   // The SDK's `result` of the main turn at `at` (ms): the turn's end (Transcript.sdkResult). The file is
-  // read first, so the turn's own records are in; while its backlog is still read in slices, the end
-  // waits for the last slice.
+  // read first, so the turn's own records are in; while it is still read in slices (a backlog, or a read
+  // of more than one slice), the end waits for the last slice.
   sdkResult(sid: string, at: number): void {
     const s = this.live.get(sid);
     if (!s) return;
-    const end = () => {
+    const finish = () => {
       if (this.live.get(sid) !== s) return; // closed or moved meanwhile
-      s.tailer?.check();
       this.edit(sid, (t) => t.sdkResult(new Date(at).toISOString()));
     };
+    const end = () => {
+      if (this.live.get(sid) !== s) return;
+      if (!s.tailer) return finish();
+      s.tailer.check();
+      s.tailer.afterBacklog(finish);
+    };
     if (s.tailer) s.tailer.afterBacklog(end);
-    else end();
+    else finish();
   }
 
   // The SDK's task_notification for one of the session's background tasks (its tool use id; its task id

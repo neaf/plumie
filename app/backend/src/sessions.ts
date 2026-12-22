@@ -47,7 +47,6 @@ export const RECENT_KEPT = 4 * RECENT;
 export type Recent = { id: string; title: string; cwd: string; lastModified: number; terminal?: number };
 // The Open list's reply: the rows, and the totals its header and last line give (R3.2).
 export type RecentPage = { rows: Recent[]; total: number; folders: number; matched: number };
-export type { TerminalSource } from './session-types.ts';
 // How a new session starts: in a new folder of its own made inside its `cwd` with its first message, and first under
 // Not in a group (protocol.js newSession `newFolder`, `first`).
 export type NewOptions = { newFolder?: boolean; first?: boolean };
@@ -184,11 +183,11 @@ export class Sessions {
   // `ms`), else its title here.
   private async peerName(s: Session, ms: number): Promise<string> {
     const title = () => this.publisher.meta(s.id)?.title || 'New session';
-    const read = this.opts.terminals?.nameOf;
-    if (!read) return title();
+    const terminals = this.opts.terminals; // called as a method: nameOf reads its own fields
+    if (!terminals?.nameOf) return title();
     for (let waited = 0; ; waited += 500) {
       const pid = s.pid;
-      const name = pid ? read(s.id, pid) : null;
+      const name = pid ? terminals.nameOf(s.id, pid) : null;
       if (name) return name;
       if (waited >= ms || s.reach !== 'awake') return title();
       await new Promise((r) => { const t = setTimeout(r, 500); t.unref?.(); });
@@ -209,9 +208,10 @@ export class Sessions {
 
   // The ids a stored layout may hold: the open list and the new sessions not stored yet, so a
   // placeholder dragged into a group keeps its place until init renames it there.
-  layoutEntries(): OpenEntry[] {
+  private layoutEntries(): OpenEntry[] {
+    // a new chat not stored yet is the newest (layout.ts startOf)
     const placeholders = [...this.live.values()].filter((s) => s.placeholder)
-      .map((s) => ({ id: s.id, cwd: s.cwd, openedAt: 0, closedAt: null }));
+      .map((s) => ({ id: s.id, cwd: s.cwd, openedAt: Number.MAX_SAFE_INTEGER, closedAt: null }));
     return [...this.store.state.open, ...placeholders];
   }
 
@@ -310,7 +310,7 @@ export class Sessions {
 
   // A new session in a folder the page names (R3.3): made first with `create` (mkdir -p, folders.ts), and
   // refused when it isn't there. With `newFolder` it is the folder the session's own new folder will be made in.
-  // With no folder ('') it has none until chooseFolder gives it one, and refuses to start before (Plumie decision 45).
+  // With no folder ('') it has none until chooseFolder gives it one, and refuses to start before (Plumie decision 46).
   async newSessionIn(folder: string, create = false, o: NewOptions = {}): Promise<SendResult> {
     if (!folder && !o.newFolder) return { ok: true, sid: this.newSession('', '', o) };
     if (o.newFolder) {
@@ -338,7 +338,7 @@ export class Sessions {
       // Only an id that is open itself: after a /clear the old id is an alias of the new one, but
       // its conversation is a past session of its own (R3.2).
       if (!s.cwd || this.live.has(s.sessionId)) continue;
-      // A session Plumie closed keeps the title Claude wrote for it (section 10's order), so the
+      // A session Plumie closed keeps the title Claude wrote for it, so the
       // Open list names it as the sidebar did.
       const written = this.store.state.written[s.sessionId]?.title;
       const title = (!s.customTitle?.trim() && written?.trim()) || titleOf(s);

@@ -1,4 +1,4 @@
-// Page to server (FR-PLAT-15, NFR-07): one handler per frame type. Each frame is checked against the
+// Page to server (FR-WIRE-06, NFR-07): one handler per frame type. Each frame is checked against the
 // shared schema (app/web/js/protocol.js), its array and object fields go through the schema's parsers
 // (protocol.js `parsed`), an id the page holds is resolved once, and one module acts.
 // An action (protocol.js ACTIONS) with an `id` gets one `ack {id, ok, error, result}`, to the page that sent
@@ -113,7 +113,7 @@ export class Router {
     try {
       r = handler(client, m);
     } catch (e) {
-      this.failed(client, m.t, id, e);
+      this.failed(client, m.t, action, id, e);
       return;
     }
     if (!(r instanceof Promise)) {
@@ -123,7 +123,7 @@ export class Router {
     if (id) this.begin(client, id);
     r.then(
       (res) => { if (!id || this.end(client, id)) this.done(client, action, id, res); },
-      (e) => { this.failed(client, m.t, id && this.end(client, id) ? id : null, e); },
+      (e) => { if (!id || this.end(client, id)) this.failed(client, m.t, action, id, e); else this.failed(client, m.t, true, null, e); },
     );
   }
 
@@ -141,9 +141,12 @@ export class Router {
     this.running.clear();
   }
 
-  private failed(client: Client, t: string, id: string | null, e: unknown): void {
+  // A handler that threw or rejected: an action's ack says so, a request (no ack to wait on) gets it as a toast to
+  // that page; an action with no id, or one already acked at a stop, is only logged.
+  private failed(client: Client, t: string, action: boolean, id: string | null, e: unknown): void {
     this.log('router.failed', { t, error: String((e as Error)?.name ?? 'error') }); // the name only: a message can hold what the page sent
     if (id) this.ack(client, id, { ok: false, error: FAILED });
+    else if (!action) this.o.publisher.toast(FAILED, client);
   }
 
   private ack(client: Client, id: string, r: Result): void {

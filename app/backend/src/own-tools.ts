@@ -44,7 +44,7 @@ export function firstWords(s: string): string {
   if (t.length > 60) return t.slice(0, 59).trimEnd() + '…';
   return words.length > 8 ? t + '…' : t;
 }
-// The caller's title, cut as a written title is (writer.ts), else the prompt's first words.
+// The caller's title, cut as a written title is (text-limit.ts), else the prompt's first words.
 export const givenTitle = (input: Input): string => limit(str(input.title), MAX_TITLE);
 export const titleOf = (input: Input): string => givenTitle(input) || firstWords(str(input.prompt));
 

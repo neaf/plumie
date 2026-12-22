@@ -763,3 +763,37 @@ Not verified:
 - The two perf probes end to end: they make real model calls or read real transcripts.
 - The kept storyboards' banner as drawn in a browser (not opened).
 - Day-job strings that only older commits hold: the orchestrator's history grep from the audit items.
+
+## Phase 26b: Final-audit fixes, backend (2026-12-22, base af8847e)
+
+Done as planned, with these changes:
+- Verify: per the author's decision of 2026-12-21, `app/check.sh` with no flag instead of `--changed` (no page suites); the orchestrator runs the page checks after Phase 26c.
+- 57 files, not under 20: every bug first, then the comment and dead-code items, each a line or two. 32 in `app/backend/src` and `dev`, 19 tests (one new: `test/log.test.ts`), `app/web/js/protocol.js` (two comments, wire-state L2), and five docs: the quote (requirements.md, functional-requirements.md), the exit-2 row (Daemon files.md, with platform D2), the slice sentence (Claude Code transcripts.md, transcripts D3, true now), the child list and the log's file modes (macOS.md, platform L8 and B2).
+- Fixed, by audit:
+  - processes B1 (`nameOf` unbound: called as a method, test through `toolHost.wake`), L1 (`descendants` and its assertion gone), L2 (`Bang.pid` gone), L6, L7, L8, L9 (comments); F1 was already in macOS.md ("Liveness is `kill(pid, 0)`"), F2 is in Claude Code transcripts.md (the `eval` line).
+  - wire-state B1 (a request whose handler throws or rejects is a toast `FAILED` to that page; an action with no id stays log-only), B2 (store: set aside only on a parse or shape error; a read error logs `store.unreadable` and throws, so the start fails with exit 1 and the file stays), B3 (a draft over 1 MB leaves the stored draft and its images, with a toast), B4 (`output.readFailed` log line, error name only), B5 (an entry with `openedAt` 0 is the oldest; a placeholder gets `MAX_SAFE_INTEGER` in `layoutEntries`), L1-L5, L7, L8.
+  - platform B1 (exit 2 with "bad --<flag> <value>" for a non-positive or non-numeric test-only duration and a non-integer `--after`), B2 (backend.log 0600 and its folder 0700, chmod after creation, also for an existing log), B5 (`on('error')` on the successor), L1 (`Identity.env` gone), L4 (`Daemon.state`, `DaemonState` export gone), L8 (child.ts header and macOS.md name the exceptions), L9.
+  - transcripts L1 (the quote replaced with a neutral description in claude-jsonl.ts, requirements.md, functional-requirements.md; `git grep "staging console"` finds only the audit and phases notes), B1 (`Tailer.check` reads one 4 MiB slice and goes on in slices; `sdkResult` waits for them through `afterBacklog`), B2 (`cutAt` moved to text-limit.ts, step-display.ts re-exports it; the api-error and the two `work()` cuts use it, and `limit` cuts with it too), B3 (thumbs: a failed sips is remembered by hash, at most 500), B4 (find: `moved` as "Continued in <folder name>", `resumed`, `waitnote`, `aside` words), L4, L7.
+  - services B1 (writer: a rekey moves the queue and `again` entries, `write` resolves the id), B2 (the panel's words: "connections", "chat"; test pins no MCP, server or session), B3 (bundle reads at most 1 MiB of CLAUDE.md; rules past it go in again), L9, L10, L11, L13 (`setPressure` takes `{forced}`).
+  - session L1 (the getter stays, commented as test-only), L2, L3, L4 (tests import `TerminalSource` from session-types.ts), L7 (decision 46), L8 (the stale pointer dropped).
+- Left, with why:
+  - Requirement ids, R-numbers, dates and decision numbers in comments (session L6, services L1-L8, transcripts L6, wire-state L11, platform L11): the author's question on ids in comments is open, and the old docs still resolve them; the Stage 6 fold decides.
+  - services L12 and I3 (the card's `header`, `wants`, `once` on the wire, words in two places): a page change and an owner choice, for Phase 26c or the author.
+  - services L14 (multi-source assess shape): the `harness` frame depends on it.
+  - Exports used only in their file (session L5, services L15, transcripts L5, processes L4, wire-state L9, platform L7): harmless, no change asked.
+  - Test-only code kept on purpose: platform L2, L3 (`lockOwner`, `isLive`, `codeHash`: test helpers in src, a choice of where they live), transcripts L2, L3 (`EventRing.byteSize`, the Tailer's own timer), processes L3 (`PtyEnd.killed`, API), platform L5, L6 (no behaviour change).
+  - transcripts B5 (a prompt starting with `<`: doc side only), B6 (MultiEdit: unverified whether the CLI still writes it), L8 (a name).
+  - processes B2, B3; platform B3, B4; wire-state B6, A1-A3; session B-note: notes, no defect shown, or unverified with no change asked.
+  - composer.js:382 says "sdk.ts imageError" too: page code, for Phase 26c.
+  - wire-state D1-D3, services D1-D5, transcripts D1, D2, D4, processes D1-D3, platform D1, D3, D6: doc side (Stage 6).
+- FR-WIRE-06 says a throwing handler is "acked FAILED"; a request with no id now also gets `FAILED` as a toast (FR-WIRE-08's reply). The requirement text gains that line in the Stage 6 fold.
+
+Verification (load 3 to 12, other work on the machine):
+- `app/check.sh`, twice: backend fail (2 failing: bang "a progress bar that rewrites one line…" took 7.8 s against 3 s, child "past its timeout SIGTERM, and SIGKILL…" saw SIGTERM), shell pass (typecheck, 20 checks), web pass (55 files, 105 tests), merge pass. The type check passes (`tsc -p app/backend`, exit 0).
+- The two failures are load: both pass alone (`bang.test.ts`, `child.test.ts`: 47/47), and the base commit af8847e in a throwaway worktree fails the same two in the same full run at load 12 (830 pass, 2 fail). The whole suite here: 836 pass, 2 fail (those two).
+- New tests: sessions (wake names the chat through a source whose `nameOf` reads `this`), store (EISDIR fails the start, nothing set aside), log.test.ts (modes under umask 022, an old 0644 log), identity (six bad flag values exit 2), router (rejecting request toasts), ui-state (oversized draft), layout (old entry oldest; fails on the old code), output-views (failed read logged, next look served), tail (a later read of 2.5 slices goes in slices), claude-jsonl and writer (surrogate cuts), thumbs (no second sips), find (the quiet lines), writer (rekey while queued; fails on the old code), mcp (no MCP or server words), bundle (CLAUDE.md cap).
+
+Not verified:
+- Page suites (`--page`, `--changed`): the orchestrator's run. Those this phase can move: find (the quiet lines are now found by the backend: the page counts per item, so a query that matches only a helper's name in a waitnote line, or the step a set-aside line names, still finds nothing there), mcp (the terminal note's new words, if a suite reads the ack's error), folders (a failed folder check now toasts), restore and composer (the oversized-draft toast).
+- The app's own `~/Library/Logs/Plumie` folder becoming 0700: checked on a temp folder only; the shell writes daemon.log there as the same user (`unverified` that nothing else reads that folder: check `Backend.swift` for other readers).
+- A state.json read error at a real start: the throw is tested in the store; the app's restart-once and error view on exit 1 are not run.

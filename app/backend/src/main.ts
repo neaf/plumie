@@ -86,11 +86,21 @@ if (badgeCounts === null) {
   process.stderr.write(`${APP.name} backend: bad --badge ${flags.badge}\n`);
   process.exit(EXIT.badArgs);
 }
-// A test-only duration flag: a positive number of ms, else the default.
-const ms = (name: 'idle-ms' | 'exit-idle-ms' | 'update-read-ms' | 'successor-ms') => {
-  const n = flags[name] === undefined ? NaN : Number(flags[name]);
-  return n > 0 ? n : undefined;
-};
+// The test-only duration flags take a positive number of ms, and --after a pid: any other value is a bad argument.
+const MS_FLAGS = ['idle-ms', 'exit-idle-ms', 'update-read-ms', 'successor-ms'] as const;
+for (const name of MS_FLAGS) {
+  const v = flags[name];
+  if (v !== undefined && !(Number(v) > 0)) {
+    process.stderr.write(`${APP.name} backend: bad --${name} ${v}\n`);
+    process.exit(EXIT.badArgs);
+  }
+}
+if (flags.after !== undefined && !(Number.isInteger(Number(flags.after)) && Number(flags.after) > 0)) {
+  process.stderr.write(`${APP.name} backend: bad --after ${flags.after}\n`);
+  process.exit(EXIT.badArgs);
+}
+// A duration flag's value, else the default (undefined).
+const ms = (name: typeof MS_FLAGS[number]) => flags[name] === undefined ? undefined : Number(flags[name]);
 if (flags['sdk-script'] !== undefined && flags['claude-dir'] === undefined) {
   // The script opens every session it finds and writes to their transcripts: keep it on a fixture tree.
   process.stderr.write(`${APP.name} backend: --sdk-script needs --claude-dir (a fixture tree)\n`);
@@ -180,7 +190,8 @@ const transcripts = new Transcripts({
 });
 // The files Claude made (made-files.ts): which a page opened is kept with the reviewed marks.
 const madeFiles = new MadeFiles({ home, isRead: (k) => marks.has(k), changed: (sid) => publisher.changed(sid) });
-// The terminals of the runs Plumie holds a pty for (terms.ts): your `!` commands.
+// The terminals of the runs Plumie holds a pty for (terms.ts), your `!` commands, and the read-only views of
+// detached runs' files.
 const terms = new Terms();
 const publisher = new Publisher({
   transcripts, clients: pages, home, terms, log,

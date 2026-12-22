@@ -8,7 +8,7 @@ import path from 'node:path';
 import { Transcripts } from '../src/transcripts.ts';
 import { Publisher } from '../src/publisher.ts';
 import { Sessions } from '../src/sessions.ts';
-import type { TerminalSource } from '../src/sessions.ts';
+import type { TerminalSource } from '../src/session-types.ts';
 import { fakeQuery } from './support/fake-query.ts';
 import type { Terminal } from '../src/cli-terminals.ts';
 import { openStore } from '../src/store.ts';

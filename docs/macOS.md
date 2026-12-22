@@ -90,7 +90,7 @@ One listing of all the user's processes serves every reader. Code: `macos.ts` `P
 
 ## Child commands
 
-Every child command the backend runs, except the Claude Code CLI (the SDK's spawn) and a `!` run's pty, goes through `child.ts` `runChild`, so none waits for ever. Code: `child.ts`. Test: `child.test.ts`.
+Every child command the backend runs goes through `child.ts` `runChild`, so none waits for ever, except these: the Claude Code CLI (the SDK's spawn), a `!` run's pty and its `stty` (`pty.ts`, a resize, with no timeout), the successor daemon at a handover (`daemon.ts`, detached with an IPC channel), the login shell (`login-env.ts`, its process group killed at its 5 s timeout), `open` (`open.ts`, `execFile` with a 10 s timeout) and the process listing at a crash exit (`macos.ts`, synchronous). Code: `child.ts`. Test: `child.test.ts`.
 
 - A spawn that fails (a missing file) resolves with the error: Node emits `error` without `close` then.
 - Past its timeout, or when its abort signal fires (a Cancel), the child gets SIGTERM, then SIGKILL after a grace (1 s by default); a child that ignores SIGTERM still ends.
@@ -280,7 +280,7 @@ Plumie gets a pty from macOS's `/usr/bin/script` instead of a native module. How
 - Symptom: a file written with `mode: 0o600` is readable by others.
 - Cause: `writeFileSync`'s `mode` is masked by the umask, and applies only when the file is created.
 - Workaround: every file that must be 0600 gets an explicit `chmodSync` after the write. See [Daemon files](Daemon%20files.md#state-folder).
-- Code: `daemon-files.ts` `writeDaemonInfo`, `store.ts` `write`.
+- Code: `daemon-files.ts` `writeDaemonInfo`, `store.ts` `write`, `log.ts` `openLog` (backend.log 0600, its folder 0700).
 
 ## File locks
 

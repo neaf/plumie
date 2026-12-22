@@ -13,7 +13,7 @@ import { emit, fakeQuery, until } from './support/fake-query.ts';
 import { openStore } from '../src/store.ts';
 import { patchUi } from '../src/ui-state.ts';
 import type { Client } from '../src/server.ts';
-import type { TerminalSource } from '../src/session.ts';
+import type { TerminalSource } from '../src/session-types.ts';
 import type { Terminal } from '../src/cli-terminals.ts';
 import type { CanUseTool, SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 
@@ -1684,4 +1684,26 @@ test('closed chats: the newest CLOSED_KEPT keep their entries; older ones leave 
   assert.equal(t2.store.state.open.length, CLOSED_KEPT);
   assert.equal(t2.store.state.open.some((e) => e.id === id(3)), false);
   assert.equal(t2.store.state.written[open]?.title, 'Open one', 'the chat just closed keeps its title');
+});
+
+// The registry's nameOf reads its own fields (cli-terminals.ts), so the wake must call it on its object.
+test('wake_session: the woken chat is named by its pid file, read through the terminal source as a method', async () => {
+  class Source implements TerminalSource {
+    private readonly names = new Map([[7001, 'Demo notes']]);
+    holder() { return null; }
+    recheck() { return null; }
+    free() { return true; }
+    onChange() {}
+    async end() { return true; }
+    nameOf(_sid: string, pid: number) { return this.names.get(pid) ?? null; }
+  }
+  const { sessions, q } = setup(undefined, [], { terminals: new Source() });
+  const ph = sessions.newSession();
+  assert.equal(sessions.get(ph)!.send('hello').ok, true);
+  await tick();
+  emit(q.calls[0], init(REAL));
+  await tick();
+  Object.defineProperty(sessions.get(REAL)!, 'pid', { get: () => 7001 }); // a fake query has no CLI pid
+  const r = await sessions.toolHost.wake(REAL);
+  assert.deepEqual(r, { ok: true, sid: REAL, name: 'Demo notes', already: true });
 });

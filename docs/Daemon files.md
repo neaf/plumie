@@ -63,7 +63,7 @@ The files the Node daemon and the Swift shell share, and the rules each side fol
 |---|---|---|
 | 0 | a stop: "Stop All Work", SIGTERM, SIGINT, the idle exit, or a handover | a handover: waits for the successor; else starts one on the next need |
 | 1 | an uncaught error: state.json written first, daemon.json removed, the trace on stderr | restarts it once; a second loss within 60 s shows the error view |
-| 2 | bad arguments (an unknown flag or a missing value, `--port`, `--sdk-script` without `--claude-dir`; the removed `--app`, `--fake` and `--dry-open` too) | error view with daemon.log's last line |
+| 2 | bad arguments (an unknown flag or a missing value, a bad `--port`, `--badge`, `--after` or test-only duration, `--sdk-script` without `--claude-dir`; the removed `--app`, `--fake` and `--dry-open` too) | error view with daemon.log's last line |
 | 3 | another daemon holds the lock; daemon.json left alone | waits for the other daemon's daemon.json |
 | 4 | cannot listen on 127.0.0.1 | error view |
 

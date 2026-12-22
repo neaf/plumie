@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseStdout, procsWithEnv, startMs, stdoutOf, unvis } from '../src/macos.ts';
 import type { Proc } from '../src/macos.ts';
-import { BUSY_MS, Detached, MARK, MIN_LIFE_MS, SCAN_MS, SLOW_SCAN_MS, descendants, windowCall } from '../src/detached.ts';
+import { BUSY_MS, Detached, MARK, MIN_LIFE_MS, SCAN_MS, SLOW_SCAN_MS, windowCall } from '../src/detached.ts';
 import { Terms } from '../src/terms.ts';
 import { Transcript } from '../src/transcript.ts';
 import type { BashCall } from '../src/transcript-types.ts';
@@ -281,7 +281,6 @@ test('Detached: stop sends SIGTERM to every member and its children, SIGKILL to 
   const h = harness(() => procs);
   await h.d.scan();
   const id = h.d.of(S1)[0].id;
-  assert.deepEqual(descendants(procs, 400).map((x) => x.pid), [401, 402]);
   assert.deepEqual(await h.d.stopRun(S2, id), { ok: false, error: 'That process isn\'t running any more.' }, 'another session\'s');
   assert.deepEqual(await h.d.stopRun(S1, id), { ok: true, sid: S1 });
   assert.deepEqual(h.signals, [[400, 'SIGTERM'], [401, 'SIGTERM'], [402, 'SIGTERM'], [406, 'SIGTERM']]);

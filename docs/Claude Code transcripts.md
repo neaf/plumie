@@ -21,7 +21,7 @@ Pid files under `~/.claude/sessions/` are in [Claude Code terminals](Claude%20Co
 
 - One timer each second: per open chat one stat of its main file, one stat of its `subagents/` folder, and the folder listed only when its stamp (inode, mtime) changed, or when the last listing came within 50 ms of that mtime (a folder's mtime can be a few ms coarse on Linux, so a file added right after a listing may leave the stamp as it was). Each known meta is stat'ed at every tick until it says `finished`, then every 10th tick. A running subagent's file is stat'ed at every tick, a finished quiet one every 10th.
 - fs.watch on the main file, its project folder, the session folder and `subagents/` wakes a read sooner. A burst of events (each write fires on the file and its folder) is one read, 20 ms after the first event.
-- A backlog is read in 4 MiB slices, one per event-loop turn. The SDK's `result` that arrives while slices remain ends the turn after the last slice.
+- Every read goes in 4 MiB slices, one per event-loop turn: the backlog at the start, and a later read of more (a rewrite read again from 0, a large record) as well (`tail.ts` `check`). The SDK's `result` that arrives while slices remain ends the turn after the last slice.
 - A failure while reading (a reducer throw on a record, a failed look for a file) is logged once and never thrown out of a timer; the next tick tries again.
 - Code: `transcripts.ts` `poll`, `guarded`, `sdkResult`; `tail.ts` `Tailer`, `SubagentWatcher`. Test: `tail.test.ts` "the subagent watcher lists its folder only when …", "a burst of watch events is one read"; `transcripts.test.ts` "sdkResult while the backlog is read in slices …"; `k-checks.test.ts` K3.
 

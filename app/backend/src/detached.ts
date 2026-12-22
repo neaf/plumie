@@ -299,7 +299,7 @@ export class Detached {
     }
   }
 
-  // x, x in its view: SIGTERM to every member and its children in a listing taken now, then SIGKILL after
+  // Stop, from the run's card or its view: SIGTERM to every member and its children in a listing taken now, then SIGKILL after
   // STOP_KILL_MS to those still there with the same start and to what they started since. Checked first: each
   // member's pid still names that process. The daemon waits for the SIGKILL before it exits.
   async stopRun(sid: string, id: string): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
@@ -354,9 +354,4 @@ export function windowCall(calls: BashCall[], at: number): BashCall | null {
     if (!best || c.start > best.start) best = c;
   }
   return best;
-}
-
-// The processes below `pid` in a listing, by their parents.
-export function descendants(procs: Listed[], pid: number): { pid: number; start: string }[] {
-  return treeOf(procs, pid, false).map((k) => ({ pid: k.pid, start: k.start }));
 }

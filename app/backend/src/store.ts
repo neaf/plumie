@@ -20,7 +20,7 @@ export type OpenEntry = { id: string; cwd: string; openedAt: number; closedAt: n
 export type DraftEntry = { id: string; cwd: string; newFolderIn: string; openedAt: number };
 // `model`: the model of new sessions when set (else the CLI's default).
 // A `newSessionCwd` an older state.json has is dropped: New session asks for the folder (R3.3).
-// `assessModel`: the model of the rules assessment (assess.ts, plan open question 7).
+// `assessModel`: the model of the rules assessment (assess.ts).
 export type Settings = { writerModel: string; assessModel: string; model?: string };
 
 // The rules assessment (assess.ts, its one owner; R3.17, FR-HAR-05 to -07). `assessed`, by scope ("user", your
@@ -281,18 +281,28 @@ export function openStore(stateDir: string, opts: { log?: Log; minIntervalMs?: n
   const tmp = join(stateDir, `state.json.tmp-${process.pid}`);
 
   let state = defaultState();
+  let text: string | null = null;
   try {
-    state = normalize(JSON.parse(readFileSync(path, 'utf8')));
-    log('store.loaded');
+    text = readFileSync(path, 'utf8');
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
-    if (code === 'ENOENT') {
-      log('store.new');
-    } else {
-      // Unreadable or not JSON: keep it aside rather than overwrite it.
+    if (code !== 'ENOENT') {
+      // A read error (EACCES, EMFILE, EIO) says nothing about the file: the start fails and the file stays as it
+      // is, for the next start (the shell restarts the backend once) to read.
+      log('store.unreadable', { code: code ?? 'unknown' });
+      throw new Error(`${APP.name} backend: state.json could not be read (${code ?? 'unknown'}): ${(e as Error).message}`);
+    }
+    log('store.new');
+  }
+  if (text !== null) {
+    try {
+      state = normalize(JSON.parse(text));
+      log('store.loaded');
+    } catch {
+      // Not JSON, or not a state: keep it aside rather than overwrite it.
       const aside = `${path}.bad-${Date.now()}`;
       try { renameSync(path, aside); } catch { /* ignore */ }
-      log('store.bad', { code: code ?? 'parse' });
+      log('store.bad', { code: 'parse' });
     }
   }
 

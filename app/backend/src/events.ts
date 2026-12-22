@@ -1,8 +1,8 @@
 // Recent events, for a client's diagnostic text (such as a "copy what happened" button): the last
 // MAX_EVENTS things that went wrong or changed, oldest first, each with its time, the folder's name (never
 // its path) and its data, plus the versions (this backend, the Claude Code the pinned SDK runs, macOS).
-// Fed by mcp.ts (a server's status changed, an action on it failed), main.ts (a session signed out, Claude
-// Code not found). The client words them: here are names, states and raw errors only, every raw error
+// Fed through main.ts: the `event` callback mcp.ts is given (a server's status changed, an action on it
+// failed), and main.ts's own (a session signed out, Claude Code not found). The client words them: here are names, states and raw errors only, every raw error
 // through mcp.ts scrub; never a message's text, a file's content or a secret. Answered as one `events`
 // frame to the client that asked (router.ts).
 import { basename } from 'node:path';

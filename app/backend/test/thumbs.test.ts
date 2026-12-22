@@ -30,8 +30,12 @@ test('Thumbs: an image THUMB_H high or less, a GIF and one sips fails on go as t
   assert.equal(await t.of(small), small);
   assert.equal(await t.of(gif), gif);
   assert.deepEqual(f.calls, []);
-  const failing = new Thumbs(async () => null), tall = pngImg(100, 900);
+  let runs = 0;
+  const failing = new Thumbs(async () => { runs++; return null; }), tall = pngImg(100, 900);
   assert.equal(await failing.of(tall), tall);
+  const again: Img = { type: 'image/png', body: Buffer.from(tall.body) };
+  assert.equal(await failing.of(again), again);
+  assert.equal(runs, 1, 'an image sips failed on is not tried again');
 });
 
 test('Thumbs: what is kept stays within its budget, the least recently served going first', async () => {

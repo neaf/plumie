@@ -1,4 +1,4 @@
-// The sidebar's layout (FR-SIDE-03..05): groups and the order inside them, the user's own (no
+// The sidebar's layout (FR-SIDE-02): groups and the order inside them, the user's own (no
 // sorting). This module is its only writer. The page sends intents (`moveSession`, `newGroup`,
 // `ownGroup`, `moveGroup`, `renameGroup`, router.ts resolves their ids first, so a late one with an old id still lands); the
 // open list adds and renames ids (sessions.ts); a session another one started goes right under it
@@ -243,10 +243,10 @@ export class Layouts {
     this.set(first(this.get(), id), true);
   }
 
-  // A session's start: when it was opened; a new one not stored yet is the newest.
+  // A session's start: when it was opened (an entry stored before the field has 0, the oldest); a new one not stored
+  // yet comes with the newest start (sessions.ts layoutEntries).
   private startOf(id: string): number {
-    const e = this.o.entries().find((x) => x.id === id);
-    return !e ? 0 : e.openedAt || Number.MAX_SAFE_INTEGER;
+    return this.o.entries().find((x) => x.id === id)?.openedAt ?? 0;
   }
 
   // ---------- Plumie's tools for agents ----------

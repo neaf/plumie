@@ -124,7 +124,7 @@ export class Resources {
     return this.hostNow;
   }
 
-  // The shell's report (each badge poll): a change of pressure is weighed now, of heat or front app at the next walk now.
+  // The shell's report (each badge poll): a change of pressure is weighed now; one of heat or the front app starts a walk now.
   setHost(h: Partial<Host>): void {
     const next = { ...this.hostNow, ...h };
     const before = this.hostNow;

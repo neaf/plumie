@@ -6,6 +6,7 @@
 import type { JsonRecord } from './tail.ts';
 import { displayIn } from './paths.ts';
 import { stepOf } from './own-tools.ts';
+import { cutAt } from './text-limit.ts';
 import type { BashEdit, FileEdit, RawHunk } from './claude-jsonl.ts';
 import type { Hunk, Output, Patch } from './transcript-types.ts';
 
@@ -19,12 +20,7 @@ export const PREVIEW_BYTES = 4096;
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-// The first `n` UTF-16 units of `s`, one fewer when the last would be the first half of a surrogate pair.
-export function cutAt(s: string, n: number): string {
-  if (s.length <= n) return s;
-  const c = s.charCodeAt(n - 1);
-  return s.slice(0, c >= 0xd800 && c <= 0xdbff ? n - 1 : n);
-}
+export { cutAt }; // its home is text-limit.ts, which the reader's pure modules import
 
 // The first `n` bytes of `s` as UTF-8, back to the start of a character the cut would split. A copy, so a
 // record's whole text isn't kept alive by a slice of it.

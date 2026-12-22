@@ -3,6 +3,7 @@
 // so transcript.ts reduces typed records and never a raw field. Pure: no I/O.
 import path from 'node:path';
 import type { JsonRecord } from './tail.ts';
+import { cutAt } from './text-limit.ts';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const obj = (v: unknown): JsonRecord => (v && typeof v === 'object' && !Array.isArray(v) ? (v as JsonRecord) : {});
@@ -427,7 +428,7 @@ export function classify(d: JsonRecord): ClaudeRecord {
   if (t === 'system' && d.subtype === 'api_error') {
     // docs/Claude Code transcripts.md#retried-requests
     const e = obj(d.error);
-    const text = (str(e.formatted) || str(e.message)).replace(/\s+/g, ' ').trim().slice(0, 300);
+    const text = cutAt((str(e.formatted) || str(e.message)).replace(/\s+/g, ' ').trim(), 300);
     return { ...base, kind: 'api-error', text, status: typeof e.status === 'number' ? e.status : null, credential: e.isCloudCredentialError === true };
   }
   if (t === 'attachment') {
@@ -549,9 +550,8 @@ export function took(ms: number): string {
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
-// A command you typed into (R5.13, 2026-12-01, the user: "I closed a staging console after we finished our
-// QA session. The output went to the agent and he responded to it while it's completely irrelevant"): one
-// line for Claude in place of its output, in the record shape of any `!` command, so its row lands in place
+// A command you typed into (R5.13, 2026-12-01: an interactive command you used for a while and closed is output
+// Claude need not answer, so its end wakes no one): one line for Claude in place of its output, in the record shape of any `!` command, so its row lands in place
 // and reads as ended (parseBashOutput's `typed`). Sent as `shouldQuery: false` context (bash-mode.ts note).
 // One you stopped with Ctrl-C (or its stop) says so, so its row still reads "Stopped by you".
 export const typedLine = (cmd: string, ms: number, stopped = false): string =>

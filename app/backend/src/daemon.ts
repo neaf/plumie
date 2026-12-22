@@ -211,7 +211,8 @@ export function startSuccessor(logFile: string, timeoutMs = SUCCESSOR_MS): Succe
     const end = (cause: string) => { clearTimeout(timer); done(cause); };
     child.once('message', (m) => end((m as { t?: string } | null)?.t === 'loaded' ? '' : 'message'));
     child.once('exit', (code, signal) => end(signal ? `signal:${signal}` : `exit:${code}`));
-    child.once('error', (e) => end((e as NodeJS.ErrnoException).code ?? 'error'));
+    // `on`, not `once`: a later error (a kill of a successor already gone) needs a listener too, or it throws
+    child.on('error', (e) => end((e as NodeJS.ErrnoException).code ?? 'error'));
   }).then((cause) => {
     if (child.connected) child.disconnect();
     child.unref();
@@ -231,7 +232,7 @@ export async function awaitHandover(oldPid: number, timeoutMs = SUCCESSOR_MS): P
 
 // ---------- the lifecycle ----------
 
-export type DaemonState = 'starting' | 'ready' | 'stopping';
+type DaemonState = 'starting' | 'ready' | 'stopping';
 
 export type DaemonOptions = {
   stateDir: string;
@@ -267,7 +268,6 @@ export type Daemon = {
   // app/dev.sh (the server reads app/web on each request, so page edits show on reload) or when they
   // couldn't be read.
   readonly page: PageFiles | null;
-  readonly state: DaemonState;
   readonly updatePending: boolean;
   // The server listens: daemon.json is written and the timers start.
   ready: (parts: Parts, listen: { port: number; token: string; version: string; v: number }) => Promise<void>;
@@ -448,7 +448,6 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   return {
     code,
     page: start?.page ?? null,
-    get state() { return state; },
     get updatePending() { return updates.pending; },
     ready,
     stop: (reason) => stop(reason),

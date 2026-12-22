@@ -309,4 +309,7 @@ test('classify: a retried request (system/api_error): the sentence the CLI shows
   assert.deepEqual(r, { uuid: 'e1', ts, sidechain: false, kind: 'api-error', text: 'The security token included in the request is expired', status: 403, credential: false });
   const c = classify({ type: 'system', subtype: 'api_error', error: { message: 'Failed to resolve SKY credentials.', isCloudCredentialError: true } });
   assert.deepEqual(c, { uuid: '', ts: null, sidechain: false, kind: 'api-error', text: 'Failed to resolve SKY credentials.', status: null, credential: true });
+  // cut at 300 UTF-16 units, never through a surrogate pair (FR-READ-09)
+  const long = classify({ type: 'system', subtype: 'api_error', error: { message: 'x'.repeat(299) + '😀 more' } });
+  assert.equal((long as { text: string }).text, 'x'.repeat(299));
 });

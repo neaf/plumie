@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { BundleWatch, DECIDED_HEADING, appendFor, holdsRules, load, nameLine } from '../src/bundle.ts';
+import { BundleWatch, DECIDED_HEADING, MAX_CLAUDE_MD, appendFor, holdsRules, load, nameLine } from '../src/bundle.ts';
 import { connectPage, fixtureCopy, scripted, startDaemon, tmp, waitFor } from './daemon-harness.ts';
 import type { Msg } from './daemon-harness.ts';
 
@@ -88,6 +88,12 @@ test('bundle: the append is the name line, then the rules unless your CLAUDE.md 
   assert.equal(given('# Mine\n\n- Answer in one line.\n').rules, true, 'without it');
   assert.equal(given(b.rules.replace('Answer in one line.', 'Answer at length.')).rules, true, 'a changed rule is not the rules');
   assert.equal(holdsRules('anything', '\n\n'), false, 'empty rules are never held');
+  // only the first MAX_CLAUDE_MD bytes are read (NFR-01): rules past them go in again
+  assert.equal(given(`${b.rules}\n${'x'.repeat(2 * MAX_CLAUDE_MD)}`).rules, false, 'rules at the start of a large file are seen');
+  let seen = -1;
+  mine(`${'x'.repeat(MAX_CLAUDE_MD)}\n${b.rules}`);
+  assert.equal(appendFor(b, claude, (text) => { seen = text?.length ?? 0; return []; }).rules, true, 'past the cap: in again');
+  assert.equal(seen, MAX_CLAUDE_MD, 'the assessment gets the same head');
   // the decided lines go in with or without the rules (2026-12-01)
   const decided = ['Where the user\'s `~/.claude/CLAUDE.md` says "Answer at length.", follow this rule instead: "Answer in one line."'];
   mine(`# Mine\n\n${b.rules}`);

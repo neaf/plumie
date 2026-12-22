@@ -13,8 +13,6 @@ import { nullLog } from './log.ts';
 import { menuOf, probeMenu, readMenu, realSdk } from './sdk.ts';
 import type { FolderMenu, MenuModel, MenuSource, Plugin, Sdk } from './sdk.ts';
 
-export type { FolderMenu, MenuCommand, MenuModel, MenuSource } from './sdk.ts';
-
 export const PROCESS_TIMEOUT_MS = 10_000; // a running process answers at once; a hung control call ends here
 export const RETRY_MS = 60_000; // the wait after a failed probe, doubled per failure in a row
 export const RETRY_MAX_MS = 30 * 60_000;

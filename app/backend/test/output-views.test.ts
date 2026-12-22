@@ -112,3 +112,28 @@ test('the 1 s look runs only while a page shows a view, and stops when its chat 
   assert.equal((v as unknown as Inner).timer, null, 'gone with the chat');
   v.stop();
 });
+
+test('a read that fails is logged by its error name, sends nothing, and the next look is served', async () => {
+  const own = new Map<string, OwnOutput>([['run5', { cmd: 'ls', out: 'a\n', err: '', running: true }]]);
+  let fail = false;
+  const lines: [string, unknown][] = [];
+  const c = page();
+  const v = new OutputViews({
+    transcripts: noTranscripts, clients: () => new Set([c]), outputMs: 0, sendSoft: 100,
+    own: (_s, id) => { if (fail) throw new RangeError('unreadable'); return own.get(id) ?? null; },
+    log: (ev, f) => lines.push([ev, f]),
+  });
+  await v.view(c, 's1', 'run5');
+  c.take();
+  fail = true;
+  v.changed('s1');
+  await tick(); await tick();
+  assert.deepEqual(c.take(), []);
+  assert.deepEqual(lines, [['output.readFailed', { sid: 's1', error: 'RangeError' }]]);
+  fail = false;
+  own.set('run5', { cmd: 'ls', out: 'a\nb\n', err: '', running: true });
+  v.changed('s1');
+  await tick(); await tick();
+  assert.deepEqual(c.take().map((m) => m.text), ['b\n']);
+  v.stop();
+});

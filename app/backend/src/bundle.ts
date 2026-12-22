@@ -6,7 +6,7 @@
 // appended system prompt". A missing or unreadable bundle is null and one `harness.missing` line,
 // never a crash: sessions then run with no plugin, as dev.sh and the page checks do (the menu check
 // passes the test fixture). BundleWatch reads the folder again when it changes under the daemon.
-import { readFileSync } from 'node:fs';
+import { closeSync, openSync, readSync } from 'node:fs';
 import { APP } from './identity.ts';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -210,10 +210,23 @@ export function holdsRules(claudeMd: string, rules: string): boolean {
 // under their own heading, with or without the rules (2026-12-01: a choice holds on every machine). Given as
 // a function, `decided` gets the CLAUDE.md this start read (null: none), so both see one reading.
 export const DECIDED_HEADING = `Decided for ${APP.name} sessions, where these rules and the user's own files disagree:`;
+// Your CLAUDE.md is read on the loop at each start, so at most its first MAX_CLAUDE_MD bytes (NFR-01: sync work on
+// small files only). Rules past that are not seen, and go in again: a longer prompt, never a missing rule.
+export const MAX_CLAUDE_MD = 1024 * 1024;
+function readHead(file: string, max: number): string {
+  const fd = openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(max);
+    const n = readSync(fd, buf, 0, max, 0);
+    return buf.toString('utf8', 0, n);
+  } finally {
+    closeSync(fd);
+  }
+}
 export function appendFor(b: Bundle, claudeDir: string, decidedBy: string[] | ((mine: string | null) => string[]) = []): Append {
   let mine: string | null = null;
   try {
-    mine = readFileSync(join(claudeDir, 'CLAUDE.md'), 'utf8');
+    mine = readHead(join(claudeDir, 'CLAUDE.md'), MAX_CLAUDE_MD);
   } catch {
     // no CLAUDE.md of yours: the rules go in
   }

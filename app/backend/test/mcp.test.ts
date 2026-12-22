@@ -221,6 +221,15 @@ test('mcp: a terminal\'s session gets the note, and actions are refused', async 
   assert.deepEqual(await s.mcp.act(s.t, 'figma', 'login'), { ok: false, error: TERMINAL_NOTE });
 });
 
+test('mcp: the sentences people see say connection and chat, never MCP or server (FR-CONN-01)', async () => {
+  const s = setup();
+  const unknown = await s.mcp.act(s.t, 'figma', 'explode' as never);
+  for (const text of [TERMINAL_NOTE, NO_CONTROL, unknown.ok ? '' : unknown.error]) {
+    assert.ok(text, 'a sentence');
+    assert.doesNotMatch(text, /\bMCP\b|\bserver|\bsession\b/i, text);
+  }
+});
+
 test('mcp: a second action on a busy server is refused; an unknown action too', async () => {
   let release = () => {};
   const s = setup({ runner: () => new Promise((res) => { release = () => res({ code: 0, stdout: '', stderr: '' }); }) });

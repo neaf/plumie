@@ -44,12 +44,10 @@ import { BashMode } from './bash-mode.ts';
 import { Takeover } from './takeover.ts';
 import { Controls } from './controls.ts';
 
-export type { TerminalSource } from './session-types.ts';
-
 // What makes a chat a peer chat (notePeer): a cross-session message came in (a user message or result whose origin is
 // `peer` with no `senderTaskId`, which only an in-process subagent's message has: sdk.d.ts SDKMessageOrigin), it
 // called ListAgents, or you or a session woke it (wake).
-export function peerOrigin(m: { origin?: unknown; message?: unknown; [k: string]: unknown }): boolean {
+function peerOrigin(m: { origin?: unknown; message?: unknown; [k: string]: unknown }): boolean {
   const o = (m.origin ?? (m.message as { origin?: unknown } | undefined)?.origin) as { kind?: unknown; senderTaskId?: unknown } | undefined;
   return o?.kind === 'peer' && o.senderTaskId === undefined;
 }
@@ -904,6 +902,7 @@ export class Session {
     this.d.publisher.changed(this.id);
   }
 
+  // Its scheduled tasks (idle.ts holds them): read by the tests only; the page gets them through `crons`.
   get scheduled(): Cron[] {
     return this.idle.crons;
   }

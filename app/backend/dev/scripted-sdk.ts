@@ -347,7 +347,7 @@ class ScriptedSession implements QueryLike {
     await this.out.deliver({ type: 'system', subtype: 'status', status: null, permissionMode: mode, uuid: randomUUID(), session_id: this.sid } as unknown as SDKMessage);
   }
   async applyFlagSettings(): Promise<void> {}
-  // stopTask: its task_notification `stopped` at once, also between turns (docs/Agent SDK.md, CON-SDK-12).
+  // stopTask: its task_notification `stopped` at once, also between turns (docs/Agent SDK.md, "Task notifications").
   async stopTask(taskId: string): Promise<void> {
     const tid = this.tasks.get(taskId);
     if (!tid) throw new Error(`no task ${taskId}`);

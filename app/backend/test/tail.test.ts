@@ -135,7 +135,7 @@ test('a subagents folder created later is picked up by the watcher', async (t) =
   assert.deepEqual(seen, ['cccc']);
 });
 
-test('first read of a 50 MB transcript takes under 2 s of CPU', (t) => {
+test('first read of a 50 MB transcript takes under 2 s of CPU', async (t) => {
   const file = path.join(tmp(t), 'big.jsonl');
   const fd = fs.openSync(file, 'w');
   const filler = 'made-up filler text for the timing test. '.repeat(300); // about 12 KB
@@ -168,7 +168,8 @@ test('first read of a 50 MB transcript takes under 2 s of CPU', (t) => {
   const cpu0 = process.cpuUsage();
   const tr = new Transcript({ home: '/Users/fixture' });
   const tail = new Tailer(file, { onRecords: (r) => tr.pushAll(r), pollMs: 0, watch: false });
-  tail.check();
+  tail.check(); // its first slice, the rest in slices after it
+  await new Promise<void>((done) => tail.afterBacklog(done));
   const cpu = process.cpuUsage(cpu0), ms = (cpu.user + cpu.system) / 1000;
   assert.ok(tr.total > 4000, `items ${tr.total}`);
   assert.equal(tr.get(`t${10}`)?.state, 'done');
@@ -321,4 +322,26 @@ test('a rewrite in place that grows resets; an append with the same start does n
   tail.check();
   assert.equal(resets(), 1);
   assert.deepEqual(got.slice(3), [{ n: 1, plan: 'new, longer' }, { n: 2 }, { n: 3 }, { n: 4 }], 'read again from the start, not mid-record');
+});
+
+test('a later read of more than one slice goes on in slices too, and what waits for it waits (NFR-01)', async (t) => {
+  const file = path.join(tmp(t), 'grown.jsonl');
+  const line = JSON.stringify({ type: 'user', text: 'made-up filler '.repeat(200) }) + '\n';
+  fs.writeFileSync(file, line);
+  const { tail, got } = tailer(file);
+  tail.start();
+  assert.equal(got.length, 1);
+  fs.appendFileSync(file, line.repeat(Math.ceil((SLICE_BYTES * 2.5) / line.length)));
+  const size = fs.statSync(file).size;
+  let ticked = false, done = false;
+  setImmediate(() => (ticked = true));
+  assert.equal(tail.check(), true);
+  assert.ok(tail.offset <= line.length + SLICE_BYTES + (4 << 20) && tail.offset < size, 'check returned after one slice');
+  tail.afterBacklog(() => (done = true));
+  assert.equal(done, false, 'what waits for the read waits');
+  assert.equal(tail.check(), false, 'a poll meanwhile leaves it to the slices');
+  await until(() => done);
+  assert.ok(ticked, 'other callbacks ran in between');
+  assert.equal(tail.offset, size);
+  assert.equal(got.length, size / line.length);
 });

@@ -90,6 +90,37 @@ test('closed: a closed chat leaves the queue, its debounce and its spacing; its 
   store.close();
 });
 
+test('rekeyed: a chat whose id changes while it waits in the queue is written under its new id', async () => {
+  const dir = tmp('plumie-writer-');
+  const store = openStore(dir);
+  const q = writerFake(good);
+  const alias = new Map<string, string>(), changed: string[] = [];
+  const src: WriterSource = {
+    title: (sid) => (alias.has(sid) ? undefined : 'T'), // the old id has no meta once the id changed (main.ts)
+    turns: () => turns3,
+    resolve: (sid) => alias.get(sid) ?? sid,
+    changed: (sid) => changed.push(sid),
+  };
+  const w = new Writer({ store, source: src, stateDir: dir, sdk: q.sdk, debounceMs: 5, spacingMs: 150 });
+  w.text.seed('old', 'Kept', 1);
+  w.turnEnded('old');
+  await wait(30);
+  assert.equal(q.calls.length, 1);
+  w.turnEnded('old'); // queued: its spacing is not over
+  await wait(30);
+  const inner = w as unknown as { queue: string[] };
+  assert.deepEqual(inner.queue, ['old']);
+  alias.set('old', 'new');
+  w.text.move('old', 'new');
+  w.rekeyed('old', 'new');
+  assert.deepEqual(inner.queue, ['new']);
+  await wait(250);
+  assert.equal(q.calls.length, 2, 'the second write ran');
+  assert.deepEqual(changed, ['old', 'new']);
+  w.stop();
+  store.close();
+});
+
 test('prompt: at most 12,000 characters of transcript text, the newest kept', () => {
   const big = 'a'.repeat(5000);
   const turns = [{ you: 'OLDEST' + big, claude: big }, { you: 'MIDDLE' + big, claude: big }, { you: 'NEWEST' + big, claude: big + 'END' }];
@@ -120,6 +151,7 @@ test('limits: a title of 60 characters and a Now line of 90, on one line', () =>
   assert.ok(w.now.length <= MAX_NOW && !w.now.includes('\n'), w.now);
   assert.equal(limit('  short   one ', 60), 'short one');
   assert.equal(limit('x'.repeat(100), 60).length, 60);
+  assert.equal(limit('x'.repeat(58) + '😀' + 'y'.repeat(10), 60), 'x'.repeat(58) + '…', 'an emoji at the cut goes whole');
 });
 
 test('options: no tools, no MCP, no hooks, its own prompt, no saved session, its own folder', () => {
@@ -155,11 +187,11 @@ test('fewer calls (2026-11-30): a session\'s next call waits for its spacing, ot
   assert.equal(q.calls.length, 2, 's2 went; s1 waits for its spacing');
   await advance(t, 120);
   assert.equal(q.calls.length, 3, 's1 went once its spacing was over');
-  w.setPressure({ pressed: true, forced: true });
+  w.setPressure({ forced: true });
   w.turnEnded('s3');
   await advance(t, 60);
   assert.equal(q.calls.length, 3, 'under hard pressure nothing starts');
-  w.setPressure({ pressed: false, forced: false });
+  w.setPressure({ forced: false });
   await advance(t, 30);
   assert.equal(q.calls.length, 4, 'it goes when the pressure ends');
   w.stop();
@@ -173,7 +205,8 @@ test('the kernel\'s warning alone (2026-12-14): a new chat is still named after 
   const q = writerFake(good);
   const { src, changed } = source(turns3);
   const w = new Writer({ store, source: src, stateDir: dir, sdk: q.sdk, debounceMs: 5, spacingMs: 150 });
-  w.setPressure({ pressed: true, forced: false });
+  const warned = { pressed: true, forced: false }; // what resources.ts reports under the kernel's warning
+  w.setPressure(warned);
   w.turnEnded('n1');
   await advance(t, 40);
   assert.equal(q.calls.length, 1, 'the call goes under the warning');

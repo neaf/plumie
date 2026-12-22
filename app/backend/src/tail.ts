@@ -111,11 +111,17 @@ export class Tailer {
     for (const fn of waiting) fn();
   }
 
-  // Reads whatever is new. Returns true when it read bytes or reset. While the backlog is read in
-  // slices, the slices cover it.
+  // Reads whatever is new, one slice now: more than a slice (a rewrite read again from 0, a large record) goes
+  // on in slices as start()'s backlog does, and afterBacklog waits for them. Returns true when it read bytes or
+  // reset. While a backlog is read in slices, the slices cover it.
   check(): boolean {
     if (this.slicing) return false;
-    return this.step(Infinity).changed;
+    const r = this.step(SLICE_BYTES);
+    if (r.more) {
+      this.slicing = true;
+      setImmediate(() => this.catchUp());
+    }
+    return r.changed;
   }
 
   private step(budget: number): { changed: boolean; more: boolean } {
@@ -215,8 +221,6 @@ export class Tailer {
     const spans: Span[] = [];
     const base = this.offset - n;
     let start = 0;
-    const buf = chunk;
-    const end = n;
     // The search stays inside the n bytes read: the shared buffer holds an older read's bytes past them.
     const read = chunk.subarray(0, n);
     if (this.partial) {
@@ -232,10 +236,10 @@ export class Tailer {
     for (;;) {
       const nl = read.indexOf(NL, start);
       if (nl === -1) break;
-      this.parse(buf, start, nl, base + start, out, spans);
+      this.parse(chunk, start, nl, base + start, out, spans);
       start = nl + 1;
     }
-    if (start < end) this.partial = Buffer.from(buf.subarray(start, end));
+    if (start < n) this.partial = Buffer.from(chunk.subarray(start, n));
     if (out.length) this.opts.onRecords(out, spans);
   }
 

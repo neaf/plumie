@@ -13,6 +13,8 @@ import type { Transcripts } from './transcripts.ts';
 import { outputTail, outputBefore, outputSize, readOutput, eventTail, eventsFrom, eventsBefore, findTaskFile } from './task-output.ts';
 import type { OutputPart } from './task-output.ts';
 import type { Terms, TermPart } from './terms.ts';
+import type { Log } from './log.ts';
+import { nullLog } from './log.ts';
 
 // The most text an append may hold, and the most that waits for a page that doesn't read: past it, a reset.
 export const APPEND_BUDGET = 256 * 1024;
@@ -34,6 +36,7 @@ export type OutputViewsOptions = {
   own: (sid: string, id: string) => OwnOutput | null;
   // The bytes a page may have waiting before its appends wait too (server.ts SEND_SOFT; tests set small ones).
   sendSoft?: number;
+  log?: Log;
 };
 
 type Frame = { t: 'output' | 'term'; [k: string]: unknown };
@@ -224,7 +227,8 @@ export class OutputViews {
   private run(client: Client, v: View, job: () => Promise<Frame | null>): Promise<void> {
     v.chain = (v.chain ?? Promise.resolve()).then(job).then(
       (m) => { if (m && this.views.get(client) === v) this.deliver(client, v, m); },
-      () => {},
+      // a read that failed sends nothing; the next look tries again. The error's name only: never a path or text.
+      (e) => { (this.opts.log ?? nullLog)('output.readFailed', { sid: v.sid, error: String((e as Error)?.name ?? 'error') }); },
     );
     return v.chain;
   }

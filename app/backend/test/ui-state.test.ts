@@ -93,6 +93,19 @@ test('ui: draft images are files, served back, and removed when the draft drops 
   assert.ok(!fs.existsSync(drafts(SID)));
 });
 
+test('ui: a draft over 1 MB of text leaves the stored draft and its image as they were, with a toast', () => {
+  const { store, drafts } = setup();
+  const toasts: string[] = [];
+  patchUi(store, { sessions: { [SID]: { draft: { text: 'kept', images: [{ id: 'p1', mediaType: 'image/png', data: png(10) }] } } } });
+  patchUi(store, { sessions: { [SID]: { draft: { text: 'x'.repeat(1024 * 1024 + 1), images: [] }, steps: ['|toolu_1'] } } }, { toast: (t) => toasts.push(t) });
+  assert.equal(store.state.ui.sessions[SID].draft?.text, 'kept');
+  assert.deepEqual(store.state.ui.sessions[SID].draft?.images.map((im) => im.id), ['p1']);
+  assert.deepEqual(fs.readdirSync(drafts(SID)), ['p1.png']);
+  assert.deepEqual(store.state.ui.sessions[SID].steps, ['|toolu_1'], 'the rest of the patch still lands');
+  assert.equal(toasts.length, 1);
+  assert.match(toasts[0], /over 1 MB/);
+});
+
 test('ui: an image over 5 MB, or past 20 MB for the session, is not kept, with a toast', () => {
   const { store, drafts } = setup();
   const toasts: string[] = [];

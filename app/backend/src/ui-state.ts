@@ -173,7 +173,10 @@ export function patchUi(store: Store, patch: unknown, opts: PatchOptions = {}): 
         if (v[k] === null) delete (cur as Record<string, unknown>)[k];
         else if (k in clean) (cur as Record<string, unknown>)[k] = (clean as Record<string, unknown>)[k];
       }
-      if ('draft' in v) {
+      // a draft whose text is over its cap leaves the stored one as it was, with a toast
+      const tooLong = isObj(v.draft) && typeof v.draft.text === 'string' && v.draft.text.length > TEXT_MAX;
+      if (tooLong) opts.toast?.("This draft is over 1 MB, so it isn't kept: the one stored before it stays.");
+      if ('draft' in v && !tooLong) {
         const d = v.draft === null ? undefined : draftOf(v.draft);
         const kept = d ? writeImages(store, sid, d, cur.draft, v.draft as Record<string, unknown>, opts.toast) : [];
         dropImages(store, sid, cur.draft, kept);

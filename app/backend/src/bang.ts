@@ -121,11 +121,6 @@ export class Bang {
     return true;
   }
 
-  // Its process group (the inner shell's pid), once the pty reported it.
-  get pid(): number | null {
-    return this.pty?.group() ?? null;
-  }
-
   // The cap the output is cut at, in characters (code points).
   get cap(): number {
     return this.opts.cap ?? BANG_CAP;

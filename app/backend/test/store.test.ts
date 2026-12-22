@@ -68,6 +68,15 @@ test('a corrupt state file is kept aside, not overwritten', () => {
   assert.ok(readdirSync(dir).some((f) => f.startsWith('state.json.bad-')));
 });
 
+test('a state file that cannot be read fails the start with a log line, and stays where it is', () => {
+  const dir = tmp();
+  mkdirSync(join(dir, 'state.json')); // reads give EISDIR, as EACCES or EMFILE would give an error of their own
+  const logged: [string, unknown][] = [];
+  assert.throws(() => openStore(dir, { log: (ev, f) => logged.push([ev, f]) }), /state\.json could not be read \(EISDIR\)/);
+  assert.deepEqual(logged, [['store.unreadable', { code: 'EISDIR' }]]);
+  assert.deepEqual(readdirSync(dir), ['state.json'], 'nothing set aside');
+});
+
 // on a fake clock (setTimeout and Date): a loaded machine's late timer can't pass the interval for it
 test('writes atomically, debounced, and reloads', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });

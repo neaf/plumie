@@ -1,5 +1,5 @@
-// The terminals of the runs Plumie holds a pseudo-terminal for: your `!`
-// commands (bang.ts). The one owner of each run's raw stream: the
+// The terminals of the runs Plumie holds a pseudo-terminal for, your `!` commands (bang.ts), and the
+// read-only views of a detached run's output file (detached.ts, no pty). The one owner of each run's raw stream: the
 // bytes the pty gave, escape sequences and all, as a terminal emulator on the page draws them. The plain
 // text that the transcript, the preview and Claude see is the run's own (pty.ts PlainText); this keeps the
 // raw stream beside it, the last RAW_KEEP characters, with how far in it the kept part begins, and hands

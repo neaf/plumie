@@ -4,9 +4,10 @@
 // items, a subagent's view its own sidechain, a shell's, monitor's or `!` run's view its output (the last
 // FIND_READ bytes of a shell's file, as its view shows at most that much). The search text of an item is
 // the text the page renders for it: your prompt, Claude's text, a step's line, input and result preview,
-// a `!` command and its output, a question with its options and answer, a report, a title, a folder.
-// Matching ignores case, as the file preview's find does (preview.js findIn). Pure but for findSource's
-// reads, which the caller does (publisher.ts).
+// a `!` command and its output, a question with its options and answer, a report, a title, the quiet lines
+// (continued in a folder, resumed, waiting on background work, set aside). Matching ignores case, as the file
+// preview's find does (preview.js findIn). No reads of its own: findSource's reads are the caller's
+// (publisher.ts); a shell's output goes through pty.ts plainText.
 import type { Item } from './transcript-types.ts';
 import { plainText } from './pty.ts';
 
@@ -29,7 +30,12 @@ export function itemText(i: Item): string {
     case 'you': case 'claude': case 'report': case 'sched': parts.push(i.text); break;
     case 'peer': parts.push(`Message from ${i.from || 'another session'}`, i.text); break;
     case 'title': parts.push(i.title); break;
-    case 'moved': parts.push(i.cwd); break;
+    // the quiet lines' own words (log-items.js), the parts only the page knows (a helper's name, a clock time,
+    // the step a set-aside turn named) left out
+    case 'moved': parts.push(`Continued in ${(i.cwd ?? '').split('/').filter(Boolean).pop() || 'another folder'}`); break;
+    case 'resumed': parts.push('Resumed after the credential refresh'); break;
+    case 'waitnote': parts.push(`is waiting on its own background work${(i.n ?? 0) > 1 ? `, ${i.n} times, last at` : ''}`); break;
+    case 'aside': parts.push('Thinking', 'set aside for your messages'); break;
     case 'bang': parts.push(i.cmd, i.sh?.out, i.sh?.err); break;
     case 'ask':
       for (const q of i.qs || []) parts.push(q.q, ...(q.opts || []).map((o) => (Array.isArray(o) ? o[0] : String(o))));

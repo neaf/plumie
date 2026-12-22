@@ -259,6 +259,20 @@ test('router: an async action that rejects acks ok:false; one without an id is o
   assert.equal(r.lines.filter((l) => l.startsWith('router.failed')).length, 2);
 });
 
+test('router: a request whose handler rejects is a toast to that page, as it has no ack to wait on', async () => {
+  const toasts: [string, Client][] = [], lines: string[] = [];
+  const router = new Router(routerOptions({
+    sessions: { resolve: (id: string) => id, folders: { check: () => Promise.reject(new RangeError('no')) } },
+    publisher: { toast: (text: string, to: Client) => toasts.push([text, to]) },
+    log: (event: string, fields?: object) => lines.push(`${event} ${JSON.stringify(fields ?? {})}`),
+  }));
+  const page = { send: () => {}, close: () => {}, buffered: () => 0 } as Client;
+  router.handle(page, { t: 'checkFolders', paths: ['/w'] });
+  await new Promise((ok) => setTimeout(ok, 10));
+  assert.deepEqual(toasts, [[FAILED, page]]);
+  assert.match(lines[0], /^router\.failed .*"t":"checkFolders".*"error":"RangeError"/);
+});
+
 test('router: stop acks an action still running at once, and refuses every later one', async () => {
   let finish: (v: unknown) => void = () => {};
   const r = standIn({ setModel: () => new Promise((ok) => { finish = ok; }) });

@@ -5,7 +5,7 @@
 // doesn't change), which covers a 2x and a 3x screen. The viewer still loads the image itself. Scaled with macOS
 // `sips` (docs/macOS.md), one run at a time and one per image however many ask for it at once; the result is
 // kept by the image's hash, 16 MB at most. A GIF is never scaled (it may move), nor anything sips can't read:
-// then the image goes as it is. A transcript image's thumbnail is also found by where the image sits
+// then the image goes as it is, and its hash is kept so sips never runs on it again. A transcript image's thumbnail is also found by where the image sits
 // (Transcripts.imageKey), so a repeat request needs no read of its record and no hash; those keys are kept per
 // chat and go when it closes (main.ts).
 import { runChild } from './child.ts';
@@ -19,6 +19,7 @@ import { imageSize } from './image-header.ts';
 export const THUMB_H = 240;
 const KEEP_BYTES = 16 * 1024 * 1024;
 const SIPS_MS = 10_000;
+const UNREADABLE_KEPT = 500; // the hashes of images sips failed on, kept so none is tried twice
 export type Img = { type: string; body: Buffer };
 // scales an image to `h` pixels high, its width in proportion; null when it can't
 export type Shrink = (img: Img, h: number) => Promise<Img | null>;
@@ -51,6 +52,7 @@ export class Thumbs {
   private bytes = 0;
   private queue: Promise<unknown> = Promise.resolve();
   private running = new Map<string, Promise<Img | null>>(); // hash -> its sips run, while it runs
+  private unreadable = new Set<string>(); // hashes sips failed on, oldest first (UNREADABLE_KEPT): never run again
   private at = new Map<string, Map<string, string>>(); // sid -> image key -> hash
   private shrink: Shrink;
   private keepBytes: number;
@@ -70,6 +72,7 @@ export class Thumbs {
     const hash = createHash('sha1').update(img.body).digest('hex');
     const have = this.touch(hash);
     if (have) { this.note(where, hash); return have; }
+    if (this.unreadable.has(hash)) return img; // a failed run is not repeated: each would hold the queue up to SIPS_MS
     let run = this.running.get(hash);
     if (!run) {
       run = this.queue.then(() => this.shrink(img, THUMB_H)).catch(() => null);
@@ -78,6 +81,7 @@ export class Thumbs {
       void run.then((small) => {
         this.running.delete(hash);
         if (small) this.keep(hash, small);
+        else this.failed(hash);
       });
     }
     const small = await run;
@@ -103,6 +107,11 @@ export class Thumbs {
     if (this.kept.has(hash)) return;
     this.kept.set(hash, small); this.bytes += small.body.length;
     for (const [k, v] of this.kept) { if (this.bytes <= this.keepBytes) break; this.kept.delete(k); this.bytes -= v.body.length; }
+  }
+
+  private failed(hash: string): void {
+    this.unreadable.add(hash);
+    for (const k of this.unreadable) { if (this.unreadable.size <= UNREADABLE_KEPT) break; this.unreadable.delete(k); }
   }
 
   private note(where: ImageAt | undefined, hash: string): void {

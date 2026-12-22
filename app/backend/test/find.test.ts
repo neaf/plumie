@@ -24,7 +24,11 @@ test('itemText: the text the page renders, per kind', () => {
   assert.equal(itemText(it({ id: 'h', k: 'ask', qs: [{ q: 'Which one?', opts: [['Red', 'warm'], ['Blue', 'cold']] }] as never, answer: 'Blue' })), 'Which one?\nRed\nBlue\nBlue');
   assert.equal(itemText(it({ id: 'i', k: 'report', agent: 'x', text: 'All green.' })), 'All green.');
   assert.equal(itemText(it({ id: 'j', k: 'title', title: 'Parser fix' })), 'Parser fix');
-  assert.equal(itemText(it({ id: 'k', k: 'moved', cwd: '~/dev/other' })), '~/dev/other');
+  assert.equal(itemText(it({ id: 'k', k: 'moved', cwd: '~/dev/other' })), 'Continued in other', 'the folder\'s name, as the line shows it');
+  assert.equal(itemText(it({ id: 'l', k: 'resumed' })), 'Resumed after the credential refresh');
+  assert.equal(itemText(it({ id: 'm', k: 'waitnote', agent: 'x', n: 1 })), 'is waiting on its own background work');
+  assert.equal(itemText(it({ id: 'n', k: 'waitnote', agent: 'x', n: 3, last: null })), 'is waiting on its own background work, 3 times, last at');
+  assert.equal(itemText(it({ id: 'o', k: 'aside', step: 'toolu_1' })), 'Thinking\nset aside for your messages');
 });
 
 test('matchesIn: case ignored, offsets in the text, no overlaps, a length-changing lowercase', () => {

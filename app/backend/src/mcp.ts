@@ -25,8 +25,9 @@ export const SETTLE_TRIES = 20;
 const OUT_CAP = 64 * 1024;
 const SCRIPT = '/usr/bin/script';
 
-export const TERMINAL_NOTE = 'A terminal holds this session. Type /mcp in that terminal to manage its MCP servers.';
-export const NO_CONTROL = `${APP.name} couldn't read the MCP servers of this session.`;
+// The words people see (FR-CONN-01: no "MCP" or "server"), as the panel's own (mcp-panel.js).
+export const TERMINAL_NOTE = 'This chat is open in Terminal, so its connections are changed there.';
+export const NO_CONTROL = `${APP.name} couldn't read this chat's connections.`;
 
 export type Action = 'login' | 'logout' | 'reconnect' | 'enable' | 'disable';
 export const MCP_ACTIONS: readonly Action[] = ['login', 'logout', 'reconnect', 'enable', 'disable'];
@@ -145,7 +146,7 @@ export class Mcp {
   async act(t: McpTarget, name: string, action: Action | 'cancel'): Promise<Result> {
     if (t.terminal) return { ok: false, error: TERMINAL_NOTE };
     if (action === 'cancel') return this.cancel(t.id, name);
-    if (!MCP_ACTIONS.includes(action)) return { ok: false, error: `${APP.name} doesn't know that MCP action.` };
+    if (!MCP_ACTIONS.includes(action)) return { ok: false, error: `${APP.name} doesn't know that action for a connection.` };
     const p = this.panel(t.id);
     if (p.busy.has(name)) return { ok: false, error: `${name} is still busy. Wait for it to finish.` };
     p.busy.set(name, action);

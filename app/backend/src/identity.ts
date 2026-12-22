@@ -5,8 +5,8 @@
 //   prefix, the rules card's tag and its choice for the app's own rule (assess.ts, store.ts)
 // - stateDir and logFile: the default state folder and event log; the shell names the state folder
 //   itself with --state-dir (main.ts)
-// - env ("PLUMIE_"): the prefix of the environment names it sets: PLUMIE_SESSION, the session mark
-//   (detached.ts), PLUMIE_LOGIN_ENV (login-env.ts) and the login shell's begin marker
+// - mark, loginEnvFlag, envBegin: the environment names it sets, all starting PLUMIE_: the session mark
+//   (detached.ts), the login-env flag (login-env.ts) and the login shell's begin marker
 // Not here, on purpose: the predecessor's names that transcripts and state.json still hold, read as
 // Plumie's (docs/Claude Code transcripts.md, "Quirk: transcripts hold the predecessor's names"), and
 // the test and dev tooling's environment names (PLUMIE_TEST_RUN, PLUMIE_GOLDEN, PLUMIE_BUDGETS…).
@@ -15,7 +15,6 @@ export type Identity = {
   id: string;
   stateDir: string; // with a leading ~/
   logFile: string; // with a leading ~/
-  env: string;
   mark: string;
   loginEnvFlag: string;
   envBegin: string;
@@ -28,7 +27,6 @@ export type Identity = {
 export const APP: Identity = Object.freeze({
   name: 'Plumie',
   id: 'plumie',
-  env: 'PLUMIE_',
   stateDir: '~/Library/Application Support/Plumie',
   logFile: '~/Library/Logs/Plumie/backend.log',
   mark: 'PLUMIE_SESSION',

@@ -107,7 +107,7 @@ export const PAGE = {
 
 /* a send's images (FR-SES-14): PNG or JPEG, 5 MB each and 20 MB together, decoded. Base64 makes 20 MB about
    27 MB, so the frame stays under the socket's 32 MB cap (server.ts MAX_PAYLOAD), which closes the socket
-   instead of answering. The page checks before it sends (composer.js), the backend again (sdk.ts imageError). */
+   instead of answering. The page checks before it sends (composer.js), the backend again (prompt-content.ts imageError). */
 export const IMAGE_TYPES = ["image/png", "image/jpeg"];
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -208,7 +208,7 @@ export const SERVER = {
    the router hands its handlers the parsed value (router.ts). `ui.patch` has its own, field by field (ui-state.ts
    patchUi). */
 const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
-/* a send's images: {mediaType, data, n?} with strings, the rest left out (sdk.ts imageError checks the bytes) */
+/* a send's images: {mediaType, data, n?} with strings, the rest left out (prompt-content.ts imageError checks the bytes) */
 export function imagesOf(v) {
   if (!Array.isArray(v)) return [];
   return v.filter(im => isObj(im) && typeof im.mediaType === "string" && typeof im.data === "string")

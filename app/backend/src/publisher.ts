@@ -36,8 +36,6 @@ import type { Files } from './made-files.ts';
 import type { Log } from './log.ts';
 import { nullLog } from './log.ts';
 import { OutputViews } from './output-views.ts';
-
-export { WINDOW } from './transcripts.ts';
 export const RECHECK_MS = 60_000;
 // How soon a chat whose flush threw is flushed again, with the batch it kept.
 export const RETRY_MS = 1000;
@@ -138,7 +136,7 @@ export class Publisher {
     this.timer = opts.timer ?? realTimer;
     this.outputs = new OutputViews({
       transcripts: opts.transcripts, clients: opts.clients, terms: opts.terms, outputMs: opts.outputMs, tasksRoot: opts.tasksRoot,
-      own: (sid, id) => this.pubs.get(sid)?.shown?.bangOutput(id) ?? null,
+      own: (sid, id) => this.pubs.get(sid)?.shown?.bangOutput(id) ?? null, log: this.log,
     });
     this.transcripts.listen({
       changed: (sid) => this.changed(sid),
@@ -320,7 +318,7 @@ export class Publisher {
   // ---------- what pages ask ----------
 
   // `view` from a page: it now watches this conversation, and gets it from the start. `from` is the
-  // oldest item the page had loaded for it (its earlier items, ui.js): one reset from that item to
+  // oldest item the page had loaded for it (its earlier items, ui-state.js): one reset from that item to
   // the end, so the page renders once. Without it, or when it is gone or within the last WINDOW,
   // the last WINDOW items. With `bg`, an output view instead (output-views.ts).
   view(client: Client, sid: string, agent: string | null, from?: string | null, bg?: string | null): Promise<void> | void {

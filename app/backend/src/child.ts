@@ -3,7 +3,10 @@
 // - past `timeoutMs`, or when `signal` aborts, the child gets SIGTERM, then SIGKILL after `graceMs`;
 // - a child that exited while something it started still holds its stdout open resolves `graceMs` after its exit;
 // - each stream keeps at most `maxBytes`, checked per chunk; what is cut sets `cut`.
-// Every child the backend runs goes through here except the CLI (sdk.ts) and the pty (pty.ts).
+// Every child the backend runs goes through here except: the CLI (sdk.ts) and the pty (pty.ts), each with its own
+// end; the successor daemon (daemon.ts, detached with an IPC channel), the login shell (login-env.ts, its own
+// process group killed at its timeout), `open` (open.ts, execFile with a 10 s timeout), the pty's `stty`
+// (pty.ts, a resize, no timeout) and the process listing at a crash exit (macos.ts, synchronous).
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 

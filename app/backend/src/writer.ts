@@ -5,7 +5,7 @@
 // Its result never reaches the sessions, so a writer call can't start another one.
 // The text is stored in state.json `written[sid]`, written only here (WrittenText); publisher.ts puts it in the
 // `session` message. The same answer says whether the user waits on something running to come back (`waiting`):
-// recomputed on every write like the Now line, dropped when a call fails; status.ts reads it.
+// recomputed on every write like the Now line, dropped when a call fails; publisher.ts and session-state.ts read it.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { State, Store } from './store.ts';
@@ -242,12 +242,16 @@ export class Writer {
     this.queue = this.queue.filter((s) => s !== sid);
   }
 
-  // The chat's id changed: its spacing goes with it (its debounce resolves the id when it fires).
+  // The chat's id changed: its spacing, its place in the queue and a write asked again go with it (its debounce
+  // resolves the id when it fires).
   rekeyed(from: string, to: string): void {
     const at = this.last.get(from);
-    if (at === undefined) return;
-    this.last.delete(from);
-    this.last.set(to, at);
+    if (at !== undefined) {
+      this.last.delete(from);
+      this.last.set(to, at);
+    }
+    this.queue = [...new Set(this.queue.map((s) => (s === from ? to : s)))];
+    if (this.again.delete(from)) this.again.add(to);
   }
 
   stop(): void {
@@ -264,7 +268,7 @@ export class Writer {
   // kernel's critical level, or the sessions above half the Mac's memory); a running one finishes. The kernel's
   // warning alone doesn't hold them (2026-12-14): it lasted 2 to 6 hours a day, the longest over 2 hours, and every
   // chat opened meanwhile went without a title (the same line as the idle end's, Plumie decision 54).
-  setPressure(p: { pressed: boolean; forced: boolean }): void {
+  setPressure(p: { forced: boolean }): void {
     const on = p.forced;
     if (on === this.paused) return;
     this.paused = on;
@@ -315,7 +319,8 @@ export class Writer {
   }
 
   // One writer call for one session. Its messages are read here and go nowhere else.
-  private async write(sid: string): Promise<void> {
+  private async write(queued: string): Promise<void> {
+    const sid = this.src.resolve(queued); // an id that changed while it waited
     const title = this.src.title(sid);
     const turns = this.src.turns(sid);
     if (title === undefined || !turns?.length) return;

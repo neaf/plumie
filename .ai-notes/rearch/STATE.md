@@ -3,7 +3,7 @@
 Project: Plumie, a macOS app (Swift shell + WKWebView page + Node backend) that runs and shows Claude Code sessions.
 Branch: rearch/2026-12-21
 Base tag: rearch-base-2026-12-21 (753aadc). The older tag `rearch-base` (0dc67a3, 2026-11-24) belongs to the earlier Synopia run and is left as is.
-Stage: 5 (phase execution)
+Stage: 6 (final cleanup)
 Stage 5 code phases done (1 to 26, with 2b and 25b). Left: Stage 6 (final audits, docs fold, cleanup), then Phase 27 (history scrub, needs the author's go), then the push question.
 
 ## Author's goals (2026-12-21)
@@ -20,7 +20,7 @@ Stage 5 code phases done (1 to 26, with 2b and 25b). Left: Stage 6 (final audits
 - The author reviews at each gate; ask gate items together, each with a recommended default.
 
 ## Progress
-- Phase in flight: none.
+- Phase in flight: 26b (final-audit fixes, backend), base 5289c3c+audits commit. Stage 6: 7 of 9 final audits done; backend platform and page log blocked by the permission classifier (asked the author 2026-12-22).
 - Phase 27 (history scrub) inputs: /tmp/plumie-scrub/replace.txt (50 lines, outside the repo, never commit or paste it; the orchestrator checked none of its strings is left in the tree at the Phase 26 commit). Three commit messages also hold day-job strings, so the scrub needs `--replace-message` too. Strings that only older commits hold are not in the list yet: before the scrub, a helper greps `git log --all -p` for the audit items' kinds of strings and extends the list.
 - Synopia mentions left (80 files at the Phase 26 commit): read-both names and the three requirement docs Stage 6 folds (18), .ai-notes (34), the four kept storyboards and others in prototype (24), the bundled harness copy in app/harness/bundle (4; needs a change in agent-harness and a re-pin).
 - For the author, in the built app (Phase 25b not-verified): the GitHub Dark preview colours.

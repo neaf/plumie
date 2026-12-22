@@ -305,6 +305,22 @@ Verify: `app/check.sh --page`; `git grep -i synopia` lists only the read-both na
 Manual checks: none.
 Exit: the tree is clean of day-job data; the list of strings for Phase 27 exists only in the orchestrator's private scratch file outside the repo.
 
+## Phase 26b: Final-audit fixes, backend (Stage 6, 2026-12-22)
+Goal: every code-change finding of the backend final audits fixed, with a test where the finding is a bug.
+Covers: the bugs, dead code and stale comments in audit/final-backend-session.md, final-backend-services.md, final-backend-transcripts.md, final-backend-processes.md, final-backend-wire-state.md (their "needs a code change" items). Known by the orchestrator, checked in code: sessions.ts:187 calls `terminals.nameOf` unbound (always null; bind it or call it as a method, test it); store.ts:287-296 sets a readable-but-erroring state.json aside on any error but ENOENT (set aside only on a JSON parse error; other read errors fail the start with a clear log line, tested).
+Also: the comment at claude-jsonl.ts:552-553 quotes the author about a "staging console" and a "QA session": replace the quote with a neutral description of the behaviour, and the same quote in any doc that repeats it (`git grep -n "staging console"`).
+Out of scope: docs/requirements and architecture text (Stage 6 folds them); findings the audits mark "doc side" only; FR-BOX-04 image drop (never built, recorded as a gap).
+Touches: app/backend/src and app/backend/test only, plus the docs holding the quote. If more than 20 files, finish the bugs first and list the rest in deviations.md.
+Verify: `app/check.sh --changed` (backend part with tsc, and the page suites it selects). Do not run `--page`: the orchestrator runs it after Phase 26c.
+Exit: each finding fixed or listed in deviations.md with the reason; uncommitted.
+
+## Phase 26c: Final-audit fixes, page and tooling (Stage 6, 2026-12-22)
+Goal: every code-change finding of audit/final-page-app.md, final-page-log.md (if it exists) and final-shell-tooling.md fixed.
+Covers: the dead "seen in run output" path (ui-state.js, bg-view.js `outEnds`/`lineAt`), unused exports and re-exports, stale comments, `run.sh` load fallback on Linux, `npm test` clearing `PLUMIE_BUDGETS`, Backend.swift showing a previous run's daemon.log line on a failed start (fix only if the code shows it), docs/Page checks.md's test-api member list.
+Out of scope: FR-BOX-04 image drop, FR-UI-04 guard (record in deviations.md as gaps); requirements and architecture docs.
+Verify: `app/check.sh --changed`; `app/check.sh --shell` if Swift changed.
+Exit: each finding fixed or listed in deviations.md with the reason; uncommitted.
+
 ## Phase 27: History scrub (orchestrator step, needs the author's go)
 Goal: no commit in main's history holds day-job data (FR-TOOL-12, author decision 2026-12-21).
 Covers: FR-TOOL-12

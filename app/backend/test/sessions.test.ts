@@ -1603,7 +1603,11 @@ test('peer: a new chat that became a peer before its id stays one under its id, 
 test('start_session: an id wait that times out leaves nothing behind; a close ends the waits', async () => {
   const t = setup();
   const ph = t.sessions.newSession();
+  // the wait's timer is unref'd, so it alone doesn't keep the event loop alive: without this one, the test
+  // waits on nothing once the earlier tests' handles are gone, and Node cancels it and every test after it
+  const hold = setTimeout(() => {}, 1000);
   assert.equal(await t.sessions.toolHost.idOf(ph, 5), ph);
+  clearTimeout(hold);
   assert.equal(inner(t.sessions).idWaits.size, 0);
   const waiting = t.sessions.toolHost.idOf(ph, 60_000);
   assert.equal(inner(t.sessions).idWaits.size, 1);

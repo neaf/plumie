@@ -41,6 +41,7 @@ jobs:
               - 'app/shell/**'
             macos:
               - 'app/backend/src/bang.ts'
+              - 'app/backend/src/bash-mode.ts'
               - 'app/backend/src/daemon-files.ts'
               - 'app/backend/src/daemon.ts'
               - 'app/backend/src/detached.ts'
@@ -51,6 +52,7 @@ jobs:
               - 'app/backend/src/resources.ts'
               - 'app/backend/src/thumbs.ts'
               - 'app/backend/test/bang.test.ts'
+              - 'app/backend/test/bash-mode.test.ts'
               - 'app/backend/test/daemon-files.test.ts'
               - 'app/backend/test/daemon.test.ts'
               - 'app/backend/test/detached.test.ts'

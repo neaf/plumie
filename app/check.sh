@@ -37,6 +37,7 @@ took() { [ $times -eq 1 ] && echo "  ($(( SECONDS - $1 )) s)"; return 0; }
 # Mac's fast parts and in the CI macOS job when their sources change (docs/Page checks.md "In CI")
 MACOS_ONLY=(
   bang         # every ! command, and the pty test, runs under BSD script(1)'s pty
+  bash-mode    # its ! commands run in that pty too
   daemon-files # the backend.lock is open(2)'s O_EXLOCK, which Linux lacks
   daemon       # one daemon per state folder rests on that lock: a second one never stops
   reap         # ps's stopped state and launchd as the orphans' parent

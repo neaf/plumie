@@ -20,7 +20,7 @@ Stage 5 code phases done (1 to 26, with 2b and 25b). Left: Stage 6 (final audits
 - The author reviews at each gate; ask gate items together, each with a recommended default.
 
 ## Progress
-- Phase in flight: 26b (final-audit fixes, backend), base 5289c3c+audits commit. Stage 6: 7 of 9 final audits done; backend platform and page log blocked by the permission classifier (asked the author 2026-12-22).
+- Phase in flight: none (26b not started: spawn denied). Next base d1bfe18. Stage 6: 7 of 9 final audits done; backend platform and page log blocked by the permission classifier (asked the author 2026-12-22).
 - Phase 27 (history scrub) inputs: /tmp/plumie-scrub/replace.txt (50 lines, outside the repo, never commit or paste it; the orchestrator checked none of its strings is left in the tree at the Phase 26 commit). Three commit messages also hold day-job strings, so the scrub needs `--replace-message` too. Strings that only older commits hold are not in the list yet: before the scrub, a helper greps `git log --all -p` for the audit items' kinds of strings and extends the list.
 - Synopia mentions left (80 files at the Phase 26 commit): read-both names and the three requirement docs Stage 6 folds (18), .ai-notes (34), the four kept storyboards and others in prototype (24), the bundled harness copy in app/harness/bundle (4; needs a change in agent-harness and a re-pin).
 - For the author, in the built app (Phase 25b not-verified): the GitHub Dark preview colours.
@@ -88,10 +88,12 @@ Stage 5 code phases done (1 to 26, with 2b and 25b). Left: Stage 6 (final audits
 - 2026-12-21: fix/red-main a2487e6 (rail and chats checks updated, asks CSS fix) reviewed by the orchestrator; fast-forwarding main was denied by the permission classifier; the user ran `git fetch . fix/red-main:main` (main = a2487e6, local only, not pushed until the scrub). Rebase denied too, so main was merged into the run branch (51c5c13). Baseline retaken on 51c5c13 (baseline.md "Re-taken base"): fast parts pass; every page suite passes alone except preview "highlighted with several bat theme colours" (fails here, also on 4b4f9e3 where CI was green: machine-specific; phases treat it as the known local failure). Full runs at load 20+ flake. Stage 4: architect done (architecture.md, docs-plan.md, phases.md: 27 phases, the last the history scrub); review page build running (review/architecture.html), then a cold read, then the gate with the architect's 6 questions.
 - 2026-12-21 (user): fix main's red page suites first, on a small branch outside the run, then re-take the base from a green main.
 - 2026-12-21 (user): day-job data (prototype/app.html, prototype/menu.js, the docs: see audit/web-look.md B6 and audit/docs-requirements.md S10) is replaced with invented data AND git history is scrubbed before any further push. Plan a scrub phase.
+- 2026-12-22: FR-BOX-04 image drop was never built (absent at the base too): recorded as a gap in the requirements doc, not built in the run (orchestrator default).
+- 2026-12-22: the permission classifier denied the Phase 26b spawn (rearch-phase) and two final audits (rearch-auditor: backend platform, page log); asked the author.
 - 2026-12-21: models from ~/.config/agent-harness/models-claude-code.md (confirmed 2026-12-02): fast sonnet, default opus, strong opus.
 
 ## Next prompt
 ```
 Use the rearchitect skill. Continue from .ai-notes/rearch/STATE.md.
-Next: Stage 6 (final cleanup): per-module final audits, docs fold into one Plumie requirements doc, the full `app/check.sh --page` gate; then Phase 27 (history scrub) with the author's go.
+Next: Stage 6: the two blocked final audits (backend platform, page log) if the author allows them, Phase 26b then 26c (final-audit fixes), docs fold into one Plumie requirements doc, the full `app/check.sh --page` gate; then Phase 27 (history scrub) with the author's go.
 ```

@@ -9,7 +9,17 @@ Goal: no commit in any ref of github.com/neaf/plumie holds day-job data (require
 - Author: say go, and choose how to treat GitHub's cached old objects (ask GitHub support to purge them, or accept the risk).
 - Agent: on go, build the replace list, freeze main, rewrite, verify, push with the author's OK. The repo has 67 extra worktrees under `.claude/worktrees/` and 141 local branches: list them and settle with the author which survive the rewrite (most are finished subagent branches).
 
-Next: ask the author for the go.
+Decisions (author, 2026-12-22):
+- Scrub with filter-repo, keep the history (not a squash); unsigned rewritten commits are fine.
+- Force-push main and the tags; delete every other GitHub branch. Accept the risk of GitHub's cached old objects (no purge request).
+- Locally keep main only: remove the 67 extra worktrees (none had uncommitted work, checked 2026-12-22) and the other branches.
+- Also scrub three uncertain items in history: a session title and a policy file name in the old prototype page, and the cloud provider's name and model ids; main's last commit restores main's exact tree, which needs the provider name.
+
+Done 2026-12-22: backup of all 147 refs in `~/dev/plumie-backup-2026-12-22/` (bundle and mirror clone). First pass verified by the orchestrator: 471 matching lines in the old history, 0 after; main's tree unchanged; one email address. The pass also mapped 122 commits' employer-domain emails to the private address.
+
+Done 2026-12-22: second pass verified by the orchestrator (0 listed strings in every commit but main's last, which restores main's tree; tree identical). Local repo switched: 67 worktrees and 140 branches removed, the `synopia` remote removed, main and both tags on the rewritten history. GitHub had only `main` (no tags, no open pull requests).
+
+Next: force-push main and the two tags, watch CI, then expire the reflog and `git gc --prune=now` locally.
 
 ## Where the facts are
 

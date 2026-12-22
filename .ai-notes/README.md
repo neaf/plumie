@@ -2,4 +2,5 @@
 
 | Area | State |
 |---|---|
-| [rearch](rearch/STATE.md) | Plumie rearchitecture, started 2026-12-21 on branch `rearch/2026-12-21`: one requirements doc, split the biggest modules, merge guard. [sessions.md](rearch/sessions.md) |
+| [history-scrub](history-scrub/README.md) | Remove day-job data from every ref's history before main is pushed again; waits for the author's go. Also the checks the rearchitecture left for the author. [sessions.md](history-scrub/sessions.md) |
+| rearch (closed 2026-12-22) | Plumie rearchitecture on branch `rearch/2026-12-21`, completed; its notes are deleted, read them at commit b9075c0 (`.ai-notes/rearch/`). |

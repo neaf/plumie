@@ -4,12 +4,12 @@ Goal: no commit in any ref of github.com/neaf/plumie holds day-job data (require
 
 ## State (start here)
 
-2026-12-22: not started. Waits for the author's go. The rearch branch `rearch/2026-12-21` is complete; main (a2487e6, local only) has not been pushed since the run started, and must not be pushed until the scrub is done.
+2026-12-22: not started. Waits for the author's go. The rearch branch `rearch/2026-12-21` was fast-forwarded into local main (e0fa0ad, author's OK 2026-12-22); origin/main is still 753aadc. Main must not be pushed until the scrub is done.
 
-- Author: say go (after the rearch branch merges into main), and choose how to treat GitHub's cached old objects (ask GitHub support to purge them, or accept the risk).
-- Agent: on go, build the replace list, freeze main, rewrite, verify, push with the author's OK.
+- Author: say go, and choose how to treat GitHub's cached old objects (ask GitHub support to purge them, or accept the risk).
+- Agent: on go, build the replace list, freeze main, rewrite, verify, push with the author's OK. The repo has 67 extra worktrees under `.claude/worktrees/` and 141 local branches: list them and settle with the author which survive the rewrite (most are finished subagent branches).
 
-Next: ask the author for the go and the merge of `rearch/2026-12-21` into main.
+Next: ask the author for the go.
 
 ## Where the facts are
 

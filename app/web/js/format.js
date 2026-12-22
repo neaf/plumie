@@ -131,9 +131,9 @@ export function cronWords(expr, recurring = true) {
 export const markAt = ts => ts === null || ts === undefined || ts === "" ? "" : ` data-at="${esc(typeof ts === "number" ? new Date(ts).toISOString() : ts)}"`;
 
 /* ---------- the model ---------- */
-/* A model id as a name, until the folder's menu names it: "north.anthropic.claude-opus-5-5[1m]" reads
+/* A model id as a name, until the folder's menu names it: "eu.anthropic.claude-opus-5-5[1m]" reads
    "Claude Opus 5.5 (1M context)". Region and provider prefixes, an ARN's path, a date, a Vertex `@`
-   version and a Skyhost `-v1:0` go (docs/Agent SDK.md); a bare alias ("haiku") reads "Claude Haiku";
+   version and a Bedrock `-v1:0` go (docs/Agent SDK.md); a bare alias ("haiku") reads "Claude Haiku";
    anything else stays. */
 export function modelLabel(id) {
   let s = String(id ?? "").trim(); if (!s) return "Default";

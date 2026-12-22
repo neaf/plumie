@@ -16,7 +16,7 @@ const sample = [
   'SSH_AUTH_SOCK=/tmp/agent.sock',
   'ASDF_DATA_DIR=/home/u/.asdf',
   'GITHUB_TOKEN=made-up-secret',
-  'SKY_SECRET_ACCESS_KEY=made-up',
+  'AWS_SECRET_ACCESS_KEY=made-up',
   'LCX=no',
   'PS1=multi\nline=prompt',
   '=bare',

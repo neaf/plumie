@@ -99,7 +99,7 @@ export const AUTH_ERRORS: readonly SDKAssistantMessageError[] = ['authentication
 // the documented `error` (authentication_failed, cloud_credential_error) or `error_status` (401, 403) of the
 // `system/api_retry` first; then the transcript's `isCloudCredentialError`; the sentence only as a fallback,
 // when the error says nothing more (`unknown`, no HTTP status).
-const AUTH_TEXT = /\b(security token|token|credentials?|sign-?in|session)\b[^.]*\b(expired|invalid|not valid|could not be (loaded|found|resolved))\b|\bexpired\b[^.]*\b(token|credentials?)\b|\bcould not load (sky )?credentials\b/i;
+const AUTH_TEXT = /\b(security token|token|credentials?|sign-?in|session)\b[^.]*\b(expired|invalid|not valid|could not be (loaded|found|resolved))\b|\bexpired\b[^.]*\b(token|credentials?)\b|\bcould not load (aws )?credentials\b/i;
 export function isAuthFailure(error: unknown, status: unknown, api?: ApiError | null): boolean {
   if (AUTH_ERRORS.includes(error as SDKAssistantMessageError)) return true;
   if (status === 401 || status === 403) return true;

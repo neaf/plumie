@@ -198,27 +198,27 @@ test('status: signed out on a credential error, over failed; cleared by the next
 });
 
 test('status: an authentication retry is signed out, by its error, its HTTP status, or its sentence as the fallback', () => {
-  const skyhost = { type: 'system', subtype: 'api_retry', attempt: 4, max_retries: 10, retry_delay_ms: 3000, error_status: 403, error: 'unknown' };
+  const bedrock = { type: 'system', subtype: 'api_retry', attempt: 4, max_retries: 10, retry_delay_ms: 3000, error_status: 403, error: 'unknown' };
   const { s, msg } = clocked();
   s.stateChanged('running');
-  msg(skyhost);
+  msg(bedrock);
   assert.equal(s.status, 'signedout', 'HTTP 403');
   s.setRunning({ agents: 0, turn: false, lastAt: 0, apiError: { text: 'The security token included in the request is expired', status: 403, credential: false } }, false);
   assert.equal(s.detail.error, 'The security token included in the request is expired', "the CLI's sentence");
   const b = clocked();
   b.s.stateChanged('running');
-  b.msg({ ...skyhost, error_status: null });
+  b.msg({ ...bedrock, error_status: null });
   assert.equal(b.s.status, 'retrying', 'an unknown error with no status');
   b.s.setRunning({ agents: 0, turn: false, lastAt: 0, apiError: { text: 'The security token included in the request is expired', status: null, credential: false } }, false);
   assert.equal(b.s.status, 'signedout', 'the sentence decides when the fields say nothing');
   const c = clocked();
   c.s.stateChanged('running');
-  c.msg({ ...skyhost, error_status: null, error: 'cloud_credential_error' });
+  c.msg({ ...bedrock, error_status: null, error: 'cloud_credential_error' });
   assert.equal(c.s.status, 'signedout', 'the documented error (live run AR-1)');
   assert.equal(c.s.detail.error, "The model's credentials failed");
   const d = clocked();
   d.s.stateChanged('running');
-  d.msg({ ...skyhost, error_status: 529, error: 'overloaded' });
+  d.msg({ ...bedrock, error_status: 529, error: 'overloaded' });
   d.s.setRunning({ agents: 0, turn: false, lastAt: 0, apiError: { text: 'Overloaded; the token budget expired', status: 529, credential: false } }, false);
   assert.equal(d.s.status, 'retrying', 'the sentence is no fallback once the fields say what failed');
 });

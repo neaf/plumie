@@ -310,7 +310,7 @@ One scripted check, 2026-12-09 (SDK 0.3.330 with its bundled CLI; `app/backend/p
 - One name can appear twice; the `builtin` row wins, as `/name` runs that one.
 - Description suffixes: skills end with `(user)`, plugin skills start with `(<plugin-name>)`, workflows end with `(dynamic workflow)`, a removed built-in reads `(removed)`.
 - Models: effort lists differ per model (one has none, some lack `xhigh`). `default` carries its own description naming the current default. Two models have `(Default)` in the display name. `resolvedModel` lets a transcript's full model id match an alias row.
-- Model ids on Skyhost are routing-profile ids: a region prefix (`north.anthropic.`), an optional date and an optional `-v1:0`. `modelLabel` in `format.js` strips them (tested in `app/web/test/format.test.js`).
+- Model ids on Bedrock are inference-profile ids: a region prefix (`eu.anthropic.`), an optional date and an optional `-v1:0`. `modelLabel` in `format.js` strips them (tested in `app/web/test/format.test.js`).
 
 Source: a capture by a spike script, live run S5-3.
 
@@ -673,7 +673,7 @@ Test: `sdk.test.ts`, `session.test.ts`, `menu.test.ts`; the scripted SDK reprodu
 ### Quirk: an appended prompt needs `snapshot: false`
 
 - Symptom: rules added to a session first started without them never reach the model.
-- Cause: with `snapshot` on (the default), the system prompt is recorded on a session's first request and reused on every later request and resume, so a different `append` on a later launch is ignored until compaction. The typings say it "has no effect" on Skyhost; the docs say that held only before CLI 2.1.268, and PL-2 e confirms the docs on Skyhost with CLI 2.1.330. An omitted `systemPrompt` also drops the `claude_code` preset.
+- Cause: with `snapshot` on (the default), the system prompt is recorded on a session's first request and reused on every later request and resume, so a different `append` on a later launch is ignored until compaction. The typings say it "has no effect" on Bedrock; the docs say that held only before CLI 2.1.268, and PL-2 e confirms the docs on Bedrock with CLI 2.1.330. An omitted `systemPrompt` also drops the `claude_code` preset.
 - Workaround: `systemPrompt: {type: 'preset', preset: 'claude_code', append, snapshot: false}`, rendered fresh on every request.
 - Code: `sdk.ts` `buildOptions`; `bundle.ts` `appendFor`. Test: `sdk.test.ts`. Source: live run PL-2.
 
@@ -692,7 +692,7 @@ Code: `bundle.ts` `load`; `app/harness/pin.sh`; `app/build.sh`. Test: `bundle.te
 
 One scripted check, 2026-11-26 (SDK 0.3.330 with its bundled CLI 2.1.330; a throwaway `CLAUDE_CONFIG_DIR`; shapes only). An invented plugin `pl1kit` with skill `greet`, a skill with `user-invocable: false` and agent `helper`; a personal skill `greet` in the throwaway config's `skills/`; each skill only replies with its own marker word. The `append` asked for a random code word.
 
-With a throwaway HOME too, the menu calls answered but every model turn failed with `cloud_credential_error` ("Could not load SKY credentials"): the credentials come from the real HOME's settings. The model turns ran with the real HOME and the throwaway `CLAUDE_CONFIG_DIR`. Plugins the machine's managed settings enable loaded in every run, beside the one passed.
+With a throwaway HOME too, the menu calls answered but every model turn failed with `cloud_credential_error` ("Could not load AWS credentials"): the credentials come from the real HOME's settings. The model turns ran with the real HOME and the throwaway `CLAUDE_CONFIG_DIR`. Plugins the machine's managed settings enable loaded in every run, beside the one passed.
 
 | Question | What happened |
 |---|---|
@@ -717,7 +717,7 @@ One scripted check, 2026-11-27 (SDK 0.3.330, CLI 2.1.330; a throwaway `CLAUDE_CO
 | c. `Agent(helper)` denied (B) | Bare `helper` fails: `tool_result is_error`, "Agent type 'helper' has been denied by permission rule 'Agent(helper)' from cliArg.", no `permission_denials` entry. `pl2kit:helper` spawns and answers. Bare `helper` stays in `init.agents` and `supportedAgents()`. |
 | d. Typed `/greet` under B | Runs the personal skill; `/pl2kit:greet` runs the plugin's. The deny rule gates only the model's Skill calls. |
 | C. `skillOverrides: {greet: 'off'}` | Bare `greet` leaves `init.skills`, `slash_commands` and `supportedCommands()`; `pl2kit:greet` stays. `Skill({skill: 'greet'})` gives `tool_result is_error` "Skill greet is disabled for model invocation in skillOverrides settings"; `pl2kit:greet` runs. Typed `/greet` ends at once with "Skill "greet" is disabled via skillOverrides. Remove the override from your settings to run it." (`result/success`, no model call); `/pl2kit:greet` runs. |
-| e. Append on resume | Launch 1: the preset with no append. Launch 2, resumed with an append and `snapshot` omitted: the model answered "none", so the append did not reach it. Launch 3, resumed with another append and `snapshot: false`: the reply was that append's code word. So recording is in effect on Skyhost with CLI 2.1.330, despite the typings, and `snapshot: false` is needed. |
+| e. Append on resume | Launch 1: the preset with no append. Launch 2, resumed with an append and `snapshot` omitted: the model answered "none", so the append did not reach it. Launch 3, resumed with another append and `snapshot: false`: the reply was that append's code word. So recording is in effect on Bedrock with CLI 2.1.330, despite the typings, and `snapshot: false` is needed. |
 | f. Plugin path with a space | `init.plugins` lists `{name: 'pl2kit', source: 'pl2kit@inline', path}` with the space intact; no `plugin_errors`; the skills and the agent load. |
 
 ### Live run SO-1
@@ -733,11 +733,11 @@ One scripted check, 2026-11-27 (SDK 0.3.330, CLI 2.1.330; a throwaway `CLAUDE_CO
 
 Flag `skillOverrides` merge with the user's key by key, not as one object. A key only the user sets stays (their `mine: off` held under the flag's `greet: off`), and on a key both set the flag wins, either way. So a user's `on` for a bundled name can't bring its bare copy back in a Plumie session.
 
-## Errors and Skyhost
+## Errors and Bedrock
 
 - `assistant.error` and `api_retry.error` carry `SDKAssistantMessageError` (13 values, including `authentication_failed`, `cloud_credential_error`). Plumie reads `authentication_failed` and `cloud_credential_error`, and on a retry also HTTP 401 or 403, as the sign-in expired. Code: `status.ts` `AUTH_ERRORS`, `isAuthFailure`.
-- Credentials that don't load give `cloud_credential_error` with no HTTP status (live run AR-1). An expired Skyhost token reads "The security token included in the request is expired · retrying in 3s · attempt 4/10"; its `error` value is `unverified`, its 403 covers it either way. A retry can also carry `error: 'unknown'` with a 403 or no status; the sentence is then the only fallback. Throttling and compaction shapes are typings-based too, never seen live.
-- Plan rate limits (five-hour, weekly) are documented as unavailable on Skyhost.
+- Credentials that don't load give `cloud_credential_error` with no HTTP status (live run AR-1). An expired Bedrock token reads "The security token included in the request is expired · retrying in 3s · attempt 4/10"; its `error` value is `unverified`, its 403 covers it either way. A retry can also carry `error: 'unknown'` with a 403 or no status; the sentence is then the only fallback. Throttling and compaction shapes are typings-based too, never seen live.
+- Plan rate limits (five-hour, weekly) are documented as unavailable on Bedrock.
 
 ## Retried requests
 
@@ -747,15 +747,15 @@ What Plumie does: every `api_retry` is "Retrying, attempt N of M" with the sente
 
 ### Live run AR-1
 
-One scripted check, 2026-11-26 (same SDK and CLI). A throwaway `query()` on Skyhost with invented SKY credentials, a throwaway HOME, `CLAUDE_CONFIG_DIR` and SKY config files, `settingSources: ['project']`, and a `settings` file whose `skyAuthRefresh` was a script that only appends to a marker file. Shapes only:
+One scripted check, 2026-11-26 (same SDK and CLI). A throwaway `query()` on Bedrock with invented AWS credentials, a throwaway HOME, `CLAUDE_CONFIG_DIR` and AWS config files, `settingSources: ['project']`, and a `settings` file whose `awsAuthRefresh` was a script that only appends to a marker file. Shapes only:
 - The credentials didn't load: two `api_retry` with `error: 'cloud_credential_error'`, `error_status: null`, `max_retries: 2` (a credential error has a short budget, about 1 s apart), then an `assistant` with `error: 'cloud_credential_error'` and `result/success` with `is_error: true`.
 - The transcript had one `system/api_error` per retry: `error.message` and `error.formatted` (different strings), `isCloudCredentialError: true`, `retryAttempt`, `maxRetries`, `retryInMs`. The final assistant record had `isApiErrorMessage: true`, and its text equals the result's `result`.
-- `skyAuthRefresh` didn't run: no marker.
+- `awsAuthRefresh` didn't run: no marker.
 
 ### Quirk: the CLI's own credential refresh doesn't run under the SDK
 
-- Symptom: a session whose credentials expired keeps failing, though the user's settings name an `skyAuthRefresh` command.
-- Cause: an SDK-run CLI didn't run `skyAuthRefresh` for credentials that don't load (AR-1). Whether it runs for an expired SSO token under the SDK is `unverified`; it is also reported unreliable in the terminal CLI.
+- Symptom: a session whose credentials expired keeps failing, though the user's settings name an `awsAuthRefresh` command.
+- Cause: an SDK-run CLI didn't run `awsAuthRefresh` for credentials that don't load (AR-1). Whether it runs for an expired SSO token under the SDK is `unverified`; it is also reported unreliable in the terminal CLI.
 - Workaround: none. Plumie doesn't depend on it, doesn't turn it off and doesn't read it: a session signed out needs you, and you sign in outside Plumie. The setting is readable through the documented `resolveSettings()` (user, project and local sources) if a later feature needs it.
 - Code: none (`status.ts` `isAuthFailure` reads the expiry). Source: live run AR-1.
 
@@ -781,7 +781,7 @@ Source: `app/backend/perf/transcripts.mjs`, `processes.mjs` (2026-11-23, a 16 GB
 - A `call` step calls one of Plumie's own tools as the CLI does ("Plumie's tools for agents"): the `tool_use` record, `canUseTool` with no suggestions, the tool from the session's `mcpServers` (`agent-tools.ts` `callServed`), then the `tool_result` record, text blocks when it ran, a string with `is_error` when it refused or was denied. A new session's `Options.title` becomes a `custom-title` record with its first prompt.
 - MCP: every query answers `mcpServerStatus`, `reconnectMcpServer` and `toggleMcpServer` from the script's `mcp.servers`, a session's own `mcpServers` as `source: sdk` (no reconnect, as MC-1), a disabled one refusing a reconnect; `Scripted.mcpRunner` is a pretend `claude mcp login|logout`: a sign-in takes `mcp.loginMs`, and the next reconnect connects; a login asked with no pty fails as the CLI's does (MC-2), and an abort (Cancel) ends it ("MCP servers: status, sign-in").
 - A `crons` step runs the query's Stop hooks with that list as `session_crons`, as the CLI does at a main turn's end ("Scheduled tasks"). It still writes no `stop_hook_summary`, so the page checks keep the turn end that comes from `result` alone (an interrupted turn has no other); `transcript.test.ts` pins the `stop_hook_summary` path.
-- A `retry` step reports a retried request as the CLI does ("Retried requests"): the transcript's `system/api_error` record with the sentence, then `system/api_retry`. Under the script the credential refresh runs its command with `sh -lc`, guesses no `skyAuthRefresh`, and runs again after 1.5 s instead of 60 s (`main.ts`).
+- A `retry` step reports a retried request as the CLI does ("Retried requests"): the transcript's `system/api_error` record with the sentence, then `system/api_retry`. Under the script the credential refresh runs its command with `sh -lc`, guesses no `awsAuthRefresh`, and runs again after 1.5 s instead of 60 s (`main.ts`).
 - `listSessions()` gives one `SDKSessionInfo` per fixture transcript: `cwd` and `firstPrompt` from its records, `customTitle` and `summary` from its `custom-title` and `ai-title` records, `lastModified` from its mtime.
 
 The script format and what it seeds are in [Page checks](Page%20checks.md#the-scripted-sdk). Test: `app/backend/test/scripted-sdk.test.ts`.

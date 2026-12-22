@@ -31,8 +31,8 @@ REFERENCE = re.compile(r"(?<![\w./-])(" + "|".join(re.escape(r) for r in PER_RUN
 SKIPPED_NAMES = {".DS_Store"}
 
 SECRETS = [
-    ("SKY access key id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
-    ("SKY secret key", re.compile(r"sky_secret_access_key\s*[:=]\s*\S+", re.IGNORECASE)),
+    ("AWS access key id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("AWS secret key", re.compile(r"aws_secret_access_key\s*[:=]\s*\S+", re.IGNORECASE)),
     ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
     ("GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})")),
     ("Slack token", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}")),

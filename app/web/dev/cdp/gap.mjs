@@ -22,7 +22,9 @@ const title = (p) => ev(`__plumie.data().find(s => s.id.startsWith('${p}')).titl
 // the layout as the backend sent it, the open sessions by first digit, with the group names
 const L = () => ev(`(() => { const l = __plumie.layout(), open = new Set(__plumie.data().map(s => s.id)), shown = ids => ids.filter(id => open.has(id)).map(x => x[0]);
   return JSON.stringify({ groups: l.groups.map(g => ({ name: g.name, ids: shown(g.ids) })).filter(g => g.ids.length), others: shown(l.others) }); })()`);
-const settle = async () => { await sleep(50); if (!(await until('__plumie.acting() === 0', 3000))) check('intent acked', false); };
+// a drop's intent acked, and the render pass its layout frame asked for has run: that pass waits on an animation
+// frame, which comes late under load
+const settle = async () => { await sleep(50); if (!(await until('__plumie.acting() === 0', 3000))) check('intent acked', false); await ev('__plumie.settled()'); };
 const gaps = () => ev(`[...document.querySelectorAll('#groups .g-gap')].map(g => { const s = getComputedStyle(g); return { shown: s.display !== 'none', h: g.getBoundingClientRect().height,
   border: s.borderTopStyle + ' ' + s.borderTopWidth, text: g.textContent.trim() }; })`);
 const target = () => ev(`(t => t ? [...t.classList].find(x => x.startsWith('drop-')) : null)(document.querySelector('.drop-before,.drop-after,.drop-merge,.drop-into,.drop-gap'))`);

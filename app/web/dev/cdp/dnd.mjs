@@ -27,7 +27,8 @@ async function drag(fromP, toSel, f, during) {
   return seen;
 }
 // the drop's intent acked: the backend's layout frame (sent before the ack) is drawn
-const settle = async () => { await sleep(50); if (!(await c.until('__plumie.acting() === 0', 3000))) check('intent acked', false); };
+// and the render pass that frame asked for has run: it waits on an animation frame, which comes late under load
+const settle = async () => { await sleep(50); if (!(await c.until('__plumie.acting() === 0', 3000))) check('intent acked', false); await ev('__plumie.settled()'); };
 // the sidebar layout as the backend sent it, the open sessions only, by first digit
 const L = () => ev(`(() => { const l = __plumie.layout(), open = new Set(__plumie.data().map(s => s.id)), shown = ids => ids.filter(id => open.has(id)).map(x => x.slice(0, 1));
   return JSON.stringify({ groups: l.groups.map(g => ({ name: g.name, ids: shown(g.ids) })), others: shown(l.others) }); })()`);

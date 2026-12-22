@@ -49,6 +49,7 @@ check('its menu holds Wake', await wakeItem());
 check('Wake says what it does on hover', /without sending anything/.test(await ev(`document.querySelector('#head-menu [data-h="wake"]')?.title ?? ''`)));
 check('Wake from the menu', await fromHeadMenu(c, '[data-h="wake"]'));
 check('the backend starts its Claude: awake', await c.until(`__plumie.cur().reach === 'awake'`, 10000));
+await ev('__plumie.settled()'); // the header's render pass waits on an animation frame, which comes late under load
 const w1 = await sent('wake', 'send');
 check('one wake for this chat, and no message sent', w1.length === 1 && w1[0].t === 'wake' && w1[0].sid === P, JSON.stringify(w1));
 check('the hint goes', (await hint()) === null);

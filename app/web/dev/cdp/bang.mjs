@@ -166,6 +166,7 @@ await key('!', { code: 'Digit1', shift: true, vk: 49 });
 await type('seq 1 45');
 await enter();
 check('the long one lands', await c.until(`__plumie.cur().items.some(i => i.k === 'bang' && i.cmd === 'seq 1 45' && i.sh) && document.querySelectorAll('#log .bang').length === ${n0 + 1}`, 8000));
+await ev('__plumie.settled()'); // the landed row's render pass waits on an animation frame, which comes late under load
 const longRow = await ev(`(() => { const b = [...document.querySelectorAll('#log .bang')].pop(); return { out: b.querySelector('.step-out .out').textContent, st: b.querySelector('.res.rst')?.textContent || '', more: !!b.querySelector('[data-full]') }; })()`);
 check('the row: the last 3 lines, then "Finished, …, 45 lines", no Show all', longRow.out === '43\n44\n45' && /^Finished, .*45 lines$/.test(longRow.st) && !longRow.more, JSON.stringify(longRow));
 check('no input field in any transcript row', await ev(`!document.querySelector('#log input, #log textarea, #log .bang-in')`));
@@ -352,6 +353,7 @@ check('the mid-turn ! stays in place, once, nothing left at the end', o.before &
   await type(cmd);
   await enter();
   const waits = await c.until(`!!__plumie.cur().bang?.running && /Press Enter/.test(__plumie.cur().bang.out) && __plumie.cur().bang.waiting === true`, 8000);
+  await ev('__plumie.settled()'); // the row's render pass waits on an animation frame, which comes late under load
   check('a command that prints a prompt and goes quiet waits for input', waits, await ev(`JSON.stringify(__plumie.cur().bang)`));
   const id = await ev(`__plumie.cur().bang.id`);
   check('it runs in a terminal: isatty is true for stdin and stdout', await ev(`/isatty true true/.test(__plumie.cur().bang.out)`), await ev(`__plumie.cur().bang.out`));
@@ -430,6 +432,7 @@ check('the mid-turn ! stays in place, once, nothing left at the end', o.before &
     await enter();
     await c.until(`!!__plumie.cur().bang?.running && __plumie.cur().bang.cmd === ${JSON.stringify(cmd)}`, 5000);
     const rid = await ev(`__plumie.cur().bang.id`);
+    await ev('__plumie.settled()'); // its row is drawn before the click: the pass waits on an animation frame
     await ev(`document.querySelector('#log .bang[data-bang="${rid}"] .bang-res, #log .bang[data-bang="${rid}"] .bang-cmd')?.click()`);
     await c.until(`__plumie.view() === '${rid}' && __plumie.term()?.writable === true && new RegExp(${JSON.stringify(want)}).test((__plumie.term()?.lines || []).join('\\n'))`, 6000);
     return rid;

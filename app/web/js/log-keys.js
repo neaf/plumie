@@ -35,6 +35,6 @@ export const itemOf = k => { const id = k.replace(/#\d+$/, ""); return [id, id.r
 /* the item whose text a block holds whole, for find: a run, a wave or a files block holds several items, whose rows
    carry their own ids (data-item, data-step) */
 export const foundIn = k => /^(you|bang|ans|peer):/.test(k) ? k.slice(k.indexOf(":") + 1) : k;
-/* a value of what you saw in a run's view: its block's key, and how far into its output, "run@<offset>" */
-export const seenAt = (k, at) => `${k}@${at}`;
+/* a stored value of what you saw: a block's key; an older version stored "<key>@<offset>" for a line of a run's
+   output, read here as its block's key and the offset (ui-state.js uses the key only) */
 export const splitSeen = v => { const m = /^(.*)@(\d+)$/.exec(v); return m ? { key: m[1], at: +m[2] } : { key: v, at: null }; };

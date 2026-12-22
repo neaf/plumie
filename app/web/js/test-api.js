@@ -17,7 +17,7 @@ import { qstate, pendingAsk, askKey } from "./card.js";
 import { openList, pastChatsShown } from "./past-chats.js";
 import { fl, folderListShown, rows as folderRows } from "./folder-list.js";
 import { renaming, groupListShown, headMenuShown, closeConfirming } from "./chat-head.js";
-import { rowState } from "./sidebar.js";
+import { rowState } from "./row-state.js";
 import { mp, mcpShown, mcpOf } from "./mcp-panel.js";
 import { trouble } from "./trouble.js";
 import { rc } from "./rules.js";

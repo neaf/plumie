@@ -29,10 +29,17 @@ const BLANK = () => ({ qi: 0, picks: {}, other: {}, own: {}, notes: {}, noteOpen
    Not kept over a reload. It holds the ask, so the card stays while the answer is on its way and after Claude
    stopped (its request is gone by then). */
 const sends = new Map();
-/* the sends follow a new id and go with a closed chat (state.js perChat); its picks are ui-state.js's */
+/* the sends, the answers sent from here and the cards that had their focus back follow a new id and go with a
+   closed chat (state.js perChat); its picks are ui-state.js's */
 perChat({
-  rekey(from, to) { rekeyIn(sends, from, to); for (const v of sends.values()) if (v.sid === from) v.sid = to; },
-  drop(sid) { dropIn(sends, sid); },
+  rekey(from, to) {
+    rekeyIn(sends, from, to); rekeyIn(refocused, from, to);
+    for (const v of [...sends.values(), ...answeredHere.values()]) if (v.sid === from) v.sid = to;
+  },
+  drop(sid) {
+    dropIn(sends, sid); dropIn(refocused, sid);
+    for (const [tid, v] of [...answeredHere]) if (v.sid === sid) answeredHere.delete(tid);
+  },
 });
 
 /* ---------- Plumie's sentence for a permission (decision 3): a fixed sentence per kind of step ---------- */
@@ -41,7 +48,7 @@ const CHANGES = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 const connOf = r => serverOf(r.toolName);
 const START_CHAT = /__start_session$/;
 /* a step's plain name: "NotebookEdit" -> "Notebook edit", "mcp__notes__create_page" -> "Create page" */
-export const plainName = t => { const w = String(t || "").replace(/^mcp__.+?__/, "").replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim().toLowerCase(); return w.charAt(0).toUpperCase() + w.slice(1); };
+const plainName =t => { const w = String(t || "").replace(/^mcp__.+?__/, "").replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim().toLowerCase(); return w.charAt(0).toUpperCase() + w.slice(1); };
 /* a path inside the chat's folder (the request's folder is shown with ~, so its tail is compared) */
 const inFolder = (r, p) => { if (!p || !String(p).startsWith("/")) return true; const c = String(r.cwd || "").replace(/^~/, ""); return !c || p === c || p.includes(c + "/"); };
 /* the kind of step: its sentence after "<who> wants to", and the short form for the chat's "Waiting for you" line */
@@ -76,7 +83,7 @@ function ruleWords(rule) {
   if (m) return m[2] ? `“${plainName(m[2])}” in the connection “${m[1]}”` : `the connection “${m[1]}”`;
   return `“${plainName(t)}” steps`;
 }
-export function remembers(r) {
+function remembers(r) {
   if (!r.always) return "";
   if (r.own) return `${START_CHAT.test(r.toolName || "") ? "new chats from this chat" : `“${plainName(r.toolName)}” steps`}, until you close this chat`;
   const parts = (r.suggestions || []).flatMap(u => u.type === "addRules" || u.type === "replaceRules" ? (u.behavior === "allow" ? u.rules.map(ruleWords) : [])
@@ -145,7 +152,7 @@ const answerOf = (st, qi) => [...(st.picks[qi] || []).map(labelOf), ...(st.other
    backend joins picks with ", " and takes a note only with picks). */
 const questionsAnswer = (st, a) => ({ questions: a.qs.map((q, qi) => ({ picks: [...(st.picks[qi] || []), ...(st.other[qi] && (st.own[qi] || "").trim() ? [st.own[qi].trim()] : [])], own: "", note: (st.notes[qi] || "").trim() })) });
 /* the backend's label for an answer (cards.ts), in Plumie's words, for your turn in the chat (P4.9) */
-export function answerWords(label) {
+function answerWords(label) {
   const l = String(label || "");
   if (l === "Allow once") return "Allowed once";
   if (l === "Allowed for this session") return "Allowed for this chat";

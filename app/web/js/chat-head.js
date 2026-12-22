@@ -13,7 +13,7 @@
 import { cur, isEmptyChat, folderName, perChat } from "./state.js";
 import { act, request } from "./connection.js";
 import { esc, bytes } from "./format.js";
-import { shownGroups, groupOf, closeSession } from "./sidebar.js";
+import { shownGroups, groupOf, closeSession, newGroupId } from "./sidebar.js";
 import { bgCounts, runningWords } from "./rail.js";
 import { kindCount } from "./marks.js";
 import { modelName, modelListHTML, openModelList, closeModelList } from "./model-list.js";
@@ -42,7 +42,7 @@ function worksHTML(s) {
 /* A chat that talks to other sessions (`peer`) with no Claude running (`reach` "asleep", Plumie decision 54): they
    can't reach it, said quietly on the Works in line; Wake in the chat's menu and the Actions list starts it.
    Plumie's words (the word table): "other chats", as every Claude Code a chat talks to is one to the user. */
-export const UNREACHABLE = "Other chats can't reach this one until you send here or Wake it.";
+const UNREACHABLE ="Other chats can't reach this one until you send here or Wake it.";
 export const unreachable = s => s.peer === true && s.reach === "asleep";
 const WAKE_TIP = "Start this chat's Claude without sending anything, so other chats can reach it";
 export function wakeChat() { const s = cur(); if (s) act({ t: "wake", sid: s.id }); }
@@ -121,7 +121,7 @@ export const closeConfirming = () => cc.sid !== null && cc.sid === cur()?.id;
 const list = xs => xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0];
 /* what closing stops, in the background line's counts and words (rail.js bgCounts, runningWords): "Stops Claude's
    turn, 2 helpers, 1 command and 1 monitor." and "Cancels 1 scheduled task."; "" when nothing would stop or another process drives the chat */
-export function closeStops(s) {
+function closeStops(s) {
   if (!s.state.driven || s.state.detail?.terminal) return "";
   const n = bgCounts(s);
   const work = [...(s.state.light !== "amber" && s.state.status !== "idle" ? ["Claude's turn"] : []), ...runningWords(n)];
@@ -199,7 +199,7 @@ function openHeadMenu(at = 0) {
   const its = menuItems(); its[at < 0 ? its.length - 1 : 0]?.focus({ preventScroll: true });
 }
 /* closes it in place (no redraw, so an item's own click handler still finds it); `refocus` puts the focus on the arrow */
-export function closeHeadMenu(refocus = false) {
+function closeHeadMenu(refocus = false) {
   if (hm.sid === null) return false;
   const was = headMenuShown(); hm.sid = null;
   const m = document.getElementById("head-menu"), more = document.querySelector("[data-head-menu]");
@@ -211,7 +211,6 @@ export function closeHeadMenu(refocus = false) {
 let redraw = () => {};
 /* transcript.js: the header renders again */
 export function onHeadChange(fn) { redraw = fn; }
-const newId = () => "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 /* Rename…, the chat menu's item and the box's list (composer.js) */
 export function startRename() {
@@ -241,7 +240,7 @@ function newGroup() {
   const s = cur(), name = document.getElementById("gp-input")?.value.trim() ?? "";
   if (!s || !name) { document.getElementById("gp-input")?.focus(); return; }
   gp.sid = null; gp.naming = false;
-  act({ t: "ownGroup", sid: s.id, group: newId(), name });
+  act({ t: "ownGroup", sid: s.id, group: newGroupId(), name });
   redraw();
 }
 /* Esc (keys.js): the model or mode list, the chat's menu, the Rename field or the group list closes first; true when one did */

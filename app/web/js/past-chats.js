@@ -19,7 +19,7 @@ import { rowState } from "./row-state.js";
    line or a path ending in `<id>.jsonl`. Ignores case, spaces and quotes around it. */
 const PREFIX = /^[0-9a-f]{8}(?:-[0-9a-f]{0,4}(?:-[0-9a-f]{0,4}(?:-[0-9a-f]{0,4}(?:-[0-9a-f]{0,12})?)?)?)?$/;
 const WHOLE = /(?:^|[^0-9a-f])([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![0-9a-f])/;
-export function idQuery(q) {
+function idQuery(q) {
   const t = String(q || "").trim().replace(/^["']+|["']+$/g, "").toLowerCase();
   return PREFIX.test(t) ? t : t.match(WHOLE)?.[1] ?? null;
 }
@@ -48,7 +48,7 @@ function dayOf(ts) {
   return d.toLocaleDateString([], { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
 }
 
-export function showPastChats() {
+function showPastChats() {
   if (!openList.el) {
     document.querySelector(".app").insertAdjacentHTML("beforeend", `
       <div class="open-list past-view" id="past-view" role="dialog" aria-labelledby="pc-title">

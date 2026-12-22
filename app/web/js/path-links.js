@@ -4,12 +4,17 @@
    there gets `path-ok`, its absolute path and kind, and the link look; a plain click opens it as a file line's Open
    does (made-files.js openFile), a folder through `open`. One that isn't there stays plain text. */
 import { request } from "./connection.js";
-import { current } from "./state.js";
+import { current, perChat, rekeyIn, dropIn } from "./state.js";
 import { openFile } from "./made-files.js";
 
 const AGAIN_MS = 30000; // a path that wasn't there is asked again after this, once a render shows it
 const known = new Map(); // sid -> Map(candidate -> {path, kind} | {missing: at} | "asked")
 let shown = null; // the chat the answers were last applied in: another one shown asks afresh (P5.7)
+/* the answers follow a new id, so a reply in flight still lands, and go with a closed chat (state.js perChat) */
+perChat({
+  rekey(from, to) { rekeyIn(known, from, to); if (shown === from) shown = to; },
+  drop(sid) { dropIn(known, sid); if (shown === sid) shown = null; },
+});
 
 function mark(el, st) {
   el.dataset.pr = "1";

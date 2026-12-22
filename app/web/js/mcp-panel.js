@@ -1,4 +1,4 @@
-/* Connections (Plumie P6, decisions 21 and 23; the MCP panel, FR-BOX-05, R5.15): "Connections" in the chat
+/* Connections (Plumie P6, decisions 21 and 23; the MCP panel, FR-CONN-01, R5.15): "Connections" in the chat
    header's menu opens this list over the chat, in its place under the header, and "Close" (or the button again, or Esc)
    brings the chat back as it was. The backend owns what it shows (mcp.ts): each connection's status, the action
    running on it, its last action's error, sent whole as one `mcp` frame per chat; this module keeps the last
@@ -57,10 +57,10 @@ export function failText(r) {
   if (f.kind === "unread") return `Couldn't ${VERB[f.action] || f.action} ${r.name}: Plumie couldn't reach it.`;
   return `Couldn't ${VERB[f.action] || f.action} ${r.name}${f.why ? `: ${bare(f.why)}` : ""}.`;
 }
-export const LABEL = { cancel: "Cancel", login: "Sign in", logout: "Sign out", reconnect: "Reconnect", enable: "Turn on", disable: "Turn off", details: "Details" };
+const LABEL ={ cancel: "Cancel", login: "Sign in", logout: "Sign out", reconnect: "Reconnect", enable: "Turn on", disable: "Turn off", details: "Details" };
 
 /* the buttons a row's state allows (storyboard, scenario 1), in one order */
-export function actionsOf(r) {
+function actionsOf(r) {
   if (r.busy) return r.busy === "login" ? ["cancel"] : [];
   switch (r.status) {
     case "connected": return [...(r.signIn ? ["logout"] : []), ...(r.reconnect ? ["reconnect"] : []), "disable"];
@@ -109,7 +109,7 @@ export function showMcp(sid) {
   document.activeElement?.blur?.();
   request({ t: "mcp", sid });
 }
-export function hideMcp() {
+function hideMcp() {
   mp.ro?.disconnect(); mp.ro = null;
   mp.el?.remove(); mp.el = null;
 }

@@ -1,4 +1,4 @@
-/* Composer: the message box, pasted images, the box's list (`/` and Actions; split from prototype/app.html),
+/* Composer: the message box, pasted images, the box's list (`/` and Actions),
    bash mode, the box's row of buttons, and the terminal-held line. mountComposer runs once per
    session view (transcript.js renderConv), so data never resets what you type. */
 import { cur, current, view, mounted, queuedOf, requestsOf, folderName, isEmptyChat, needsFolder, perChat, rekeyIn, dropIn } from "./state.js";
@@ -27,7 +27,6 @@ const KEPT = "Plumie is reconnecting. Your message is still in the box.";
 
 /* ---------- slash commands, from the menu of the session's folder (model-list.js; /model opens the header's model list) ---------- */
 const MENU = () => menuOf(cur());
-/* the commands by name, then the one matcher (fuzzy.js, R3.14): ties keep that order */
 /* Plumie's own commands (R5.15, R5.17): Plumie runs them, the message goes nowhere; a session's row of the same name gives way */
 const OWN = [
   { name: "rules", description: "Where your rules and Plumie's disagree, and what you decided", hint: "" },
@@ -67,7 +66,7 @@ function terminalOnly(text) {
   if (!cmds.length || name.startsWith("__") || OWN.some(o => o.name === name) || cmds.some(c => c.name === name)) return null;
   return name;
 }
-/* A typed bare `/name` of a bundled harness skill (R5.14, FR-HAR-03): a Plumie session hides the bare copy, so
+/* A typed bare `/name` of a bundled harness skill (R5.14, FR-HAR-01): a Plumie session hides the bare copy, so
    the CLI would refuse it; it goes as the row the menu's alias names (`/handoff x` as `/harness:handoff x`). */
 function unaliased(text) {
   const m = /^(\s*)\/([^\s/]+)(?=\s|$)/.exec(text), to = m && MENU().aliases?.[m[2]];

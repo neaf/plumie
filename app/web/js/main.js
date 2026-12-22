@@ -36,7 +36,7 @@ import { installMarkTimes } from "./mark-time.js";
    pass runs on a 0 ms timeout and the page stays current. renderNow() draws at once, for code that reads the layout
    after its render. */
 const ORDER = ["conv", "header", "log", "stream", "card", "rail", "side"];
-const dirty = new Set();
+const dirty = new Set(), errors = []; // errors: the parts of a pass that threw
 let frame = 0, timer = 0, passes = 0, waiters = [];
 function render(...parts) {
   for (const p of parts) dirty.add(p);
@@ -52,20 +52,28 @@ function renderNow() {
     const parts = new Set(dirty); dirty.clear(); passes++;
     if (parts.has("conv")) for (const p of ["header", "log", "stream", "card", "rail"]) parts.delete(p); // renderConv draws them
     if (parts.has("log")) parts.delete("stream"); // the log draws the streaming reply too
+    /* each part on its own: one that throws leaves the others drawn and the pass settled; its error is thrown again
+       once the waiters have their answer, so the caller (or the page's error) still sees it */
     rail.inPass(() => {
       for (const p of ORDER) {
         if (!parts.has(p)) continue;
-        if (p === "side") sidebar.renderSide();
-        else if (p === "conv") transcript.renderConv();
-        else if (p === "header") transcript.renderHeader();
-        else if (p === "log") transcript.renderLog();
-        else if (p === "stream") transcript.renderStream();
-        else if (p === "card") renderCard();
-        else if (p === "rail") rail.renderRail();
+        try { drawPart(p); } catch (e) { errors.push(e); }
       }
     });
   }
   const w = waiters; waiters = []; w.forEach(f => f());
+  const [first, ...more] = errors.splice(0);
+  for (const e of more) setTimeout(() => { throw e; }, 0);
+  if (first) throw first;
+}
+function drawPart(p) {
+  if (p === "side") sidebar.renderSide();
+  else if (p === "conv") transcript.renderConv();
+  else if (p === "header") transcript.renderHeader();
+  else if (p === "log") transcript.renderLog();
+  else if (p === "stream") transcript.renderStream();
+  else if (p === "card") renderCard();
+  else if (p === "rail") rail.renderRail();
 }
 /* the page went hidden with a pass waiting on a frame that won't come */
 document.addEventListener("visibilitychange", () => { if (frame && document.visibilityState === "hidden") { cancelAnimationFrame(frame); frame = 0; timer = setTimeout(renderNow, 0); } });

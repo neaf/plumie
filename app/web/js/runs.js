@@ -1,6 +1,5 @@
 /* Runs (requirements R5.6, R5.13, R7.1, R7.2, 2026-11-26; prototype/shell-storyboard.html): a shell command you or
-   Plumie started, in one shape. A run is one row: its command line (yours on the pink `!` band, Plumie's refresh
-   with its lock), its last 3 lines of output, and a state line with a status mark. The row opens the run's shell
+   Claude started, in one shape. A run is one row: its command line (yours on the pink `!` band), its last 3 lines of output, and a state line with a status mark. The row opens the run's shell
    view (bg-view.js), the only place for its whole output, its input and its stop. Claude's Bash and Monitor steps
    are steps in the transcript instead (transcript.js, 2026-11-26, the user's decision); their state and the who
    sign of the panel's cards are here too. The backend owns every fact here (when a run's card shows, whether it
@@ -49,7 +48,7 @@ function tailOf(out, err) {
 
 /* The state line: [mark, words, class, hint]. `ms` how long it ran or runs; `start` for a live timer. Your run
    waiting for input reads so quietly with the still shell mark: you started it and know it's there (R8.2,
-   2026-12-01). The refresh waiting for input blocks Claude: red, with the pause mark. */
+   2026-12-01). Claude's shell that waits for input blocks Claude: red, with the pause mark. */
 const dur = (r) => r.start && r.running ? live(new Date(r.start).toISOString(), nowish - r.start) : r.ms !== null && r.ms !== undefined ? took(r.ms) : r.took || "";
 function stateOf(r) {
   const t = dur(r), at = t ? `, ${t}` : "", after = t ? ` after ${t}` : "";

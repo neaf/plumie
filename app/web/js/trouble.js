@@ -13,7 +13,8 @@
 import { request, act } from "./connection.js";
 import { esc, hhmm } from "./format.js";
 import { ind } from "./marks.js";
-import { store, signInFor, perChat, rekeyIn, dropIn } from "./state.js";
+import { store, signInFor, perChat, rekeyIn, dropIn, folderName } from "./state.js";
+import { serverOf } from "./log-steps.js";
 import { mcpOf, showMcp, connAction, failText } from "./mcp-panel.js";
 import { OFFICIAL } from "./official.js";
 import { copyWhatHappened, HINT } from "./diag-copy.js";
@@ -26,9 +27,7 @@ perChat({
   drop(sid) { for (const c of [trouble.broken, trouble.asked, trouble.raw, fails, signInFor]) dropIn(c, sid); },
 });
 const COPY = `<button class="btn" type="button" data-tr="copy" title="${esc(HINT)}">Copy what happened</button>`;
-const folderOf = s => String(s?.cwd || "").split("/").filter(Boolean).pop() || "";
-/* a tool name's server part, and a connection's name as the CLI puts it in tool names */
-const serverOf = name => /^mcp__(.+?)__/.exec(name || "")?.[1] || null;
+/* a connection's name as the CLI puts it in tool names (a tool name's server part: log-steps.js serverOf) */
 const norm = n => String(n).replace(/[^A-Za-z0-9_-]/g, "_");
 const toolOf = name => String(name || "").split("__").pop().split("_").join(" ");
 
@@ -135,7 +134,7 @@ document.addEventListener("click", e => {
   const ln = b.closest("[data-trouble]"), sid = ln?.dataset.sid, a = b.dataset.tr;
   if (a === "check") { b.disabled = true; request({ t: "claude" }); return; }
   if (a === "copy") {
-    const extra = ln?.dataset.trouble === "conn" ? [{ at: Date.parse(ln.dataset.at) || Date.now(), folder: folderName(sid), what: `step looked in ${ln.dataset.name} (${ln.dataset.tool}), failed` }] : [];
+    const extra = ln?.dataset.trouble === "conn" ? [{ at: Date.parse(ln.dataset.at) || Date.now(), folder: folderOf(sid), what: `step looked in ${ln.dataset.name} (${ln.dataset.tool}), failed` }] : [];
     copyWhatHappened(b, extra); return;
   }
   if (!sid) return;
@@ -147,7 +146,7 @@ document.addEventListener("click", e => {
   connAction(sid, name, a);
 });
 const sessionOf = sid => store.sessions.get(sid);
-const folderName = sid => folderOf(sessionOf(sid));
+const folderOf = sid => folderName(sessionOf(sid)?.cwd);
 /* main.js hands in the log's render, so this module stays below transcript.js */
 let redraw = () => {};
 export function troubleHooks(o) { redraw = o.redraw; }

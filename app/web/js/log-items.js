@@ -110,7 +110,8 @@ export function itemsHTML(items, sessionBusy, s, onLive = null) {
     if (it.k === "tool") { run.push(it); if (it.patch || it.patches) turnPatches.push(it); if (it.ts) lastTs = it.ts; continue; }
     /* the resumed line, a scheduled task and a queued message from another chat open Claude's turn under the `bang:`
        key, so the line above what you hadn't seen (ui-state.js) passes them as it passes your messages */
-    /* Plumie resumed a turn the credentials failed (R8.2): a quiet line, not your band, that opens Claude's turn */
+    /* an older version of Plumie resumed a turn the credentials failed (R8.2; only old transcripts hold it): a quiet
+       line, not your band, that opens Claude's turn */
     if (it.k === "resumed") { prompt([key.bang(it.id), `<div class="done retitle resumed">Resumed after the credential refresh</div>`], it.ts, it.id); turnMs = it.workedMs || null; lastTs = it.ts; continue; }
     /* a scheduled task fired: its prompt opens Claude's turn, as the task's line with the clock mark, not your band */
     if (it.k === "sched") { prompt([key.bang(it.id), `<div class="ln sched"><span class="g"${markAt(it.ts)}>${ind("s_cron")}</span><div><span class="name">Scheduled task</span><div class="md">${md(it.text || "")}</div></div></div>`], it.ts, it.id); turnMs = it.workedMs || null; lastTs = it.ts; continue; }

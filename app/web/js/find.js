@@ -54,7 +54,7 @@ export function openFind() {
   const q = document.getElementById("tf-q"); q.focus(); q.select();
 }
 /* the bar's buttons (P3.10): Previous and Next beside the count, greyed with nothing to go to; Close */
-export const FIND_BTNS = `<span class="pv-btns"><button class="btn quiet" type="button" data-find-step="-1" title="Previous match (⇧⌘G)">Previous</button><button class="btn quiet" type="button" data-find-step="1" title="Next match (Enter, ⌘G)">Next</button><button class="btn quiet" type="button" data-find-close title="Close (Esc)">Close</button></span>`;
+const FIND_BTNS =`<span class="pv-btns"><button class="btn quiet" type="button" data-find-step="-1" title="Previous match (⇧⌘G)">Previous</button><button class="btn quiet" type="button" data-find-step="1" title="Next match (Enter, ⌘G)">Next</button><button class="btn quiet" type="button" data-find-close title="Close (Esc)">Close</button></span>`;
 function paintButtons() {
   if (!f.el) return;
   const none = !f.hits.length && !f.timer;
@@ -130,7 +130,7 @@ export async function applyFound(m) {
 
 /* ---------- moving ---------- */
 /* Enter, ⌘G: the next match (dir 1) or the one before (-1); a query still being typed is asked now */
-export function stepFind(dir) {
+function stepFind(dir) {
   if (f.timer) { search(); return; }
   const n = f.hits.length; if (!n || f.running) return;
   go(((f.at < 0 ? (dir > 0 ? -1 : 0) : f.at) + dir + n) % n);

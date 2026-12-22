@@ -1,6 +1,6 @@
 /* Claude's reply to a helper's report (Plumie P3.20, decision 55, prototype/plumie/reports-storyboard.html option A):
    worked out here alone, from the order of a conversation's items, for the chat's "On the report from" line
-   (transcript.js) and the "Reports to read" card (rail.js).
+   (log-items.js) and the "Reports to read" card (rail.js).
    The reply is Claude's first message after the report that is longer than two lines; one or two short lines while
    Claude keeps working ("Report's in, merging now.") don't count. With none, it is the message that ends Claude's
    turn: the last one before the next turn opens (your prompt, a message from another chat, a `!` command, a

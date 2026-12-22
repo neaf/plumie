@@ -182,6 +182,7 @@ final class Backend {
     let config: BackendConfig
     do { config = try BackendConfig.load() } catch { return .failure(ShellError("\(error)")) }
     let child: Child
+    let logStart = files.logSize() // the error view reads only what this start wrote
     do { child = try await spawnDaemon(config) } catch { return .failure(error as? ShellError ?? ShellError("\(error)")) }
     log("daemon started pid \(child.pid)")
     let deadline = Date().addingTimeInterval(20)
@@ -196,7 +197,7 @@ final class Backend {
       if exitedAt == nil { exitedAt = Date() }
       if Date().timeIntervalSince(exitedAt!) > 1 { break }
     }
-    return .failure(ShellError(files.lastLogLine() ?? "The Plumie backend didn't start. See daemon.log in \(stateDir.path)."))
+    return .failure(ShellError(files.lastLogLine(after: logStart) ?? "The Plumie backend didn't start. See daemon.log in \(stateDir.path)."))
   }
 
   /// The reaping thread (`spawnDaemon`) takes a child of this app as soon as it exits, so a zombie

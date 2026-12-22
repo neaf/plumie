@@ -1,5 +1,5 @@
 // The made-up sessions' sandbox folders under /tmp, made as a real session's folder is there (a missing one reads
-// "Folder gone", R3.11). run.sh runs it on each check's fixture tree, except the folders check, which keeps its
+// "Folder moved or deleted", R3.11). run.sh runs it on each check's fixture tree, except the folders check, which keeps its
 // gone folder gone. Folders under the script's made-up home (/Users/fixture) need nothing: the scripted SDK
 // counts them as there.
 // It reads the records' `cwd` as JSON, in the main conversations and their subagents' files, and skips anything in

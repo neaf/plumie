@@ -17,7 +17,7 @@ const LIST_MAX = 2000;
 export const FOLDERS_MAX = 100;
 
 // where a view was: a block and the pixels into it, `bottom` when it was at its end (then the last block on
-// screen); `seen`, the furthest item you saw (its block's key, "run@<offset>" in a shell's output) and `seenAt`
+// screen); `seen`, the furthest item you saw (its block's key; an older page stored "<key>@<offset>" for a line of a shell's output, kept as it is) and `seenAt`
 // when you last had it on screen (ms); `newAt`, the item the "New since" line sits above and the time it shows (R5.12d)
 export type Anchor = { id?: string; off?: number; bottom?: true; seen?: string; seenAt?: number; newAt?: { id: string; at: number } };
 export type DraftImage = { id: string; mediaType: string; size: number; n?: number }; // n: its [Image #n] tag in the text

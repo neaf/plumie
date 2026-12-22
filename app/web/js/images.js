@@ -140,7 +140,7 @@ function zoomViewer(x, y) {
 function closeViewer() {
   if (!viewer) return;
   const back = viewer.back; viewer.el.remove(); viewer = null;
-  if (back && back.isConnected && back.id === "msg") back.focus({ preventScroll: true }); // insert mode stays as it was
+  if (back && back.isConnected && back.id === "msg") back.focus({ preventScroll: true }); // the box has the keys again
 }
 function stepViewer(d) {
   const i = Math.min(viewer.srcs.length - 1, Math.max(0, viewer.i + d));

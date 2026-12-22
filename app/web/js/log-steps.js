@@ -159,7 +159,7 @@ export const serverOf = name => /^mcp__(.+?)__/.exec(name || "")?.[1] || "";
 const CONN = "\u0001conn:";
 const MSG = "\u0001msg:"; // a SendMessage step, counted by whom it went to: "Sent a message to <name>"
 const OWN_SERVERS = new Set(["plumie", "synopia"]);
-export function connOf(t) {
+function connOf(t) {
   const sv = serverOf(t?.name); if (!sv || OWN_SERVERS.has(sv)) return null;
   const r = (mcpOf(current)?.servers || []).find(x => String(x.name).replace(/[^A-Za-z0-9_-]/g, "_") === sv);
   return r ? r.name : sv.split("_").join(" ");

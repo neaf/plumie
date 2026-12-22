@@ -112,7 +112,7 @@ export const termOn = () => (shown && shown.box.isConnected ? shown : null);
 export function focusTerm() { const t = termOn(); if (!t || !t.writable) return false; t.term.focus(); return true; }
 
 /* the lines it shows, scrollback and screen, as text (the find bar, the test API) */
-export function termLines() {
+function termLines() {
   const t = termOn(); if (!t) return [];
   const b = t.term.buffer.active, out = [];
   for (let y = 0; y < b.length; y++) { const l = b.getLine(y); if (!l) continue; const s = l.translateToString(true); if (l.isWrapped && out.length) out[out.length - 1] += s; else out.push(s); }

@@ -58,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       guard let self, !self.stoppingAll else { return }
       self.frame.show(BackendDownView(message: line) { [weak self] in self?.backend.connect() })
     }
-    // The Dock badge: sessions that need you plus deliverables to review (R2.6), none at 0.
+    // The Dock badge: the chats that need you (`--badge needs`, Backend.swift), none at 0.
     backend.onBadge = { n in NSApp.dockTile.badgeLabel = n > 0 ? String(n) : nil }
     backend.connect()
     NSApp.activate(ignoringOtherApps: true)

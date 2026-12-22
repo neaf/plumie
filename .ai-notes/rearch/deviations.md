@@ -797,3 +797,33 @@ Not verified:
 - Page suites (`--page`, `--changed`): the orchestrator's run. Those this phase can move: find (the quiet lines are now found by the backend: the page counts per item, so a query that matches only a helper's name in a waitnote line, or the step a set-aside line names, still finds nothing there), mcp (the terminal note's new words, if a suite reads the ack's error), folders (a failed folder check now toasts), restore and composer (the oversized-draft toast).
 - The app's own `~/Library/Logs/Plumie` folder becoming 0700: checked on a temp folder only; the shell writes daemon.log there as the same user (`unverified` that nothing else reads that folder: check `Backend.swift` for other readers).
 - A state.json read error at a real start: the throw is tested in the store; the app's restart-once and error view on exit 1 are not run.
+
+## Phase 26c: Final-audit fixes, page and tooling (2026-12-22, base b2549c8)
+
+Done as planned, with these changes:
+- Verify: `app/check.sh` with no flag (the author's decision of 2026-12-21), not `--changed`; the orchestrator runs the page checks. Swift changed, and the no-flag run includes the shell part.
+- 46 files of this phase: 33 page modules, `app/web/css/app.css`, one web test, `run.sh`, `sandboxes.mjs`, `check.sh`, `package.json`, backend `ui-state.ts` (a comment), four Swift files, docs/Page checks.md, docs/Daemon files.md. docs/architecture.md also shows as changed in the tree: not this phase's edit (the docs fold, running beside it).
+- Fixed, by audit:
+  - final-page-app L1 (the "seen in a run's output" path: `runOf`, `outSpan`, `linesBefore`, `outLines`, the `nl-at` marker and its CSS, `bg-view.js` `outEnds`, `lineAt`, `log-keys.js` `seenAt`; an old stored `<key>@<offset>` still reads as its block through `splitSeen`, its test kept), L2 (`runView` of `ownLogEntries`, `runDockHTML(b)`), L3 (`sidebar.js` re-exports gone; test-api.js imports `rowState` from row-state.js), L4 (25 `export` keywords dropped, plus `watchSeen`, `drawNew`), L5 (one `newGroupId` in sidebar.js for dnd.js and chat-head.js; trouble.js uses `log-steps.js` `serverOf` and `state.js` `folderName`), L6, L7 (also protocol.js "insert mode", bg-view.js's "grey `$`" and "g at the top"), L8, L9, L10, L11 (FR-HAR-03 now FR-HAR-01, FR-HAR-06/07 now FR-HAR-02, mcp-panel FR-BOX-05 now FR-CONN-01), D1, D2 (the test-api table now matches test-api.js member for member, plus `prompt`, `preview`, `head`, `row`, `mcp`, `folderList`, `render` rows corrected), B4 (card.js `answeredHere` and `refocused` registered in `perChat`).
+  - final-page-log B1 (each render part in its own `try`; the waiters resolve, then the first error is thrown again, later ones on a timer), B3 (path-links.js `known` and `shown` registered in `perChat`), L1, L2, L3, L4, L5, L6, L8.
+  - final-shell-tooling B1 (`load1` tests sysctl, not cut's status; checked on macOS and with a stubbed Linux), B2/L7 (`npm test` unsets `PLUMIE_BUDGETS`), B3 (Backend.swift: a failed start reads daemon.log only past its size before the spawn, `DaemonFiles.logSize`, `lastLogLine(after:)`, three new DaemonFilesTest checks, docs/Daemon files.md says so), L1, L2, L3, L4.
+  - The Phase 26b note on composer.js "sdk.ts imageError": already "prompt-content.ts imageError" at b2549c8; no change.
+- Left, with why:
+  - final-page-app B1, B2, D6 (FR-BOX-04: no image drop, an unreadable image only toasts): gaps by the author's decision, not built. B3 (FR-UI-04: no guard for "a shell view has no New since line"): a gap by the same decision, not built.
+  - final-page-app B4 rest: bg-view.js `outs`, `stepFull`, `earlierAsked`, `stepAsked` are pruned when the view changes (`leaveRuns`) and hold only the view on screen's run; `termLive` is keyed by run id; find.js `f.key` is the open find bar's. Bounded, no wrong output shown.
+  - final-page-app L12, final-page-log L7, L10, shell-tooling L5, L6: ids, dates and storyboard pointers in comments; the Stage 6 fold decides (as Phase 26b).
+  - final-page-app D3-D5, D7, final-page-log D1-D3, shell-tooling D1-D4: architecture and requirements docs, out of scope (the docs fold).
+  - final-page-app I1-I3: improvements, not defects. I3 (`tap.sent` records a frame the socket refused) differs from docs/Page checks.md ("one refused ... is not recorded"); left because a suite may count refused frames, which only a page run would show: the fold or the orchestrator settles which side moves.
+  - final-page-log B2 (re-check on render only): the author's decision, no timer. B4: `Patch.hunks` is required in transcript-types.ts, so no guard. B5: no nested `renderNow` path found (its callers are frame handlers, click handlers and the test API, none reached from a pass).
+  - final-page-log L9, final-shell-tooling L8, L9: keep, no change asked.
+  - final-page-app N1 and the "nota" note: no rule broken; whether "nota" is day-job material stays `unverified` (ask the author).
+
+Verification (load 4.6 to 6.7):
+- `app/check.sh`: backend fail (2 failing: bang "a progress bar that rewrites one line…", child "past its timeout SIGTERM, and SIGKILL…", the two load-timing tests of Phase 26b), shell pass (typecheck, 23 checks in DaemonFilesTest), web pass (55 files: 1 classic, 56 modules; 105 tests), merge pass. The two alone: `bang.test.ts` and `child.test.ts` 47/47 pass.
+- grep: no `outEnds`, `lineAt(`, `seenAt(`, `nl-at` or `runOf(` left in app/web or app/backend/src; each un-exported name is still used in its file and imported nowhere (tests, dev scripts, backend checked); no new import cycle (trouble.js -> log-steps.js and sidebar.js's closure checked).
+
+Not verified:
+- Page suites: the orchestrator's run. Those this phase can move: scroll, restore, viewswitch (the "New since" line and `seen` after L1), bang, background, detached (bg-view.js), chats, dnd (group ids), trouble, mcp (serverOf, folder name), asks, agenttools (card per-chat state), any suite that hits a throwing render (now settles), keys (the comments only).
+- No unit test pins page-log B1: main.js has no unit harness (it imports every page module). A page suite with a part that throws would.
+- The error view after a failed start in the built app (launching the app is barred): DaemonFilesTest pins the reading only.
+- `load1` on a real Linux runner: a stubbed sysctl and /proc/loadavg only; the CI linux job's result line shows it.

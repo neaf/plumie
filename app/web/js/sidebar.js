@@ -11,7 +11,7 @@ import { ind, bgMarkKey, kindKey, kindTitle } from "./marks.js";
 import { lineTweens } from "./tween.js";
 import { scanGrace, mainTree } from "./rail.js";
 import { whoHTML } from "./runs.js";
-import { rowState, cmdTimer } from "./row-state.js";
+import { rowState } from "./row-state.js";
 import { hidePastChats } from "./past-chats.js";
 
 /* the chats in sidebar order (⌘⇧[ ], keys.js; the chat after a closed one, main.js) */
@@ -35,7 +35,7 @@ export function rowHTML(s) {
 }
 /* The sub-lines: the panel's tree, item for item (R4.2, R7.1, Plumie P8.10, decision 30; 2026-11-27, the user:
    "Render exactly what we have inside the right panel. Even if there's 10 items, 3 levels deep, it's fine."). Each helper and command running in the
-   background, yours and the refresh too, has its own line under what started it, one level deeper each, in the
+   background, yours and Claude's, has its own line under what started it, one level deeper each, in the
    panel's order, with its name and kind mark. No count lines, no cap. The tree is rail.js's (mainTree), the chat's
    scheduled tasks last, each its clock and its prompt (2026-11-30). The chat's background line (P3.9) stays. */
 function subLines(s) {
@@ -43,7 +43,7 @@ function subLines(s) {
   return mainTree(s).flatMap(x => lines(x, 0)).join("");
 }
 /* one sub-line: an item of the tree at its depth, its mark and its name only. No timer and no state word: the mark
-   carries the state, the pause mark for the refresh waiting for input, the still kind mark for one that waits and
+   carries the state, the pause mark for Claude's shell that waits for input, the still kind mark for one that waits and
    for your run waiting for input, "Waiting for input" on hover (R8.2, 2026-12-01); a command Claude left running
    reads "Left running" on hover (the word table: never "detached")
    (2026-11-27, the user: "First subagent is saying waiting -> I know spinner is not moving. Let's remove all the times.") */
@@ -52,10 +52,11 @@ function subLine(x, depth) {
   const mark = x.cron ? ind("s_cron") : x.waits ? ind("pause") : x.waiting || x.input ? ind("s_" + k) : x.running ? ind("k_" + k) : `${ind(bgMarkKey(x))}${ind("s_" + k)}`;
   return `<span class="r-agent kc-${k}${x.waits ? " waits" : ""}${x.input ? " input" : ""}" data-line="${x.cron ? "" : x.agent ? "a:" : "b:"}${esc(x.key)}"${x.input ? ` title="Waiting for input"` : x.detached ? ` title="Left running"` : x.agent && x.agent.noReport ? ` title="Ended without a report"` : ` title="${kindTitle(k)}"`}${at}><i class="el"></i>${mark} <b class="kw">${whoHTML(x.who)}${esc(x.name)}</b></span>`;
 }
-export { rowState, cmdTimer };
 
 /* ---------- the groups: the backend's layout, closed chats' ids in it hidden ---------- */
 const layout = () => store.layout || { groups: [], others: [] };
+/* a new group's id (dnd.js, chat-head.js) */
+export const newGroupId = () => "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 /* whether the chat is under Not in a group (a drop on its middle makes a new group, dnd.js) */
 export const inOthers = id => layout().others.includes(id);
 /* whether the chat is already alone in its group (the gaps between groups offer it nothing, dnd.js) */

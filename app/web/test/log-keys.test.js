@@ -1,7 +1,7 @@
 // log-keys.js: the log's block keys, built and read in one place (transcript.js, ui-state.js, find.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { key, EARLIER, STREAM, LIVE, QUEUE, notAnchor, regroups, isYours, itemOf, foundIn, seenAt, splitSeen } from "../js/log-keys.js";
+import { key, EARLIER, STREAM, LIVE, QUEUE, notAnchor, regroups, isYours, itemOf, foundIn, splitSeen } from "../js/log-keys.js";
 
 test("an item's block key is its kind and its id; the other blocks have fixed names", () => {
   assert.equal(key.you("u1"), "you:u1");
@@ -31,8 +31,7 @@ test("a block's item for its time: without the duplicate's #n, then without its 
   assert.deepEqual(itemOf(key.files("t1")), ["files:t1", "t1"]);
 });
 
-test("a seen value in a run's output: its block and how far in", () => {
-  assert.equal(seenAt(key.run("t1"), 120), "run:t1@120");
+test("an older version's seen value in a run's output reads as its block", () => {
   assert.deepEqual(splitSeen("run:t1@120"), { key: "run:t1", at: 120 });
   assert.deepEqual(splitSeen("c1"), { key: "c1", at: null });
 });

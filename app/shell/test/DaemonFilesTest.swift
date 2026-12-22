@@ -74,6 +74,14 @@ struct DaemonFilesTest {
     check("missing daemon.log", files.lastLogLine() == nil)
     try? Data((String(repeating: "x", count: 10_000) + "\nfirst\nlast line\n\n  \n").utf8).write(to: log)
     check("daemon.log last line", files.lastLogLine() == "last line")
+    // a start reads only what it wrote: nothing yet is no line, not the earlier run's
+    let start = files.logSize()
+    check("daemon.log size", start == 10_021)
+    check("nothing past the start", files.lastLogLine(after: start) == nil)
+    if let h = try? FileHandle(forWritingTo: log) {
+      _ = try? h.seekToEnd(); h.write(Data("bad --port x\n".utf8)); try? h.close()
+    }
+    check("the start's own line", files.lastLogLine(after: start) == "bad --port x")
 
     if failures.isEmpty {
       print("DaemonFilesTest: pass (\(checks) checks)")

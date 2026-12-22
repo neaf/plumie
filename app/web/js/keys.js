@@ -4,7 +4,7 @@
    chats, the Connections panel, a sidebar drag; with none of them up, the chat keys below.
    Typing always goes to the message box unless another field has focus (a card's field, the find bar, a
    group's name, the chat's name, a run's terminal). Esc closes the nearest open thing first (a card's field, the
-   Actions or version list, the find bar, a question in the box, the folder list, the group list or Rename, a
+   Actions or model list, the find bar, a question in the box, the folder list, the group list or Rename, a
    group's Edit, the rules card) and only then stops Claude. ⌘N is New chat (P2.1). */
 import { current, cur, select } from "./state.js";
 import { KEYS, renderSide, closeGroupEdit } from "./sidebar.js";
@@ -74,7 +74,7 @@ function sessionKey(e) {
 }
 
 /* Esc: the nearest open thing first. A field that owns its Esc (a card's text field, the find field, a group's
-   name, the credentials field) keeps it; then Close chat's "Confirm?" (chat-head.js), the Actions list, a
+   name) keeps it; then Close chat's "Confirm?" (chat-head.js), the Actions list, a
    take-back from the terminal, bash mode (composer.js), the find bar, the rules card, and only then Claude's turn. */
 function escape(e) {
   const t = e.target;

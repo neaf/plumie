@@ -157,7 +157,7 @@ export function bgCounts(s) {
 /* the running kinds in words, in the panel's order: ["2 helpers", "1 command", "1 monitor"] */
 export const runningWords = n => ["sub", "shell", "mon"].filter(k => n[k]).map(k => kindCount(k, n[k]));
 const andList = xs => xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0];
-export function bgLineHTML(s) {
+function bgLineHTML(s) {
   const n = bgCounts(s), run = runningWords(n);
   if (!run.length && !n.cron) return "";
   const words = [...(run.length ? [`${andList(run)} ${run.length === 1 && n.sub ? "working" : "running"}`] : []), ...(n.cron ? [kindCount("cron", n.cron)] : [])];

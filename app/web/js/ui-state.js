@@ -18,8 +18,7 @@ import { themePref, themeSet } from "./theme-switch.js";
 import { openList, pastChatsShown, restorePastChats } from "./past-chats.js";
 import { fl, folderListOpened, restoreFolderList, setAdded } from "./folder-list.js";
 import { esc, hhmm } from "./format.js";
-import { outEnds, lineAt } from "./bg-view.js";
-import { notAnchor, isYours, itemOf, seenAt, splitSeen as split } from "./log-keys.js";
+import { notAnchor, isYours, itemOf, splitSeen as split } from "./log-keys.js";
 
 const uiS = {}; // sid -> { scroll: {view: anchor}, earlier: {view: oldest item id}, folds: Set }
 const drafts = new Map(); // sid -> { text, cursor, atts } for the sessions not on screen
@@ -226,49 +225,25 @@ function trimLater(log) {
 
 /* ---------- what you saw, and the line above what you hadn't (R5.12d) ---------- */
 /* Seen: an item is seen once its first line has been on screen for 1 s in a row while the window is focused and
-   its view shown; everything above the furthest seen item is seen too. A value is a block's key, or for a shell's
-   or monitor's run (one block that grows) "run@<offset>", its output up to the end of a line (bytes, or events). */
+   its view shown; everything above the furthest seen item is seen too. A value is a block's key. An older version
+   stored "<key>@<offset>" for a line of a run's output: it reads as its block's key (log-keys.js splitSeen). */
 const SEEN_MS = 1000;
 const recOf = (key = mounted) => key ? uiS[key.slice(0, key.indexOf("|"))]?.scroll[key.slice(key.indexOf("|") + 1)] : undefined;
-/* where a value sits in the log: [block, offset]; null when its block isn't on the page */
-const rank = (log, v) => { const p = split(v), i = blockAt(log, p.key); return i < 0 ? null : [i, p.at ?? -1]; };
-const later = (a, b) => a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]);
-const runOf = () => { const s = cur(), b = s && view && bgById(s, view); return b ? { sid: s.id, bg: b.toolUseId } : null; };
-const outSpan = el => el.querySelector(".step-out .out:not(.err)");
-/* the line feeds in a run's output before a caret, the line's label left out */
-function linesBefore(out, node, at) {
-  const w = document.createTreeWalker(out, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest(".nl-at") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
-  let n = 0;
-  for (let t = w.nextNode(); t; t = w.nextNode()) { const x = t === node ? t.data.slice(0, at) : t.data; n += x.split("\n").length - 1; if (t === node) return n; }
-  return null;
-}
-/* a run's output lines whose first row is on screen, as values; null when the block has no output */
-function outLines(el, r, run) {
-  const out = outSpan(el); if (!out) return null;
-  const o = out.getBoundingClientRect(), top = Math.max(o.top, r.top) + 1, bot = Math.min(o.bottom, r.bottom) - 1;
-  if (bot <= top) return [];
-  const line = y => { const c = document.caretRangeFromPoint(o.left + 1, y); return c && out.contains(c.startContainer) ? linesBefore(out, c.startContainer, c.startOffset) : null; };
-  const a = line(top), z = line(bot); if (a === null || z === null) return [];
-  const ends = outEnds(run.sid, run.bg), vals = [];
-  for (let n = a; n <= z; n++) vals.push(seenAt(el.dataset.key, ends[n] ?? +el.dataset.end));
-  return vals;
-}
-/* what is on screen now: the blocks whose first line shows, a run's output lines */
+/* where a value sits in the log: its block's place; -1 when its block isn't on the page */
+const rank = (log, v) => blockAt(log, split(v).key);
+/* what is on screen now: the blocks whose first line shows */
 function onScreen(log) {
-  const r = log.getBoundingClientRect(), run = runOf(), vals = [], all = blocks(log);
-  /* the main log from its first block on screen; a run's view (a few blocks) from the top, a run's output above
-     the screen can have lines on it */
-  for (let i = run ? 0 : firstWhere(all, c => c.getBoundingClientRect().top >= r.top - 1); i < all.length; i++) {
-    const el = all[i], t = el.getBoundingClientRect().top; if (t >= r.bottom - 8) break;
-    const lines = run && el.dataset.end !== undefined ? outLines(el, r, run) : null;
-    if (lines) vals.push(...lines); else if (t >= r.top - 1) vals.push(el.dataset.key);
+  const r = log.getBoundingClientRect(), vals = [], all = blocks(log);
+  for (let i = firstWhere(all, c => c.getBoundingClientRect().top >= r.top - 1); i < all.length; i++) {
+    const el = all[i]; if (el.getBoundingClientRect().top >= r.bottom - 8) break;
+    vals.push(el.dataset.key);
   }
   return vals;
 }
 const since = new Map(); let sinceKey = null, seenTimer = null; // a value on screen -> since when (ms)
 /* Runs on each scroll and render, and when the window's focus or visibility changes; a timer runs it again when
    the next value on screen reaches its 1 s. */
-export function watchSeen() {
+function watchSeen() {
   clearTimeout(seenTimer); seenTimer = null;
   const log = document.getElementById("log"), key = mounted;
   if (!log || !key || (restoring && restoring.key === key) || document.visibilityState !== "visible" || !document.hasFocus()) { since.clear(); return; }
@@ -280,17 +255,17 @@ export function watchSeen() {
     if (!since.has(v)) since.set(v, now);
     const left = since.get(v) + SEEN_MS - now;
     if (left > 0) { wait = Math.min(wait, left); continue; }
-    const r = rank(log, v); if (r && (!best || later(r, best[1]))) best = [v, r];
+    const r = rank(log, v); if (r >= 0 && (!best || r > best[1])) best = [v, r];
   }
   if (best) {
     const u = sess(key.slice(0, key.indexOf("|"))), k = key.slice(key.indexOf("|") + 1), was = u.scroll[k];
-    const old = was?.seen && rank(log, was.seen);
-    if (!old || later(best[1], old)) { u.scroll[k] = { ...(was || anchor(log)), seen: best[0], seenAt: Date.now() }; changed(); }
+    const old = was?.seen ? rank(log, was.seen) : -1;
+    if (old < 0 || best[1] > old) { u.scroll[k] = { ...(was || anchor(log)), seen: best[0], seenAt: Date.now() }; changed(); }
   }
   if (wait < Infinity) seenTimer = setTimeout(watchSeen, wait + 30);
 }
-/* you leave a view, or hide the window, with the furthest item you saw still on screen: `seenAt` is now, the time a
-   run's "New since" shows */
+/* you leave a view, or hide the window, with the furthest item you saw still on screen: `seenAt` is now, the time
+   "New since" shows when the next block names no time */
 function touchSeen() {
   const rec = recOf(), t = rec?.seen && sinceKey === mounted ? since.get(rec.seen) : undefined;
   if (t !== undefined && performance.now() - t >= SEEN_MS) { rec.seenAt = Date.now(); changed(); }
@@ -302,14 +277,13 @@ function timeOf(k) {
   const it = list.find(x => x.id === id) || list.find(x => x.id === bare), t = it ? Date.parse(it.ts) : NaN;
   return t > 0 ? t : null;
 }
-/* the first thing after `seen`: the next block, or the rest of a run's output (its time: when you saw the part before) */
+/* the first block after `seen` (its time: its item's, or when you last saw the one before) */
 function firstUnseen(log, rec) {
   if (!rec?.seen) return null;
-  const all = blocks(log), p = split(rec.seen), i = blockAt(log, p.key); if (i < 0) return null;
+  const all = blocks(log), i = rank(log, rec.seen); if (i < 0) return null;
   const at = rec.seenAt || Date.now();
   /* what you wrote is seen: your messages and `!` commands never start what's new (2026-11-27) */
   let last = i; all.forEach((c, j) => { if (j > last && isYours(c.dataset.key || "")) last = j; });
-  if (last === i && p.at !== null && +(all[i].dataset.end || 0) > p.at) return { id: rec.seen, at };
   const el = all[last + 1];
   return el ? { id: el.dataset.key, at: timeOf(el.dataset.key) ?? at } : null;
 }
@@ -323,33 +297,17 @@ function placeNew(keep) {
   else if (!n && !keep && rec.newAt) { delete rec.newAt; changed(); }
   drawNew(log);
 }
-/* Draws the line: a 1px line in the gap above that block (a class and its label), or, in a run's output, a
-   zero-height block between two lines. It takes no space, so nothing moves when it comes or goes. */
-export function drawNew(log = document.getElementById("log")) {
+/* Draws the line: a 1px line in the gap above that block (a class and its label). It takes no space, so nothing
+   moves when it comes or goes. */
+function drawNew(log = document.getElementById("log")) {
   if (!log) return;
   const n = !(restoring && restoring.key === mounted) && recOf()?.newAt, label = n ? `New <i>since ${esc(hhmm(n.at))}</i>` : "";
-  const p = n ? split(n.id) : null, run = p && p.at !== null && runOf();
-  const el = p && blocks(log)[blockAt(log, p.key)], has =log.querySelectorAll(".new-at, .nl-at");
-  const mine = !el ? null : run ? el.querySelector(".nl-at") : el.classList.contains("new-at") ? el : null;
+  const el = n ? blocks(log)[rank(log, n.id)] : null, has = log.querySelectorAll(".new-at");
+  const mine = el && el.classList.contains("new-at") ? el : null;
   if (mine && has.length === 1 && mine.dataset.at === n.id && mine.querySelector(".nlab")?.innerHTML === label) return;
-  for (const x of has) {
-    if (x.classList.contains("nl-at")) { const up = x.parentNode; x.remove(); up.normalize(); continue; }
-    x.classList.remove("new-at"); delete x.dataset.at; x.querySelector(":scope > .nlab")?.remove();
-  }
+  for (const x of has) { x.classList.remove("new-at"); delete x.dataset.at; x.querySelector(":scope > .nlab")?.remove(); }
   if (!el) return;
-  const lab = `<span class="nlab">${label}</span>`;
-  if (!run) { el.classList.add("new-at"); el.dataset.at = n.id; el.insertAdjacentHTML("beforeend", lab); return; }
-  const out = outSpan(el), line = lineAt(run.sid, run.bg, p.at); if (!out || line < 0) return;
-  /* the text node and the offset where that line begins */
-  const w = document.createTreeWalker(out, NodeFilter.SHOW_TEXT); let left = line;
-  for (let t = w.nextNode(); t; t = w.nextNode()) {
-    let i = 0;
-    while (left > 0) { const j = t.data.indexOf("\n", i); if (j < 0) break; i = j + 1; left--; }
-    if (left > 0) continue;
-    if (i >= t.data.length) return; // the line isn't on the page yet
-    const m = document.createElement("span"); m.className = "nl-at"; m.dataset.at = n.id; m.innerHTML = lab;
-    t.parentNode.insertBefore(m, t.splitText(i)); return;
-  }
+  el.classList.add("new-at"); el.dataset.at = n.id; el.insertAdjacentHTML("beforeend", `<span class="nlab">${label}</span>`);
 }
 function scrollTo(a) {
   const log = document.getElementById("log"); if (!log) return;

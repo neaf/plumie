@@ -20,7 +20,8 @@ Stage 5 code phases done (1 to 26, with 2b and 25b). Left: Stage 6 (final audits
 - The author reviews at each gate; ask gate items together, each with a recommended default.
 
 ## Progress
-- Phase in flight: 26c (final-audit fixes, page and tooling), base = the Phase 26b commit.
+- Phase in flight: none. Docs fold: docs/architecture.md rewritten (750 lines, uncommitted), docs/requirements.md fold running. Then the cleanup step (prototype deletions and banners, README, AGENTS.md, DEVELOPMENT.md, .ai-notes/app and plumie, protocol.js comments), then the full gate.
+- Phase 26c (2026-12-22): 46 files; same 2 backend timing tests fail under load only; shell 23 checks, web 105 pass.
 - Phase 26b (2026-12-22): 57 files, 16 tests added; fast parts pass except 2 backend timing tests (bang progress bar, child SIGKILL) that pass alone and fail on af8847e under the same load: rerun alone at the Stage 6 gate. Stage 6: 7 of 9 final audits done; backend platform and page log blocked by the permission classifier (asked the author 2026-12-22).
 - Phase 27 (history scrub) inputs: /tmp/plumie-scrub/replace.txt (50 lines, outside the repo, never commit or paste it; the orchestrator checked none of its strings is left in the tree at the Phase 26 commit). Three commit messages also hold day-job strings, so the scrub needs `--replace-message` too. Strings that only older commits hold are not in the list yet: before the scrub, a helper greps `git log --all -p` for the audit items' kinds of strings and extends the list.
 - Synopia mentions left (80 files at the Phase 26 commit): read-both names and the three requirement docs Stage 6 folds (18), .ai-notes (34), the four kept storyboards and others in prototype (24), the bundled harness copy in app/harness/bundle (4; needs a change in agent-harness and a re-pin).

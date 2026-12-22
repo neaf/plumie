@@ -131,7 +131,7 @@ Code: `identity.ts` `APP`; `main.ts` (the log file); `Backend.swift` `spawnDaemo
 ## daemon.log
 
 - The shell (or the old daemon, for a successor) opens it for append and hands it over as stdout and stderr, so the daemon can't rename it. Rotation is copytruncate at 5 MB (`daemon.log.1`), checked at ready and with each idle-exit check; every writer has `O_APPEND`, so truncation is safe. Code: `daemon-files.ts` `rotateLog`.
-- The shell reads only its last 4 KB and takes the last non-empty line as the reason for an error view. Code: `DaemonFiles.swift` `lastLogLine`.
+- The shell reads only its last 4 KB and takes the last non-empty line as the reason for an error view. After a failed start it reads only what was written past the log's size before the spawn, so a daemon that exits before it writes a line shows the generic reason, not an earlier run's last line. Code: `DaemonFiles.swift` `lastLogLine`, `logSize`.
 - At every stop the daemon writes `<ISO time> Plumie backend: stop (<reason>)` to stderr, and at a crash `<ISO time> Plumie backend: <uncaughtException|unhandledRejection>: <stack>` (the app's name from `identity.ts`). These lines are for people: no reader acts on their text, except an old shell's handover check (below). Code: `daemon.ts` `stop`, `crash`.
 
 ## Lifecycle

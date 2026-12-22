@@ -70,7 +70,7 @@ export function ownBg(s) {
 }
 /* Claude's foreground Bash steps of the main conversation (R7.2, 2026-11-26) as runs of the shell view, marked `step`:
    the turn's own step, not background work, so no panel card (R7.1). One that runs in the background is its entry. */
-export function stepBg(s) {
+function stepBg(s) {
   const items = s?.items; if (!items?.length) return [];
   const bg = new Set((s.background || []).map(b => b.toolUseId)), out = [];
   for (const t of items) if (t.k === "tool" && t.name === "Bash" && !t.bg && !bg.has(t.id))
@@ -83,7 +83,7 @@ export function stepBg(s) {
    code is never known: an end is "ended", or "killed" when you stopped it. One run per Bash call, named as a background
    shell is, by that call's description, else its command (2026-12-01, never by an executable's path). */
 const detachedMemo = new WeakMap();
-export function detachedBg(s) {
+function detachedBg(s) {
   const runs = s?.detached; if (!runs || !runs.length) return [];
   let out = detachedMemo.get(runs);
   if (!out) detachedMemo.set(runs, out = runs.map(r => ({ toolUseId: r.id, detached: true, kind: "shell", description: r.description || "", command: r.cmd, timeout: 0, persistent: false,
@@ -107,9 +107,9 @@ export const agentMs = a => a.start ? (a.finished ? new Date(a.end) : nowish) - 
 /* a new chat with no folder chosen yet (Plumie decisions 45, 57): no `cwd`, nor `newFolder` (its own new folder, made
    with its first message); it has no sidebar row, takes no typing until one is picked, and "New chat" shows it instead
    of making a second one */
+export const needsFolder = s => !!s && s.id.startsWith("new-") && !s.cwd && !s.newFolder;
 /* a new chat no message went to yet (Plumie P1.1, P2.1): "New chat" for its title, Close chat at once (decision 47);
    with its folder picked it has its row (decision 57) */
-export const needsFolder = s => !!s && s.id.startsWith("new-") && !s.cwd && !s.newFolder;
 export const isEmptyChat = s =>!!s && s.id.startsWith("new-") && !s.total && !s.items.length && !(s.outbox || []).length && s.state.light !== "green";
 /* a folder's name, the last part of its path: the page never shows a path (Plumie, "The words Plumie uses") */
 export const folderName = p => String(p || "").split("/").filter(Boolean).pop() || "";

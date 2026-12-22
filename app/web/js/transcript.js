@@ -54,7 +54,7 @@ function tweenQueueHead(inner, was) {
   inner.querySelector(".qpin .q-now").animate([{ transform: `translateY(${was - now}px)` }, { transform: "none" }], { duration: QHEAD_TW, easing: "ease-out" });
 }
 /* ---------- the session view: one panel (header, log, queue, the box as its last row), and the rail ---------- */
-export const conv = document.getElementById("conv");
+const conv = document.getElementById("conv");
 /* Builds the view's frame when the session or the subagent changed (the composer is made here, once
    per view, so data never resets typing, focus or attachments), then renders every panel. */
 export function renderConv() {
@@ -186,7 +186,7 @@ export function renderLog() {
 onRenderLog(renderLog);
 /* Claude's reply as it streams: the main conversation's last block but the live line and the queue */
 const streamHTML = s => `<div class="ln claude"><span class="g">●</span><div class="md">${md(s.stream, STREAMING)}</div></div>`;
-/* A `stream` frame (up to 20 a second, session.ts STREAM_MS) changes only the streaming reply: that block alone is
+/* A `stream` frame (up to 20 a second, stream-preview.ts STREAM_MS) changes only the streaming reply: that block alone is
    replaced, as renderLog would. Building every block's HTML again for each frame took 20 to 100 ms at 2,000 items, so
    a long chat's view stuttered and went white while Claude wrote. Anything else (the stream's first or last frame,
    another view, a view waiting for its reset) is a whole renderLog. */

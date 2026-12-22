@@ -25,7 +25,7 @@ import { toast } from "./toast.js";
 
 /* The chats folder (Plumie decision 10): `~/Plumie`, or the folder the page's host names (window.PLUMIE_CHATS_DIR: the
    shell from the PLUMIE_CHATS_DIR environment variable, the page checks for their state folder, cdp.mjs) */
-export const chatsDir = () => (typeof window.PLUMIE_CHATS_DIR === "string" && window.PLUMIE_CHATS_DIR) || "~/Plumie";
+const chatsDir =() => (typeof window.PLUMIE_CHATS_DIR === "string" && window.PLUMIE_CHATS_DIR) || "~/Plumie";
 
 /* `confirm`: Change folder's question before a chat with messages moves ({ sid, path, newFolder, name, error, busy });
    `probe`: a typed `/cd <path>` waiting for its folder's check ({ sid, path }) */
@@ -56,11 +56,11 @@ export function setAdded(list, changed) {
   if (changed) fl.changed = changed;
 }
 /* the same folder written two ways: `~/x` (the backend's) and `/Users/me/x` (the picker's) */
-export const samePath = (a, b) => !!a && !!b && (a === b || (a.startsWith("~/") && b.endsWith(a.slice(1))) || (b.startsWith("~/") && a.endsWith(b.slice(1))));
+const samePath =(a, b) => !!a && !!b && (a === b || (a.startsWith("~/") && b.endsWith(a.slice(1))) || (b.startsWith("~/") && a.endsWith(b.slice(1))));
 
 /* Change (mode "choose", a new chat), Continue in another folder (mode "continue", a chat whose folder is gone) or
    Change folder after the first message (mode "move", decision 61: a pick asks first) */
-export function showFolderList({ sid, mode }) {
+function showFolderList({ sid, mode }) {
   if (!store.sessions.has(sid)) return;
   Object.assign(fl, { sid, mode, error: "", busy: false, gone: new Map() });
   checkAll();
@@ -184,7 +184,7 @@ const noFolder = p => `There's no folder ${p}.`;
 export const movable = s => Boolean(s) && !s.state?.detail?.terminal;
 export const CANT_MOVE = TERMINAL;
 /* `~`, `~/…` and `/…` as typed; any other path from the chat's folder; `.` and `..` folded. null: no folder to start from */
-export function resolvePath(arg, base) {
+function resolvePath(arg, base) {
   let p = String(arg).trim().replace(/^(["'])(.*)\1$/, "$2");
   if (!p) return "";
   if (p !== "~" && !p.startsWith("~/") && !p.startsWith("/")) { if (!base) return null; p = `${base.replace(/\/+$/, "")}/${p}`; }

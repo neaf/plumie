@@ -7,7 +7,7 @@
    same blue line; Not in a group stays last and isn't dragged. A drop sends one intent (sidebar.js);
    the backend's `layout` frame then redraws the sidebar. */
 import { act } from "./connection.js";
-import { inOthers, aloneInGroup, titleOf, startRename, onRendered } from "./sidebar.js";
+import { inOthers, aloneInGroup, titleOf, startRename, onRendered, newGroupId } from "./sidebar.js";
 
 /* the drag under way: { el (the row, or the group's section), group (a group's drag), x, y, started, id, ghost, dx, dy },
    null when none (keys.js leaves the keys alone while one runs) */
@@ -48,12 +48,11 @@ function dropTarget(x, y) {
   if (gap && document.body.classList.contains("drop-gaps")) return { kind: "gap", el: gap, before: gap.dataset.gap };
   return null;
 }
-const newId = () => "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function drop(id, t) {
   if (t.kind === "slot") act({ t: "moveGroup", group: dragGroup, ...(t.before ? { before: t.before } : {}) });
   else if (t.kind === "into") act({ t: "moveSession", sid: id, group: t.group });
   else if (t.kind === "merge" || t.kind === "gap") {
-    const group = newId();
+    const group = newGroupId();
     startRename(group); // its name field opens once the backend's layout has it
     const msg = t.kind === "merge" ? { t: "newGroup", sid: id, onto: t.id, group }
       : { t: "ownGroup", sid: id, group, name: titleOf(id), ...(t.before ? { before: t.before } : {}) }; // Esc in the name field keeps the title

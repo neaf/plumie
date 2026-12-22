@@ -90,7 +90,7 @@ export const PAGE = {
   removeGroup: { id: "str?", group: "str" },
   /* /mcp (R5.15): one server's action: login, logout, reconnect, enable, disable, or cancel (kills a running sign-in) (mcp.ts); its outcome comes as `mcp` */
   mcpAction: { id: "str?", sid: "str", name: "str", action: "str" },
-  /* the terminal of a run Plumie holds a pty for (terms.ts, 2026-11-27; bg: the run's id, a `!` run's): keys as typed in insert mode, raw ("\x03" is Ctrl-C), and the size the view gives it.
+  /* the terminal of a run Plumie holds a pty for (terms.ts, 2026-11-27; bg: the run's id, a `!` run's): keys as typed, raw ("\x03" is Ctrl-C), and the size the view gives it.
      Not actions: no ack, as a terminal's keys have none */
   termInput: { sid: "str", bg: "str", data: "str" },
   termSize: { sid: "str", bg: "str", cols: "num", rows: "num" },

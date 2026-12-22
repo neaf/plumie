@@ -31,8 +31,6 @@ export PLUMIE_TEST_RUN=$$ PLUMIE_TEST_LEDGER="$ledger"
 # --times: a part's seconds after its line
 took() { [ $times -eq 1 ] && echo "  ($(( SECONDS - $1 )) s)"; return 0; }
 
-# The three parts run at once, each into its own files, and print in this order: the shell's and the page scripts'
-# few seconds hide under the backend's
 # Backend, then the leak guard (test/end): no process the suite started is still alive. A light part, never queued
 # (about 1.3 cores for 45 s), but niced while a heavy page run holds the machine's slot, so it yields to that run
 # Off macOS (the Linux CI job) the files that drive macOS itself are left out, each for its reason; they run on the
@@ -142,6 +140,8 @@ budgets() {
 }
 
 if [ "$only" = shell ]; then shell; exit $?; fi
+# The four parts run at once, each into its own files, and print in this order: the shell's, the page scripts' and
+# the merge guard's few seconds hide under the backend's
 backend >"$tmp/backend.line" 2>&1 & b=$!
 shell >"$tmp/shell.line" 2>&1 & s=$!
 web >"$tmp/web.line" 2>&1 & w=$!

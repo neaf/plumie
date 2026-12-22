@@ -23,7 +23,7 @@ export const modeName = (s = cur()) => MODES[s?.mode]?.name ?? "";
 
 const ml = { sid: null, sel: 0 }; // the list open for this chat, and its selected row
 perChat({ rekey(from, to) { if (ml.sid === from) ml.sid = to; }, drop(sid) { if (ml.sid === sid) ml.sid = null; } }); // state.js
-export const modeListShown = () => ml.sid !== null && ml.sid === cur()?.id;
+const modeListShown =() => ml.sid !== null && ml.sid === cur()?.id;
 const items = () => (cur()?.modes || []).filter(m => MODES[m]);
 function rowsHTML() {
   const its = items(), now = cur()?.mode;

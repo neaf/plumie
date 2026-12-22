@@ -9,7 +9,7 @@ let pref = null; // "light" | "dark" | null: follow the system
 try { const h = localStorage.getItem(KEY); if (h === "light" || h === "dark") pref = h; } catch { /* no storage */ }
 
 export const themePref = () => pref;
-export const themeNow = () => pref || (mq.matches ? "dark" : "light");
+const themeNow =() => pref || (mq.matches ? "dark" : "light");
 
 function apply() {
   const t = themeNow(), root = document.documentElement;

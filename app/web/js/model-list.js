@@ -23,7 +23,7 @@ export function modelName(s = cur()) {
 
 const ml = { sid: null, sel: 0, eff: null }; // the list open for this chat, its selected row and level
 perChat({ rekey(from, to) { if (ml.sid === from) ml.sid = to; }, drop(sid) { if (ml.sid === sid) ml.sid = null; } }); // state.js
-export const modelListShown = () => ml.sid !== null && ml.sid === cur()?.id;
+const modelListShown =() => ml.sid !== null && ml.sid === cur()?.id;
 /* the rows drawn, the first ROWS models: the keys and a pick move only through these */
 const ROWS = 40;
 const items = () => menuOf(cur()).models.slice(0, ROWS);

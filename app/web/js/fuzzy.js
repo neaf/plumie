@@ -70,7 +70,7 @@ function matchTerm(term, text) {
 }
 
 /* the query's words, folded */
-export const terms = query => String(query || "").trim().split(/\s+/).filter(Boolean).map(t => [...t].map(fold));
+const terms =query => String(query || "").trim().split(/\s+/).filter(Boolean).map(t => [...t].map(fold));
 
 /* the whole query in `text`: { score, at } (the matched positions, code points, ascending) or null. An empty
    query matches with score 0 and no positions. */

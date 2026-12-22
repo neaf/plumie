@@ -265,7 +265,8 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 | `readiness()` | the parts of `ready()`: `{connected, uiLoaded, restoring, rows, box, current, mounted}` |
 | `current()` | the shown session's id, or null |
 | `view()` | the subagent id shown, null for the main conversation |
-| `mode()` | `"normal"` or `"insert"` |
+| `focused()` | the id of the element that has the keys (`"msg"` the message box, `"qa-own"` a card's field, `"tf-q"`, `"term-in"`, …), or null |
+| `buttons()` | the box's row of buttons shown: `[{k, label, disabled}]`, `k` its `data-box` (actions, bg, stop, send) |
 | `mounted()` | `"<sid>\|<agent>"` of the view on screen, or null |
 | `restoring()` | `true` while a restored view still waits for its items |
 | `cur()` | the shown session: `{id, title, state, items, total, agents, background, outbox, …}`; `state` is the backend's (`session-state.ts` `sessionState`: `status`, `since`, `detail`, `light`, `tone`, `word`, `mark`, `stopped`, `needsYou`, `review`, `driven`) |
@@ -283,21 +284,25 @@ The check: under 16 MB at every cycle, cycle 10 within 10 % of cycle 2, nodes wi
 | `anchor()` | the log's scroll anchor: `{id, off}` (an item block's key and the pixels into it); at the end `{bottom: true, id, off}` with the last block on screen; `{bottom: true}` alone with no block |
 | `from(sid, agent)` | the oldest item id that view had loaded (sent with `view`), or null |
 | `attachments()` | the message box's pasted images: `{id, n, mediaType, url, data}`, `data` null until read |
-| `prompt()` | the prompt above the box: `"interrupt"` (Esc), `"background"` (b), `"close"` (x) or null |
+| `prompt()` | `"close"` while Close chat shows "Confirm?" (closing would stop work), or null |
 | `card(sid)` | the cursor and picks of that session's card (`{qi, oi, picks, own, notes, target, …}`; the shown session without `sid`), or null |
 | `cards()` | every card's state, keyed `"<sid>:<request id>"` |
-| `preview()` | the file preview: `{shown, path}` |
+| `preview()` | the file preview: `{shown, path, changed}`, `changed` the count of the preview's change or null |
 | `find()` | the transcript's find bar (find.js): `{shown, q, at, total, count, hits, waiting}`, `count` the text it shows ("3 of 12", "No matches") |
+| `findPace(ms)` | each slice of a find waits `ms` (find.js), so a check can type while one runs |
 | `term()` | a shell view's terminal (term.js): `{id, writable, cols, rows, focused, lines, top, atTop, atEnd}`, `lines` its scrollback and screen as text (wrapped rows joined, trailing spaces and empty lines off), `top` the first line on screen; null with no terminal |
 | `pastChats()` | Past chats (past-chats.js): `{shown, filter, totals, rows: [{id, title}]}` |
-| `folderList()` | the folder list over the box (folder-list.js): `{shown, sid, mode, error, rows: [{path, name, parent, gone}], added}`, `mode` "choose" or "continue", `added` the stored list |
-| `head()` | the header's page state (chat-head.js): `{renaming, groupList}` |
-| `row(sid)` | a sidebar row's words in Plumie's terms (sidebar.js `rowState`): `{word, mark, tone}`, or null |
-| `mcp()` | the MCP panel: `{shown, sid, servers, error, note, sel, action}` |
+| `folderList()` | the folder list over the box (folder-list.js): `{shown, sid, mode, error, rows: [{path, name, parent, gone}], added, confirm}`, `mode` "choose", "continue" or "move", `added` the stored list, `confirm` Change folder's question or null |
+| `head()` | the header's page state (chat-head.js): `{renaming, groupList, menu}` |
+| `row(sid)` | a sidebar row's words in Plumie's terms (row-state.js `rowState`): `{word, mark, tone}`, or null |
+| `mcp()` | Connections: `{shown, sid, servers, error, note}` |
+| `mcpFrame(sid)` | that chat's last `mcp` frame, whole (a check injects a changed copy) |
+| `trouble()` | the plain errors (trouble.js): `{claude, broken}`, `claude` whether Claude Code was found, `broken` the connection lines seen broken (`"<sid>\|<step id>"`) |
 | `rules()` | the rules card (`rules.js`): `{open, sid, list, row, key, oi, sel, edit, n, done, sending, frame}`, `frame` the shown session's folder's `harness` frame or null |
 | `marks()` | every mark kind in the marks table |
 | `mark(kind, size)` | a mark's markup, `size` in px |
-| `render(...parts)` | re-renders `"side"`, `"conv"`, `"header"`, `"log"`, `"card"` or `"rail"`, as a server message does |
+| `render(...parts)` | re-renders `"side"`, `"conv"`, `"header"`, `"log"`, `"stream"`, `"card"` or `"rail"`, as a server message does, drawn before it returns |
+| `logBuilds()` | how many times the log built every block's HTML (transcript.js `renderLog`); a stream frame doesn't |
 | `redraw()` | re-renders the transcript with every block replaced |
 | `mdCache(reset)` | the markdown cache (`md.js`): entries, bytes held, hits and misses since the last reset; `reset` zeroes the counts. `memory.mjs` and `bigchat.mjs` print it over one render |
 | `resetTweens()` | the sidebar forgets its sub-line tweens, so the next render is a fresh one |

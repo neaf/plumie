@@ -44,12 +44,21 @@ struct DaemonFiles {
     return i.pid != pid || i.handover != nil
   }
 
+  /// daemon.log's size now, 0 when there is none.
+  func logSize() -> UInt64 {
+    let a = try? FileManager.default.attributesOfItem(atPath: stateDir.appendingPathComponent("daemon.log").path)
+    return (a?[.size] as? NSNumber)?.uint64Value ?? 0
+  }
+
   /// The last non-empty line of daemon.log (the daemon's stderr: an error, or its stop line).
-  func lastLogLine() -> String? {
+  /// `after`: only what was written past that size (logSize() before a start), so a start that fails
+  /// before it logs anything shows no line of an earlier run. The log is appended to, never cut.
+  func lastLogLine(after start: UInt64 = 0) -> String? {
     guard let h = try? FileHandle(forReadingFrom: stateDir.appendingPathComponent("daemon.log")) else { return nil }
     defer { try? h.close() }
     let size = (try? h.seekToEnd()) ?? 0
-    try? h.seek(toOffset: size > 4096 ? size - 4096 : 0)
+    guard size > start else { return nil }
+    try? h.seek(toOffset: max(start, size > 4096 ? size - 4096 : 0))
     let text = String(decoding: h.readDataToEndOfFile(), as: UTF8.self)
     return text.split(separator: "\n").last { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.map(String.init)
   }

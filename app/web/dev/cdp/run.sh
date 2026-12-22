@@ -121,12 +121,17 @@ if [ "$(uname -s)" != Darwin ] && [ "$name" = all ] && { [ "${1:-}" = all ] || [
   [ ${#pool[@]} -gt 0 ] || { echo "pass: no page suite to run off macOS$skipped"; exit 0; }
 fi
 
+# the 1-minute load average: sysctl on macOS, /proc/loadavg on Linux (CI). The test is on sysctl itself: a pipe's
+# status is cut's, which succeeds on empty input
+load1() {
+  local l
+  if l="$(sysctl -n vm.loadavg 2>/dev/null)"; then echo "$l" | cut -d' ' -f2
+  else cut -d' ' -f1 /proc/loadavg 2>/dev/null; fi
+}
+
 # Each run's time limit in seconds: past it the run stops its check and its teardown runs, and it fails with
 # "FAIL timeout", so one hang can't stall the whole run. 180 s for a check; a check that runs past about 2 minutes on
 # a loaded machine gets its own limit here (docs/Page checks.md "Time limits").
-# the 1-minute load average: sysctl on macOS, /proc/loadavg on Linux (CI)
-load1() { sysctl -n vm.loadavg 2>/dev/null | cut -d' ' -f2 || cut -d' ' -f1 /proc/loadavg 2>/dev/null; }
-
 limitOf() {
   case $1 in
     detached|memory) echo 600 ;;

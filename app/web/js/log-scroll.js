@@ -125,10 +125,10 @@ function atEndAgain(log, follow) {
 }
 /* a sent message's prompt block, once its record replaced the sent band */
 const landedBlock = id => { const o = (cur()?.outbox || []).find(q => q.id === id); return o?.landed ? document.querySelector(`#log [data-key="${CSS.escape(keyOf.you(o.landed))}"]`) : null; };
-/* G, and a message you send: the end of the log. `smooth` scrolls there (a jump with reduced motion), and for a
+/* A message you send: the end of the log. `smooth` scrolls there (a jump with reduced motion), and for a
    moment after, a render that makes the log longer scrolls on to its new end */
 let chasing = 0;
-export function toEnd({ smooth = false } = {}) {
+function toEnd({ smooth = false } = {}) {
   const log = document.getElementById("log"); if (!log) return;
   smooth &&= !matchMedia("(prefers-reduced-motion: reduce)").matches;
   chasing = smooth ? performance.now() + 600 : 0;

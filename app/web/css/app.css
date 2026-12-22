@@ -214,9 +214,6 @@ details.step > summary::-webkit-details-marker { display: none; }
 .new-at > .nlab { position: absolute; right: -4px; top: -12.5px; z-index: 2; padding: 0 6px; background: var(--panel); font: 700 10.5px/12px var(--sans); color: var(--link); white-space: nowrap; }
 .nlab i { font-style: normal; font-weight: 500; color: var(--ink-3); }
 .prompt.new-at > .nlab { right: 12px; } /* the band reaches the log's edges */
-.nl-at { display: block; position: relative; height: 0; }
-.nl-at::before { content: ""; position: absolute; left: -100vw; right: -16px; top: -.5px; height: 1px; background: var(--link); z-index: 1; }
-.nl-at > .nlab { position: absolute; right: -4px; top: -6.5px; z-index: 2; padding: 0 6px; background: var(--panel); font: 700 10.5px/12px var(--sans); color: var(--link); white-space: nowrap; }
 /* bash mode (R5.13): the command on the prompt band, `!` and its edge in the bash pink; the output under the
    guide through runView, as a step's result */
 .bang { margin: 0 0 11px; }

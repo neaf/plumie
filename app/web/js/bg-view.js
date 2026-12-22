@@ -6,10 +6,10 @@
    pty for, publisher.ts); this module holds what the page has of it, per shell or monitor. Every run opens here
    (2026-11-26, runs.js): a `!` command of yours (state.js ownBg, R5.13), Claude's foreground Bash step
    (state.js stepBg) with its result. Yours is
-   a real terminal while it runs (2026-11-27, the user: "It should behave more like normal terminal"): in
-   insert mode (i, a, a click in it) every key goes to the program as typed, Ctrl-C too; one Esc goes to normal
-   mode, where an Esc goes to the program as ESC. The box's place says which mode it is (runDockHTML). Claude's
-   shells and monitors are read-only. Claude's command line has the grey `$` in the gutter. */
+   a real terminal while it runs (2026-11-27, the user: "It should behave more like normal terminal"): every key
+   typed in the view goes to the program as typed, Esc and Ctrl-C too (keys.js); the box's place says so
+   (runDockHTML). Claude's shells and monitors are read-only. Claude's command line has an empty gutter under the
+   step's dot (PS). */
 import { store, cur, view, bgById, agentById, agentName, nowish } from "./state.js";
 import { request, send } from "./connection.js";
 import { esc, lineHTML, markAt, live, took, hhmm } from "./format.js";
@@ -33,33 +33,6 @@ let earlierAsked = null; // "<sid>|<bg>|<before>" until its reply, so a second c
 
 /* the shell or monitor on screen, or null */
 export const shownBg = () => { const s = cur(); return s && view ? bgById(s, view) || null : null; };
-
-/* Where each line of the output the page has ends: the offset after its line feed (bytes for a shell, events for
-   a monitor), for what you saw of it (ui-state.js). The line still being written ends at `to`. Kept as the output
-   grows: an append scans only what it added; a reset or earlier output scans again. */
-export function outEnds(sid, bg) {
-  const o = outs.get(`${sid}|${bg}`); if (!o) return [];
-  const mon = bgById(store.sessions.get(sid), bg)?.kind === "monitor";
-  let e = o.endsOf;
-  if (!e || e.from !== o.from || e.mon !== mon || e.n > o.text.length) e = o.endsOf = { from: o.from, mon, n: 0, at: o.from, ends: [] };
-  const { text } = o, ends = e.ends;
-  let at = e.at;
-  for (let i = e.n; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (mon) { if (c === 10) ends.push(e.from + ends.length + 1); continue; }
-    at += c < 0x80 ? 1 : c < 0x800 ? 2 : c >= 0xDC00 && c < 0xE000 ? 2 : c >= 0xD800 && c < 0xDC00 ? 2 : 3; // UTF-8: a surrogate pair is 4
-    if (c === 10) ends.push(at);
-  }
-  e.n = text.length; e.at = at;
-  return ends;
-}
-/* the line of the output the page has that begins at `at`; -1 when that isn't on the page */
-export function lineAt(sid, bg, at) {
-  const o = outs.get(`${sid}|${bg}`); if (!o || at < o.from || at > o.to) return -1;
-  const ends = outEnds(sid, bg); let n = 0;
-  while (n < ends.length && ends[n] <= at) n++;
-  return n;
-}
 
 /* an `output` frame; returns whether it is the view on screen */
 export function applyOutput(m) {
@@ -92,7 +65,7 @@ export function applyTerm(m) {
   return !!s && s.id === m.sid && view === m.bg && (!!m.reset || was !== !!m.live);
 }
 
-/* Asks for the output before what the page has (the link, or g at the top); false when it has it all. */
+/* Asks for the output before what the page has (the Show earlier output link); false when it has it all. */
 export function loadEarlierOutput() {
   const s = cur(), b = shownBg(); if (!s || !b) return false;
   const o = outs.get(`${s.id}|${b.toolUseId}`); if (!o || o.from <= 0) return false;
@@ -136,7 +109,7 @@ export const FIND_BTN = `<button class="btn quiet" type="button" data-find title
 /* The log's blocks, [key, html] as transcript.js patches them: earlier output, the run (its command, then
    its output under the drawn guide, runView's), and the live line while it runs or how it ended. */
 export function bgLogEntries(s, b, runView) {
-  if (b.own) return ownLogEntries(s, b, runView);
+  if (b.own) return ownLogEntries(s, b);
   if (b.step) return stepLogEntries(s, b, runView);
   if (b.detached) return detachedLogEntries(s, b, runView);
   const o = outs.get(`${s.id}|${b.toolUseId}`), st = bgState(b), running = st === "running", out = [];
@@ -166,7 +139,7 @@ const toolLine = b => described(b) ? lineHTML(`<span class="name">Command</span>
 /* Claude's command line: an empty gutter under the step's dot (Plumie shows no `$`, the word table) */
 const PS = `<span class="g ps" aria-hidden="true"></span>`;
 /* the live line while it runs: Running; your run waiting for input quietly, with the still shell mark (R8.2,
-   2026-12-01); the refresh's Waits for input in red with the pause mark of needs you */
+   2026-12-01); Claude's shell that waits for input: Waits for input in red with the pause mark of needs you */
 const liveRun = (b, extra = "") => b.waiting && b.own
   ? `<div class="ln liveln" data-state="grey"><span class="g"${markAt(b.start)}>${ind("s_shell")}</span><div><b>Waiting for input</b> <span class="dim">${live(b.start, msOf(b, "running"))}</span></div></div>`
   : b.waiting
@@ -215,16 +188,15 @@ function detachedLogEntries(s, b, runView) {
 
 /* A `!` run of yours: the command on the prompt band as in the transcript, its terminal, then the live line while
    it runs (the box's place says the terminal's mode, runDockHTML), or how it ended. */
-function ownLogEntries(s, b, runView) {
+function ownLogEntries(s, b) {
   const st = bgState(b), running = st === "running", out = [];
   out.push(["run", `<div class="bang bg-run ${running ? "running" : "done"}" data-bang="${esc(b.toolUseId)}"><div class="prompt bang-cmd"><span class="g"${markAt(b.start)}>!</span><div class="cmd">${esc(b.command)}</div></div></div>`]);
   out.push(["term", termBox(b)]);
   out.push(running ? ["live", liveRun(b)] : ["end", endLine(b, st)]);
-  void runView;
   return out;
 }
 
-/* The box's place in the shell view of your running `!` command or the refresh (R5.13, R7.2, 2026-11-27): bash
+/* The box's place in the shell view of your running `!` command (R5.13, R7.2, 2026-11-27): bash
    mode's `!` band, which says that typing goes to the command. A click there, or any key typed in the view
    (keys.js), types to it, as one in the terminal; while the terminal has the keys the band has the box's fill and
    bash mode's pink edge. The row's Stop stops the run (composer.js). */
@@ -238,7 +210,7 @@ export function syncRunDock(b) {
   const want = typesTo(b), has = !!inner.querySelector("[data-term-mode]");
   if (want === has) return;
   dock.classList.toggle("runbox", want); dock.classList.toggle("nobox", !want);
-  inner.innerHTML = want ? runDockHTML(b) : `<div class="composer noinput"><span class="g">❯</span></div>`;
+  inner.innerHTML = want ? runDockHTML() : `<div class="composer noinput"><span class="g">❯</span></div>`;
 }
 function syncTerm(b) {
   const box = document.querySelector("#log .term-box");

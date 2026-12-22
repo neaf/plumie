@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Hands the current work off to a new session, invoked as `/handoff [notes]`. Writes the handoff file through the ai-notes skill and, where the host can start a session (Synopia), starts it; otherwise prints the prompt that starts it. `/handoff --share [notes]` hands it to another person on another machine instead, for state git does not carry (`.ai-notes/` areas kept in `.git/info/exclude`): a handoff written for them, its notes and run state zipped into `~/Downloads` after a secret scan, and the start prompt for the zip. Use when the user types `/handoff`, asks to hand the work off or to continue in a new session, or to hand it to a colleague.
+description: Hands the current work off to a new session, invoked as `/handoff [notes]`. Writes the handoff file through the ai-notes skill and, where the host can start a session (Plumie), starts it; otherwise prints the prompt that starts it. `/handoff --share [notes]` hands it to another person on another machine instead, for state git does not carry (`.ai-notes/` areas kept in `.git/info/exclude`): a handoff written for them, its notes and run state zipped into `~/Downloads` after a secret scan, and the start prompt for the zip. Use when the user types `/handoff`, asks to hand the work off or to continue in a new session, or to hand it to a colleague.
 ---
 
 # Handoff
@@ -21,7 +21,7 @@ When the notes start with `--share`, the next session belongs to another person 
 
 1. Write the handoff file as in ai-notes step 1, for that reader:
    - Paths relative to the repo root. No absolute path of this machine, no home folder, no worktree path.
-   - Nothing that relies on this user's memory, settings or global rules: write each working rule that applies into the file as plain text, so it holds without agent-harness or Synopia, and leave out session ids and local tool state.
+   - Nothing that relies on this user's memory, settings or global rules: write each working rule that applies into the file as plain text, so it holds without agent-harness or Plumie, and leave out session ids and local tool state.
    - A "Setup" section: the tools the work runs (`gh`, a host such as Claude Code), agent-harness as an option only when the work uses its skills (`git clone https://github.com/neaf/agent-harness`, then run its `install.py`, or load the checkout as the `harness` plugin), and each access needed outside the repo by name (a shared document or workspace, the ticket project, a dashboard, a review app), so the colleague can ask for it. Name things, never paste credentials.
    - The user's notes word for word, as usual.
 2. Do ai-notes step 2. Skip step 3: no session starts here.

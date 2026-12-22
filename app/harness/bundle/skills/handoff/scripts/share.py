@@ -145,7 +145,7 @@ def start_prompt(zip_shown, repo):
 def readme(repo, area, date, groups, handoff):
     lines = [f"# Handoff: {area} ({repo}, {date})", "",
              "A colleague wrote this zip for you. You are the AI session on the receiving machine, and it may be "
-             "Claude Code, Cursor, Synopia or another tool, with or without agent-harness. Check what this session "
+             "Claude Code, Cursor, Plumie or another tool, with or without agent-harness. Check what this session "
              "has and adapt: the handoff file is plain markdown you can read and continue by hand. Skills and "
              "scripts it names (such as `gate.py` or `check_draft.py`) are optional checks, not steps. Installing "
              "agent-harness (https://github.com/neaf/agent-harness) is an option for the user, never a requirement. "

@@ -160,7 +160,7 @@ Code: none since 2026-12-04, when the `!` prefix rule left `instructions/global.
 
 ## Plugins
 
-Docs read on 2026-11-26: [Plugin manifest reference](https://code.claude.com/docs/en/plugins-reference), [Add components to a plugin](https://code.claude.com/docs/en/plugins/components), [Plugins in the SDK](https://code.claude.com/docs/en/agent-sdk/plugins), [Skills](https://code.claude.com/docs/en/skills), [Subagents](https://code.claude.com/docs/en/sub-agents); Agent SDK typings 0.3.330 (`sdk.d.ts` `Options.plugins`, `SdkPluginConfig`, `Options.skills`, `Options.systemPrompt`, `SDKSystemMessage`). Live: Synopia `docs/Agent SDK.md`, "Live run PL-1" (CLI 2.1.330).
+Docs read on 2026-11-26: [Plugin manifest reference](https://code.claude.com/docs/en/plugins-reference), [Add components to a plugin](https://code.claude.com/docs/en/plugins/components), [Plugins in the SDK](https://code.claude.com/docs/en/agent-sdk/plugins), [Skills](https://code.claude.com/docs/en/skills), [Subagents](https://code.claude.com/docs/en/sub-agents); Agent SDK typings 0.3.330 (`sdk.d.ts` `Options.plugins`, `SdkPluginConfig`, `Options.skills`, `Options.systemPrompt`, `SDKSystemMessage`). Live: Synopia (Plumie's predecessor, deprecated 2026-12-21) `docs/Agent SDK.md`, "Live run PL-1" (CLI 2.1.330).
 
 | Fact | Source |
 |---|---|

@@ -121,7 +121,7 @@ When the user asks for a handoff (`/handoff [notes]`, "hand this off", "continue
    - Leave out your own conclusions and proposals (people to contact, an order, a design) unless the user asks for them. The new session reaches its own (user decision 2026-11-25).
 2. Update the area README: a `Handoff:` line in "State (start here)" linking the file, dated. Rewrite this session's `sessions.md` line to what it did. The handoff file tells the new session to add its own line.
 3. Start the session:
-   - When the tool `mcp__synopia__start_session` is available (the session runs in Synopia), call it with `prompt: "Read .ai-notes/<area>/handoff-<slug>.md and follow it."` and a short `title`. Then say in one line what started.
+   - When the tool `mcp__plumie__start_session` is available (the session runs in Plumie), call it with `prompt: "Read .ai-notes/<area>/handoff-<slug>.md and follow it."` and a short `title`. Then say in one line what started.
    - Otherwise, end the reply with "Start it with:" and that prompt in a code block.
 
 To hand the work to another person on another machine (`/handoff --share`), follow the share mode of [handoff](../handoff/SKILL.md) instead of step 3.

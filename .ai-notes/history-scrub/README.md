@@ -4,10 +4,10 @@ Goal: no commit of github.com/neaf/plumie holds day-job data (requirement FR-TOO
 
 ## State (start here)
 
-2026-12-22: history rewritten and verified; the local repo holds only `main` on the rewritten history (no other branch, no tag, no extra worktree, no `synopia` remote). Waits for the author's force push of main: a hook blocks force pushes from agent sessions.
+2026-12-23: the author force-pushed main (dd01dd96); GitHub holds only HEAD and main. CI fixes pushed on top (49d0e935, 734d2c79): linux job green on 734d2c79 (run 51298392327); the macOS job was cancelled twice because no hosted macOS runner took it ("not acquired by Runner of type hosted", capacity), so its first real run is still to come. Local repo: only `main`, one worktree.
 
-- Author: run `git push --force origin main`.
-- Agent, after the push: check `git ls-remote origin` shows only HEAD and main at the local main's hash; follow the CI run of that push; when green, `git reflog expire --expire=now --all && git gc --prune=now` locally, and delete `/tmp/plumie-scrub/`.
+- Author: OK a re-run of the macOS job (infrastructure, not a test), and decide on the backup folder.
+- Agent, after the macOS job is green: `git reflog expire --expire=now --all && git gc --prune=now` locally, and delete `/tmp/plumie-scrub/`.
 
 Decisions (author, 2026-12-22):
 - Scrub with filter-repo, keep the history (not a squash); unsigned rewritten commits are fine.

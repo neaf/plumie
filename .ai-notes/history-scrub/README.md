@@ -6,8 +6,9 @@ Goal: no commit of github.com/neaf/plumie holds day-job data (requirement FR-TOO
 
 2026-12-23: the author force-pushed main (dd01dd96); GitHub holds only HEAD and main. CI fixes pushed on top (49d0e935, 734d2c79): linux job green on 734d2c79 (run 51298392327); the macOS job was cancelled twice because no hosted macOS runner took it ("not acquired by Runner of type hosted", capacity), so its first real run is still to come. Local repo: only `main`, one worktree.
 
-- Author: OK a re-run of the macOS job (infrastructure, not a test), and decide on the backup folder.
-- Agent, after the macOS job is green: `git reflog expire --expire=now --all && git gc --prune=now` locally, and delete `/tmp/plumie-scrub/`.
+2026-12-23 (author): no paid GitHub minutes: the macOS CI job is removed (e0ff4e59); the macOS-only parts run only in the Mac's `app/check.sh`. CI on e0ff4e59 green (run 51390114683: linux, merge-guard). `/tmp/plumie-scrub/` deleted.
+
+- Author: run `git reflog expire --expire=now --all && git gc --prune=now` (a hook blocks it from agent sessions); later delete `~/dev/plumie-backup-2026-12-22/`, the only copy of the old history.
 
 Decisions (author, 2026-12-22):
 - Scrub with filter-repo, keep the history (not a squash); unsigned rewritten commits are fine.

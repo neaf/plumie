@@ -11,7 +11,7 @@ Commands (Node 22.13+ on PATH; `(cd app/backend && npm ci)` once):
 - While you work: `app/check.sh --changed`, the fast parts, then only the page suites your change against `main` can break (CSS: the suites that read colours or layout, and `dark`; a suite's own file: that suite; a page module or the backend: every suite). Run the full `--page` once, before the merge; after a rebase, again only when the incoming commits touch your files.
 - Merge guard: the `merge` line checks the merge in progress, or HEAD (a merge that lost lines one side added; a plain commit that takes back most of one of the 10 commits before it). Run it after resolving conflicts, before you commit the merge; `node app/web/dev/merge-guard.mjs --range main..HEAD` checks a branch. Drop lines on purpose in a commit of their own, not in the merge; a commit that undoes another names it (`git revert`'s line, or `Drops: <hash>`).
 - Heavy page runs (`--page`, a `--changed` or `run.sh` of 6 suites or more) queue machine-wide, one at a time across worktrees; a newer commit of the same branch cancels the older run, which exits 75 (not a failure). `app/check.sh --queue` shows the queue.
-- CI (`.github/workflows/check.yml`) runs the full gate on every push to `main` and every pull request; locally, use `--changed` or named suites.
+- CI (`.github/workflows/check.yml`) runs the Linux gate on every push to `main` and every pull request; the macOS-only parts run only locally, with `app/check.sh`. Locally, use `--changed` or named suites.
 - `app/web/dev/cdp/run.sh <suite> [<suite>…]`: one or more page checks. `--times` (on `check.sh` or `run.sh`) shows each part's seconds. `app/build.sh`: the app. `app/dev.sh [--script]`: the backend for a browser.
 
 Rules for every change:

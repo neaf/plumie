@@ -3,8 +3,7 @@
 #                docs/Merge guard.md); first
 #   linux  the backend's type check and tests, the web tests and every page suite on chrome-headless-shell (app/check.sh --page),
 #          without the parts that drive macOS itself (app/check.sh's and run.sh's MACOS_ONLY lists)
-#   macos  only when the shell or the backend's macOS-facing modules change (macOS minutes count 10x): the Swift
-#          typecheck and DaemonFilesTest (app/check.sh --shell), or the whole fast part with the macOS-only tests
+# The macOS-only parts (the shell, the MACOS_ONLY lists) run only on the Mac, in app/check.sh: no macOS runner minutes.
 # A newer push of the same branch cancels the run still going, as the local check queue does.
 name: check
 
@@ -19,55 +18,11 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: read # paths-filter lists a pull request's files
 
 env:
   PLAYWRIGHT_VERSION: 1.65.2
 
 jobs:
-  changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      shell: ${{ steps.filter.outputs.shell }}
-      macos: ${{ steps.filter.outputs.macos }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          filters: |
-            shell:
-              - 'app/shell/**'
-            macos:
-              - 'app/backend/src/bang.ts'
-              - 'app/backend/src/bash-mode.ts'
-              - 'app/backend/src/daemon-files.ts'
-              - 'app/backend/src/daemon.ts'
-              - 'app/backend/src/detached.ts'
-              - 'app/backend/src/macos.ts'
-              - 'app/backend/src/orphans.ts'
-              - 'app/backend/src/pty.ts'
-              - 'app/backend/src/reap.ts'
-              - 'app/backend/src/resources.ts'
-              - 'app/backend/src/thumbs.ts'
-              - 'app/backend/test/bang.test.ts'
-              - 'app/backend/test/bash-mode.test.ts'
-              - 'app/backend/test/daemon-files.test.ts'
-              - 'app/backend/test/daemon.test.ts'
-              - 'app/backend/test/detached.test.ts'
-              - 'app/backend/test/macos.test.ts'
-              - 'app/backend/test/reap.test.ts'
-              - 'app/backend/test/resources.test.ts'
-              - 'app/backend/test/thumbs.test.ts'
-              - 'app/backend/test/support/**'
-              # a dependency or the type check's settings change what the macOS-only tests run on
-              - 'app/backend/package.json'
-              - 'app/backend/package-lock.json'
-              - 'app/backend/tsconfig.json'
-              - 'app/check.sh'
-              - '.github/workflows/check.yml'
-
   # No merge in the change loses a line one side added, and no plain commit takes back a recent one (docs/Merge
   # guard.md): a pull request's commits and the merge GitHub makes of it, or the commits a push to main brings.
   # Seconds, no npm; the page job waits for it.
@@ -130,27 +85,3 @@ jobs:
           path: ${{ runner.temp }}/check/plumie-cdp-all.*
           if-no-files-found: ignore
           retention-days: 7
-
-  macos:
-    needs: changes
-    if: needs.changes.outputs.shell == 'true' || needs.changes.outputs.macos == 'true'
-    # the shell targets macOS 26 (Info.plist), so its SDK and Swift 6
-    runs-on: macos-26
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        if: needs.changes.outputs.macos == 'true'
-        with:
-          node-version: '22.x'
-          cache: npm
-          cache-dependency-path: app/backend/package-lock.json
-      - if: needs.changes.outputs.macos == 'true'
-        run: npm ci --no-audit --no-fund --loglevel=error
-        working-directory: app/backend
-      - name: app/check.sh --shell
-        if: needs.changes.outputs.macos != 'true'
-        run: app/check.sh --shell
-      - name: app/check.sh (the fast parts, the macOS-only tests with them)
-        if: needs.changes.outputs.macos == 'true'
-        run: app/check.sh

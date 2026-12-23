@@ -518,6 +518,9 @@ fs.appendFileSync(path.join(wdir, WT, 'subagents', `agent-${WA}.jsonl`), wsc({ t
   + wsc({ type: 'assistant', uuid: 'wt-s5', timestamp: wat(31), message: { id: 'msg_wt-s5', role: 'assistant', content: [{ type: 'text', text: 'All 40 pages benched.' }] } }));
 fs.appendFileSync(path.join(wdir, `${WT}.jsonl`), wnote(32, 'finished', 'All 40 pages benched.'));
 check('after its report the subagent moves to Past', await c.until(`!!document.querySelector('.rail .pr[data-agent="${WA}"]') && !document.querySelector('.rail .now .card[data-agent="${WA}"]')`, 12000));
+// each ended line keeps its own grace from when the page saw it end (tween.js GRACE): the shell's end is in the
+// subagent's file, read on its own, so it can reach Past after the subagent does
+await c.until(`!!document.querySelector('.rail .pr[data-bg="toolu_dsh"]')`, 12000);
 w = await waitView();
 // a finished turn has no word and the still grey square, the same in the panel and the sidebar (P8.2, decision 27)
 check("its shell is in Past as done, not stopped, Main conversation runs nothing, and the chat shows no word, the same still square in both", /class="chk"/.test(w.pastShell) && !/var\(--ink-3\)"\/><\/svg>/.test(w.pastShell) && w.main === 'Nothing running in the background' && w.word === '' && w.side === ''

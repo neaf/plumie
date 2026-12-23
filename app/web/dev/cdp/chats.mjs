@@ -472,6 +472,8 @@ check('Close chat on a chat with nothing running closes it at once; the next one
 // ---------- a missing folder ----------
 await clickOn(c, `.row[data-id="${B}"]`);
 check('a moved folder: the row as any other, the header marks it, the box is one line with one button', await until(`__plumie.current() === '${B}' && __plumie.cur().gone === true`)
+  // the box's line follows the update at once (main.js syncGone), the header on the next render pass, which waits on an animation frame that comes late under load
+  && await ev('__plumie.settled().then(() => true)')
   && !(await ev(`!!document.querySelector('.row[data-id="${B}"] .r-note') || /moved or deleted/.test(document.querySelector('.row[data-id="${B}"]').textContent)`)) && (await text('.c-head .c-works')) === 'Works in Book club moved or deleted'
   && (await text('.gone-line')) === "This chat's folder was moved or deleted. Continue in another folder", await text('.gone-line'));
 check('the chat stays readable', (await ev(`document.getElementById('log').textContent.includes('reading-list.md')`)));

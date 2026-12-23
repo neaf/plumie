@@ -19,6 +19,7 @@ import type { Row } from './macos.ts';
 export const GRACE_MS = 3000;
 const POLL_MS = 100;
 const LIST_POLL_MS = 1000;
+const TAKE_TRIES = 3;
 
 // A member of a tree, with its depth below the root (the root is 0).
 export type Member = Row & { depth: number };
@@ -83,11 +84,16 @@ export class Reaper {
     this.graceMs = graceMs;
   }
 
-  // The tree under `root` now (the root first), [] when it is gone or `ps` failed.
+  // The tree under `root` now (the root first), [] when it is gone or `ps` failed TAKE_TRIES times. A failed
+  // listing (a `ps` past its timeout on a busy machine) is asked again: without a tree a stop signals nothing.
   async take(root: number | null, withRoot = true): Promise<Member[]> {
     if (!root || root <= 1) return [];
-    const rows = await this.io.list(0);
-    return rows ? treeOf(rows, root, withRoot) : [];
+    for (let tries = 1; ; tries++) {
+      const rows = await this.io.list(0);
+      if (rows) return treeOf(rows, root, withRoot);
+      if (tries >= TAKE_TRIES) return [];
+      await this.io.sleep(POLL_MS);
+    }
   }
 
   // SIGCONT to the stopped members, so a SIGTERM to come (or their own exit, when their parent ends them) acts.

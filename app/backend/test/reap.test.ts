@@ -114,6 +114,17 @@ test('reap: a pid used again by another process (another start) gets no signal',
   assert.deepEqual(m.sent, []);
 });
 
+test('reap: a listing that fails is asked again, so a stop still ends the tree; three failures take nothing', async () => {
+  const m = machine([row(10, 9), row(20, 10)]);
+  let fails = 2;
+  const list = m.io.list;
+  const r = new Reaper({ ...m.io, list: async () => (fails-- > 0 ? null : list()) }, 300);
+  assert.deepEqual(await r.endTree(10), { n: 2, continued: 0, killed: 0 });
+  assert.deepEqual(m.sent, [[20, 'SIGTERM'], [10, 'SIGTERM']]);
+  const never = new Reaper({ ...m.io, list: async () => null }, 300);
+  assert.deepEqual(await never.take(10), []);
+});
+
 test('reap: settled waits for every end in flight; the crash exit signals the owned trees at once', async () => {
   const m = machine(TREE, { ignoresTerm: [50] });
   const r = new Reaper(m.io, 300);
